@@ -423,7 +423,7 @@ fn validate_channel_alignment_config(opt: &OptimizerConfig, result: &mut Validat
         }
         if !config.min_improvement_db.is_finite() || config.min_improvement_db < 0.0 {
             result.add_error(format!(
-                "{path}.min_improvement_db must be finite and non-negative"
+                "{path}.min_improvement_db must be non-negative and finite"
             ));
         }
     }
@@ -431,7 +431,7 @@ fn validate_channel_alignment_config(opt: &OptimizerConfig, result: &mut Validat
     if let Some(config) = &opt.height_channel_alignment {
         if !config.min_timbre_improvement_db.is_finite() || config.min_timbre_improvement_db < 0.0 {
             result.add_error(
-                "optimizer.height_channel_alignment.min_timbre_improvement_db must be finite and non-negative"
+                "optimizer.height_channel_alignment.min_timbre_improvement_db must be non-negative and finite"
                     .to_string(),
             );
         }
@@ -572,7 +572,7 @@ fn validate_speakers(speakers: &HashMap<String, SpeakerConfig>, result: &mut Val
                 if !cfg.max_coherent_cancellation_db.is_finite()
                     || cfg.max_coherent_cancellation_db < 0.0
                 {
-                    result.add_error(format!("Supporting source '{name}' max_coherent_cancellation_db must be finite and non-negative"));
+                    result.add_error(format!("Supporting source '{name}' max_coherent_cancellation_db must be non-negative and finite"));
                 }
                 if !cfg.allow_unverified_acoustics
                     && (cfg.acoustic_arrival_offset_ms.is_none() || !cfg.shared_phase_reference)
@@ -906,6 +906,11 @@ fn validate_continuous_listening_area(config: &RoomConfig, result: &mut Validati
                     area.dimensions
                 ));
             }
+            if row.iter().any(|value| !value.is_finite()) {
+                result.add_error(format!(
+                    "multi_seat.continuous_area.seat_positions[{i}] must be finite"
+                ));
+            }
         }
     }
     if let Some(identity) = ms.seat_identity.as_ref() {
@@ -1182,11 +1187,31 @@ fn validate_bass_management(config: &RoomConfig, result: &mut ValidationResult) 
                 .to_string(),
         );
     }
-    if bm.lfe_playback_gain_db.abs() > 24.0 {
+    if !bm.lfe_playback_gain_db.is_finite() || bm.lfe_playback_gain_db.abs() > 24.0 {
         result.add_error(format!(
             "bass_management.lfe_playback_gain_db ({}) is outside the safe +/-24 dB range",
             bm.lfe_playback_gain_db
         ));
+    }
+    if !bm.sub_trim_db.is_finite() {
+        result.add_error(format!(
+            "bass_management.sub_trim_db ({}) must be finite",
+            bm.sub_trim_db
+        ));
+    }
+    for (name, value) in [
+        ("lr_correlation", bm.headroom_model.lr_correlation),
+        ("lcr_correlation", bm.headroom_model.lcr_correlation),
+        (
+            "surround_height_correlation",
+            bm.headroom_model.surround_height_correlation,
+        ),
+    ] {
+        if !value.is_finite() {
+            result.add_error(format!(
+                "bass_management.headroom_model.{name} ({value}) must be finite"
+            ));
+        }
     }
     if !bm.lfe_low_pass_hz.is_finite() || !(20.0..=250.0).contains(&bm.lfe_low_pass_hz) {
         result.add_error(format!(
@@ -1194,15 +1219,15 @@ fn validate_bass_management(config: &RoomConfig, result: &mut ValidationResult) 
             bm.lfe_low_pass_hz
         ));
     }
-    if bm.max_sub_boost_db < 0.0 {
+    if !bm.max_sub_boost_db.is_finite() || bm.max_sub_boost_db < 0.0 {
         result.add_error(format!(
-            "bass_management.max_sub_boost_db ({}) must be non-negative",
+            "bass_management.max_sub_boost_db ({}) must be non-negative and finite",
             bm.max_sub_boost_db
         ));
     }
-    if bm.headroom_margin_db < 0.0 {
+    if !bm.headroom_margin_db.is_finite() || bm.headroom_margin_db < 0.0 {
         result.add_error(format!(
-            "bass_management.headroom_margin_db ({}) must be non-negative",
+            "bass_management.headroom_margin_db ({}) must be non-negative and finite",
             bm.headroom_margin_db
         ));
     }
@@ -1227,6 +1252,87 @@ fn validate_role_targets(config: &RoomConfig, result: &mut ValidationResult) {
     };
     if !role_targets.enabled {
         return;
+    }
+
+    // Slope/shelf offsets carry meaningful signs; only finiteness is a
+    // contract. Ordered comparisons below let NaN pass, so check first.
+    for (name, value) in [
+        (
+            "front_slope_offset_db_per_octave",
+            role_targets.front_slope_offset_db_per_octave,
+        ),
+        (
+            "center_slope_offset_db_per_octave",
+            role_targets.center_slope_offset_db_per_octave,
+        ),
+        (
+            "surround_slope_offset_db_per_octave",
+            role_targets.surround_slope_offset_db_per_octave,
+        ),
+        (
+            "height_slope_offset_db_per_octave",
+            role_targets.height_slope_offset_db_per_octave,
+        ),
+        (
+            "subwoofer_slope_offset_db_per_octave",
+            role_targets.subwoofer_slope_offset_db_per_octave,
+        ),
+        (
+            "lfe_slope_offset_db_per_octave",
+            role_targets.lfe_slope_offset_db_per_octave,
+        ),
+        (
+            "center_treble_shelf_db",
+            role_targets.center_treble_shelf_db,
+        ),
+        (
+            "surround_treble_shelf_db",
+            role_targets.surround_treble_shelf_db,
+        ),
+        (
+            "height_treble_shelf_db",
+            role_targets.height_treble_shelf_db,
+        ),
+        (
+            "subwoofer_bass_shelf_db",
+            role_targets.subwoofer_bass_shelf_db,
+        ),
+        ("lfe_bass_shelf_db", role_targets.lfe_bass_shelf_db),
+        (
+            "center_dialog_boost_db",
+            role_targets.center_dialog_boost_db,
+        ),
+        ("center_dialog_low_hz", role_targets.center_dialog_low_hz),
+        ("center_dialog_high_hz", role_targets.center_dialog_high_hz),
+        (
+            "cinema_x_curve_db_per_octave",
+            role_targets.cinema_x_curve_db_per_octave,
+        ),
+        (
+            "cinema_x_curve_start_hz",
+            role_targets.cinema_x_curve_start_hz,
+        ),
+        (
+            "cinema_reference_distance_m",
+            role_targets.cinema_reference_distance_m,
+        ),
+        (
+            "distance_treble_rolloff_db_per_doubling",
+            role_targets.distance_treble_rolloff_db_per_doubling,
+        ),
+    ] {
+        if !value.is_finite() {
+            result.add_error(format!(
+                "target_response.role_targets.{name} must be finite, got {value}"
+            ));
+        }
+    }
+    if let Some(distance_m) = role_targets.listening_distance_m
+        && !distance_m.is_finite()
+    {
+        result.add_error(format!(
+            "target_response.role_targets.listening_distance_m ({distance_m}) must be finite"
+        ));
     }
 
     if role_targets.center_dialog_low_hz <= 0.0

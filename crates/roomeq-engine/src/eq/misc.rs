@@ -244,6 +244,20 @@ pub(super) fn adaptive_budget_for_step(
     base_budget * filter_count.max(1)
 }
 
+/// Total evaluations the existing per-step schedule offers across
+/// `feasible_max_filters` adaptive passes. Used as the root run-control
+/// cap so the schedule sum is a hard cross-count bound; the per-step
+/// formula (and its 5000 floor) is unchanged.
+pub(super) fn adaptive_total_budget(
+    max_iter: usize,
+    max_filters: usize,
+    feasible_max_filters: usize,
+) -> usize {
+    (1..=feasible_max_filters).fold(0usize, |total, k| {
+        total.saturating_add(adaptive_budget_for_step(max_iter, max_filters, k))
+    })
+}
+
 pub(super) fn interpolate_spl_at_frequency(curve: &Curve, freq: f64) -> f64 {
     if curve.freq.is_empty() || curve.spl.is_empty() {
         return 0.0;

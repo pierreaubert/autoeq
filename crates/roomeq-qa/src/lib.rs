@@ -2,7 +2,8 @@
 
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::{
-    CorrectionDecision, QaSeedDistribution, QaSeedOutcome, RoomConfig, StageOutcome, StageStatus,
+    CorrectionDecision, QaSeedDistribution, QaSeedOutcome, RoomConfig, RoomOptimizerEvidence,
+    StageOutcome, StageStatus,
 };
 use std::collections::HashMap;
 use std::path::Path;
@@ -51,6 +52,20 @@ where
     })
 }
 
+/// Sum the recorded evaluation counts of every optimizer run. Returns
+/// `None` when evidence is absent, empty, or any run omitted its count, so
+/// an unknown total is never presented as a partial sum.
+fn total_optimizer_evaluations(evidence: Option<&RoomOptimizerEvidence>) -> Option<usize> {
+    let evidence = evidence?;
+    let mut total = 0_usize;
+    let mut any_run = false;
+    for run in evidence.runs_by_channel.values().flatten() {
+        total = total.checked_add(run.evaluation_count?)?;
+        any_run = true;
+    }
+    any_run.then_some(total)
+}
+
 fn select_median_seed_recording<F, E>(
     config: &RoomConfig,
     mut run: F,
@@ -66,7 +81,12 @@ where
     for seed in qa_seed_values(config) {
         let mut seeded = config.clone();
         seeded.optimizer.seed = Some(seed);
-        let result = match run(&seeded) {
+        // Time every seed attempt, rejected and failed ones included: cost
+        // histograms split by outcome need the runs that delivered nothing.
+        let seed_started = std::time::Instant::now();
+        let run_outcome = run(&seeded);
+        let elapsed_millis = u64::try_from(seed_started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let result = match run_outcome {
             Ok(result) => result,
             Err(error) => {
                 let message = format!("{error:#}");
@@ -77,7 +97,9 @@ where
                 let repeated = errors
                     .iter()
                     .any(|entry| entry["error"].as_str() == Some(message.as_str()));
-                errors.push(serde_json::json!({"seed": seed, "error": message}));
+                errors.push(serde_json::json!({
+                    "seed": seed, "error": message, "elapsed_millis": elapsed_millis,
+                }));
                 if repeated {
                     skipped_remaining = true;
                     break;
@@ -88,6 +110,7 @@ where
         if !result.combined_pre_score.is_finite() || !result.combined_post_score.is_finite() {
             errors.push(serde_json::json!({
                 "seed": seed, "error": "non-finite pre/post score",
+                "elapsed_millis": elapsed_millis,
                 "acceptance": result.metadata.correction_acceptance,
                 "optimizer_evidence": result.metadata.optimizer_evidence,
                 "stage_outcomes": result.metadata.stage_outcomes,
@@ -146,10 +169,14 @@ where
                 .stage_outcomes
                 .iter()
                 .any(|s| s.status == StageStatus::Failed);
+        let optimizer_evaluations =
+            total_optimizer_evaluations(result.metadata.optimizer_evidence.as_ref());
         scores.push(QaSeedOutcome {
             seed,
             pre_score: result.combined_pre_score,
             post_score: result.combined_post_score,
+            elapsed_millis: Some(elapsed_millis),
+            optimizer_evaluations,
             accepted_useful: safe_output
                 && accepted
                 && result.combined_pre_score - result.combined_post_score
@@ -537,6 +564,58 @@ mod tests {
             }))
             .unwrap(),
         }
+    }
+
+    fn evidence_with_counts(counts: &[Option<usize>]) -> RoomOptimizerEvidence {
+        let runs: Vec<_> = counts
+            .iter()
+            .map(|count| {
+                serde_json::json!({
+                    "algorithm": "injected", "termination": "converged",
+                    "converged": true, "best_effort": false, "status": "ok",
+                    "evaluation_count": count, "evaluation_limit": 100,
+                    "max_constraint_violation": 0.0, "confidence": "high",
+                })
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "policy_version": "test", "confidence": "high",
+            "runs_by_channel": {"L": runs},
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn seed_outcomes_record_elapsed_and_evaluation_totals() {
+        // Complete counts sum across channels/runs.
+        assert_eq!(
+            total_optimizer_evaluations(Some(&evidence_with_counts(&[Some(120), Some(30)]))),
+            Some(150)
+        );
+        // One unrecorded count makes the total unknown, not partial.
+        assert_eq!(
+            total_optimizer_evaluations(Some(&evidence_with_counts(&[Some(120), None]))),
+            None
+        );
+        assert_eq!(total_optimizer_evaluations(None), None);
+
+        // The seed-selection loop stamps elapsed time on every outcome.
+        let config = RoomConfig::default();
+        let (_, scores) =
+            super::select_median_seed_recording(&config, |_| Ok(seed_fixture(1.0)), |_| Ok(()))
+                .unwrap();
+        assert_eq!(scores.len(), 5);
+        assert!(
+            scores
+                .iter()
+                .all(|outcome| outcome.elapsed_millis.is_some())
+        );
+        assert!(
+            scores
+                .iter()
+                .all(|outcome| outcome.optimizer_evaluations.is_none()),
+            "fixture carries no optimizer evidence, so totals stay unknown"
+        );
     }
 
     #[test]

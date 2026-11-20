@@ -288,20 +288,27 @@ pub(in super::super) fn apply_phase_correction(
         sample_rate,
     );
     if let Some(out_dir) = output_dir {
-        let reserved = autoeq_artifacts::roomeq::reserve_convolution_artifact_path(
+        let mut reserved = match autoeq_artifacts::roomeq::reserve_convolution_artifact(
             out_dir,
             name,
             autoeq_artifacts::roomeq::ConvolutionArtifactKind::PhaseCorrection,
             sample_rate,
-        );
-        filename = reserved.0;
-        let wav_path = reserved.1;
+        ) {
+            Ok(reserved) => reserved,
+            Err(e) => {
+                warn!("Failed to reserve phase correction FIR for {}: {}", name, e);
+                return phase_refusal(name, gate, "phase_artifact_write_failed");
+            }
+        };
+        filename = reserved.filename().to_string();
+        let wav_path = reserved.path().to_path_buf();
         if let Err(e) =
             math_audio_iir_fir::save_fir_to_wav(&phase_fir, sample_rate as u32, &wav_path)
         {
             warn!("Failed to save phase correction FIR for {}: {}", name, e);
             return phase_refusal(name, gate, "phase_artifact_write_failed");
         } else {
+            reserved.mark_persisted();
             info!("  Saved phase correction FIR to {}", wav_path.display());
         }
     }

@@ -1,7 +1,7 @@
 [package]
 publish = false
 name = "autoeq-qa"
-version = "0.5.2"
+version = "0.5.5"
 edition = "2024"
 description = "Wolfram Engine cross-validation for AutoEQ / RoomEQ (oracles, goldens, comparison tests)"
 license = "GPL-3.0-or-later"
@@ -76,6 +76,7 @@ autoeq-fir = { workspace = true }
 autoeq-plot = { workspace = true }
 autoeq-measurements = { workspace = true }
 autoeq-optim = { workspace = true }
+autoeq-optim-types = { workspace = true }
 autoeq-workflow = { workspace = true }
 autoeq-cli = { workspace = true }
 roomeq-model = { workspace = true }

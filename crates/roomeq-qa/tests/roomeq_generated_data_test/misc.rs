@@ -25,45 +25,174 @@ pub(super) fn is_bass_or_multi_sub_scenario(scenario_name: &str) -> bool {
         || scenario_name.contains("multi_sub")
 }
 
-/// Compute RMS and max dB difference between two curves in a frequency range
+/// Difference statistics over the common supported band of two curves.
+pub(super) struct CurveDiffStats {
+    pub(super) rms_db: f64,
+    pub(super) max_db: f64,
+    pub(super) freq_at_max_hz: f64,
+    pub(super) compared_points: usize,
+    pub(super) points_in_requested_band: usize,
+    pub(super) coverage_fraction: f64,
+    pub(super) common_lo_hz: f64,
+    pub(super) common_hi_hz: f64,
+}
+
+fn valid_curve(curve: &autoeq_core::Curve) -> bool {
+    !curve.freq.is_empty()
+        && curve.freq.len() == curve.spl.len()
+        && curve
+            .freq
+            .iter()
+            .zip(curve.spl.iter())
+            .all(|(f, s)| f.is_finite() && *f > 0.0 && s.is_finite())
+        && curve
+            .freq
+            .as_slice()
+            .is_some_and(|freq| freq.windows(2).all(|pair| pair[0] < pair[1]))
+}
+
+/// Log-frequency linear interpolation of `curve` at `f`; caller guarantees
+/// `f` lies within the curve support (no extrapolation).
+fn interpolate_log(curve: &autoeq_core::Curve, f: f64) -> f64 {
+    let freq = curve.freq.as_slice().expect("contiguous frequency grid");
+    let upper = freq.partition_point(|&edge| edge < f);
+    if upper == 0 {
+        return curve.spl[0];
+    }
+    if upper >= freq.len() {
+        return curve.spl[freq.len() - 1];
+    }
+    let (f0, f1) = (freq[upper - 1], freq[upper]);
+    let t = (f.ln() - f0.ln()) / (f1.ln() - f0.ln());
+    curve.spl[upper - 1] + t * (curve.spl[upper] - curve.spl[upper - 1])
+}
+
+/// RMS/max dB difference of `curve_a` against `curve_b` aligned by
+/// log-frequency interpolation onto A's points inside the common support
+/// of both curves and the requested band. Returns `None` when there is
+/// nothing to compare (invalid curves, empty requested band, or disjoint
+/// support) — an empty comparison is a refusal, never perfect agreement.
 pub(super) fn curve_diff_stats(
     curve_a: &autoeq_core::Curve,
     curve_b: &autoeq_core::Curve,
     freq_lo: f64,
     freq_hi: f64,
-) -> (f64, f64, f64) {
-    // (rms_diff, max_diff, freq_at_max)
+) -> Option<CurveDiffStats> {
+    if !valid_curve(curve_a) || !valid_curve(curve_b) || !(freq_lo < freq_hi) {
+        return None;
+    }
+    let common_lo = freq_lo.max(curve_a.freq[0]).max(curve_b.freq[0]);
+    let common_hi = freq_hi
+        .min(curve_a.freq[curve_a.freq.len() - 1])
+        .min(curve_b.freq[curve_b.freq.len() - 1]);
+    if !(common_lo <= common_hi) {
+        return None;
+    }
     let mut sum_sq = 0.0;
-    let mut count = 0usize;
+    let mut compared = 0usize;
+    let mut in_band = 0usize;
     let mut max_diff: f64 = 0.0;
     let mut freq_at_max: f64 = 0.0;
-
     for k in 0..curve_a.freq.len() {
         let f = curve_a.freq[k];
         if f < freq_lo || f > freq_hi {
             continue;
         }
-        if let Some(idx_b) = curve_b
-            .freq
-            .iter()
-            .position(|&fb| fb >= f * 0.95 && fb <= f * 1.05)
-        {
-            let diff = (curve_a.spl[k] - curve_b.spl[idx_b]).abs();
-            sum_sq += diff * diff;
-            count += 1;
-            if diff > max_diff {
-                max_diff = diff;
-                freq_at_max = f;
-            }
+        in_band += 1;
+        if f < common_lo || f > common_hi {
+            continue;
+        }
+        let diff = (curve_a.spl[k] - interpolate_log(curve_b, f)).abs();
+        sum_sq += diff * diff;
+        compared += 1;
+        if diff > max_diff {
+            max_diff = diff;
+            freq_at_max = f;
+        }
+    }
+    if compared == 0 || in_band == 0 {
+        return None;
+    }
+    Some(CurveDiffStats {
+        rms_db: (sum_sq / compared as f64).sqrt(),
+        max_db: max_diff,
+        freq_at_max_hz: freq_at_max,
+        compared_points: compared,
+        points_in_requested_band: in_band,
+        coverage_fraction: compared as f64 / in_band as f64,
+        common_lo_hz: common_lo,
+        common_hi_hz: common_hi,
+    })
+}
+
+#[cfg(test)]
+mod curve_diff_tests {
+    use super::*;
+    use ndarray::Array1;
+
+    fn curve(freq: Vec<f64>, spl: Vec<f64>) -> autoeq_core::Curve {
+        autoeq_core::Curve {
+            freq: Array1::from_vec(freq),
+            spl: Array1::from_vec(spl),
+            ..Default::default()
         }
     }
 
-    let rms = if count > 0 {
-        (sum_sq / count as f64).sqrt()
-    } else {
-        0.0
-    };
-    (rms, max_diff, freq_at_max)
+    fn steep(n: usize, scale: f64) -> autoeq_core::Curve {
+        let freq: Vec<f64> = (0..n)
+            .map(|i| 100.0 * 2.0_f64.powf(i as f64 / 24.0) * scale)
+            .collect();
+        // Same underlying analytic curve regardless of grid shift.
+        let spl: Vec<f64> = freq.iter().map(|f| 30.0 * (f / 100.0).log2()).collect();
+        curve(freq, spl)
+    }
+
+    #[test]
+    fn steep_identical_curves_agree() {
+        let a = steep(49, 1.0);
+        let stats = curve_diff_stats(&a, &a.clone(), 100.0, 400.0).expect("overlap");
+        assert!(stats.rms_db < 1e-9, "rms {}", stats.rms_db);
+        assert!(stats.max_db < 1e-9);
+        assert_eq!(stats.coverage_fraction, 1.0);
+    }
+
+    #[test]
+    fn shifted_grids_align_by_interpolation() {
+        let a = steep(49, 1.0);
+        let b = steep(49, 1.02);
+        let stats = curve_diff_stats(&a, &b, 100.0, 400.0).expect("overlap");
+        assert!(stats.rms_db < 0.05, "rms {}", stats.rms_db);
+        assert!(stats.compared_points > 0);
+        assert!(stats.coverage_fraction < 1.0, "edges outside B support");
+        assert!((stats.common_lo_hz - 102.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn constant_offset_is_measured_exactly() {
+        let a = steep(25, 1.0);
+        let mut b = steep(25, 1.03);
+        b.spl.mapv_inplace(|v| v + 2.0);
+        let stats = curve_diff_stats(&a, &b, 110.0, 390.0).expect("overlap");
+        assert!((stats.rms_db - 2.0).abs() < 0.05, "rms {}", stats.rms_db);
+        assert!((stats.max_db - 2.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn disjoint_bands_refuse_instead_of_perfect_agreement() {
+        let a = curve(vec![20.0, 50.0, 100.0], vec![80.0, 81.0, 82.0]);
+        let b = curve(vec![200.0, 300.0, 500.0], vec![80.0, 81.0, 82.0]);
+        assert!(curve_diff_stats(&a, &b, 20.0, 500.0).is_none());
+    }
+
+    #[test]
+    fn empty_and_degenerate_inputs_refuse_without_panic() {
+        let empty = curve(vec![], vec![]);
+        let a = steep(5, 1.0);
+        assert!(curve_diff_stats(&empty, &a, 100.0, 400.0).is_none());
+        assert!(curve_diff_stats(&a, &a, 400.0, 100.0).is_none());
+        let single = curve(vec![100.0], vec![80.0]);
+        assert!(curve_diff_stats(&single, &single.clone(), 50.0, 200.0).is_some());
+    }
 }
 
 /// Verify that MixedPhase mode exercises the full pipeline (decompose_phase + FIR)

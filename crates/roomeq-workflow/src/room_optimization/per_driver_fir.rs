@@ -260,16 +260,23 @@ pub(super) fn generate_recorded(
         fs,
     )
     .map_err(invalid)?;
-    // Stage all artifact writes before mutating the deployed chain.
+    // Stage all artifact writes before mutating the deployed chain. Every
+    // reservation stays unpersisted until all drivers are written, so a
+    // failed write drops the whole batch's files with the reservations.
     let mut plugins = Vec::new();
+    let mut reservations = Vec::new();
     for (driver, taps) in drivers.iter().zip(&designed.coefficients) {
         let name = format!("{}_driver_{}_{}", chain.channel, driver.index, driver.name);
-        let (filename, path) = autoeq_artifacts::roomeq::reserve_convolution_artifact_path(
+        let reservation = autoeq_artifacts::roomeq::reserve_convolution_artifact(
             dir,
             &name,
             autoeq_artifacts::roomeq::ConvolutionArtifactKind::Fir,
             fs,
-        );
+        )
+        .map_err(|e| invalid(format!("failed to reserve physical FIR for '{name}': {e}")))?;
+        let filename = reservation.filename().to_string();
+        let path = reservation.path().to_path_buf();
+        reservations.push(reservation);
         math_audio_iir_fir::save_fir_to_wav(taps, fs as u32, &path).map_err(|e| {
             invalid(format!(
                 "failed to write physical FIR '{}': {e}",
@@ -293,6 +300,9 @@ pub(super) fn generate_recorded(
                 .push(format!("phase-fir-driver:{}:{filename}", driver.index));
         }
         plugins.push(plugin);
+    }
+    for reservation in &mut reservations {
+        reservation.mark_persisted();
     }
     for decision in &mut decisions {
         decision.status = if designed.selected_phase_strength > 0.0 {

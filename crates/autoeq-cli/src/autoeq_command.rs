@@ -83,6 +83,9 @@ pub async fn run_command() -> Result<()> {
 
     // Apply preset (if specified) before processing other flags
     args.apply_preset();
+    if let Some(summary) = args.resolved_search_budget_summary() {
+        log::info!("{summary}");
+    }
 
     // Check if user wants to see algorithm list
     if args.algo_list {
@@ -402,7 +405,10 @@ fn cli_checkpoint_callback(
         let state = autoeq::workflow::resume::OptimizerState::from_candidate(
             &finalized.params,
             finalized.loss,
-            update.iteration.min(identity.budget),
+            update
+                .evaluations_started
+                .unwrap_or(update.generation)
+                .min(identity.budget),
             identity.budget,
             false,
             identity.seed,

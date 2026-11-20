@@ -114,9 +114,80 @@ pub fn erb_rate_weighted_rms(frequencies: &Array1<f64>, values: &[f64]) -> Optio
         .then(|| (weighted_square_sum / total_weight).sqrt())
 }
 
+/// Weighted percentile on the ERB-rate axis.
+///
+/// Convention (shared with RoomEQ acceptance reporting): values are
+/// sorted ascending, ERB cell weights accumulate in that order, and the
+/// result is the first value whose cumulative weight reaches
+/// `quantile * total_weight`. Returns `None` for the same invalid inputs
+/// as [`erb_rate_weighted_rms`], for a non-finite quantile, or when no
+/// finite value carries positive weight.
+pub fn erb_rate_weighted_percentile(
+    frequencies: &Array1<f64>,
+    values: &[f64],
+    quantile: f64,
+) -> Option<f64> {
+    if frequencies.len() != values.len() || values.is_empty() || !quantile.is_finite() {
+        return None;
+    }
+    let weights = try_erb_rate_cell_widths(frequencies)?;
+    let mut pairs: Vec<(f64, f64)> = values
+        .iter()
+        .copied()
+        .zip(weights.iter().copied())
+        .filter(|(value, weight)| value.is_finite() && weight.is_finite() && *weight > 0.0)
+        .collect();
+    if pairs.is_empty() {
+        return None;
+    }
+    pairs.sort_by(|left, right| {
+        left.0
+            .partial_cmp(&right.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let total: f64 = pairs.iter().map(|(_, weight)| *weight).sum();
+    if !total.is_finite() || total <= 0.0 {
+        return None;
+    }
+    let target = quantile.clamp(0.0, 1.0) * total;
+    let mut accumulated = 0.0;
+    for (value, weight) in &pairs {
+        accumulated += *weight;
+        if accumulated >= target {
+            return Some(*value);
+        }
+    }
+    pairs.last().map(|(value, _)| *value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn erb_percentile_uses_cumulative_cell_weights() {
+        let freqs = Array1::from(vec![100.0, 200.0, 400.0, 800.0]);
+        // Constant values: every quantile is the constant.
+        assert_eq!(
+            erb_rate_weighted_percentile(&freqs, &[3.5, 3.5, 3.5, 3.5], 0.95),
+            Some(3.5)
+        );
+        // p95 reaches the largest value; median stays in the bulk.
+        let values = [0.0, 0.0, 0.0, 12.0];
+        assert_eq!(
+            erb_rate_weighted_percentile(&freqs, &values, 0.5),
+            Some(0.0)
+        );
+        assert_eq!(
+            erb_rate_weighted_percentile(&freqs, &values, 0.95),
+            Some(12.0)
+        );
+        assert_eq!(
+            erb_rate_weighted_percentile(&freqs, &values, f64::NAN),
+            None
+        );
+        assert_eq!(erb_rate_weighted_percentile(&freqs, &[], 0.95), None);
+    }
 
     #[test]
     fn adjacent_float_frequencies_retain_erb_quadrature() {

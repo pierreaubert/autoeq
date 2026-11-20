@@ -455,7 +455,7 @@ mod tests {
         };
         let config = OptimizerConfig {
             algorithm: "autoeq:de".to_string(),
-            max_iter: 12,
+            max_iter: 100,
             population: 8,
             refine: false,
             min_freq: 20.0,

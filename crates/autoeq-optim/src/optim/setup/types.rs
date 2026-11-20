@@ -4,10 +4,22 @@ use crate::iir::Biquad;
 /// Progress update sent to callback during optimization
 #[derive(Debug, Clone)]
 pub struct ProgressUpdate {
-    /// Current iteration number
+    /// Current DE generation (kept under the historical name; this is
+    /// generations, not candidate evaluations — see `generation`).
     pub iteration: usize,
-    /// Total expected iterations (maxeval)
+    /// Evaluation budget this update was historically compared against.
+    /// Kept for compatibility; prefer `evaluation_budget`.
     pub max_iterations: usize,
+    /// Current generation (same value as `iteration`, correctly named).
+    pub generation: usize,
+    /// Generation limit when the backend reported one.
+    pub max_generations: Option<usize>,
+    /// Search evaluations admitted so far, when a run control reported
+    /// them. Distinct from `generation`: one generation scores a whole
+    /// population.
+    pub evaluations_started: Option<usize>,
+    /// Advertised search evaluation budget.
+    pub evaluation_budget: usize,
     /// Current loss/objective value (lower is better)
     pub loss: f64,
     /// Optional score value (higher is better, e.g., Harman speaker score)
@@ -28,7 +40,7 @@ pub struct ProgressUpdate {
 pub struct OptimizationOutput {
     /// Raw filter parameters
     pub params: Vec<f64>,
-    /// Optimization history: (iteration, loss)
+    /// Optimization history: (generation, loss)
     pub history: Vec<(usize, f64)>,
     /// Serializable optimizer settings and outcome for provenance ledgers.
     pub optimization_run: OptimizationRunDescriptor,

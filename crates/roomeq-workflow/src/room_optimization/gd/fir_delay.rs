@@ -78,12 +78,17 @@ pub(super) fn apply_phase_linear_delay_target(
             combined.as_ref().unwrap_or(&kernel.coefficients)
         }
         .clone();
-        let (filename, path) = autoeq_artifacts::roomeq::reserve_convolution_artifact_path(
+        // Claim each destination atomically while preparing the batch:
+        // two channels whose names sanitize alike must not be handed the
+        // same not-yet-written path.
+        let reservation = autoeq_artifacts::roomeq::reserve_convolution_artifact(
             directory,
             &name,
             autoeq_artifacts::roomeq::ConvolutionArtifactKind::Fir,
             sample_rate,
-        );
+        )
+        .map_err(|error| format!("cannot reserve GD FIR for '{name}': {error}"))?;
+        let filename = reservation.filename().to_string();
         let mut plugin = tag_group_delay_plugin(
             roomeq_engine::output::create_convolution_plugin(&filename),
             "group_delay_phase_linear",
@@ -100,16 +105,26 @@ pub(super) fn apply_phase_linear_delay_target(
             combined,
             existing_convolution,
             plugin,
-            path,
+            reservation,
             payload,
             inverted,
         ));
     }
     // Fresh sidecars leave the previous serialized artifact intact if any
-    // write fails. No chain or reported response changes until all writes pass.
-    for (_, _, _, _, _, path, payload, _) in &prepared {
-        math_audio_iir_fir::save_fir_to_wav(payload, sample_rate as u32, path)
-            .map_err(|error| format!("cannot write GD FIR '{}': {error}", path.display()))?;
+    // write fails: unpersisted reservations remove their placeholder or
+    // partial WAV on drop. No chain or reported response changes until all
+    // writes pass, and only then is any reservation marked persisted.
+    for (_, _, _, _, _, reservation, payload, _) in &prepared {
+        math_audio_iir_fir::save_fir_to_wav(payload, sample_rate as u32, reservation.path())
+            .map_err(|error| {
+                format!(
+                    "cannot write GD FIR '{}': {error}",
+                    reservation.path().display()
+                )
+            })?;
+    }
+    for (_, _, _, _, _, reservation, _, _) in &mut prepared {
+        reservation.mark_persisted();
     }
     let mut applied = Vec::new();
     for (name, kernel, combined, existing_convolution, plugin, _, _, inverted) in prepared {

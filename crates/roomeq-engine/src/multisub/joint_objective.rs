@@ -1168,7 +1168,7 @@ mod tests {
             min_freq: 30.0,
             max_freq: 120.0,
             algorithm: "autoeq:de".to_string(),
-            max_iter: 20,
+            max_iter: 100,
             population: 10,
             seed: Some(7),
             min_db: -12.0,

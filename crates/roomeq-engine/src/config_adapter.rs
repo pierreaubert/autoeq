@@ -134,6 +134,9 @@ impl OptimizerConfigExt for OptimizerConfig {
             algo: self.algorithm.clone(),
             population: self.population,
             maxeval: self.max_iter,
+            search_budget: self.resolved_search_budget(),
+            de_seed_quota: 1,
+            plateau_window: None,
             refine: self.refine,
             local_algo: self.local_algo.clone(),
             bo_initial_samples: self.bo_initial_samples.unwrap_or(0),
@@ -265,6 +268,18 @@ pub fn to_optimizer_multi_measurement(
 mod tests {
     use super::*;
     use roomeq_model::{RoomDimensions, SchroederSplitConfig, SmoothnessPenaltyConfigSerde};
+
+    #[test]
+    fn adapter_publishes_resolved_search_budget_from_legacy_fields() {
+        let config = OptimizerConfig::default();
+        let params = config.to_optim_params(48_000.0);
+        let resolved = params.search_budget.expect("resolved budget published");
+        assert_eq!(resolved.policy.search_evaluations.get(), config.max_iter);
+        assert_eq!(resolved.policy.rel_tolerance, config.tolerance);
+        assert_eq!(resolved.policy.abs_tolerance, config.atolerance);
+        assert_eq!(format!("{:?}", resolved.policy.scope), "Channel");
+        assert_eq!(resolved, config.resolved_search_budget().expect("resolves"));
+    }
 
     #[test]
     fn spatial_robustness_maps_to_direct_per_seat_variance_risk() {

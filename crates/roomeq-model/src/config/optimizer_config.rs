@@ -142,10 +142,16 @@ pub struct OptimizerConfig {
     /// Maximum number of PEQ filters per channel
     #[serde(default = "default_num_filters")]
     pub num_filters: usize,
-    /// Minimum loss improvement to justify adding another filter
+    /// Minimum loss improvement to justify adding another filter, in
+    /// units of the resolved `loss_type` scalar loss (flat/score/epa
+    /// scales differ) — not dB, and distinct from the per-bin dB
+    /// deadband in `audibility_deadband` and from any plateau-over-work
+    /// stopping threshold. `0.0` disables the growth stop.
     #[serde(default = "default_min_filter_improvement")]
     pub min_filter_improvement: f64,
-    /// Backward elimination threshold
+    /// Backward elimination threshold, in the same resolved scalar-loss
+    /// units as [`Self::min_filter_improvement`]. `0.0` disables
+    /// elimination.
     #[serde(default = "default_elimination_threshold")]
     pub elimination_threshold: f64,
     /// Minimum Q factor
@@ -186,6 +192,12 @@ pub struct OptimizerConfig {
     /// Baseline and selected-candidate validation scores are counted separately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bass_management_evaluation_limit: Option<std::num::NonZeroUsize>,
+    /// Optional explicit versioned search budget. When set, it takes
+    /// precedence over the legacy `max_iter`/tolerance/seed fields for
+    /// budget reporting and enforcement (conflicts are rejected); when
+    /// absent, the legacy fields resolve to the same effective budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_budget: Option<autoeq_optim_types::SearchBudgetPolicy>,
     /// Population size for population-based optimizers
     #[serde(default = "default_population")]
     pub population: usize,
@@ -387,6 +399,7 @@ impl Default for OptimizerConfig {
             time_budget_seconds: None,
             joint_sub_evaluation_limit: None,
             bass_management_evaluation_limit: None,
+            search_budget: None,
             population: default_population(),
             peq_model: default_peq_model(),
             processing_mode: ProcessingMode::LowLatency,
@@ -445,6 +458,37 @@ impl Default for OptimizerConfig {
 }
 
 impl OptimizerConfig {
+    /// Resolve the explicit per-channel search budget in effect.
+    ///
+    /// An explicit `search_budget` policy wins; otherwise the legacy
+    /// fields resolve verbatim (`max_iter`, tolerances, seed, and
+    /// `time_budget_seconds` as the latency budget). Returns `None`
+    /// only when the effective search allowance is zero.
+    pub fn resolved_search_budget(&self) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+        let policy = match &self.search_budget {
+            Some(policy) => policy.clone(),
+            None => {
+                let mut policy = autoeq_optim_types::SearchBudgetPolicy::from_legacy(
+                    autoeq_optim_types::SearchBudgetScope::Channel,
+                    self.max_iter,
+                    self.tolerance,
+                    self.atolerance,
+                    self.seed,
+                )?;
+                policy.latency_budget_ms = self
+                    .time_budget_seconds
+                    .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+                    .map(|seconds| (seconds * 1000.0).round() as u64);
+                policy
+            }
+        };
+        Some(autoeq_optim_types::ResolvedSearchBudget {
+            resolved_seed: policy.seed.or(self.seed),
+            policy,
+            stop_units: None,
+        })
+    }
+
     /// Return the configured active-correction band, or the legacy optimizer
     /// band when no explicit policy is selected.
     pub fn active_correction_band(&self) -> [f64; 2] {

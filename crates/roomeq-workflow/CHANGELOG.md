@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.5.38
+
+- Finalization enumerates each exact trial parameter set once
+  (stable dedup) and reports enumerated/duplicate/evaluated counts in
+  the selection stage advisories. Deadband-only configs now produce
+  a perceptual policy report with resolved filter thresholds.
+
+## 0.5.37
+
+- Every convolution sidecar writer (channel processing, GD phase-linear batch,
+  phase post/apply, per-driver FIR) now holds an owned atomic artifact
+  reservation from claim to successful write: channels whose names sanitize
+  alike can no longer share a WAV destination, failed writes drop their files
+  instead of leaking partials, and the GD batch marks reservations persisted
+  only after every write passes. `persist_convolution_sidecar` takes
+  `&mut ReservedConvolutionSidecar`.
+
 - CTC runs with room-seat captures now go through ordinary final
   selection: finalization, seat replay, and the configured-reference
   comparison no longer refuse or void their evidence solely because a

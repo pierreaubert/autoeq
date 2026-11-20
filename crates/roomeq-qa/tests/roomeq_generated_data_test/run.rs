@@ -75,6 +75,7 @@ fn optimize_median_seed(
 
     let base_seed = config.optimizer.seed.unwrap_or(42);
     let mut results = Vec::with_capacity(QA_SEED_OFFSETS.len());
+    let mut seed_telemetry: Vec<String> = Vec::with_capacity(QA_SEED_OFFSETS.len());
     for offset in QA_SEED_OFFSETS {
         let seed = base_seed.wrapping_add(offset);
         let mut seeded_config = config.clone();
@@ -85,12 +86,41 @@ fn optimize_median_seed(
                 panic!("Failed to create {context} seed output directory: {error}")
             });
         }
+        let seed_started = std::time::Instant::now();
         let result = optimize_room(&seeded_config, 48_000.0, None, seed_output_dir.as_deref())
             .unwrap_or_else(|error| panic!("Optimization failed {context} seed={seed}: {error}"));
+        let elapsed_millis = seed_started.elapsed().as_millis();
+        // Safety invariants hold for every seed, not only the median: both
+        // scores finite, and the per-seed time, evaluation total, and
+        // delivered decision stay visible next to its score below.
         assert!(
-            result.combined_post_score.is_finite(),
-            "{context} seed={seed} produced a non-finite post score"
+            result.combined_pre_score.is_finite() && result.combined_post_score.is_finite(),
+            "{context} seed={seed} produced a non-finite pre/post score"
         );
+        let evaluations = result
+            .metadata
+            .optimizer_evidence
+            .as_ref()
+            .and_then(|evidence| {
+                let mut total = 0_usize;
+                let mut any_run = false;
+                for run in evidence.runs_by_channel.values().flatten() {
+                    total = total.checked_add(run.evaluation_count?)?;
+                    any_run = true;
+                }
+                any_run.then_some(total)
+            });
+        let decision = result
+            .metadata
+            .correction_acceptance
+            .as_ref()
+            .map_or("unreported".to_string(), |report| {
+                format!("{:?}", report.decision)
+            });
+        seed_telemetry.push(format!(
+            "{seed}:elapsed_ms={elapsed_millis},evaluations={},decision={decision}",
+            evaluations.map_or("unknown".to_string(), |count| count.to_string())
+        ));
         results.push((seed, result));
     }
     results.sort_by(|left, right| {
@@ -113,9 +143,10 @@ fn optimize_median_seed(
         .join(",");
     let selected_index = results.len() / 2;
     println!(
-        "{context}: selected median seed {}, min={min_score:.6}, max={max_score:.6}, spread={:.6}, scores=[{details}]",
+        "{context}: selected median seed {}, min={min_score:.6}, max={max_score:.6}, spread={:.6}, scores=[{details}], telemetry=[{}]",
         results[selected_index].0,
-        max_score - min_score
+        max_score - min_score,
+        seed_telemetry.join("; ")
     );
     results.swap_remove(selected_index).1
 }
@@ -517,14 +548,18 @@ fn run_multimode_comparison(scenario_name: &str) {
                 let curve_a = &res_a.channel_results[ch_name].final_curve;
                 let curve_b = &res_b.channel_results[ch_name].final_curve;
 
-                // Use the optimization frequency range from the config
-                let freq_lo = 20.0_f64.max(curve_a.freq[0]).max(curve_b.freq[0]);
-                let freq_hi = 500.0_f64
-                    .min(curve_a.freq[curve_a.freq.len() - 1])
-                    .min(curve_b.freq[curve_b.freq.len() - 1]);
-
+                // Requested band is the optimization range; alignment and
+                // common-support handling live in curve_diff_stats.
+                let (freq_lo, freq_hi) = (20.0_f64, 500.0_f64);
+                let Some(stats) = curve_diff_stats(curve_a, curve_b, freq_lo, freq_hi) else {
+                    failures.push(format!(
+                        "{scenario_name}/{ch_name}: no common supported frequencies for \
+                         {name_a} vs {name_b} in [{freq_lo}, {freq_hi}] Hz"
+                    ));
+                    continue;
+                };
                 let (rms_diff, max_diff, freq_at_max) =
-                    curve_diff_stats(curve_a, curve_b, freq_lo, freq_hi);
+                    (stats.rms_db, stats.max_db, stats.freq_at_max_hz);
 
                 let peak_tag = if max_diff < CROSS_MODE_FR_PEAK_WARN_DB {
                     "OK"
@@ -538,7 +573,12 @@ fn run_multimode_comparison(scenario_name: &str) {
                 };
 
                 println!(
-                    "    {ch_name:8} {name_a:12} vs {name_b:12}: peak={max_diff:.1}dB @{freq_at_max:.0}Hz [{peak_tag}]  rms={rms_diff:.2}dB [{rms_status}]",
+                    "    {ch_name:8} {name_a:12} vs {name_b:12}: peak={max_diff:.1}dB @{freq_at_max:.0}Hz [{peak_tag}]  rms={rms_diff:.2}dB [{rms_status}]  compared={}/{} coverage={:.2} band=[{:.0},{:.0}]Hz",
+                    stats.compared_points,
+                    stats.points_in_requested_band,
+                    stats.coverage_fraction,
+                    stats.common_lo_hz,
+                    stats.common_hi_hz,
                 );
 
                 // Peak diff is diagnostic only — room modes cause fundamental disagreement

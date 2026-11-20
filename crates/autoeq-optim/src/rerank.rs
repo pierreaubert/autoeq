@@ -73,6 +73,10 @@ pub struct ShortlistCandidate {
     /// Optimizer seed behind the nomination, when applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<u64>,
+    /// Detailed physical evaluation at nomination, when assessed.
+    /// Carry-only: reranking still orders by the evaluator score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evaluation: Option<autoeq_objective::optim::ObjectiveEvaluation>,
 }
 
 /// Bounded shortlist with its provenance.
@@ -737,6 +741,7 @@ mod rerank_tests {
             source,
             loss_pin: pin(),
             seed: Some(11),
+            evaluation: None,
         }
     }
 

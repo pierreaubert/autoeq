@@ -348,11 +348,18 @@ impl ControlledOptimization {
             .runs
             .iter()
             .map(|run| {
+                let stage_admitted = run
+                    .stage_snapshot
+                    .map_or(run.snapshot.evaluations_started, |stage| {
+                        stage.evaluations_started
+                    });
                 format!(
-                    "{} termination={:?} admitted={} budget={} status={:?}",
+                    "{} termination={:?} stage_admitted={} root_admitted={} validation={} budget={} status={:?}",
                     run.evidence.algorithm,
                     run.evidence.termination,
+                    stage_admitted,
                     run.snapshot.evaluations_started,
+                    run.snapshot.validation_evaluations_started,
                     run.snapshot.evaluation_budget,
                     run.evidence.status
                 )
@@ -386,7 +393,34 @@ fn optimize_with_controlled_stages(
     );
     let mut runs = Vec::with_capacity(2);
 
-    let mut global = match run_controlled_stage(params, objective_data, &mut parameters, active) {
+    // One shared root allowance for the whole run: enabling refinement
+    // must not double the advertised budget.
+    let root_budget = match NonZeroUsize::new(params.maxeval) {
+        Some(budget) => budget,
+        None => {
+            return ControlledOptimization {
+                parameters,
+                runs,
+                failure: Some("Optimizer evaluation budget must be positive".to_string()),
+            };
+        }
+    };
+    let root = match params
+        .search_budget
+        .as_ref()
+        .and_then(|resolved| resolved.policy.validation_evaluations)
+    {
+        Some(validation) => {
+            autoeq::optim::run_control::OptimizerRunControl::new_with_validation_budget(
+                root_budget,
+                validation,
+            )
+        }
+        None => autoeq::optim::run_control::OptimizerRunControl::new(root_budget),
+    };
+    active.register(root.clone());
+
+    let mut global = match run_controlled_stage(params, objective_data, &mut parameters, &root) {
         Ok(run) => run,
         Err(error) => {
             return ControlledOptimization {
@@ -416,7 +450,7 @@ fn optimize_with_controlled_stages(
         local_params.algo = params.local_algo.clone();
         local_params.refine = false;
         let local =
-            match run_controlled_stage(&local_params, objective_data, &mut parameters, active) {
+            match run_controlled_stage(&local_params, objective_data, &mut parameters, &root) {
                 Ok(run) => run,
                 Err(error) => {
                     return ControlledOptimization {
@@ -427,6 +461,26 @@ fn optimize_with_controlled_stages(
                 }
             };
         let local_objective = local.evidence.objective;
+        // A local stage refused for lack of remaining allowance is a
+        // skip, not a failure: the global candidate stands.
+        if matches!(
+            local.dispatch,
+            autoeq::optim::OptimizerDispatchOutcome::NotStartedBudgetRefusal(_)
+        ) {
+            runs.push(local);
+            let (parameters, _) = autoeq::optim::constraint_envelope::project_gains_onto_envelopes(
+                &before_refine,
+                params.peq_model,
+                objective_data.loss_type,
+                objective_data.max_boost_envelope.as_deref(),
+                objective_data.min_cut_envelope.as_deref(),
+            );
+            return ControlledOptimization {
+                parameters,
+                runs,
+                failure: None,
+            };
+        }
         let local_error = controlled_run_error(&local);
         runs.push(local);
         if let Some(error) = local_error {
@@ -458,9 +512,11 @@ fn optimize_with_controlled_stages(
 }
 
 fn refinement_is_selected(global: Option<f64>, refined: Option<f64>) -> bool {
+    // Strict improvement only: on an exact tie the global chain wins
+    // (simpler provenance, already the selected output).
     refined
         .zip(global)
-        .is_some_and(|(refined, global)| refined <= global)
+        .is_some_and(|(refined, global)| refined < global)
 }
 
 fn select_refined_candidate(
@@ -480,12 +536,13 @@ fn run_controlled_stage(
     params: &autoeq::OptimParams,
     objective_data: &ObjectiveData,
     parameters: &mut [f64],
-    active: &ActiveRunControl,
+    root: &autoeq::optim::run_control::OptimizerRunControl,
 ) -> Result<autoeq::optim::ControlledOptimizerRun, String> {
     let budget = NonZeroUsize::new(params.maxeval)
         .ok_or_else(|| "Optimizer evaluation budget must be positive".to_string())?;
-    let control = autoeq::optim::run_control::OptimizerRunControl::new(budget);
-    active.register(control.clone());
+    // Fresh per-stage counters against the shared root cap: global and
+    // local stages together can never exceed the one advertised budget.
+    let control = root.with_stage_budget(budget);
     let (lower_bounds, upper_bounds) = autoeq::optim::setup::setup_bounds(params);
     Ok(autoeq::optim::optimize_filters_with_run_control_detailed(
         parameters,
@@ -993,7 +1050,7 @@ mod cancellation_tests {
     fn parameter_selection_and_convergence_ownership_agree_on_edge_cases() {
         for (global, local, selected_local) in [
             (Some(1.0), Some(0.5), true),
-            (Some(1.0), Some(1.0), true),
+            (Some(1.0), Some(1.0), false), // exact tie keeps the global chain
             (Some(1.0), Some(2.0), false),
             (None, Some(1.0), false),
             (Some(1.0), None, false),
@@ -1001,7 +1058,7 @@ mod cancellation_tests {
             (Some(1.0), Some(f64::NAN), false),
             (Some(1.0), Some(f64::INFINITY), false),
             (Some(f64::INFINITY), Some(1.0), true),
-            (Some(f64::INFINITY), Some(f64::INFINITY), true),
+            (Some(f64::INFINITY), Some(f64::INFINITY), false),
         ] {
             assert_eq!(super::refinement_is_selected(global, local), selected_local);
             assert_eq!(

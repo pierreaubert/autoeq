@@ -220,10 +220,20 @@ pub fn interpolate_log_space(output_frequencies: &Array1<f64>, curve: &Curve) ->
     let phase = curve.phase.as_ref().map(|phase| {
         interpolate_log_space_values(&output_axis, &input_axis, &unwrap_phase_degrees(phase))
     });
-    let coherence = curve
-        .coherence
-        .as_ref()
-        .map(|values| interpolate_log_space_values(&output_axis, &input_axis, values));
+    // Coherence is measurement evidence, not a response value: bins outside
+    // the measured support get γ² = 0 instead of an extrapolated value, so a
+    // denser or wider grid can never upgrade unmeasured bins.
+    let coherence = curve.coherence.as_ref().map(|values| {
+        let mut interpolated = interpolate_log_space_values(&output_axis, &input_axis, values);
+        if let (Some(&first), Some(&last)) = (curve.freq.first(), curve.freq.last()) {
+            for (index, &frequency) in output_frequencies.iter().enumerate() {
+                if frequency < first || frequency > last {
+                    interpolated[index] = 0.0;
+                }
+            }
+        }
+        interpolated
+    });
     let noise_floor_db = curve
         .noise_floor_db
         .as_ref()
@@ -253,7 +263,16 @@ pub fn create_log_frequency_grid(
     )
 }
 
-/// Interpolate SPL and unwrapped phase on a linear frequency axis.
+/// Interpolate every measured field on a linear frequency axis.
+///
+/// Coherence and the noise floor ride along with SPL and unwrapped phase so
+/// a resample — even onto the identical grid — never erases measurement
+/// evidence. Coherence is evidence rather than a response value: bins
+/// outside the measured support get γ² = 0 instead of a held edge value, so
+/// extrapolation can never upgrade unmeasured bins. The noise floor holds
+/// its nearest edge value outside the support. Derived phase caches
+/// (`min_phase`, `excess_phase`, `excess_delay_ms`) are dropped because they
+/// were computed from the pre-resample samples.
 pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
     debug_assert!(
         curve
@@ -267,11 +286,21 @@ pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
     let mut phase = unwrapped_phase
         .as_ref()
         .map(|_| Array1::zeros(output_frequencies.len()));
+    let mut coherence = curve
+        .coherence
+        .as_ref()
+        .map(|_| Array1::zeros(output_frequencies.len()));
+    let mut noise_floor_db = curve
+        .noise_floor_db
+        .as_ref()
+        .map(|_| Array1::zeros(output_frequencies.len()));
     if curve.freq.is_empty() {
         return Curve {
             freq: output_frequencies.clone(),
             spl,
             phase,
+            coherence,
+            noise_floor_db,
             resolution: Some(curve.retained_resolution()),
             ..Default::default()
         };
@@ -293,15 +322,27 @@ pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
             let fraction = (target - curve.freq[left]) / (curve.freq[right] - curve.freq[left]);
             (left, right, fraction)
         };
-        spl[index] = curve.spl[left] + fraction * (curve.spl[right] - curve.spl[left]);
+        let mix = |values: &Array1<f64>| values[left] + fraction * (values[right] - values[left]);
+        spl[index] = mix(&curve.spl);
         if let (Some(output), Some(input)) = (phase.as_mut(), unwrapped_phase.as_ref()) {
             output[index] = input[left] + fraction * (input[right] - input[left]);
+        }
+        if let (Some(output), Some(input)) = (coherence.as_mut(), curve.coherence.as_ref()) {
+            let supported = target >= curve.freq[0] && target <= curve.freq[curve.freq.len() - 1];
+            output[index] = if supported { mix(input) } else { 0.0 };
+        }
+        if let (Some(output), Some(input)) =
+            (noise_floor_db.as_mut(), curve.noise_floor_db.as_ref())
+        {
+            output[index] = mix(input);
         }
     }
     Curve {
         freq: output_frequencies.clone(),
         spl,
         phase,
+        coherence,
+        noise_floor_db,
         resolution: Some(curve.retained_resolution()),
         ..Default::default()
     }
@@ -966,6 +1007,55 @@ mod tests {
         let sparse_mean = mean_over_log_frequency(&sparse.freq, &sparse.spl, 100.0, 400.0).unwrap();
         let dense_mean = mean_over_log_frequency(&dense.freq, &dense.spl, 100.0, 400.0).unwrap();
         assert!((sparse_mean - dense_mean).abs() < 1e-12);
+    }
+
+    #[test]
+    fn linear_interpolation_preserves_coherence_and_noise_floor() {
+        let mut input = curve(vec![100.0, 200.0, 400.0], vec![0.0, 10.0, 0.0]);
+        input.phase = Some(Array1::from_vec(vec![10.0, 20.0, 30.0]));
+        input.coherence = Some(Array1::from_vec(vec![0.1, 0.2, 0.3]));
+        input.noise_floor_db = Some(Array1::from_vec(vec![20.0, 20.0, 20.0]));
+        input.min_phase = Some(Array1::from_vec(vec![1.0, 2.0, 3.0]));
+
+        // Identity grid: a same-grid resample must be a metadata round trip.
+        let identity = interpolate(&input.freq.clone(), &input);
+        assert_eq!(identity.coherence, input.coherence);
+        assert_eq!(identity.noise_floor_db, input.noise_floor_db);
+        assert!(
+            identity.min_phase.is_none(),
+            "derived caches are invalidated"
+        );
+
+        // Nonuniform grid with a low-coherence bin: evidence rides along,
+        // and bins outside the measured support are not upgraded.
+        let output = interpolate(&Array1::from_vec(vec![50.0, 150.0, 300.0, 800.0]), &input);
+        let coherence = output.coherence.expect("coherence preserved");
+        assert_eq!(coherence[0], 0.0, "below support: no evidence");
+        assert!((coherence[1] - 0.15).abs() < 1e-12);
+        assert!((coherence[2] - 0.25).abs() < 1e-12);
+        assert_eq!(coherence[3], 0.0, "above support: no evidence");
+        assert_eq!(
+            output
+                .noise_floor_db
+                .expect("noise floor preserved")
+                .to_vec(),
+            vec![20.0, 20.0, 20.0, 20.0]
+        );
+    }
+
+    #[test]
+    fn log_interpolation_does_not_extrapolate_coherence_evidence() {
+        let mut input = curve(vec![100.0, 200.0, 400.0], vec![0.0, 10.0, 0.0]);
+        input.coherence = Some(Array1::from_vec(vec![0.1, 0.2, 0.3]));
+        input.noise_floor_db = Some(Array1::from_vec(vec![20.0, 20.0, 20.0]));
+        let identity = interpolate_log_space(&input.freq.clone(), &input);
+        assert_eq!(identity.coherence, input.coherence);
+        assert_eq!(identity.noise_floor_db, input.noise_floor_db);
+        let wide = interpolate_log_space(&Array1::from_vec(vec![50.0, 200.0, 800.0]), &input);
+        let coherence = wide.coherence.expect("coherence preserved");
+        assert_eq!(coherence[0], 0.0);
+        assert!((coherence[1] - 0.2).abs() < 1e-12);
+        assert_eq!(coherence[2], 0.0);
     }
 
     #[test]

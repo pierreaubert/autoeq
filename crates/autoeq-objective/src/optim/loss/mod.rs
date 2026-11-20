@@ -28,4 +28,14 @@ pub trait Objective: Send + Sync {
     ) -> Option<f64> {
         None
     }
+
+    /// Preference score behind a score objective's scalar fitness, for
+    /// detailed evaluation reporting. `None` for non-score objectives.
+    fn preference_score(
+        &self,
+        _correction_db: &ndarray::Array1<f64>,
+        _ctx: &ObjectiveContext,
+    ) -> Option<f64> {
+        None
+    }
 }

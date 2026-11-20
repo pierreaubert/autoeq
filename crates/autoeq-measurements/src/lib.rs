@@ -54,10 +54,10 @@ pub use read::{
     InlineMeasurement, MeasurementBackend, MeasurementCache, MeasurementMultiple, MeasurementRef,
     MeasurementSingle, MeasurementSource, MockMeasurementBackend, NORMALIZE_HIGH_FREQ,
     NORMALIZE_LOW_FREQ, PsychoacousticSmoothingConfig, RewHeaderFacts, SeatProvenance,
-    build_cea2034_data, cache_root, clamp_positive_only, coherent_average_measurement,
-    create_log_frequency_grid, curve_support, data_dir_for, data_dir_for_cache_root,
-    extract_cea2034_curves, extract_cea2034_curves_original, extract_curve_by_name,
-    fetch_headphone_frequency_response_with_backend,
+    StereoCurves, build_cea2034_data, cache_root, clamp_positive_only,
+    coherent_average_measurement, create_log_frequency_grid, curve_support, data_dir_for,
+    data_dir_for_cache_root, extract_cea2034_curves, extract_cea2034_curves_original,
+    extract_curve_by_name, fetch_headphone_frequency_response_with_backend,
     fetch_headphone_frequency_response_with_backend_at_cache_root,
     fetch_measurement_plot_data_with_backend,
     fetch_measurement_plot_data_with_backend_at_cache_root, find_similar_speakers,
@@ -69,8 +69,8 @@ pub use read::{
     load_source_individual_with_support, load_source_unaligned, load_source_with_individual,
     measurement_filename, normalize_and_interpolate_record, normalize_and_interpolate_response,
     normalize_and_interpolate_response_with_range, parse_rew_header, read_curve_from_csv,
-    read_record_from_csv, read_rew_header_facts, sanitize_dir_name, smooth_gaussian,
-    smooth_one_over_n_octave, smooth_psychoacoustic, snapshot_source,
+    read_record_from_csv, read_rew_header_facts, read_stereo_curves_from_csv, sanitize_dir_name,
+    smooth_gaussian, smooth_one_over_n_octave, smooth_psychoacoustic, snapshot_source,
 };
 #[cfg(feature = "api")]
 pub use read::{

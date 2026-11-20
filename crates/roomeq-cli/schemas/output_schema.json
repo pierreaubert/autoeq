@@ -1735,6 +1735,7 @@
           ]
         },
         "strategy_source": {
+          "description": "Processing strategy or configured DBA array position for this output.\nFront/rear identity is retained when fallback resets the driver controls.",
           "type": "string"
         }
       },
@@ -9178,7 +9179,7 @@
         },
         "elimination_threshold": {
           "default": 0.005,
-          "description": "Backward elimination threshold",
+          "description": "Backward elimination threshold, in the same resolved scalar-loss\nunits as [`Self::min_filter_improvement`]. `0.0` disables\nelimination.",
           "format": "double",
           "type": "number"
         },
@@ -9389,7 +9390,7 @@
         },
         "min_filter_improvement": {
           "default": 0.01,
-          "description": "Minimum loss improvement to justify adding another filter",
+          "description": "Minimum loss improvement to justify adding another filter, in\nunits of the resolved `loss_type` scalar loss (flat/score/epa\nscales differ) — not dB, and distinct from the per-bin dB\ndeadband in `audibility_deadband` and from any plateau-over-work\nstopping threshold. `0.0` disables the growth stop.",
           "format": "double",
           "type": "number"
         },
@@ -9566,6 +9567,17 @@
           ],
           "description": "Schroeder frequency split configuration"
         },
+        "search_budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SearchBudgetPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional explicit versioned search budget. When set, it takes\nprecedence over the legacy `max_iter`/tolerance/seed fields for\nbudget reporting and enforcement (conflicts are rejected); when\nabsent, the legacy fields resolve to the same effective budget."
+        },
         "seed": {
           "description": "Random seed for reproducible results (None for random)",
           "format": "uint64",
@@ -9630,6 +9642,14 @@
             }
           ],
           "description": "Trailing LS plus HS tilt pair appended after the main filters."
+        },
+        "time_budget_seconds": {
+          "description": "Optional wall-clock budget for one channel's optimization, in\nseconds. When set, the search stops at the next progress\ncallback after the budget elapses and keeps the best-so-far\nresult. `None` (default) means only iteration budgets apply.\nThis is what bounds optimization time on low-power machines\nwhere a fixed iteration count takes unbounded wall time.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "tolerance": {
           "default": 1e-05,
@@ -10342,6 +10362,21 @@
           ],
           "description": "Effective audibility deadband."
         },
+        "elimination_threshold": {
+          "description": "Resolved backward-elimination threshold.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "filter_threshold_unit": {
+          "description": "Unit of the two filter thresholds: scalar units of the resolved\n`loss_type` (`\"optimizer_loss\"`), never dB.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "high_frequency_correction": {
           "anyOf": [
             {
@@ -10356,6 +10391,14 @@
         "loss_type": {
           "description": "Effective loss type after policy resolution.",
           "type": "string"
+        },
+        "min_filter_improvement": {
+          "description": "Resolved adaptive-growth threshold (see `filter_threshold_unit`).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "neutral_target_response": {
           "anyOf": [
@@ -10628,6 +10671,32 @@
           "type": "string"
         }
       ]
+    },
+    "PlateauPolicy": {
+      "description": "Physical plateau rule: stop polishing when the named metric improves\nby less than `min_delta` over `window_evaluations` search calls.",
+      "properties": {
+        "metric_id": {
+          "description": "Physical metric identifier (e.g. the ERB-rate residual measure).",
+          "type": "string"
+        },
+        "min_delta": {
+          "description": "Minimum meaningful improvement of that metric, in its units\n(dB for residual metrics — never scalar fitness units).",
+          "format": "double",
+          "type": "number"
+        },
+        "window_evaluations": {
+          "description": "Accumulation window in search evaluations.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "metric_id",
+        "min_delta",
+        "window_evaluations"
+      ],
+      "type": "object"
     },
     "PlaybackSummary": {
       "description": "Claim-level playback summary: what shipped, what benefit was\ndemonstrated, and which limits apply.\n\nRendered from (never a substitute for) the evidence blocks: every\nnumber here repeats a value found elsewhere in the report. User-facing\nreports and the mode matrix quote these headlines; auditors re-derive\nthem from the cited evidence.",
@@ -11169,6 +11238,24 @@
         "accepted_useful": {
           "description": "Explicit acceptance plus a material improvement of the delivered score.",
           "type": "boolean"
+        },
+        "elapsed_millis": {
+          "description": "Wall time of this seed's run in milliseconds. Absent in records\nwritten before per-seed timing was recorded; never backfilled.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "optimizer_evaluations": {
+          "description": "Total optimizer evaluations for this seed, summed over every\nrecorded run in the optimizer evidence. Absent when evidence is\nmissing or any run did not record its count — an unknown total is\nnot presented as a partial sum.",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "optimizer_evidence": {
           "anyOf": [
@@ -12345,6 +12432,119 @@
         }
       },
       "type": "object"
+    },
+    "SearchBudgetPolicy": {
+      "description": "Explicit search budget for one declared scope.",
+      "properties": {
+        "abs_tolerance": {
+          "description": "Absolute tolerance as requested.",
+          "format": "double",
+          "type": "number"
+        },
+        "latency_budget_ms": {
+          "description": "Optional wall-clock budget for the scope, in milliseconds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "plateau": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PlateauPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional physical plateau stopping rule."
+        },
+        "precision": {
+          "$ref": "#/$defs/SearchPrecision",
+          "default": "standard"
+        },
+        "rel_tolerance": {
+          "description": "Relative tolerance as requested (backend interpretation varies;\nsee [`StopUnits`]).",
+          "format": "double",
+          "type": "number"
+        },
+        "schema": {
+          "description": "Schema identifier; must equal [`SEARCH_BUDGET_SCHEMA`].",
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/SearchBudgetScope"
+        },
+        "search_evaluations": {
+          "description": "Hard allowance of search objective evaluations.",
+          "format": "uint",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "seed": {
+          "description": "Stochastic seed, when pinned.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "validation_evaluations": {
+          "description": "Separate allowance for validation/rescore evaluations. `None`\nkeeps today's unbounded-separately-counted behavior.",
+          "format": "uint",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "scope",
+        "search_evaluations",
+        "rel_tolerance",
+        "abs_tolerance"
+      ],
+      "type": "object"
+    },
+    "SearchBudgetScope": {
+      "description": "Scope a search budget applies to.",
+      "oneOf": [
+        {
+          "const": "run",
+          "description": "The whole run (all channels and passes share the allowance).",
+          "type": "string"
+        },
+        {
+          "const": "channel",
+          "description": "One channel's optimization.",
+          "type": "string"
+        },
+        {
+          "const": "pass",
+          "description": "One pass within a channel (e.g. one filter-count attempt).",
+          "type": "string"
+        }
+      ]
+    },
+    "SearchPrecision": {
+      "description": "Precision mode for a search budget.",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Production behavior, including backend tolerance adaptations.",
+          "type": "string"
+        },
+        {
+          "const": "high_precision_reference",
+          "description": "Reference runs: no tolerance relaxation, fully seeded and\nvalidated. Opt-in only; see [`SearchBudgetPolicy::validate`].",
+          "type": "string"
+        }
+      ]
     },
     "SeatIdentityMap": {
       "description": "Stable seat identifiers closing the index/parallel-array correspondence gap.\n\n`primary_seat` is a positional index while seat positions form a parallel\narray: loaders only check equal counts, not semantic correspondence, so a\nswapped order on one sub/source silently combines different physical\npositions. One unique, non-empty ID per seat lets consumers\n(`roomeq-workflow`, `roomeq-engine`) join every source's per-seat\nmeasurements to IDs instead of relying on index order, and echo the IDs in\noutput reports so the correspondence is auditable.",

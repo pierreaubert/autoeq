@@ -71,6 +71,599 @@ pub fn rule_finite_numeric_bounds(ctx: &mut ValidationContext<'_>) {
     }
 }
 
+fn finite(ctx: &mut ValidationContext<'_>, path: &str, value: f64) {
+    if !value.is_finite() {
+        ctx.add_error(format!("{path} must be finite, got {value}"));
+    }
+}
+
+fn finite_nonneg(ctx: &mut ValidationContext<'_>, path: &str, value: f64) {
+    if !value.is_finite() || value < 0.0 {
+        ctx.add_error(format!(
+            "{path} must be finite and non-negative, got {value}"
+        ));
+    }
+}
+
+fn finite_positive(ctx: &mut ValidationContext<'_>, path: &str, value: f64) {
+    if !value.is_finite() || value <= 0.0 {
+        ctx.add_error(format!("{path} must be finite and positive, got {value}"));
+    }
+}
+
+fn finite_in(ctx: &mut ValidationContext<'_>, path: &str, value: f64, lo: f64, hi: f64) {
+    if !value.is_finite() || value < lo || value > hi {
+        ctx.add_error(format!(
+            "{path} must be finite and in [{lo}, {hi}], got {value}"
+        ));
+    }
+}
+
+fn finite_opt(ctx: &mut ValidationContext<'_>, path: &str, value: Option<f64>) {
+    if let Some(value) = value {
+        finite(ctx, path, value);
+    }
+}
+
+fn finite_opt_nonneg(ctx: &mut ValidationContext<'_>, path: &str, value: Option<f64>) {
+    if let Some(value) = value {
+        finite_nonneg(ctx, path, value);
+    }
+}
+
+fn finite_opt_positive(ctx: &mut ValidationContext<'_>, path: &str, value: Option<f64>) {
+    if let Some(value) = value {
+        finite_positive(ctx, path, value);
+    }
+}
+
+fn all_finite(ctx: &mut ValidationContext<'_>, fields: &[(&str, f64)]) {
+    for (path, value) in fields {
+        finite(ctx, path, *value);
+    }
+}
+
+/// Finiteness (and documented-range) validation for every numeric
+/// policy field participating in optimization.
+///
+/// JSON cannot encode NaN, but programmatic Rust configs can, and the
+/// per-block rules below compare with ordered operators (`< 0.0`), which
+/// NaN silently passes. This rule makes non-finite values an explicit,
+/// named error before any adaptation runs. It adds no new policy ranges
+/// beyond the ones the field documentation already states.
+pub fn rule_finite_policy_fields(ctx: &mut ValidationContext<'_>) {
+    let opt = ctx.opt;
+    finite_nonneg(ctx, "tolerance", opt.tolerance);
+    finite_nonneg(ctx, "atolerance", opt.atolerance);
+    finite_nonneg(ctx, "min_filter_improvement", opt.min_filter_improvement);
+    finite_nonneg(ctx, "elimination_threshold", opt.elimination_threshold);
+    finite_nonneg(
+        ctx,
+        "max_crossover_cancellation_db",
+        opt.max_crossover_cancellation_db,
+    );
+    finite_opt_positive(ctx, "time_budget_seconds", opt.time_budget_seconds);
+    finite_opt_nonneg(
+        ctx,
+        "bo_posterior_std_threshold",
+        opt.bo_posterior_std_threshold,
+    );
+    finite_opt(
+        ctx,
+        "from_measurement_slope_override",
+        opt.from_measurement_slope_override,
+    );
+    for (channel, gain) in &opt.permitted_output_gain_db {
+        if channel.is_empty() {
+            ctx.add_error("permitted_output_gain_db keys must be non-empty");
+        }
+        finite(ctx, "permitted_output_gain_db values", *gain);
+    }
+    for bound in opt.upper_band_acoustic_bounds.values().flatten() {
+        let [lo, hi] = bound.band_hz;
+        if !lo.is_finite() || !hi.is_finite() || lo <= 0.0 || lo >= hi {
+            ctx.add_error(format!(
+                "upper_band_acoustic_bounds band_hz must be finite with 0 < lo < hi, got [{lo}, {hi}]"
+            ));
+        }
+        finite(
+            ctx,
+            "upper_band_acoustic_bounds.max_spl_db",
+            bound.max_spl_db,
+        );
+        if let Some(rolloff) = bound.rolloff_db_per_oct
+            && (!rolloff.is_finite() || rolloff > 0.0)
+        {
+            ctx.add_error(format!(
+                "upper_band_acoustic_bounds.rolloff_db_per_oct must be finite and <= 0, got {rolloff}"
+            ));
+        }
+    }
+    if let Some(v) = opt.psychoacoustic_smoothing {
+        all_finite(
+            ctx,
+            &[
+                ("psychoacoustic_smoothing.low_freq", v.low_freq),
+                ("psychoacoustic_smoothing.high_freq", v.high_freq),
+            ],
+        );
+    }
+    if let Some(v) = opt.asymmetric_loss_config {
+        all_finite(
+            ctx,
+            &[
+                ("asymmetric_loss_config.transition_freq", v.transition_freq),
+                ("asymmetric_loss_config.peak_weight", v.peak_weight),
+                ("asymmetric_loss_config.dip_weight", v.dip_weight),
+                (
+                    "asymmetric_loss_config.bass_peak_weight",
+                    v.bass_peak_weight,
+                ),
+                ("asymmetric_loss_config.bass_dip_weight", v.bass_dip_weight),
+            ],
+        );
+    }
+    if let Some(v) = opt.audibility_deadband {
+        all_finite(
+            ctx,
+            &[
+                ("audibility_deadband.bass_db", v.bass_db),
+                ("audibility_deadband.mid_db", v.mid_db),
+                ("audibility_deadband.treble_db", v.treble_db),
+                ("audibility_deadband.bass_mid_hz", v.bass_mid_hz),
+                ("audibility_deadband.mid_treble_hz", v.mid_treble_hz),
+                ("audibility_deadband.schroeder_hz", v.schroeder_hz),
+            ],
+        );
+    }
+    if let Some(v) = &opt.filter_audibility {
+        all_finite(
+            ctx,
+            &[
+                ("filter_audibility.jnd_db", v.jnd_db),
+                (
+                    "filter_audibility.min_audible_erb_width",
+                    v.min_audible_erb_width,
+                ),
+                (
+                    "filter_audibility.mode_proximity_ban_erbs",
+                    v.mode_proximity_ban_erbs,
+                ),
+                ("filter_audibility.hf_guard_max_q", v.hf_guard_max_q),
+                (
+                    "filter_audibility.elimination_loudness_delta_sones",
+                    v.elimination_loudness_delta_sones,
+                ),
+            ],
+        );
+        finite_opt_positive(
+            ctx,
+            "filter_audibility.hf_guard_start_hz",
+            v.hf_guard_start_hz,
+        );
+        finite_opt(
+            ctx,
+            "filter_audibility.listening_level_phon",
+            v.listening_level_phon,
+        );
+    }
+    if let Some(v) = opt.high_frequency_correction {
+        all_finite(
+            ctx,
+            &[
+                ("high_frequency_correction.start_hz", v.start_hz),
+                (
+                    "high_frequency_correction.extra_deadband_db",
+                    v.extra_deadband_db,
+                ),
+                ("high_frequency_correction.max_q", v.max_q),
+            ],
+        );
+    }
+    if let Some(v) = &opt.early_late_correction {
+        all_finite(
+            ctx,
+            &[
+                ("early_late_correction.direct_window_ms", v.direct_window_ms),
+                ("early_late_correction.early_window_ms", v.early_window_ms),
+                ("early_late_correction.late_window_ms", v.late_window_ms),
+                (
+                    "early_late_correction.early_cue_risk_db",
+                    v.early_cue_risk_db,
+                ),
+            ],
+        );
+    }
+    if let Some(v) = &opt.excursion_protection {
+        all_finite(
+            ctx,
+            &[
+                (
+                    "excursion_protection.f3_reference_min_hz",
+                    v.f3_reference_min_hz,
+                ),
+                (
+                    "excursion_protection.f3_reference_max_hz",
+                    v.f3_reference_max_hz,
+                ),
+                ("excursion_protection.margin_octaves", v.margin_octaves),
+            ],
+        );
+        finite_opt(ctx, "excursion_protection.manual_f3_hz", v.manual_f3_hz);
+    }
+    if let Some(v) = &opt.phase_alignment {
+        all_finite(
+            ctx,
+            &[
+                ("phase_alignment.min_freq", v.min_freq),
+                ("phase_alignment.max_freq", v.max_freq),
+                ("phase_alignment.max_delay_ms", v.max_delay_ms),
+            ],
+        );
+    }
+    if let Some(v) = &opt.group_delay {
+        all_finite(
+            ctx,
+            &[
+                ("group_delay.max_delay_ms", v.max_delay_ms),
+                ("group_delay.ap_min_q", v.ap_min_q),
+                ("group_delay.ap_max_q", v.ap_max_q),
+                ("group_delay.coherence_threshold", v.coherence_threshold),
+                ("group_delay.min_improvement_db", v.min_improvement_db),
+                ("group_delay.tol", v.tol),
+            ],
+        );
+    }
+    if let Some(v) = &opt.multi_seat {
+        finite_nonneg(ctx, "multi_seat.max_deviation_db", v.max_deviation_db);
+        finite(ctx, "multi_seat.primary_seat_weight", v.primary_seat_weight);
+        if let Some(weights) = &v.seat_weights {
+            for weight in weights {
+                finite(ctx, "multi_seat.seat_weights", *weight);
+            }
+        }
+    }
+    if let Some(v) = &opt.mixed_config {
+        finite_positive(ctx, "mixed_config.crossover_freq", v.crossover_freq);
+    }
+    if let Some(v) = &opt.cea2034_correction {
+        all_finite(
+            ctx,
+            &[
+                (
+                    "cea2034_correction.nearfield_threshold_m",
+                    v.nearfield_threshold_m,
+                ),
+                ("cea2034_correction.max_q", v.max_q),
+                ("cea2034_correction.max_db", v.max_db),
+                ("cea2034_correction.min_db", v.min_db),
+            ],
+        );
+        finite_opt_positive(
+            ctx,
+            "cea2034_correction.listening_distance_m",
+            v.listening_distance_m,
+        );
+        finite_opt_nonneg(
+            ctx,
+            "cea2034_correction.system_latency_ms",
+            v.system_latency_ms,
+        );
+        finite_opt_positive(ctx, "cea2034_correction.min_freq", v.min_freq);
+    }
+    if let Some(v) = &opt.schroeder_split {
+        finite_positive(ctx, "schroeder_split.schroeder_freq", v.schroeder_freq);
+        all_finite(
+            ctx,
+            &[
+                (
+                    "schroeder_split.low_freq_config.min_q",
+                    v.low_freq_config.min_q,
+                ),
+                (
+                    "schroeder_split.low_freq_config.max_q",
+                    v.low_freq_config.max_q,
+                ),
+            ],
+        );
+        finite_opt(
+            ctx,
+            "schroeder_split.low_freq_config.max_db",
+            v.low_freq_config.max_db,
+        );
+    }
+    if let Some(v) = &opt.target_response {
+        finite(
+            ctx,
+            "target_response.slope_db_per_octave",
+            v.slope_db_per_octave,
+        );
+        finite_positive(ctx, "target_response.reference_freq", v.reference_freq);
+        all_finite(
+            ctx,
+            &[
+                (
+                    "target_response.preference.bass_shelf_db",
+                    v.preference.bass_shelf_db,
+                ),
+                (
+                    "target_response.preference.treble_shelf_db",
+                    v.preference.treble_shelf_db,
+                ),
+            ],
+        );
+        finite_positive(
+            ctx,
+            "target_response.preference.bass_shelf_freq",
+            v.preference.bass_shelf_freq,
+        );
+        finite_positive(
+            ctx,
+            "target_response.preference.treble_shelf_freq",
+            v.preference.treble_shelf_freq,
+        );
+    }
+    if let Some(v) = &opt.epa_config {
+        all_finite(
+            ctx,
+            &[
+                ("epa_config.listening_level_phon", v.listening_level_phon),
+                ("epa_config.target_sharpness", v.target_sharpness),
+                ("epa_config.max_roughness", v.max_roughness),
+                ("epa_config.evaluation_weight", v.evaluation_weight),
+                ("epa_config.potency_weight", v.potency_weight),
+                ("epa_config.activity_weight", v.activity_weight),
+                ("epa_config.flatness_erb_weight", v.flatness_erb_weight),
+                ("epa_config.flatness_band_weight", v.flatness_band_weight),
+            ],
+        );
+        let bands = &v.flatness_band_weights;
+        all_finite(
+            ctx,
+            &[
+                ("epa_config.flatness_band_weights.bass_min", bands.bass_min),
+                ("epa_config.flatness_band_weights.bass_max", bands.bass_max),
+                ("epa_config.flatness_band_weights.mid_min", bands.mid_min),
+                ("epa_config.flatness_band_weights.mid_max", bands.mid_max),
+                (
+                    "epa_config.flatness_band_weights.treble_min",
+                    bands.treble_min,
+                ),
+                (
+                    "epa_config.flatness_band_weights.treble_max",
+                    bands.treble_max,
+                ),
+                (
+                    "epa_config.flatness_band_weights.bass_weight",
+                    bands.bass_weight,
+                ),
+                (
+                    "epa_config.flatness_band_weights.mid_weight",
+                    bands.mid_weight,
+                ),
+                (
+                    "epa_config.flatness_band_weights.treble_weight",
+                    bands.treble_weight,
+                ),
+            ],
+        );
+        if bands.bass_min >= bands.bass_max
+            || bands.mid_min >= bands.mid_max
+            || bands.treble_min >= bands.treble_max
+        {
+            ctx.add_error("epa_config.flatness_band_weights require min < max per band");
+        }
+        let tm = &v.temporal_masking;
+        finite_nonneg(ctx, "epa_config.temporal_masking.weight", tm.weight);
+        finite_nonneg(ctx, "epa_config.temporal_masking.ir_weight", tm.ir_weight);
+        finite_nonneg(
+            ctx,
+            "epa_config.temporal_masking.pre_mask_ms",
+            tm.pre_mask_ms,
+        );
+        finite_nonneg(
+            ctx,
+            "epa_config.temporal_masking.post_mask_ms",
+            tm.post_mask_ms,
+        );
+        finite_nonneg(
+            ctx,
+            "epa_config.temporal_masking.pre_ringing_weight",
+            tm.pre_ringing_weight,
+        );
+        finite_nonneg(
+            ctx,
+            "epa_config.temporal_masking.post_ringing_weight",
+            tm.post_ringing_weight,
+        );
+        finite(
+            ctx,
+            "epa_config.temporal_masking.ir_audibility_threshold_db",
+            tm.ir_audibility_threshold_db,
+        );
+    }
+    if let Some(v) = &opt.sub_config {
+        all_finite(
+            ctx,
+            &[
+                ("sub_config.min_db", v.min_db),
+                ("sub_config.max_db", v.max_db),
+                ("sub_config.min_q", v.min_q),
+                ("sub_config.max_q", v.max_q),
+            ],
+        );
+        if v.min_db > v.max_db {
+            ctx.add_error("sub_config requires min_db <= max_db");
+        }
+        if v.min_q <= 0.0 || v.max_q < v.min_q {
+            ctx.add_error("sub_config requires 0 < min_q <= max_q");
+        }
+    }
+    if let Some(v) = &opt.channel_matching {
+        finite_nonneg(ctx, "channel_matching.threshold_db", v.threshold_db);
+    }
+    if let Some(mm) = &opt.multi_measurement {
+        if let Some(v) = &mm.spatial_robustness {
+            finite_nonneg(
+                ctx,
+                "multi_measurement.spatial_robustness.variance_threshold_db",
+                v.variance_threshold_db,
+            );
+            finite_positive(
+                ctx,
+                "multi_measurement.spatial_robustness.transition_width_db",
+                v.transition_width_db,
+            );
+            finite_in(
+                ctx,
+                "multi_measurement.spatial_robustness.min_correction_depth",
+                v.min_correction_depth,
+                0.0,
+                1.0,
+            );
+            finite_positive(
+                ctx,
+                "multi_measurement.spatial_robustness.mask_smoothing_octaves",
+                v.mask_smoothing_octaves,
+            );
+        }
+        if let Some(v) = &mm.rir_prototype {
+            for position in [v.reference_position, v.source_position] {
+                for component in position {
+                    finite(ctx, "multi_measurement.rir_prototype positions", component);
+                }
+            }
+            for position in &v.microphone_positions {
+                for component in position {
+                    finite(
+                        ctx,
+                        "multi_measurement.rir_prototype.microphone_positions",
+                        *component,
+                    );
+                }
+            }
+            if let crate::rir_prototype_config::DistanceWeightMode::Gaussian { sigma_m } =
+                v.distance_mode
+            {
+                finite_positive(
+                    ctx,
+                    "multi_measurement.rir_prototype.distance_mode.sigma_m",
+                    sigma_m,
+                );
+            }
+            if let crate::rir_prototype_config::DirectivityModel::SphericalHead { radius_m } =
+                v.directivity
+            {
+                finite_positive(
+                    ctx,
+                    "multi_measurement.rir_prototype.directivity.radius_m",
+                    radius_m,
+                );
+            }
+        }
+    }
+    if let Some(v) = &opt.fir {
+        finite_positive(ctx, "fir.phase_smoothing", v.phase_smoothing);
+        finite_opt(ctx, "fir.max_boost_db", v.max_boost_db);
+        if let Some(pre) = &v.pre_ringing {
+            finite(ctx, "fir.pre_ringing.threshold_db", pre.threshold_db);
+            finite_positive(ctx, "fir.pre_ringing.max_time_s", pre.max_time_s);
+        }
+    }
+    for (name, config) in [
+        ("mixed_phase", &opt.mixed_phase),
+        ("phase_correction", &opt.phase_correction),
+    ] {
+        if let Some(v) = config {
+            finite_positive(
+                ctx,
+                &format!("{name}.max_fir_length_ms"),
+                v.max_fir_length_ms,
+            );
+            finite(
+                ctx,
+                &format!("{name}.pre_ringing_threshold_db"),
+                v.pre_ringing_threshold_db,
+            );
+            finite(
+                ctx,
+                &format!("{name}.min_spatial_depth"),
+                v.min_spatial_depth,
+            );
+            finite_positive(
+                ctx,
+                &format!("{name}.phase_smoothing_octaves"),
+                v.phase_smoothing_octaves,
+            );
+            finite_opt_positive(
+                ctx,
+                &format!("{name}.max_correction_latency_ms"),
+                v.max_correction_latency_ms,
+            );
+            let a = &v.assessment;
+            finite_nonneg(ctx, &format!("{name}.assessment.taper_oct"), a.taper_oct);
+            finite(
+                ctx,
+                &format!("{name}.assessment.snr_floor_db"),
+                a.snr_floor_db,
+            );
+            finite_in(
+                ctx,
+                &format!("{name}.assessment.min_valid_fraction"),
+                a.min_valid_fraction,
+                0.0,
+                1.0,
+            );
+            finite_positive(
+                ctx,
+                &format!("{name}.assessment.smooth_narrow_oct"),
+                a.smooth_narrow_oct,
+            );
+            finite_positive(
+                ctx,
+                &format!("{name}.assessment.smooth_wide_oct"),
+                a.smooth_wide_oct,
+            );
+            finite_nonneg(
+                ctx,
+                &format!("{name}.assessment.consistency_tol_ms"),
+                a.consistency_tol_ms,
+            );
+            finite_nonneg(
+                ctx,
+                &format!("{name}.assessment.dip_depth_db"),
+                a.dip_depth_db,
+            );
+        }
+    }
+}
+
+/// Explicit search-budget policies must be self-valid and must not
+/// contradict the legacy fields they shadow.
+pub fn rule_search_budget_consistency(ctx: &mut ValidationContext<'_>) {
+    let Some(policy) = &ctx.opt.search_budget else {
+        return;
+    };
+    if let Err(error) = policy.validate() {
+        ctx.add_error(format!("search_budget: {error}"));
+    }
+    if policy.search_evaluations.get() != ctx.opt.max_iter {
+        ctx.add_error(format!(
+            "search_budget.search_evaluations ({}) conflicts with max_iter ({}); \
+             set one effective search allowance",
+            policy.search_evaluations.get(),
+            ctx.opt.max_iter
+        ));
+    }
+    if let (Some(policy_seed), Some(seed)) = (policy.seed, ctx.opt.seed)
+        && policy_seed != seed
+    {
+        ctx.add_error(format!(
+            "search_budget.seed ({policy_seed}) conflicts with seed ({seed})"
+        ));
+    }
+}
+
 pub fn rule_gain_envelopes(ctx: &mut ValidationContext<'_>) {
     for error in ctx.opt.gain_envelope_errors() {
         ctx.add_error(error);
@@ -896,6 +1489,8 @@ pub fn rule_mixed_config(ctx: &mut ValidationContext<'_>) {
 pub fn run_optimizer_validation_rules(ctx: &mut ValidationContext<'_>) {
     rule_num_filters(ctx);
     rule_finite_numeric_bounds(ctx);
+    rule_finite_policy_fields(ctx);
+    rule_search_budget_consistency(ctx);
     rule_freq_range(ctx);
     rule_correction_band(ctx);
     rule_q_range(ctx);
@@ -1355,6 +1950,124 @@ mod optimizer_rule_tests {
         let mut ctx = ValidationContext::new(&config, &mut result);
         run_optimizer_validation_rules(&mut ctx);
         assert!(result.is_valid);
+    }
+
+    #[test]
+    fn finite_policy_fields_reject_nan_and_negative_thresholds() {
+        for (label, mutate) in [
+            ("min_filter_improvement", 0usize),
+            ("elimination_threshold", 1),
+            ("tolerance", 2),
+            ("max_crossover_cancellation_db", 3),
+            ("time_budget_seconds", 4),
+        ] {
+            for bad in [f64::NAN, f64::INFINITY] {
+                let mut config = default_config();
+                match mutate {
+                    0 => config.min_filter_improvement = bad,
+                    1 => config.elimination_threshold = bad,
+                    2 => config.tolerance = bad,
+                    3 => config.max_crossover_cancellation_db = bad,
+                    _ => config.time_budget_seconds = Some(bad),
+                }
+                let result = run_rule(rule_finite_policy_fields, &config);
+                assert!(
+                    result.errors.iter().any(|e| e.contains(label)),
+                    "{label}={bad} must error naming the field, got {:?}",
+                    result.errors
+                );
+            }
+        }
+        let mut config = default_config();
+        config.min_filter_improvement = -1e-9;
+        let result = run_rule(rule_finite_policy_fields, &config);
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|e| e.contains("min_filter_improvement")),
+            "negative threshold must error, got {:?}",
+            result.errors
+        );
+        // Zero disables and defaults stay valid under the full orchestrator.
+        let mut config = default_config();
+        config.min_filter_improvement = 0.0;
+        config.elimination_threshold = 0.0;
+        let mut result = ValidationResult::valid();
+        let mut ctx = ValidationContext::new(&config, &mut result);
+        run_optimizer_validation_rules(&mut ctx);
+        assert!(result.is_valid, "{:?}", result.errors);
+    }
+
+    #[test]
+    fn populated_presets_pass_full_validation() {
+        // Regression guard: finiteness/range rules must not reject any
+        // shipped preset's populated defaults.
+        for preset in [
+            crate::config::PerceptualPolicyPreset::Reference,
+            crate::config::PerceptualPolicyPreset::Music,
+            crate::config::PerceptualPolicyPreset::Cinema,
+            crate::config::PerceptualPolicyPreset::Night,
+            crate::config::PerceptualPolicyPreset::Speech,
+        ] {
+            let mut config = default_config();
+            config.perceptual_policy = Some(crate::config::PerceptualPolicyConfig {
+                preset,
+                ..Default::default()
+            });
+            config.apply_perceptual_policy_defaults();
+            let mut result = ValidationResult::valid();
+            let mut ctx = ValidationContext::new(&config, &mut result);
+            run_optimizer_validation_rules(&mut ctx);
+            assert!(result.is_valid, "preset {preset:?}: {:?}", result.errors);
+        }
+    }
+
+    #[test]
+    fn finite_policy_fields_reject_nan_in_nested_blocks() {
+        let mut config = default_config();
+        config.audibility_deadband = Some(crate::config::AudibilityDeadbandConfig {
+            bass_db: f64::NAN,
+            ..Default::default()
+        });
+        let result = run_rule(rule_finite_policy_fields, &config);
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|e| e.contains("audibility_deadband.bass_db")),
+            "got {:?}",
+            result.errors
+        );
+
+        let mut config = default_config();
+        config.epa_config = Some(crate::EpaConfig {
+            evaluation_weight: f64::NAN,
+            ..Default::default()
+        });
+        let result = run_rule(rule_finite_policy_fields, &config);
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|e| e.contains("epa_config.evaluation_weight")),
+            "got {:?}",
+            result.errors
+        );
+
+        let mut config = default_config();
+        config
+            .permitted_output_gain_db
+            .insert("L".to_string(), f64::INFINITY);
+        let result = run_rule(rule_finite_policy_fields, &config);
+        assert!(
+            result
+                .errors
+                .iter()
+                .any(|e| e.contains("permitted_output_gain_db")),
+            "got {:?}",
+            result.errors
+        );
     }
 
     #[test]

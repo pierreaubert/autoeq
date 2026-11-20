@@ -535,6 +535,29 @@ fn evaluate_prepared_flat_response(
     error: &mut Array1<f64>,
     data: &ObjectiveData,
 ) -> f64 {
+    evaluate_prepared_flat_response_detailed(response, error, data).total()
+}
+
+/// Named summands of the prepared flat response evaluation.
+#[derive(Debug, Clone, Copy, Default)]
+struct PreparedFlatSummands {
+    base: f64,
+    epa_regression: f64,
+    null_boost_penalty: f64,
+    smoothness_penalty: f64,
+}
+
+impl PreparedFlatSummands {
+    fn total(&self) -> f64 {
+        self.base + self.epa_regression + self.null_boost_penalty + self.smoothness_penalty
+    }
+}
+
+fn evaluate_prepared_flat_response_detailed(
+    response: &Array1<f64>,
+    error: &mut Array1<f64>,
+    data: &ObjectiveData,
+) -> PreparedFlatSummands {
     let prepared = data.prepared();
     // Score the unsuppressed signed error before deadband mutates the scratch.
     let epa_regression = prepared
@@ -555,18 +578,21 @@ fn evaluate_prepared_flat_response(
             .evaluate(error),
         _ => unreachable!("prepared flat path only handles flat objectives"),
     };
-    base + epa_regression
-        + prepared
+    PreparedFlatSummands {
+        base,
+        epa_regression,
+        null_boost_penalty: prepared
             .null_boost
             .as_ref()
-            .map_or(0.0, |penalty| penalty.evaluate_null_boost(response))
-        + prepared
+            .map_or(0.0, |penalty| penalty.evaluate_null_boost(response)),
+        smoothness_penalty: prepared
             .smoothness
             .as_ref()
             .map(|penalty| {
                 penalty.evaluate(response.as_slice().expect("contiguous response scratch"))
             })
-            .unwrap_or(0.0)
+            .unwrap_or(0.0),
+    }
 }
 
 /// Evaluate a PEQ ceiling constraint using the response left by the objective
@@ -765,6 +791,331 @@ pub fn compute_fitness_penalties(
     data: &mut ObjectiveData,
 ) -> f64 {
     compute_fitness_penalties_ref(x, data)
+}
+
+use super::evaluation::{
+    FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation, PenaltyBreakdown,
+    SeatResidual, physical_residual,
+};
+
+fn penalty_breakdown(x: &[f64], data: &ObjectiveData) -> PenaltyBreakdown {
+    let terms = penalty_terms(x, data);
+    PenaltyBreakdown {
+        ceiling: terms[0],
+        spacing: terms[1],
+        min_gain: terms[2],
+        q_rail: terms[3],
+    }
+}
+
+fn penalties_assessed(data: &ObjectiveData) -> bool {
+    data.penalty_w_ceiling > 0.0
+        || data.penalty_w_spacing > 0.0
+        || data.penalty_w_mingain > 0.0
+        || data.q_rail_penalty.is_some_and(|(_, weight)| weight > 0.0)
+}
+
+fn feasibility(scalar: f64, penalty: &PenaltyBreakdown, assessed: bool) -> FeasibilityAssessment {
+    if !scalar.is_finite() {
+        FeasibilityAssessment::Invalid
+    } else if !assessed {
+        FeasibilityAssessment::NotAssessed
+    } else if penalty.total() > 0.0 {
+        FeasibilityAssessment::Penalized
+    } else {
+        FeasibilityAssessment::Feasible
+    }
+}
+
+fn invalid_evaluation() -> ObjectiveEvaluation {
+    ObjectiveEvaluation {
+        scalar_fitness: f64::INFINITY,
+        physical: None,
+        seats: Vec::new(),
+        worst_seat_index: None,
+        feasibility: FeasibilityAssessment::Invalid,
+        components: ObjectiveComponents {
+            base_loss: f64::INFINITY,
+            ..Default::default()
+        },
+    }
+}
+
+fn objective_context(data: &ObjectiveData) -> ObjectiveContext<'_> {
+    ObjectiveContext {
+        freqs: &data.freqs,
+        target: &data.target,
+        deviation: &data.deviation,
+        srate: data.srate,
+        peq_model: data.peq_model,
+        min_freq: data.min_freq,
+        max_freq: data.max_freq,
+        smooth: data.smooth,
+        smooth_n: data.smooth_n,
+        audibility_deadband: data.audibility_deadband.as_ref(),
+        smoothness_penalty: data.smoothness_penalty.as_ref(),
+    }
+}
+
+/// Detailed evaluation of one single-curve objective: returns the
+/// evaluation plus its unpenalised base total (the scalarised input for
+/// multi-objective parents).
+fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluation, f64) {
+    let Ok(projected) = super::resolution_guard::guarded_parameters(x, data, |_| {}) else {
+        return (invalid_evaluation(), f64::INFINITY);
+    };
+    let x = projected.as_ref();
+    let penalty = penalty_breakdown(x, data);
+    let assessed = penalties_assessed(data);
+    let mut components = ObjectiveComponents {
+        penalty,
+        ..Default::default()
+    };
+    let (base_total, physical) = if matches!(
+        data.loss_type,
+        LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
+    ) {
+        let mut parameters = Vec::new();
+        let clamped = clamp_envelopes_into(
+            x,
+            &mut parameters,
+            data.max_boost_envelope.as_deref(),
+            data.min_cut_envelope.as_deref(),
+            data.peq_model,
+        );
+        let response = super::super::x2peq::x2spl(&data.freqs, clamped, data.srate, data.peq_model);
+        let mut error = &response - &*data.deviation;
+        let physical = physical_residual(&data.freqs, &error, data.min_freq, data.max_freq);
+        let summands = evaluate_prepared_flat_response_detailed(&response, &mut error, data);
+        components.base_loss = summands.base;
+        components.epa_regression = summands.epa_regression;
+        components.null_boost_penalty = summands.null_boost_penalty;
+        components.smoothness_penalty = summands.smoothness_penalty;
+        (summands.total(), physical)
+    } else if matches!(
+        data.loss_type,
+        LossType::DriversFlat | LossType::MultiSubFlat
+    ) {
+        (compute_base_fitness_single(x, data), None)
+    } else {
+        let base = compute_base_fitness_single(x, data);
+        let clamped_boost;
+        let clamped_cut;
+        let clamped = {
+            let after_boost = if let Some(envelope) = &data.max_boost_envelope {
+                clamped_boost = clamp_gains_to_envelope(x, envelope, data.peq_model);
+                &clamped_boost
+            } else {
+                x
+            };
+            if let Some(envelope) = &data.min_cut_envelope {
+                clamped_cut = clamp_cuts_to_envelope(after_boost, envelope, data.peq_model);
+                &clamped_cut
+            } else {
+                after_boost
+            }
+        };
+        let ctx = objective_context(data);
+        let response = ctx.peq_spl(clamped);
+        let error = &response - &*data.deviation;
+        let physical = physical_residual(&data.freqs, &error, data.min_freq, data.max_freq);
+        let objective = data
+            .objective
+            .clone()
+            .unwrap_or_else(|| data.build_objective());
+        components.preference_score = objective.preference_score(&response, &ctx);
+        components.base_loss = base;
+        (base, physical)
+    };
+    if !matches!(
+        data.loss_type,
+        LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
+    ) && components.base_loss == 0.0
+    {
+        components.base_loss = base_total;
+    }
+    let scalar = base_total + penalty.ceiling + penalty.spacing + penalty.min_gain + penalty.q_rail;
+    (
+        ObjectiveEvaluation {
+            scalar_fitness: scalar,
+            physical,
+            seats: Vec::new(),
+            worst_seat_index: None,
+            feasibility: feasibility(scalar, &penalty, assessed),
+            components,
+        },
+        base_total,
+    )
+}
+
+fn compute_detailed_uncontrolled(x: &[f64], data: &ObjectiveData) -> ObjectiveEvaluation {
+    let Some(multi) = &data.multi_objective else {
+        return compute_detailed_single(x, data).0;
+    };
+    let Ok(projected) = super::resolution_guard::guarded_parameters(x, data, |_| {}) else {
+        return invalid_evaluation();
+    };
+    let x = projected.as_ref();
+    let penalty = penalty_breakdown(x, data);
+    let assessed = penalties_assessed(data);
+    let mut seats = Vec::with_capacity(multi.objectives.len());
+    let mut base_losses = Vec::with_capacity(multi.objectives.len());
+    let mut worst_seat_index: Option<usize> = None;
+    let mut worst_rms = f64::NEG_INFINITY;
+    for (index, objective) in multi.objectives.iter().enumerate() {
+        let (evaluation, base_total) = compute_detailed_single(x, objective);
+        base_losses.push(base_total);
+        if let Some(physical) = evaluation.physical {
+            if physical.target_weighted_rms_db > worst_rms {
+                worst_rms = physical.target_weighted_rms_db;
+                worst_seat_index = Some(index);
+            }
+            seats.push(SeatResidual {
+                objective_index: index,
+                physical,
+            });
+        }
+    }
+    let base_loss = scalarise_losses(&base_losses, multi);
+    let scalar = base_loss + penalty.ceiling + penalty.spacing + penalty.min_gain + penalty.q_rail;
+    // Top-level physical mirrors the worst seat so single-number
+    // consumers see the binding constraint, matching `worst_seat_index`.
+    let physical = worst_seat_index.and_then(|index| {
+        seats
+            .iter()
+            .find(|seat| seat.objective_index == index)
+            .map(|seat| seat.physical.clone())
+    });
+    ObjectiveEvaluation {
+        scalar_fitness: scalar,
+        physical,
+        seats,
+        worst_seat_index,
+        feasibility: feasibility(scalar, &penalty, assessed),
+        components: ObjectiveComponents {
+            base_loss,
+            penalty,
+            ..Default::default()
+        },
+    }
+}
+
+/// Detailed counterpart of [`compute_fitness_penalties_ref`]: same scalar
+/// fitness, plus named physical components for sparse checkpoints and
+/// reporting. Evaluates the objective more than once; not a hot path.
+pub fn compute_detailed_fitness(x: &[f64], data: &ObjectiveData) -> ObjectiveEvaluation {
+    try_compute_detailed_fitness(x, data).unwrap_or_else(|_| invalid_evaluation())
+}
+
+/// Detailed evaluation retaining a typed stop refusal, mirroring
+/// [`try_compute_fitness_penalties_ref`] budget accounting (exactly one
+/// gated candidate evaluation, seats counted as components).
+pub fn try_compute_detailed_fitness(
+    x: &[f64],
+    data: &ObjectiveData,
+) -> Result<ObjectiveEvaluation, ValidationScoreRefusal> {
+    let _evaluation_guard = begin_controlled_evaluation(data).map_err(|()| {
+        if data.terminal_stop_requested() {
+            ValidationScoreRefusal::TerminalStop
+        } else {
+            ValidationScoreRefusal::NonTerminal
+        }
+    })?;
+    Ok(compute_detailed_uncontrolled(x, data))
+}
+
+/// Detailed counterpart of [`compute_response_fitness`] for realized
+/// corrections. Feasibility is `NotAssessed`: this path applies no PEQ
+/// parameter constraints (the caller owns delivered-chain validation).
+pub fn compute_detailed_response_fitness(
+    responses: &[Array1<f64>],
+    data: &ObjectiveData,
+) -> Option<ObjectiveEvaluation> {
+    let scalar = compute_response_fitness(responses, data)?;
+    let singles: Vec<(&Array1<f64>, &ObjectiveData)> = if let Some(multi) = &data.multi_objective {
+        if responses.len() != multi.objectives.len() {
+            return Some(invalid_evaluation());
+        }
+        responses.iter().zip(&multi.objectives).collect()
+    } else {
+        vec![(&responses[0], data)]
+    };
+    let mut seats = Vec::new();
+    let mut worst_seat_index: Option<usize> = None;
+    let mut worst_rms = f64::NEG_INFINITY;
+    let mut preference_score = None;
+    for (index, (response, objective_data)) in singles.iter().enumerate() {
+        if response.len() == objective_data.deviation.len()
+            && response.iter().all(|value| value.is_finite())
+        {
+            let error = *response - &*objective_data.deviation;
+            if let Some(physical) = physical_residual(
+                &objective_data.freqs,
+                &error,
+                objective_data.min_freq,
+                objective_data.max_freq,
+            ) {
+                if physical.target_weighted_rms_db > worst_rms {
+                    worst_rms = physical.target_weighted_rms_db;
+                    worst_seat_index = Some(index);
+                }
+                if data.multi_objective.is_some() {
+                    seats.push(SeatResidual {
+                        objective_index: index,
+                        physical,
+                    });
+                } else {
+                    seats.push(SeatResidual {
+                        objective_index: index,
+                        physical,
+                    });
+                }
+            }
+        }
+        if preference_score.is_none()
+            && !matches!(
+                objective_data.loss_type,
+                LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
+            )
+        {
+            let objective = objective_data
+                .objective
+                .clone()
+                .unwrap_or_else(|| objective_data.build_objective());
+            preference_score =
+                objective.preference_score(response, &objective_context(objective_data));
+        }
+    }
+    let physical = worst_seat_index.and_then(|index| {
+        seats
+            .iter()
+            .find(|seat| seat.objective_index == index)
+            .map(|seat| seat.physical.clone())
+    });
+    Some(ObjectiveEvaluation {
+        scalar_fitness: scalar,
+        physical,
+        seats: if data.multi_objective.is_some() {
+            seats
+        } else {
+            Vec::new()
+        },
+        worst_seat_index: if data.multi_objective.is_some() {
+            worst_seat_index
+        } else {
+            None
+        },
+        feasibility: if scalar.is_finite() {
+            FeasibilityAssessment::NotAssessed
+        } else {
+            FeasibilityAssessment::Invalid
+        },
+        components: ObjectiveComponents {
+            base_loss: scalar,
+            preference_score,
+            ..Default::default()
+        },
+    })
 }
 
 /// Extract sorted center frequencies from parameter vector and compute adjacent spacings in octaves.
@@ -1055,6 +1406,141 @@ mod multi_objective_and_base_fitness_tests {
                 Some(f64::INFINITY)
             );
         }
+    }
+
+    #[test]
+    fn detailed_scalar_matches_scalar_entry_points() {
+        for loss in [
+            LossType::SpeakerFlat,
+            LossType::HeadphoneFlat,
+            LossType::SpeakerFlatAsymmetric,
+            LossType::Epa,
+        ] {
+            let data = base_objective(loss);
+            let detailed = super::compute_detailed_fitness(&x(), &data);
+            let scalar = super::compute_fitness_penalties_ref(&x(), &data);
+            assert!(
+                (detailed.scalar_fitness - scalar).abs() < 1e-12,
+                "{loss:?}: detailed {} vs scalar {scalar}",
+                detailed.scalar_fitness
+            );
+            // Neutral filter: error is the constant -5 dB deviation.
+            let physical = detailed.physical.expect("physical residual");
+            assert!(
+                (physical.target_weighted_rms_db - 5.0).abs() < 1e-9,
+                "{loss:?}: rms {}",
+                physical.target_weighted_rms_db
+            );
+            assert!((physical.p95_abs_residual_db - 5.0).abs() < 1e-9);
+            assert!((physical.worst_abs_residual_db - 5.0).abs() < 1e-9);
+        }
+    }
+
+    #[test]
+    fn detailed_physical_ignores_deadband() {
+        let f = freqs();
+        let n = f.len();
+        let data = ObjectiveDataBuilder::new(
+            f,
+            Array1::from_elem(n, 80.0),
+            Array1::from_elem(n, 5.0),
+            48000.0,
+            PeqModel::Pk,
+            LossType::SpeakerFlat,
+        )
+        .min_spacing_oct(0.5)
+        .max_db(12.0)
+        .min_db(0.0)
+        .freq_range(20.0, 20000.0)
+        .smoothing(false, 0)
+        .audibility_deadband(crate::roomeq::AudibilityDeadbandConfig {
+            bass_db: 10.0,
+            mid_db: 10.0,
+            treble_db: 10.0,
+            disable_below_schroeder: false,
+            ..Default::default()
+        })
+        .build()
+        .expect("valid deadband objective");
+        let detailed = super::compute_detailed_fitness(&x(), &data);
+        assert!(
+            detailed.scalar_fitness < 1e-9,
+            "deadbanded scalar should collapse, got {}",
+            detailed.scalar_fitness
+        );
+        let physical = detailed.physical.expect("physical residual");
+        assert!(
+            (physical.target_weighted_rms_db - 5.0).abs() < 1e-9,
+            "physical stays pre-deadband, got {}",
+            physical.target_weighted_rms_db
+        );
+    }
+
+    #[test]
+    fn detailed_equal_scalar_seats_report_worst_seat() {
+        let seat = |deviation: f64| {
+            let mut objective = base_objective(LossType::SpeakerFlat);
+            objective.deviation = Arc::new(Array1::from_elem(5, deviation));
+            objective
+        };
+        let mut data = seat(1.0);
+        data.multi_objective = Some(MultiObjectiveData {
+            objectives: vec![seat(1.0), seat(3.0)],
+            strategy: MultiMeasurementStrategy::Average,
+            weights: vec![0.5, 0.5],
+            variance_lambda: 0.5,
+            uncertainty_cvar_alpha: None,
+        });
+        let unbalanced = super::compute_detailed_fitness(&x(), &data);
+        data.multi_objective = Some(MultiObjectiveData {
+            objectives: vec![seat(2.0), seat(2.0)],
+            strategy: MultiMeasurementStrategy::Average,
+            weights: vec![0.5, 0.5],
+            variance_lambda: 0.5,
+            uncertainty_cvar_alpha: None,
+        });
+        let balanced = super::compute_detailed_fitness(&x(), &data);
+        assert!(
+            (unbalanced.scalar_fitness - balanced.scalar_fitness).abs() < 1e-9,
+            "equal averages: {} vs {}",
+            unbalanced.scalar_fitness,
+            balanced.scalar_fitness
+        );
+        assert_eq!(unbalanced.seats.len(), 2);
+        assert_eq!(unbalanced.worst_seat_index, Some(1));
+        assert!(
+            (unbalanced
+                .physical
+                .expect("worst seat")
+                .target_weighted_rms_db
+                - 3.0)
+                .abs()
+                < 1e-9
+        );
+        assert!(
+            (balanced
+                .physical
+                .expect("worst seat")
+                .target_weighted_rms_db
+                - 2.0)
+                .abs()
+                < 1e-9
+        );
+    }
+
+    #[test]
+    fn detailed_response_matches_scalar_and_reports_physical() {
+        let data = base_objective(LossType::SpeakerFlat);
+        let response = Array1::zeros(5);
+        let detailed = super::compute_detailed_response_fitness(&[response.clone()], &data)
+            .expect("supported");
+        let scalar = super::compute_response_fitness(&[response], &data).expect("supported");
+        assert!((detailed.scalar_fitness - scalar).abs() < 1e-12);
+        assert!((detailed.physical.expect("physical").target_weighted_rms_db - 5.0).abs() < 1e-9);
+        assert_eq!(
+            detailed.feasibility,
+            super::super::evaluation::FeasibilityAssessment::NotAssessed
+        );
     }
 
     #[test]

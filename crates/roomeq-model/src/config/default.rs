@@ -12,10 +12,9 @@ pub fn default_config_version() -> String {
 
 /// Validate the RoomEQ configuration schema version.
 ///
-/// The loader retains explicit compatibility with the historical 1.0–1.2
-/// schemas and the current 2.0–2.2 schemas. Patch releases within those
-/// schema lines are compatible; unknown minor/major versions fail closed so
-/// new fields are not silently interpreted with old defaults.
+/// Only the current 3.0.x schema line is accepted; older 1.x/2.x documents
+/// fail closed with migration guidance so new fields are not silently
+/// interpreted with old defaults.
 pub fn validate_config_version(version: &str) -> Result<(), String> {
     let parts: Vec<&str> = version.split('.').collect();
     if parts.len() != 3 {

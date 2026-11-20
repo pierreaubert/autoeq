@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.5.11
+
+- Regenerated schema baselines for the search-budget policy, filter
+  threshold reporting, and threshold unit documentation.
+
+## 0.5.10
+
+- Regenerated input/output schema baselines: `QaSeedOutcome` elapsed and
+  evaluation fields, plus the previously stale `time_budget_seconds`
+  optimizer field.
+
 - Include inline CSV fallback paths in dry-run resource reporting.
 - Inherited the workspace policy forbidding unsafe Rust code.
 - Documented crate ownership and verification expectations.

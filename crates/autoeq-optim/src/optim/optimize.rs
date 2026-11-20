@@ -108,6 +108,11 @@ fn finalize_dispatch_winner(
     result: crate::optim::OptimizerOutcome,
 ) -> crate::optim::OptimizerOutcome {
     let (algo, _) = result?;
+    // Finalization is post-search validation work: score it outside the
+    // search cap so an exhausted search budget cannot starve the
+    // feasibility rescore of the delivered candidate.
+    let validation_data = data.post_search_validation_view();
+    let data = &validation_data;
     let failed =
         |reason: String| -> crate::optim::OptimizerOutcome { Err((reason, f64::INFINITY)) };
     let owned = match super::constraint_envelope::OwnedConstraintSpec::from_params(params) {
@@ -372,6 +377,10 @@ pub struct OptimizerRunEvidence {
     /// here so refusal evidence survives with the result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub constraint_report: Option<super::constraint_envelope::ConstrainedCandidate>,
+    /// Effective resolved search budget for this invocation, when the
+    /// dispatch path published one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_search_budget: Option<autoeq_optim_types::ResolvedSearchBudget>,
 }
 
 /// Result of a controlled optimizer call with its stop and scoring evidence.
@@ -460,6 +469,7 @@ impl OptimizerRunEvidence {
             restart_history: Vec::new(),
             constraint_report: None,
             pareto_report: None,
+            effective_search_budget: None,
         };
         evidence.refresh_quality_flags();
         evidence
@@ -958,6 +968,7 @@ pub(super) fn ordinary_dispatch_evidence(
         evidence.confidence = OptimizerConfidence::Low;
     }
     evidence.pareto_report = pareto;
+    evidence.effective_search_budget = params.search_budget.clone();
     evidence
 }
 
@@ -1185,6 +1196,38 @@ fn optimize_filters_with_run_control_dispatch(
             OptimizerDispatchOutcome::NotStartedCallbackUnsupported,
         );
     }
+    // Explicit search-budget policy: refuse unsupported combinations
+    // before launch, and apply its separate validation allowance to this
+    // dispatch when the caller's control does not already carry one.
+    let validation_wrapped;
+    let run_control = if let Some(resolved) = &params.search_budget {
+        if let Err(error) = resolved.policy.validate() {
+            return not_started(
+                format!("invalid search budget policy: {error}"),
+                OptimizerDispatchOutcome::NotStartedDispatchFailure,
+            );
+        }
+        if (resolved.policy.plateau.is_some() || resolved.policy.latency_budget_ms.is_some())
+            && !supports_callback
+        {
+            return not_started(
+                format!(
+                    "{} cannot honor the search budget plateau/latency terms without iteration callbacks",
+                    backend.name()
+                ),
+                OptimizerDispatchOutcome::NotStartedCallbackUnsupported,
+            );
+        }
+        match resolved.policy.validation_evaluations {
+            Some(cap) if run_control.validation_evaluation_budget().is_none() => {
+                validation_wrapped = run_control.clone().with_validation_budget(cap);
+                &validation_wrapped
+            }
+            _ => run_control,
+        }
+    } else {
+        run_control
+    };
     let root_before_dispatch = run_control.snapshot();
     if root_before_dispatch.cancellation_requested || root_before_dispatch.deadline_reached {
         return not_started(
@@ -1437,6 +1480,7 @@ pub fn optimize_filters_with_run_control_and_algo_override_detailed(
             stage.evaluations_started
         }),
     );
+    evidence.effective_search_budget = params.search_budget.clone();
     if let Some(search) = search_evidence {
         evidence.backend_evaluation_count = Some(search.evaluations);
         evidence.backend_denied_evaluation_count = Some(search.denied_evaluations);

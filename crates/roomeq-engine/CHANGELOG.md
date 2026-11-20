@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.5.85
+
+- Adaptive filter-count search caps cumulative work at the sum of the
+  existing per-step schedule (later pass budgets shrink as earlier
+  passes spend), stages get their scheduled quota under explicit
+  controls, a first stall gets one bounded cold alternative start
+  funded from the same pass quota, and per-pass checkpoints record
+  loss/improvement/threshold/noise-floor/evaluations for later
+  physical-metric stopping. The adapter publishes the resolved
+  search budget.
+
 - Separate logical programme sources from physical subwoofer outputs throughout
   bass routing and replay. Add correlated-peak-safe `0.5L + 0.5R` mono feeds,
   explicit stereo 2.2 routing matrices, per-output response reconstruction and

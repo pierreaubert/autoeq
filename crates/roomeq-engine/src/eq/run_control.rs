@@ -96,7 +96,8 @@ impl Error for ControlledEqError {}
 
 pub(super) struct EqRunControl<'a> {
     pub control: &'a OptimizerRunControl,
-    stage_budget: NonZeroUsize,
+    base_stage_budget: NonZeroUsize,
+    current_stage_budget: std::cell::Cell<NonZeroUsize>,
     stages: RefCell<Vec<EqOptimizerStageRecord>>,
 }
 
@@ -104,9 +105,24 @@ impl<'a> EqRunControl<'a> {
     pub fn new(control: &'a OptimizerRunControl, stage_budget: NonZeroUsize) -> Self {
         Self {
             control,
-            stage_budget,
+            base_stage_budget: stage_budget,
+            current_stage_budget: std::cell::Cell::new(stage_budget),
             stages: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Stage quota currently in effect for dispatches.
+    pub fn stage_budget(&self) -> NonZeroUsize {
+        self.current_stage_budget.get()
+    }
+
+    /// Set the stage quota for the next pass to `min(base, scheduled)`,
+    /// so k-scaled adaptive passes each get their scheduled quota while
+    /// explicit controlled callers keep their ceiling.
+    pub fn set_stage_budget_for_pass(&self, scheduled: usize) {
+        let scheduled = NonZeroUsize::new(scheduled.max(1)).expect("positive");
+        self.current_stage_budget
+            .set(self.base_stage_budget.min(scheduled));
     }
 
     pub fn check_terminal(&self) -> Result<(), Box<dyn Error>> {
@@ -215,7 +231,7 @@ pub(super) fn run_optimizer(
 ) -> Result<OptimizerRunEvidence, Box<dyn Error>> {
     if let Some(control) = control {
         control.check_terminal()?;
-        let stage_control = control.control.with_stage_budget(control.stage_budget);
+        let stage_control = control.control.with_stage_budget(control.stage_budget());
         let dispatch_algorithm = algo_override.unwrap_or(&params.algo);
         let effective_evaluation_limit = stage_control.effective_evaluation_limit();
         let dispatch_profile = backend.evaluation_budget_profile(

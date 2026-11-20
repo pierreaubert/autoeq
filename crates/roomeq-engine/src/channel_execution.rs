@@ -945,7 +945,7 @@ mod tests {
         config.optimizer.min_freq = 20.0;
         config.optimizer.max_freq = 1_600.0;
         config.optimizer.num_filters = 1;
-        config.optimizer.max_iter = 4;
+        config.optimizer.max_iter = 64;
         config.optimizer.population = 6;
         config.optimizer.refine = false;
         config.optimizer.seed = Some(7);

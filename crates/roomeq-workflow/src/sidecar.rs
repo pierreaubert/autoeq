@@ -1,15 +1,21 @@
 //! Workflow-owned reservation and persistence of convolution sidecars.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use autoeq_artifacts::roomeq::{ConvolutionArtifactKind, reserve_convolution_artifact_path};
+use autoeq_artifacts::roomeq::{
+    ConvolutionArtifactKind, ReservedConvolutionArtifact, reserve_convolution_artifact,
+};
 use roomeq_engine::channel_result::{ConvolutionSidecarReference, GeneratedConvolutionSidecar};
 use roomeq_model::ProcessingMode;
 
-/// A logical engine reference paired with its workflow-only destination path.
+/// A logical engine reference paired with its owned, atomically claimed
+/// destination. The reservation token owns the path from claim to persist:
+/// two outstanding reservations can never share a destination, and
+/// dropping this value without a successful persist removes the
+/// placeholder (or a partially written WAV) instead of leaking it.
 pub struct ReservedConvolutionSidecar {
     reference: ConvolutionSidecarReference,
-    path: PathBuf,
+    artifact: ReservedConvolutionArtifact,
 }
 
 impl ReservedConvolutionSidecar {
@@ -18,7 +24,7 @@ impl ReservedConvolutionSidecar {
     }
 
     pub fn path(&self) -> &Path {
-        &self.path
+        self.artifact.path()
     }
 }
 
@@ -65,17 +71,19 @@ fn reserve_sidecar_kind(
     kind: ConvolutionArtifactKind,
     sample_rate: f64,
 ) -> Result<ReservedConvolutionSidecar, Box<dyn std::error::Error>> {
-    let (filename, path) =
-        reserve_convolution_artifact_path(output_dir, channel_name, kind, sample_rate);
+    let artifact = reserve_convolution_artifact(output_dir, channel_name, kind, sample_rate)?;
+    let reference = ConvolutionSidecarReference::new(artifact.filename().to_string())?;
     Ok(ReservedConvolutionSidecar {
-        reference: ConvolutionSidecarReference::new(filename)?,
-        path,
+        reference,
+        artifact,
     })
 }
 
 /// Persist coefficients returned by the engine to the matching reservation.
+/// Only a successful write marks the reservation persisted; on failure the
+/// caller's eventual drop of the reservation removes the file.
 pub fn persist_convolution_sidecar(
-    reservation: &ReservedConvolutionSidecar,
+    reservation: &mut ReservedConvolutionSidecar,
     generated: &GeneratedConvolutionSidecar,
     coefficients: &[f64],
     sample_rate: u32,
@@ -88,7 +96,9 @@ pub fn persist_convolution_sidecar(
         ))
         .into());
     }
-    math_audio_iir_fir::save_fir_to_wav(coefficients, sample_rate, &reservation.path)
+    math_audio_iir_fir::save_fir_to_wav(coefficients, sample_rate, reservation.artifact.path())?;
+    reservation.artifact.mark_persisted();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -118,7 +128,7 @@ mod tests {
     #[test]
     fn persistence_writes_matching_float_wav_and_rejects_mismatch() {
         let directory = tempfile::tempdir().unwrap();
-        let reserved = reserve_channel_convolution_sidecar(
+        let mut reserved = reserve_channel_convolution_sidecar(
             directory.path(),
             "left",
             ProcessingMode::Hybrid,
@@ -130,7 +140,7 @@ mod tests {
             reference: reserved.reference().clone(),
             required: true,
         };
-        persist_convolution_sidecar(&reserved, &generated, &[0.25, -0.5], 48_000).unwrap();
+        persist_convolution_sidecar(&mut reserved, &generated, &[0.25, -0.5], 48_000).unwrap();
         let reader = hound::WavReader::open(reserved.path()).unwrap();
         assert_eq!(reader.spec().sample_rate, 48_000);
         assert_eq!(reader.spec().sample_format, hound::SampleFormat::Float);
@@ -139,7 +149,73 @@ mod tests {
             reference: ConvolutionSidecarReference::new("other.wav").unwrap(),
             required: true,
         };
-        assert!(persist_convolution_sidecar(&reserved, &mismatched, &[1.0], 48_000).is_err());
+        assert!(persist_convolution_sidecar(&mut reserved, &mismatched, &[1.0], 48_000).is_err());
+    }
+
+    #[test]
+    fn colliding_channel_names_keep_independent_wavs_while_both_pending() {
+        // Audit regression: "A!" and "A?" sanitize to the same stem. Both
+        // reservations are taken before either WAV is written; each must
+        // still own a distinct destination and reload its own samples.
+        let directory = tempfile::tempdir().unwrap();
+        let mut first = reserve_channel_convolution_sidecar(
+            directory.path(),
+            "A!",
+            ProcessingMode::PhaseLinear,
+            48_000.0,
+        )
+        .unwrap()
+        .unwrap();
+        let mut second = reserve_channel_convolution_sidecar(
+            directory.path(),
+            "A?",
+            ProcessingMode::PhaseLinear,
+            48_000.0,
+        )
+        .unwrap()
+        .unwrap();
+        assert_ne!(first.path(), second.path());
+
+        for (reservation, samples) in [(&mut first, [0.5_f32, -0.25]), (&mut second, [-1.0, 0.75])]
+        {
+            let generated = GeneratedConvolutionSidecar {
+                reference: reservation.reference().clone(),
+                required: true,
+            };
+            let coefficients: Vec<f64> = samples.iter().map(|&s| f64::from(s)).collect();
+            persist_convolution_sidecar(reservation, &generated, &coefficients, 48_000).unwrap();
+        }
+        let first_path = first.path().to_path_buf();
+        let second_path = second.path().to_path_buf();
+        drop(first);
+        drop(second);
+
+        let reload = |path: &Path| -> Vec<f32> {
+            hound::WavReader::open(path)
+                .unwrap()
+                .into_samples::<f32>()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert_eq!(reload(&first_path), vec![0.5, -0.25]);
+        assert_eq!(reload(&second_path), vec![-1.0, 0.75]);
+    }
+
+    #[test]
+    fn unpersisted_reservation_removes_placeholder_on_drop() {
+        let directory = tempfile::tempdir().unwrap();
+        let reserved = reserve_channel_convolution_sidecar(
+            directory.path(),
+            "left",
+            ProcessingMode::PhaseLinear,
+            48_000.0,
+        )
+        .unwrap()
+        .unwrap();
+        let path = reserved.path().to_path_buf();
+        assert!(path.exists(), "reservation claims its destination");
+        drop(reserved);
+        assert!(!path.exists(), "abandoned reservation must not leak a file");
     }
 
     #[test]

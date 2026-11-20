@@ -96,6 +96,17 @@ fn log_frequency_quadrature_weights(freqs: &Array1<f64>) -> Array1<f64> {
 ///
 /// Construction may allocate; [`Self::evaluate`] and
 /// [`Self::evaluate_asymmetric`] do not.
+/// Combined weighted loss with its ERB and per-band RMS components.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct WeightedLossDetail {
+    /// The blended scalar loss (`evaluate_weighted` result).
+    pub combined: f64,
+    /// ERB-cell-weighted RMS component before output blending, in dB.
+    pub erb_rms_db: f64,
+    /// Per-band (bass/mid/treble) quadrature RMS before output weighting.
+    pub band_rms_db: [Option<f64>; 3],
+}
+
 #[derive(Debug, Clone)]
 pub struct PreparedWeightedLoss {
     indices: Vec<usize>,
@@ -276,8 +287,26 @@ impl PreparedWeightedLoss {
         band_mix: f64,
         sample_weight: impl Fn(usize, f64) -> f64,
     ) -> f64 {
+        self.evaluate_weighted_detailed(error, erb_mix, band_mix, sample_weight)
+            .combined
+    }
+
+    /// Detailed form of [`Self::evaluate_weighted`]: the combined scalar
+    /// (bit-identical to the scalar entry point) plus its ERB component
+    /// and per-band RMS components before output weighting.
+    pub(crate) fn evaluate_weighted_detailed(
+        &self,
+        error: &Array1<f64>,
+        erb_mix: f64,
+        band_mix: f64,
+        sample_weight: impl Fn(usize, f64) -> f64,
+    ) -> WeightedLossDetail {
         if self.indices.is_empty() {
-            return f64::INFINITY;
+            return WeightedLossDetail {
+                combined: f64::INFINITY,
+                erb_rms_db: f64::INFINITY,
+                band_rms_db: [None; 3],
+            };
         }
         let mut erb_sum = 0.0;
         let mut band_sums = [0.0; 3];
@@ -295,6 +324,7 @@ impl PreparedWeightedLoss {
         } else {
             0.0
         };
+        let mut band_rms_db = [None; 3];
         let mut band_loss = 0.0;
         let mut active_band_weight = 0.0;
         let output_weights = [
@@ -304,15 +334,20 @@ impl PreparedWeightedLoss {
         ];
         for band_index in 0..3 {
             if self.band_totals[band_index] > 0.0 {
-                band_loss += output_weights[band_index]
-                    * (band_sums[band_index] / self.band_totals[band_index]).sqrt();
+                let rms = (band_sums[band_index] / self.band_totals[band_index]).sqrt();
+                band_rms_db[band_index] = Some(rms);
+                band_loss += output_weights[band_index] * rms;
                 active_band_weight += output_weights[band_index];
             }
         }
         if active_band_weight > 0.0 {
             band_loss /= active_band_weight;
         }
-        erb_mix * erb_loss + band_mix * band_loss
+        WeightedLossDetail {
+            combined: erb_mix * erb_loss + band_mix * band_loss,
+            erb_rms_db: erb_loss,
+            band_rms_db,
+        }
     }
 }
 

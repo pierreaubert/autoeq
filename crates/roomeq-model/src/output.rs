@@ -625,6 +625,16 @@ pub struct PerceptualPolicyReport {
     /// Effective high-frequency safeguard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub high_frequency_correction: Option<crate::HighFrequencyCorrectionConfig>,
+    /// Resolved adaptive-growth threshold (see `filter_threshold_unit`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_filter_improvement: Option<f64>,
+    /// Resolved backward-elimination threshold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elimination_threshold: Option<f64>,
+    /// Unit of the two filter thresholds: scalar units of the resolved
+    /// `loss_type` (`"optimizer_loss"`), never dB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter_threshold_unit: Option<String>,
 }
 
 /// Bootstrap uncertainty population.
@@ -957,6 +967,16 @@ pub struct QaSeedOutcome {
     pub seed: u64,
     pub pre_score: f64,
     pub post_score: f64,
+    /// Wall time of this seed's run in milliseconds. Absent in records
+    /// written before per-seed timing was recorded; never backfilled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_millis: Option<u64>,
+    /// Total optimizer evaluations for this seed, summed over every
+    /// recorded run in the optimizer evidence. Absent when evidence is
+    /// missing or any run did not record its count — an unknown total is
+    /// not presented as a partial sum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optimizer_evaluations: Option<usize>,
     /// Explicit acceptance plus a material improvement of the delivered score.
     pub accepted_useful: bool,
     /// Finite output with explicit final acceptance and no Failed stage.

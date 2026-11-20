@@ -263,6 +263,51 @@ mod outcome_evidence_tests {
     }
 
     #[test]
+    fn validation_budget_caps_separately_from_search() {
+        let control = OptimizerRunControl::new_with_validation_budget(
+            NonZeroUsize::new(2).unwrap(),
+            NonZeroUsize::new(1).unwrap(),
+        );
+        // Search budget admits exactly two.
+        assert!(
+            control
+                .begin_evaluation(EvaluationStage::Search, 1)
+                .is_some()
+        );
+        assert!(
+            control
+                .begin_evaluation(EvaluationStage::Search, 1)
+                .is_some()
+        );
+        assert!(
+            control
+                .begin_evaluation(EvaluationStage::Search, 1)
+                .is_none()
+        );
+        // Validation still admits its own allowance after search exhaustion.
+        assert!(
+            control
+                .begin_evaluation(EvaluationStage::Validation, 1)
+                .is_some()
+        );
+        assert!(
+            control
+                .begin_evaluation(EvaluationStage::Validation, 1)
+                .is_none()
+        );
+        let snapshot = control.snapshot();
+        assert_eq!(snapshot.evaluations_started, 2);
+        assert_eq!(snapshot.validation_evaluations_started, 1);
+        assert_eq!(snapshot.validation_evaluations_refused, 1);
+        assert_eq!(snapshot.validation_evaluation_budget, Some(1));
+        assert!(snapshot.validation_budget_exhausted);
+        assert!(snapshot.budget_exhausted);
+        // Stage views inherit the validation cap.
+        let staged = control.with_stage_budget(NonZeroUsize::new(10).unwrap());
+        assert_eq!(staged.validation_evaluation_budget(), Some(1));
+    }
+
+    #[test]
     fn refusal_without_callback_stop_reports_budget_limit() {
         let control = OptimizerRunControl::new(NonZeroUsize::new(4).unwrap());
         let mut snapshot = control.snapshot();
@@ -492,7 +537,8 @@ mod backend_tests {
     use super::super::setup::{
         ProgressCallbackConfig, initial_guess, perform_optimization,
         perform_optimization_with_callback, perform_optimization_with_progress,
-        q_max_for_frequency_range, setup_bounds, setup_objective_data,
+        perform_optimization_with_run_descriptor, q_max_for_frequency_range, setup_bounds,
+        setup_objective_data,
     };
     use super::super::types::MultiObjectiveData;
     use crate::Curve;
@@ -1587,6 +1633,34 @@ mod backend_tests {
             result
         );
         assert!(!result.unwrap().is_empty());
+    }
+
+    #[test]
+    fn perform_descriptor_reports_shared_budget_counts() {
+        let (obj, _params, _lower, _upper, _x) = scalar_objective();
+        let mut args = small_args();
+        args.algo = "de".to_string();
+        args.refine = true;
+        args.local_algo = "autoeq:cobyla".to_string();
+        args.maxeval = 200;
+        let output = perform_optimization_with_run_descriptor(
+            &crate::OptimParams::from(&args),
+            &obj,
+            Box::new(|_| crate::de::CallbackAction::Continue),
+        )
+        .expect("DE + refine under one root allowance");
+        let descriptor = &output.descriptor;
+        assert_eq!(descriptor.schema_version, 2);
+        assert_eq!(descriptor.resolved_backend.as_deref(), Some("autoeq:de"));
+        assert_eq!(descriptor.search_evaluation_budget, Some(200));
+        let searched = descriptor
+            .search_evaluations_started
+            .expect("root search count recorded");
+        assert!(
+            searched <= 200,
+            "global + local together must respect the advertised allowance, got {searched}"
+        );
+        assert!(descriptor.validation_evaluations_started.is_some());
     }
 
     #[test]

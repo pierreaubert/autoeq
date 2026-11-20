@@ -84,6 +84,7 @@ fn wolfram_o14_rerank_ordering() {
             source: source_of(source),
             loss_pin: loss_pin.clone(),
             seed: None,
+            evaluation: None,
         })
         .collect();
     let shortlist = build_shortlist(candidates, 4, false).expect("valid shortlist");
@@ -167,6 +168,7 @@ fn wolfram_o14_rerank_ordering() {
                 source: NominationSource::OptimizerRun,
                 loss_pin: loss_pin.clone(),
                 seed: None,
+                evaluation: None,
             })
             .collect();
         bad_candidates.push(ShortlistCandidate {
@@ -176,6 +178,7 @@ fn wolfram_o14_rerank_ordering() {
             source: NominationSource::OptimizerRun,
             loss_pin: loss_pin.clone(),
             seed: None,
+            evaluation: None,
         });
         let bad_shortlist = build_shortlist(bad_candidates, 4, false).expect("valid shortlist");
         let mut bad_cache = RerankCache::default();
@@ -217,6 +220,7 @@ fn wolfram_o14_rerank_ordering() {
                 version: wrong["version"].as_str().unwrap().to_string(),
             },
             seed: None,
+            evaluation: None,
         })
         .collect();
     let switched_shortlist = build_shortlist(switched, 4, false).expect("valid shortlist");

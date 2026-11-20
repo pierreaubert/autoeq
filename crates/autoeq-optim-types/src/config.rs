@@ -188,6 +188,31 @@ pub struct OptimizationConfig {
 }
 
 impl OptimizationConfig {
+    /// Resolve the explicit search budget this configuration implies.
+    ///
+    /// Maps today's legacy fields (`maxeval`, `tolerance`,
+    /// `atolerance`, `seed`) without changing any value; validation,
+    /// plateau, and latency stay unset, which is today's behavior.
+    /// Returns `None` only when `maxeval` is zero (no search allowance
+    /// to publish).
+    pub fn resolved_search_budget(
+        &self,
+        scope: crate::SearchBudgetScope,
+    ) -> Option<crate::ResolvedSearchBudget> {
+        let policy = crate::SearchBudgetPolicy::from_legacy(
+            scope,
+            self.maxeval,
+            self.tolerance,
+            self.atolerance,
+            self.seed,
+        )?;
+        Some(crate::ResolvedSearchBudget {
+            resolved_seed: self.seed,
+            policy,
+            stop_units: None,
+        })
+    }
+
     /// Get the effective PEQ model
     pub fn effective_peq_model(&self) -> PeqModel {
         self.peq_model
@@ -357,5 +382,46 @@ impl Default for OptimizationConfig {
             driver4: None,
             crossover_type: "linkwitzriley4".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod resolved_budget_tests {
+    use super::*;
+    use crate::{SearchBudgetScope, SearchPrecision};
+
+    #[test]
+    fn resolved_budgets_match_current_constructor_literals() {
+        // Drift guard: resolution must publish today's values verbatim.
+        for (config, maxeval, tol, atol) in [
+            (OptimizationConfig::speaker_defaults(), 50000, 1e-3, 1e-4),
+            (OptimizationConfig::headphone_defaults(), 50000, 1e-3, 1e-4),
+            (OptimizationConfig::roomeq_defaults(), 50000, 1e-3, 1e-4),
+            (OptimizationConfig::default(), 2000, 1e-3, 1e-4),
+        ] {
+            let resolved = config
+                .resolved_search_budget(SearchBudgetScope::Run)
+                .expect("nonzero maxeval resolves");
+            assert_eq!(resolved.policy.search_evaluations.get(), maxeval);
+            assert_eq!(resolved.policy.rel_tolerance, tol);
+            assert_eq!(resolved.policy.abs_tolerance, atol);
+            assert_eq!(resolved.policy.scope, SearchBudgetScope::Run);
+            assert_eq!(resolved.policy.precision, SearchPrecision::Standard);
+            assert!(resolved.policy.validation_evaluations.is_none());
+            assert!(resolved.policy.plateau.is_none());
+            assert!(resolved.policy.validate().is_ok());
+            assert_eq!(config.maxeval, maxeval, "resolution must not mutate");
+        }
+    }
+
+    #[test]
+    fn zero_maxeval_resolves_to_no_budget() {
+        let mut config = OptimizationConfig::default();
+        config.maxeval = 0;
+        assert!(
+            config
+                .resolved_search_budget(SearchBudgetScope::Pass)
+                .is_none()
+        );
     }
 }

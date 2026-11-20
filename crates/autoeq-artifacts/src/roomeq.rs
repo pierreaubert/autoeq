@@ -43,9 +43,13 @@ pub fn convolution_artifact_filename(
 ///
 /// This only checks `Path::exists` and creates nothing, so two pending
 /// reservations for the same directory/channel/kind/rate can return the
-/// same path (time-of-check/time-of-use race). Kept for backward
-/// compatibility; new code should use [`reserve_convolution_artifact`],
-/// which atomically claims the destination.
+/// same path (time-of-check/time-of-use race). All workflow writers have
+/// migrated to [`reserve_convolution_artifact`], which atomically claims
+/// the destination; this legacy helper is retained only for external
+/// callers that have not migrated yet.
+#[deprecated(
+    note = "non-atomic: two pending calls can return the same path; use reserve_convolution_artifact"
+)]
 pub fn reserve_convolution_artifact_path(
     output_dir: &Path,
     channel_name: &str,
@@ -354,6 +358,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        deprecated,
+        reason = "legacy helper retained for external callers; its contract stays pinned"
+    )]
     fn reserve_convolution_artifact_path_avoids_existing_files() {
         let dir = tempfile::tempdir().unwrap();
         let existing = dir.path().join("L_fir_96000hz.wav");

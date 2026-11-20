@@ -44,8 +44,8 @@ pub use alignment::{
     align_evidence_support, timing_uncertainty_to_phase_deg, validate_alignment_grid,
 };
 pub use auditory_frequency::{
-    AUDITORY_FREQUENCY_MEASURE_VERSION, erb_rate, erb_rate_cell_widths, erb_rate_weighted_rms,
-    try_erb_rate_cell_widths,
+    AUDITORY_FREQUENCY_MEASURE_VERSION, erb_rate, erb_rate_cell_widths,
+    erb_rate_weighted_percentile, erb_rate_weighted_rms, try_erb_rate_cell_widths,
 };
 pub use constraint_envelope::{LocalQEnvelope, LocalQKnot, effective_max_q};
 pub use curve::Curve;
@@ -88,4 +88,4 @@ pub mod runtime_limiter;
 ///
 /// This preserves the former root-package version independently of library
 /// versions serialized in optimizer, model, and report contracts.
-pub const PRODUCT_VERSION: &str = "0.5.78";
+pub const PRODUCT_VERSION: &str = "0.5.81";

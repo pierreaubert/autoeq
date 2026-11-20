@@ -81,6 +81,22 @@ pub struct OptimParams {
     pub algo: String,
     pub population: usize,
     pub maxeval: usize,
+    /// Resolved explicit search budget, when the adapter published one.
+    /// Legacy scalar fields (`maxeval`, tolerances, `seed`) remain the
+    /// authoritative backend inputs; this carries scope, the separate
+    /// validation allowance, plateau, and latency for enforcement and
+    /// resolved reporting.
+    pub search_budget: Option<autoeq_optim_types::ResolvedSearchBudget>,
+    /// How many deliberately constructed candidates (explicit warm
+    /// start, smart guesses, Halton points) the DE seeding pool keeps.
+    /// `1` preserves the legacy single-`x0` behavior; larger quotas
+    /// select a diverse subset (injected as a pool once the DE backend
+    /// supports seeded populations).
+    pub de_seed_quota: usize,
+    /// Consecutive generations meeting the population-spread tolerance
+    /// before DE may accept convergence. `None` preserves today's
+    /// behavior (speaker-score runs never exit on spread alone).
+    pub plateau_window: Option<usize>,
     pub refine: bool,
     pub local_algo: String,
     pub bo_initial_samples: usize,
@@ -140,6 +156,10 @@ impl From<&OptimizationConfig> for OptimParams {
             algo: args.algo.clone(),
             population: args.population,
             maxeval: args.maxeval,
+            search_budget: args
+                .resolved_search_budget(autoeq_optim_types::SearchBudgetScope::Channel),
+            de_seed_quota: 1,
+            plateau_window: None,
             refine: args.refine,
             local_algo: args.local_algo.clone(),
             bo_initial_samples: args.bo_initial_samples,

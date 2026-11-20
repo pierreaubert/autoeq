@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.5.70
+
+- Cross-mode curve comparison aligns by log-frequency interpolation
+  on the common support and refuses empty/disjoint comparisons
+  instead of reporting perfect (0 dB) agreement; coverage and the
+  compared band are reported.
+
+## 0.5.69
+
+- Seed selection records per-seed wall time and total optimizer evaluations
+  for every attempt, rejected and failed seeds included (unknown totals stay
+  absent rather than partial sums). The generated-data integration runner
+  asserts finite pre/post scores for every seed and reports per-seed elapsed
+  time, evaluations, and delivered decision next to each score.
+
 - Migrate generated and measured RoomEQ fixtures to input format 3.0.0 and add
   coverage for stereo physical-subwoofer outputs, implicit home-cinema `LFE`,
   topology diagnostics, serialized candidate replay, and matrix-aware acoustic

@@ -9,7 +9,11 @@ pub(super) fn build_perceptual_policy_report(
 ) -> Option<roomeq_model::PerceptualPolicyReport> {
     let policy = config.optimizer.perceptual_policy;
     let target_response = config.optimizer.target_response.clone();
-    if policy.is_none() && target_response.is_none() {
+    if policy.is_none()
+        && target_response.is_none()
+        && config.optimizer.audibility_deadband.is_none()
+        && config.optimizer.high_frequency_correction.is_none()
+    {
         return None;
     }
     let neutral_target_response = target_response.clone().map(|mut target| {
@@ -38,6 +42,9 @@ pub(super) fn build_perceptual_policy_report(
         preference_layer,
         audibility_deadband: config.optimizer.audibility_deadband_config(),
         high_frequency_correction: config.optimizer.high_frequency_correction,
+        min_filter_improvement: Some(config.optimizer.min_filter_improvement),
+        elimination_threshold: Some(config.optimizer.elimination_threshold),
+        filter_threshold_unit: Some("optimizer_loss".to_string()),
     })
 }
 
@@ -216,6 +223,29 @@ mod tests {
             Some(roomeq_model::TargetShape::Harman)
         );
         assert!(preference.excluded_from_neutral_quality_score);
+    }
+
+    #[test]
+    fn deadband_only_config_reports_resolved_thresholds() {
+        let mut config = RoomConfig::default();
+        config.optimizer.audibility_deadband =
+            Some(roomeq_model::AudibilityDeadbandConfig::default());
+        let report =
+            build_perceptual_policy_report(&config).expect("deadband-only config must be reported");
+        assert_eq!(report.preset, None);
+        assert!(report.audibility_deadband.is_some());
+        assert_eq!(
+            report.min_filter_improvement,
+            Some(config.optimizer.min_filter_improvement)
+        );
+        assert_eq!(
+            report.elimination_threshold,
+            Some(config.optimizer.elimination_threshold)
+        );
+        assert_eq!(
+            report.filter_threshold_unit.as_deref(),
+            Some("optimizer_loss")
+        );
     }
 
     #[test]

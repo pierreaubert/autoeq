@@ -620,6 +620,22 @@ fn prepare_room_optimization_with_frequency_samples(
         ),
     )?;
 
+    // Validate the raw config before policy adaptation fills defaults:
+    // adaptation helpers are NaN-sensitive and an explicit invalid value
+    // (e.g. a NaN deadband with override_existing) must fail here instead
+    // of being silently overwritten by a preset. The full production
+    // validation still runs after preparation.
+    let raw_validation = roomeq_model::validation_rules::validate_room_config(config);
+    if !raw_validation.is_valid {
+        return Err(AutoeqError::OptimizationFailed {
+            message: format!(
+                "Configuration validation failed with {} errors: {}",
+                raw_validation.errors.len(),
+                raw_validation.errors.join("; ")
+            ),
+        });
+    }
+
     let config = prepare_room_config_with_frequency_samples(config, frequency_samples);
 
     emit_pipeline_event(

@@ -8,6 +8,8 @@ pub mod run_control;
 
 pub mod clamp;
 pub mod compute;
+/// Named physical components of an objective evaluation.
+pub mod evaluation;
 pub mod matched_resolution;
 pub mod misc;
 pub mod objective_data;
@@ -20,6 +22,10 @@ pub use crate::penalty_mode::*;
 pub use crate::smoothness_penalty_config::*;
 pub use autoeq_optim_types::QAdjustment;
 pub use compute::*;
+pub use evaluation::{
+    BandResidual, BandRms, FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
+    PenaltyBreakdown, PhysicalResidual, SeatResidual, physical_residual,
+};
 pub use objective_data::*;
 pub use objective_data_builder::*;
 pub use resolution_guard::{PeakResolutionGuard, guarded_parameters};

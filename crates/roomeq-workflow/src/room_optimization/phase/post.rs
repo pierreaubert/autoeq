@@ -90,20 +90,27 @@ pub(in super::super) fn post_generate_fir(
                 sample_rate,
             );
             if let Some(out_dir) = output_dir {
-                let reserved = autoeq_artifacts::roomeq::reserve_convolution_artifact_path(
+                let mut reserved = match autoeq_artifacts::roomeq::reserve_convolution_artifact(
                     out_dir,
                     name,
                     autoeq_artifacts::roomeq::ConvolutionArtifactKind::Fir,
                     sample_rate,
-                );
-                filename = reserved.0;
-                let wav_path = reserved.1;
+                ) {
+                    Ok(reserved) => reserved,
+                    Err(e) => {
+                        warn!("Failed to reserve FIR WAV for {}: {}", name, e);
+                        return None;
+                    }
+                };
+                filename = reserved.filename().to_string();
+                let wav_path = reserved.path().to_path_buf();
                 if let Err(e) =
                     math_audio_iir_fir::save_fir_to_wav(&coeffs, sample_rate as u32, &wav_path)
                 {
                     warn!("Failed to save FIR WAV for {}: {}", name, e);
                     return None;
                 } else {
+                    reserved.mark_persisted();
                     info!("  Saved FIR filter to {}", wav_path.display());
                 }
             }
@@ -214,14 +221,19 @@ pub(in super::super) fn post_generate_mixed_phase_fir(
                 sample_rate,
             );
             if let Some(out_dir) = output_dir {
-                let reserved = autoeq_artifacts::roomeq::reserve_convolution_artifact_path(
+                let mut reserved = autoeq_artifacts::roomeq::reserve_convolution_artifact(
                     out_dir,
                     name,
                     autoeq_artifacts::roomeq::ConvolutionArtifactKind::ExcessPhaseFir,
                     sample_rate,
-                );
-                filename = reserved.0;
-                let wav_path = reserved.1;
+                )
+                .map_err(|e| {
+                    MixedPhasePostError::Artifact(format!(
+                        "failed to reserve excess-phase FIR for '{name}': {e}"
+                    ))
+                })?;
+                filename = reserved.filename().to_string();
+                let wav_path = reserved.path().to_path_buf();
                 if let Err(e) =
                     math_audio_iir_fir::save_fir_to_wav(&coeffs, sample_rate as u32, &wav_path)
                 {
@@ -231,6 +243,7 @@ pub(in super::super) fn post_generate_mixed_phase_fir(
                         wav_path.display()
                     )));
                 } else {
+                    reserved.mark_persisted();
                     info!("  Saved excess phase FIR to {}", wav_path.display());
                 }
             }

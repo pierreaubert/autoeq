@@ -180,7 +180,7 @@ fn process_single_channel_with_optional_recovery(
         callback(1, execution.target().pre_score, None);
     }
 
-    let reservation = if room_config.optimizer.processing_mode == ProcessingMode::Hybrid
+    let mut reservation = if room_config.optimizer.processing_mode == ProcessingMode::Hybrid
         && room_config.optimizer.mixed_config.is_some()
     {
         Some(
@@ -254,7 +254,7 @@ fn process_single_channel_with_optional_recovery(
     if let Some(generated) = result.convolution_sidecar.as_ref() {
         let reservation =
             reservation
-                .as_ref()
+                .as_mut()
                 .ok_or_else(|| AutoeqError::InvalidConfiguration {
                     message: format!(
                         "channel '{channel_name}' generated an unreserved convolution sidecar"

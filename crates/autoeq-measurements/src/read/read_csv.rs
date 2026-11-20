@@ -9,10 +9,27 @@ use ndarray::Array1;
 /// Load frequency response data from a CSV or text file
 /// Expected formats:
 /// - 2 columns: frequency, spl
-/// - 4 columns: freq_left, spl_left, freq_right, spl_right (averaged)
+/// - Stereo (named header, or headerless 4 columns
+///   `freq_left, spl_left, freq_right, spl_right`): the two ears are aligned
+///   on their actual frequency grids and averaged — see
+///   [`read_stereo_curves_from_csv`] to keep both ears instead. Choosing
+///   this entry point is the disambiguation for the headerless layout; the
+///   generic [`read_curve_from_csv`] refuses it.
 pub fn load_frequency_response(
     path: &PathBuf,
 ) -> Result<(Array1<f64>, Array1<f64>), Box<dyn std::error::Error>> {
+    if let Ok(schema) = classify_csv_schema(path)
+        && matches!(
+            schema,
+            CsvSchema::Stereo(_) | CsvSchema::AmbiguousHeaderless(4)
+        )
+    {
+        let averaged = read_stereo_curves_from_csv(path)?.averaged();
+        if averaged.freq.is_empty() {
+            return Err("stereo CSV ears do not overlap in frequency".into());
+        }
+        return Ok((averaged.freq, averaged.spl));
+    }
     let file = File::open(path)
         .map_err(|error| format!("failed to open '{}': {error}", path.display()))?;
     let reader = BufReader::new(file);
@@ -48,25 +65,17 @@ pub fn load_frequency_response(
             detected_columns = parts.len();
         }
 
-        if detected_columns == 2 && parts.len() >= 2 {
-            // 2-column format: freq, spl
-            if let (Ok(freq), Ok(spl)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>()) {
-                frequencies.push(freq);
-                spl_values.push(spl);
-            }
-        } else if detected_columns == 4 && parts.len() >= 4 {
-            // 4-column format: freq_left, spl_left, freq_right, spl_right
-            // Assume frequencies are the same for left and right, average the SPL
-            if let (Ok(freq_l), Ok(spl_l), Ok(_freq_r), Ok(spl_r)) = (
-                parts[0].parse::<f64>(),
-                parts[1].parse::<f64>(),
-                parts[2].parse::<f64>(),
-                parts[3].parse::<f64>(),
-            ) {
-                frequencies.push(freq_l);
-                spl_values.push((spl_l + spl_r) / 2.0); // Average left and right
-            }
+        if detected_columns == 2
+            && parts.len() >= 2
+            && let (Ok(freq), Ok(spl)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>())
+        {
+            frequencies.push(freq);
+            spl_values.push(spl);
         }
+        // Stereo layouts never reach this loop: they are dispatched to the
+        // aligned two-ear parser above. Row-wise averaging would mix SPL
+        // values measured at different frequencies when the right-ear grid
+        // is shifted.
     }
 
     if frequencies.is_empty() {
@@ -74,6 +83,244 @@ pub fn load_frequency_response(
     }
 
     Ok((Array1::from_vec(frequencies), Array1::from_vec(spl_values)))
+}
+
+/// Both ears of a stereo measurement, each on its own measured grid.
+#[derive(Debug, Clone)]
+pub struct StereoCurves {
+    pub left: Curve,
+    pub right: Curve,
+}
+
+impl StereoCurves {
+    /// Average the two ears in dB on the left grid, restricted to the
+    /// frequency overlap of both ears. The right ear is resampled onto the
+    /// left grid in log-frequency space from its actual grid — never zipped
+    /// by row — so a shifted right-ear grid cannot mix SPL values measured
+    /// at different frequencies. Returns an empty curve when the ears do
+    /// not overlap. Phase is never fabricated: the average carries none.
+    pub fn averaged(&self) -> Curve {
+        let (Some(&right_min), Some(&right_max)) =
+            (self.right.freq.first(), self.right.freq.last())
+        else {
+            return Curve::default();
+        };
+        let kept: Vec<usize> = self
+            .left
+            .freq
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &frequency)| {
+                (frequency >= right_min && frequency <= right_max).then_some(index)
+            })
+            .collect();
+        if kept.is_empty() {
+            return Curve::default();
+        }
+        let frequencies = Array1::from_iter(kept.iter().map(|&index| self.left.freq[index]));
+        let right_on_left = super::interpolate::interpolate_log_space(&frequencies, &self.right);
+        let spl = Array1::from_iter(
+            kept.iter()
+                .zip(right_on_left.spl.iter())
+                .map(|(&index, &right_spl)| (self.left.spl[index] + right_spl) / 2.0),
+        );
+        Curve {
+            freq: frequencies,
+            spl,
+            resolution: Some(self.left.retained_resolution()),
+            ..Default::default()
+        }
+    }
+}
+
+/// Column assignment of a recognized stereo layout. `freq_right: None`
+/// means both ears share the single frequency column.
+#[derive(Debug, Clone, Copy)]
+struct StereoColumns {
+    freq_left: usize,
+    spl_left: usize,
+    freq_right: Option<usize>,
+    spl_right: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum CsvSchema {
+    /// Single-curve driver layout (named header, or headerless 2–3 columns).
+    Driver,
+    Stereo(StereoColumns),
+    /// Headerless with this many columns: the layout cannot be told apart
+    /// from driver-plus-phase (or wider positional variants) by schema.
+    AmbiguousHeaderless(usize),
+}
+
+fn split_csv_line(line: &str) -> Vec<&str> {
+    if line.contains(',') {
+        line.split(',').map(str::trim).collect()
+    } else {
+        line.split_whitespace().collect()
+    }
+}
+
+fn is_header_parts(parts: &[&str]) -> bool {
+    parts.iter().any(|part| {
+        let lower = part.trim_start_matches('\u{feff}').to_lowercase();
+        lower.contains("freq")
+            || lower.contains("hz")
+            || lower.contains("spl")
+            || lower.contains("phase")
+            || lower.contains("db")
+            || lower.contains("coherence")
+            || lower.contains("noise_floor")
+    })
+}
+
+/// Classify a CSV by its first meaningful line.
+///
+/// Dispatch is by recognized header/schema only. A headerless file with
+/// four or more columns is ambiguous — column three is the right-ear
+/// frequency in the stereo layout and phase in the driver layout — so it
+/// is reported as such instead of being guessed.
+fn classify_csv_schema(path: &Path) -> Result<CsvSchema, Box<dyn Error>> {
+    let file = File::open(path)
+        .map_err(|error| format!("failed to open '{}': {error}", path.display()))?;
+    for line in BufReader::new(file).lines() {
+        let line = line?;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        let parts = split_csv_line(line);
+        if !is_header_parts(&parts) {
+            return Ok(if parts.len() >= 4 {
+                CsvSchema::AmbiguousHeaderless(parts.len())
+            } else {
+                CsvSchema::Driver
+            });
+        }
+        let columns = |kind: fn(&str) -> bool| -> Vec<usize> {
+            parts
+                .iter()
+                .enumerate()
+                .filter_map(|(index, part)| {
+                    kind(&part.trim_start_matches('\u{feff}').to_lowercase()).then_some(index)
+                })
+                .collect()
+        };
+        let freq_cols = columns(|name| name.contains("freq") || name == "hz");
+        let spl_cols = columns(|name| {
+            !name.contains("noise_floor")
+                && (name.contains("spl") || name.contains("magnitude") || name == "db")
+        });
+        return Ok(match (freq_cols.len(), spl_cols.len()) {
+            (2.., 2..) => CsvSchema::Stereo(StereoColumns {
+                freq_left: freq_cols[0],
+                spl_left: spl_cols[0],
+                freq_right: Some(freq_cols[1]),
+                spl_right: spl_cols[1],
+            }),
+            (1, 2..) => CsvSchema::Stereo(StereoColumns {
+                freq_left: freq_cols[0],
+                spl_left: spl_cols[0],
+                freq_right: None,
+                spl_right: spl_cols[1],
+            }),
+            _ => CsvSchema::Driver,
+        });
+    }
+    Ok(CsvSchema::Driver)
+}
+
+fn ambiguous_headerless_error(columns: usize) -> Box<dyn Error> {
+    format!(
+        "ambiguous headerless {columns}-column CSV: column 3 is phase in a driver \
+         file and the right-ear frequency in a stereo file; add a header \
+         (frequency,spl,phase or freq_left,spl_left,freq_right,spl_right) or use \
+         read_stereo_curves_from_csv / load_frequency_response for stereo data"
+    )
+    .into()
+}
+
+fn parse_stereo_curves(
+    path: &Path,
+    columns: StereoColumns,
+) -> Result<StereoCurves, Box<dyn Error>> {
+    let file = File::open(path)
+        .map_err(|error| format!("failed to open '{}': {error}", path.display()))?;
+    let (mut left_freq, mut left_spl, mut right_freq, mut right_spl) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut first_meaningful = true;
+    for line in BufReader::new(file).lines() {
+        let line = line?;
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        let parts = split_csv_line(line);
+        if first_meaningful {
+            first_meaningful = false;
+            if is_header_parts(&parts) {
+                continue;
+            }
+        }
+        // Each ear is parsed independently: a missing or non-finite cell
+        // drops that ear's point only, never the other ear's evidence.
+        let point = |freq_col: usize, spl_col: usize| -> Option<(f64, f64)> {
+            let frequency: f64 = parts.get(freq_col)?.parse().ok()?;
+            let spl: f64 = parts.get(spl_col)?.parse().ok()?;
+            (frequency.is_finite() && spl.is_finite()).then_some((frequency, spl))
+        };
+        if let Some((frequency, spl)) = point(columns.freq_left, columns.spl_left) {
+            left_freq.push(frequency);
+            left_spl.push(spl);
+        }
+        if let Some((frequency, spl)) = point(
+            columns.freq_right.unwrap_or(columns.freq_left),
+            columns.spl_right,
+        ) {
+            right_freq.push(frequency);
+            right_spl.push(spl);
+        }
+    }
+    if left_freq.is_empty() || right_freq.is_empty() {
+        return Err("stereo CSV needs at least one valid row per ear".into());
+    }
+    let mut left = Curve {
+        freq: Array1::from_vec(left_freq),
+        spl: Array1::from_vec(left_spl),
+        ..Default::default()
+    };
+    let mut right = Curve {
+        freq: Array1::from_vec(right_freq),
+        spl: Array1::from_vec(right_spl),
+        ..Default::default()
+    };
+    sort_curve_by_frequency(&mut left)?;
+    sort_curve_by_frequency(&mut right)?;
+    Ok(StereoCurves { left, right })
+}
+
+/// Read both ears of a stereo CSV, each preserved on its own grid.
+///
+/// Accepts a named stereo header (`freq_left,spl_left,freq_right,spl_right`
+/// or a shared-grid `frequency,spl_left,spl_right`) and the headerless
+/// 4-column layout — calling this entry point is the disambiguation the
+/// generic [`read_curve_from_csv`] requires for headerless data. Use
+/// [`StereoCurves::averaged`] for the aligned single-curve aggregation.
+pub fn read_stereo_curves_from_csv(path: &Path) -> Result<StereoCurves, Box<dyn Error>> {
+    match classify_csv_schema(path)? {
+        CsvSchema::Stereo(columns) => parse_stereo_curves(path, columns),
+        CsvSchema::AmbiguousHeaderless(4) => parse_stereo_curves(
+            path,
+            StereoColumns {
+                freq_left: 0,
+                spl_left: 1,
+                freq_right: Some(2),
+                spl_right: 3,
+            },
+        ),
+        CsvSchema::AmbiguousHeaderless(columns) => Err(ambiguous_headerless_error(columns)),
+        CsvSchema::Driver => Err("not a stereo CSV: no second ear in the recognized schema".into()),
+    }
 }
 
 /// Read a frequency response curve from a CSV file.
@@ -93,28 +340,42 @@ pub fn load_frequency_response(
 /// The CSV file should have a header row with "frequency" and "spl" columns,
 /// followed by rows of frequency (Hz) and SPL (dB) values.
 pub fn read_curve_from_csv(path: &PathBuf) -> Result<Curve, Box<dyn Error>> {
-    // Try to load as driver measurement (with optional phase / coherence /
-    // noise_floor_db) first. GD-Opt v2 adds `coherence` and
-    // `noise_floor_db` columns — see §2.4 of `docs/gd_opt_v2_plan.md`.
-    let mut curve = match load_driver_measurement(path) {
-        Ok((freq, spl, phase, coherence, noise_floor_db)) => crate::Curve {
-            freq,
-            spl,
-            phase,
-            coherence,
-            noise_floor_db,
-            ..Default::default()
-        },
-        Err(_) => {
-            // Fallback to load_frequency_response (handles 4-column stereo average)
-            let result = load_frequency_response(path)?;
-            crate::Curve {
-                freq: Array1::from(result.0),
-                spl: Array1::from(result.1),
-                phase: None,
-                ..Default::default()
+    // Dispatch by recognized schema first: a stereo file must never be
+    // misread as a driver file (right-ear frequency taken as phase), and an
+    // ambiguous headerless layout must be refused rather than guessed.
+    // A stereo schema is aggregated only here, at the single-curve entry
+    // point; `read_stereo_curves_from_csv` preserves both ears.
+    let mut curve = match classify_csv_schema(path)? {
+        CsvSchema::Stereo(columns) => {
+            let averaged = parse_stereo_curves(path, columns)?.averaged();
+            if averaged.freq.is_empty() {
+                return Err("stereo CSV ears do not overlap in frequency".into());
             }
+            averaged
         }
+        CsvSchema::AmbiguousHeaderless(columns) => {
+            return Err(ambiguous_headerless_error(columns));
+        }
+        CsvSchema::Driver => match load_driver_measurement(path) {
+            Ok((freq, spl, phase, coherence, noise_floor_db)) => crate::Curve {
+                freq,
+                spl,
+                phase,
+                coherence,
+                noise_floor_db,
+                ..Default::default()
+            },
+            Err(_) => {
+                // Fallback to load_frequency_response (legacy 2-column files)
+                let result = load_frequency_response(path)?;
+                crate::Curve {
+                    freq: Array1::from(result.0),
+                    spl: Array1::from(result.1),
+                    phase: None,
+                    ..Default::default()
+                }
+            }
+        },
     };
     sort_curve_by_frequency(&mut curve)?;
     // Capture coherence sidecar: join only when no explicit coherence
@@ -307,7 +568,10 @@ pub fn read_record_from_csv(path: &PathBuf) -> Result<MeasurementRecord, Box<dyn
 ///
 /// Headerless CSVs default to positional columns: col 0 = freq,
 /// col 1 = spl, col 2 = phase (if present). Coherence and noise-floor
-/// columns require explicit headers.
+/// columns require explicit headers. Headerless files with four or more
+/// columns are refused as ambiguous: column 2 is phase here but the
+/// right-ear frequency in a stereo file (see
+/// [`read_stereo_curves_from_csv`]).
 #[allow(clippy::type_complexity)]
 pub fn load_driver_measurement(
     path: &PathBuf,
@@ -403,7 +667,12 @@ pub fn load_driver_measurement(
                 continue; // Skip header line
             }
 
-            // No header found, use default column positions
+            // No header found: four or more positional columns cannot be
+            // distinguished from the stereo layout, so refuse instead of
+            // fabricating phase from a right-ear frequency column.
+            if parts.len() >= 4 {
+                return Err(ambiguous_headerless_error(parts.len()));
+            }
             if parts.len() >= 2 {
                 freq_col = Some(0);
                 spl_col = Some(1);
@@ -852,6 +1121,82 @@ phase_deg,noise_floor_db,frequency_hz,coherence,spl_db
     fn load_frequency_response_empty_errors() {
         let f = write_tmp("");
         assert!(load_frequency_response(&f.path().to_path_buf()).is_err());
+    }
+
+    #[test]
+    fn headerless_stereo_is_not_misread_as_driver_phase() {
+        // Audit probe: column 3 is the right-ear frequency (100 Hz), not a
+        // 100° phase. The generic reader must refuse the ambiguous layout.
+        let csv = "100,80,100,60\n200,82,200,62\n400,79,400,59\n";
+        let f = write_tmp(csv);
+        let error = read_curve_from_csv(&f.path().to_path_buf())
+            .expect_err("ambiguous headerless stereo must be refused");
+        assert!(error.to_string().contains("ambiguous"), "{error}");
+        assert!(load_driver_measurement(&f.path().to_path_buf()).is_err());
+
+        // The explicit stereo entry point is the disambiguation: both ears
+        // survive on their own grids, with no fabricated phase.
+        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        assert_eq!(stereo.left.spl.to_vec(), vec![80.0, 82.0, 79.0]);
+        assert_eq!(stereo.right.spl.to_vec(), vec![60.0, 62.0, 59.0]);
+        assert!(stereo.left.phase.is_none() && stereo.right.phase.is_none());
+        let (freq, spl) = load_frequency_response(&f.path().to_path_buf()).unwrap();
+        assert_eq!(freq.to_vec(), vec![100.0, 200.0, 400.0]);
+        assert!(
+            (spl[0] - 70.0).abs() < 1e-9,
+            "aligned average, got {}",
+            spl[0]
+        );
+    }
+
+    #[test]
+    fn named_stereo_header_preserves_both_ears_and_averages_aligned() {
+        let csv = "freq_left,spl_left,freq_right,spl_right\n\
+                   100,80,100,60\n200,82,200,62\n400,79,400,59\n";
+        let f = write_tmp(csv);
+        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        assert_eq!(stereo.right.freq.to_vec(), vec![100.0, 200.0, 400.0]);
+        assert_eq!(stereo.right.spl.to_vec(), vec![60.0, 62.0, 59.0]);
+
+        let curve = read_curve_from_csv(&f.path().to_path_buf()).unwrap();
+        assert!(curve.phase.is_none(), "no phase may be fabricated");
+        assert!((curve.spl[0] - 70.0).abs() < 1e-9);
+        assert!((curve.spl[1] - 72.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn shared_grid_stereo_header_keeps_second_spl() {
+        let csv = "frequency,spl_left,spl_right\n100,80,60\n200,82,62\n";
+        let f = write_tmp(csv);
+        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        assert_eq!(stereo.right.spl.to_vec(), vec![60.0, 62.0]);
+        let curve = read_curve_from_csv(&f.path().to_path_buf()).unwrap();
+        assert!((curve.spl[0] - 70.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn shifted_right_grid_is_aligned_not_zipped_by_row() {
+        // Right ear measured at 150/300 Hz, left at 100/200/400 Hz, plus a
+        // row whose right cells are missing. Row-wise averaging would pair
+        // 82 dB @200 Hz (left) with 64 dB @300 Hz (right); aligned
+        // averaging interpolates the right ear at 200 Hz in log frequency
+        // and keeps only the overlapping left bins.
+        let csv = "freq_left,spl_left,freq_right,spl_right\n\
+                   100,80,150,60\n200,82,300,64\n400,79,,\n";
+        let f = write_tmp(csv);
+        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        assert_eq!(stereo.left.freq.to_vec(), vec![100.0, 200.0, 400.0]);
+        assert_eq!(stereo.right.freq.to_vec(), vec![150.0, 300.0]);
+
+        let averaged = stereo.averaged();
+        assert_eq!(averaged.freq.to_vec(), vec![200.0]);
+        let right_at_200 = 60.0 + 4.0 * (200.0_f64 / 150.0).ln() / (300.0_f64 / 150.0).ln();
+        let expected = (82.0 + right_at_200) / 2.0;
+        assert!(
+            (averaged.spl[0] - expected).abs() < 1e-9,
+            "expected {expected}, got {}",
+            averaged.spl[0]
+        );
     }
 
     #[test]

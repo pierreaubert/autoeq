@@ -265,13 +265,57 @@ fn fractional_gd_sidecars_match_reported_transfer_and_shared_latency() {
 }
 
 #[test]
+fn gd_delay_colliding_channel_names_publish_independent_sidecars() {
+    // "A!" and "A?" sanitize to the same artifact stem; the batch prepares
+    // every destination before writing, so each channel must own a
+    // distinct file carrying its own (here opposite-polarity) kernel.
+    let directory = tempfile::tempdir().unwrap();
+    let mut results = HashMap::new();
+    let mut chains = HashMap::new();
+    for name in ["A!", "A?"] {
+        results.insert(name.into(), channel_result(name, 0.0));
+        chains.insert(name.into(), dsp_chain(name));
+    }
+    super::fir_delay::apply_phase_linear_delay_target(
+        &mut results,
+        &mut chains,
+        &["A!".into(), "A?".into()],
+        &[0.5 / 48.0, 0.5 / 48.0],
+        &[false, true],
+        48_000.0,
+        directory.path(),
+    )
+    .unwrap();
+    let mut files: Vec<(String, Vec<f32>)> = Vec::new();
+    for (name, inverted) in [("A!", false), ("A?", true)] {
+        let plugin = chains[name].plugins.last().unwrap();
+        assert_eq!(plugin.parameters["polarity_inverted"], inverted);
+        let file = plugin.parameters["ir_file"].as_str().unwrap().to_string();
+        let decoded = crate::wav::decode_first_channel(&directory.path().join(&file)).unwrap();
+        files.push((file, decoded.samples));
+    }
+    assert_ne!(files[0].0, files[1].0, "each channel owns its destination");
+    assert_eq!(files[0].1.len(), files[1].1.len());
+    for (plain, flipped) in files[0].1.iter().zip(&files[1].1) {
+        assert!(
+            (plain + flipped).abs() < 1e-7,
+            "opposite polarities on disk"
+        );
+    }
+    assert!(files[0].1.iter().any(|sample| sample.abs() > 0.5));
+}
+
+#[test]
 fn gd_delay_failure_keeps_previous_coefficients_and_reports() {
     let directory = tempfile::tempdir().unwrap();
     let mut original = channel_result("left", 0.0);
     original.fir_coeffs = Some(vec![1.0]);
     let mut results = HashMap::from([("left".into(), original.clone())]);
     let mut chains = HashMap::from([("left".into(), dsp_chain("left"))]);
-    let missing_directory = directory.path().join("missing");
+    // Owned reservations create a missing output directory, so use a path
+    // that cannot become one (an existing regular file) to force failure.
+    let file_not_directory = directory.path().join("not-a-directory");
+    std::fs::write(&file_not_directory, b"file").unwrap();
     let error = super::fir_delay::apply_phase_linear_delay_target(
         &mut results,
         &mut chains,
@@ -279,10 +323,13 @@ fn gd_delay_failure_keeps_previous_coefficients_and_reports() {
         &[0.5 / 48.0],
         &[false],
         48_000.0,
-        &missing_directory,
+        &file_not_directory,
     )
     .unwrap_err();
-    assert!(error.contains("cannot write GD FIR"));
+    assert!(
+        error.contains("cannot reserve GD FIR"),
+        "unexpected error: {error}"
+    );
     assert_eq!(results["left"].fir_coeffs, original.fir_coeffs);
     assert_eq!(results["left"].final_curve.spl, original.final_curve.spl);
     assert_eq!(

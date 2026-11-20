@@ -307,7 +307,7 @@ fn hybrid_callback_survives_iir_into_spatial_fir() {
         let mut room_config = config();
         room_config.optimizer.algorithm = "autoeq:de".into();
         room_config.optimizer.strategy = "rand1bin".into();
-        room_config.optimizer.max_iter = 10;
+        room_config.optimizer.max_iter = 100;
         room_config.optimizer.seed = Some(7);
         room_config.optimizer.fir.as_mut().unwrap().phase = phase.into();
         room_config.optimizer.multi_measurement = Some(MultiMeasurementConfig {

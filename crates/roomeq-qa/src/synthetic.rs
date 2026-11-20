@@ -420,6 +420,7 @@ pub fn run_stage4_rerank() -> Result<QaRunOutcome> {
         source,
         loss_pin: pin.clone(),
         seed: Some(11),
+        evaluation: None,
     };
     let shortlist = build_shortlist(
         vec![

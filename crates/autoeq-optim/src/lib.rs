@@ -79,6 +79,7 @@ pub mod roomeq {
 }
 
 pub use autoeq_objective::constraints;
+pub use autoeq_objective::optim::ObjectiveEvaluation;
 pub use autoeq_optim_types::OptimizationConfig;
 pub mod driver_optimization;
 pub mod initial_guess;

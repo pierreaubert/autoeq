@@ -1,6 +1,6 @@
 use super::consts::backward_eliminate;
-use super::misc::adaptive_budget_for_step;
 use super::misc::build_optim_params;
+use super::misc::{adaptive_budget_for_step, adaptive_total_budget};
 use super::multi_eq_auto_optimizer_context::MultiEqAutoOptimizerContext;
 use super::multi_eq_auto_optimizer_context::resolve_multi_measurement_auto_optimizer_config;
 use super::prepared_single_channel_eq::prepare_single_channel_eq_with_normalization;
@@ -1166,6 +1166,24 @@ struct AdaptiveSelection {
     filters: Vec<Biquad>,
     loss: f64,
     optimizer_evidence: Vec<autoeq_optim::optim::OptimizerRunEvidence>,
+    /// Shadow per-pass record for later physical-metric stopping;
+    /// logged today, not yet consumed by selection.
+    #[allow(dead_code)]
+    pass_checkpoints: Vec<AdaptivePassCheckpoint>,
+}
+
+/// Shadow record of one adaptive pass for later physical-metric
+/// stopping comparisons. Log/report only: the stall decision still
+/// uses the existing scalar threshold unchanged.
+#[derive(Debug, Clone, PartialEq)]
+struct AdaptivePassCheckpoint {
+    filter_count: usize,
+    loss: f64,
+    improvement: f64,
+    effective_threshold: f64,
+    noise_floor: Option<f64>,
+    search_evaluations_delta: usize,
+    parameters: Vec<f64>,
 }
 
 /// Return the largest requested filter count that can fit the spacing constraint.
@@ -1706,6 +1724,16 @@ fn adaptive_filter_search(
     }
     let base_budget_per_step = adaptive_budget_for_step(config.max_iter, max_filters, 1);
 
+    // Ordinary path: cap cumulative work across filter counts at the
+    // schedule sum by shrinking later pass budgets as earlier passes
+    // spend. (An EqRunControl here would switch DE to the controlled
+    // dispatch, which lacks smart initialization and warm starts.)
+    let total_adaptive_budget =
+        adaptive_total_budget(config.max_iter, max_filters, feasible_max_filters);
+    let mut spent_evaluations = 0usize;
+    let mut pass_checkpoints: Vec<AdaptivePassCheckpoint> = Vec::new();
+    let mut searches_before_pass = control.map_or(0, |c| c.control.snapshot().evaluations_started);
+
     let mut best_filters: Vec<Biquad> = vec![];
     let mut best_loss = f64::INFINITY;
     let mut best_parameters = Vec::new();
@@ -1728,10 +1756,19 @@ fn adaptive_filter_search(
         if let Some(control) = control {
             control.check_terminal()?;
         }
-        if k > 1 && no_search_remaining(control) {
+        if k > 1 && (no_search_remaining(control) || spent_evaluations >= total_adaptive_budget) {
             break;
         }
         let budget_per_step = adaptive_budget_for_step(config.max_iter, max_filters, k);
+        // Reserve a bounded cold-start alternative for the first stall,
+        // funded from this pass's quota so the root total is unchanged.
+        let budget_per_step =
+            budget_per_step.min(total_adaptive_budget.saturating_sub(spent_evaluations));
+        let alt_reserve = if k > 1 { budget_per_step / 5 } else { 0 };
+        let primary_budget = budget_per_step - alt_reserve;
+        if let Some(control) = control {
+            control.set_stage_budget_for_pass(primary_budget);
+        }
         let pass_callback = callback.as_ref().map(|callback| {
             let callback = std::sync::Arc::clone(callback);
             let stopped = std::sync::Arc::clone(&stopped);
@@ -1752,7 +1789,7 @@ fn adaptive_filter_search(
         let pass = run_optimization_pass_with_context_and_exact_checkpoint(
             context,
             k,
-            budget_per_step,
+            primary_budget,
             config,
             OptimizationPassExecution {
                 callback: pass_callback,
@@ -1763,7 +1800,7 @@ fn adaptive_filter_search(
                     .then_some(best_parameters.as_slice()),
             },
         );
-        let (filters, loss, parameters, mut pass_evidence) = match pass {
+        let (mut filters, mut loss, mut parameters, mut pass_evidence) = match pass {
             Ok(pass) => pass,
             Err(error) if k > 1 && error.is::<EqBudgetRefusal>() => {
                 let mut evidence = error
@@ -1795,7 +1832,13 @@ fn adaptive_filter_search(
             return Err("Adaptive EQ optimization stopped by progress callback".into());
         }
 
-        let improvement = best_loss - loss;
+        spent_evaluations = spent_evaluations.saturating_add(
+            pass_evidence
+                .iter()
+                .filter_map(|evidence| evidence.evaluation_count)
+                .sum::<usize>(),
+        );
+        let mut improvement = best_loss - loss;
         log::info!(
             "  Adaptive: k={}/{}, loss={:.6}, improvement={:.6}",
             k,
@@ -1805,6 +1848,7 @@ fn adaptive_filter_search(
         );
 
         let mut threshold = config.min_filter_improvement;
+        let mut pass_noise_floor: Option<f64> = None;
         if k > 1 {
             match adaptive_variance_noise_floor(
                 context.objective_data,
@@ -1812,6 +1856,7 @@ fn adaptive_filter_search(
                 &parameters,
             ) {
                 Some(Ok(floor)) => {
+                    pass_noise_floor = Some(floor);
                     threshold = threshold.max(floor);
                     log::info!(
                         "  Adaptive variance noise floor: comparison={floor:.6}, effective={threshold:.6}; not statistical confidence"
@@ -1832,6 +1877,78 @@ fn adaptive_filter_search(
                 }
                 None => {}
             }
+        }
+        if k > 1 && improvement < threshold && alt_reserve > 0 && !no_search_remaining(control) {
+            // First stall at this count: one bounded cold alternative
+            // start, so a poor warm start cannot discard this layout.
+            if let Some(control) = control {
+                control.set_stage_budget_for_pass(alt_reserve);
+            }
+            let alt = run_optimization_pass_with_context_and_exact_checkpoint(
+                context,
+                k,
+                alt_reserve.min(total_adaptive_budget.saturating_sub(spent_evaluations)),
+                config,
+                OptimizationPassExecution {
+                    callback: None,
+                    backend,
+                    control,
+                    exact: None,
+                    initial_parameters: None,
+                },
+            );
+            match alt {
+                Ok((alt_filters, alt_loss, alt_parameters, alt_evidence))
+                    if best_loss - alt_loss >= threshold =>
+                {
+                    log::info!(
+                        "  Adaptive: cold alternative at k={k} loss={alt_loss:.6} beats warm stall; keeping it"
+                    );
+                    for evidence in &mut pass_evidence {
+                        evidence.selected_for_output = false;
+                    }
+                    optimizer_evidence.extend(pass_evidence);
+                    spent_evaluations = spent_evaluations.saturating_add(
+                        alt_evidence
+                            .iter()
+                            .filter_map(|evidence| evidence.evaluation_count)
+                            .sum::<usize>(),
+                    );
+                    filters = alt_filters;
+                    loss = alt_loss;
+                    parameters = alt_parameters;
+                    pass_evidence = alt_evidence;
+                    improvement = best_loss - loss;
+                }
+                Ok((_, _, _, mut alt_evidence)) => {
+                    spent_evaluations = spent_evaluations.saturating_add(
+                        alt_evidence
+                            .iter()
+                            .filter_map(|evidence| evidence.evaluation_count)
+                            .sum::<usize>(),
+                    );
+                    for evidence in &mut alt_evidence {
+                        evidence.selected_for_output = false;
+                    }
+                    optimizer_evidence.extend(alt_evidence);
+                }
+                Err(_) => {}
+            }
+        }
+        {
+            let searches_now = control.map_or(searches_before_pass, |c| {
+                c.control.snapshot().evaluations_started
+            });
+            pass_checkpoints.push(AdaptivePassCheckpoint {
+                filter_count: k,
+                loss,
+                improvement,
+                effective_threshold: threshold,
+                noise_floor: pass_noise_floor,
+                search_evaluations_delta: searches_now.saturating_sub(searches_before_pass),
+                parameters: parameters.clone(),
+            });
+            searches_before_pass = searches_now;
         }
         if k > 1 && improvement < threshold {
             for evidence in &mut pass_evidence {
@@ -1873,10 +1990,22 @@ fn adaptive_filter_search(
         best_filters = pruned;
         best_loss = pruned_loss;
     }
+    for checkpoint in &pass_checkpoints {
+        log::info!(
+            "  Adaptive checkpoint: k={}, loss={:.6}, improvement={:.6}, threshold={:.6}, noise_floor={:?}, search_evaluations={}",
+            checkpoint.filter_count,
+            checkpoint.loss,
+            checkpoint.improvement,
+            checkpoint.effective_threshold,
+            checkpoint.noise_floor,
+            checkpoint.search_evaluations_delta,
+        );
+    }
     Ok(AdaptiveSelection {
         filters: best_filters,
         loss: best_loss,
         optimizer_evidence,
+        pass_checkpoints,
     })
 }
 
@@ -5355,7 +5484,7 @@ mod multi_eq_tests {
         let config = OptimizerConfig {
             algorithm: "autoeq:de".to_string(),
             num_filters: 1,
-            max_iter: 1,
+            max_iter: 100,
             population: 4,
             seed: Some(42),
             ..OptimizerConfig::default()
@@ -6954,6 +7083,48 @@ mod controlled_pipeline_tests {
         );
         assert!(output.result.loss.is_finite());
         assert_drained(&output.snapshot);
+    }
+
+    #[test]
+    fn controlled_adaptive_lower_root_budget_lowers_search_evaluations() {
+        let run = |root_budget: usize| {
+            let mut config = config();
+            config.algorithm = "autoeq:de".into();
+            config.population = 4;
+            config.num_filters = 4;
+            config.min_filter_improvement = 1e-12;
+            let control = OptimizerRunControl::new(positive(root_budget));
+            let output = optimize_channel_eq_controlled_detailed(
+                &curve(),
+                &config,
+                None,
+                48000.0,
+                None,
+                &control,
+                positive(192),
+            )
+            .expect("adaptive refusal preserves a winner");
+            let stage_sum: usize = output
+                .stages
+                .iter()
+                .map(|stage| stage.stage_snapshot.unwrap().evaluations_started)
+                .sum();
+            assert_eq!(
+                stage_sum, output.snapshot.evaluations_started,
+                "stage counters must reconcile with the root snapshot"
+            );
+            output.snapshot
+        };
+        let small = run(96);
+        let large = run(192);
+        assert!(small.evaluations_started <= 96, "small root: {small:?}");
+        assert!(large.evaluations_started <= 192, "large root: {large:?}");
+        assert!(
+            small.evaluations_started < large.evaluations_started,
+            "lowering the root budget must lower actual work: {} vs {}",
+            small.evaluations_started,
+            large.evaluations_started
+        );
     }
 
     #[test]

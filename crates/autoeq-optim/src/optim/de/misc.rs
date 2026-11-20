@@ -14,6 +14,36 @@ pub(super) fn count_free_dimensions(lower_bounds: &[f64], upper_bounds: &[f64]) 
 /// the user's `maxeval` is large enough to afford it.
 pub(super) const MIN_DE_GENERATIONS: usize = 5000;
 
+/// Largest population whose complete fresh search unit (initial
+/// population + seeded `x0` + one generation = `2N + 1` scores) fits
+/// `maxeval`, keeping the minimum pop multiplier of 4 per free
+/// dimension. `None` when even that minimum is unaffordable — callers
+/// must refuse explicitly instead of silently overspending.
+pub(super) fn affordable_population(
+    lower_bounds: &[f64],
+    upper_bounds: &[f64],
+    population: usize,
+    maxeval: usize,
+) -> Option<usize> {
+    let n_free = count_free_dimensions(lower_bounds, upper_bounds);
+    let desired_population = population.max(1).min(maxeval.max(1));
+    let mut pop_multiplier = desired_population.div_ceil(n_free).max(4);
+    while pop_multiplier >= 4 {
+        let population_size = pop_multiplier * n_free;
+        if population_size.saturating_mul(2).saturating_add(1) <= maxeval {
+            return Some(population_size);
+        }
+        pop_multiplier -= 1;
+    }
+    None
+}
+
+/// Minimum fresh evaluations for one complete DE search unit at the
+/// minimum population multiplier (for refusal messages).
+pub(super) fn minimum_complete_unit(lower_bounds: &[f64], upper_bounds: &[f64]) -> usize {
+    2 * (4 * count_free_dimensions(lower_bounds, upper_bounds)) + 1
+}
+
 pub(super) fn derive_de_budget(
     lower_bounds: &[f64],
     upper_bounds: &[f64],
@@ -141,6 +171,23 @@ pub fn process_de_results(
 #[cfg(test)]
 mod budget_tests {
     use super::*;
+
+    #[test]
+    fn affordable_population_shrinks_or_refuses() {
+        let lower = vec![0.0; 12];
+        let upper = vec![1.0; 12];
+        // Requested 48 needs 2*48+1 = 97.
+        assert_eq!(affordable_population(&lower, &upper, 48, 97), Some(48));
+        // 96 affords multiplier 3 at most, below the minimum 4 -> refuse.
+        assert_eq!(affordable_population(&lower, &upper, 48, 96), None);
+        // Minimum complete unit at multiplier 4 is exactly affordable.
+        assert_eq!(minimum_complete_unit(&lower, &upper), 97);
+        // Larger requests shrink to the affordable multiplier.
+        assert_eq!(affordable_population(&lower, &upper, 96, 97), Some(48));
+        // Generous budgets keep the derived population.
+        assert_eq!(affordable_population(&lower, &upper, 48, 50000), Some(48));
+        assert_eq!(affordable_population(&lower, &upper, 48, 0), None);
+    }
 
     #[test]
     fn fresh_budget_derivation_includes_the_separately_scored_x0() {

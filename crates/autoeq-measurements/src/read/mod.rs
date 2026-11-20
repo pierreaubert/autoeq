@@ -46,6 +46,7 @@ pub use read_csv::load_driver_measurement;
 pub use read_csv::load_frequency_response;
 pub use read_csv::read_curve_from_csv;
 pub use read_csv::read_record_from_csv;
+pub use read_csv::{StereoCurves, read_stereo_curves_from_csv};
 pub use rew_header::RewHeaderFacts;
 pub use rew_header::parse_rew_header;
 pub use rew_header::read_rew_header_facts;

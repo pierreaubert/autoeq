@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.5.17
+
+- Validation now rejects non-finite/out-of-range numeric policy fields
+  by name across the optimizer config tree (programmatic configs could
+  previously smuggle NaN past ordered comparisons), documents the
+  scalar-loss units of the adaptive filter thresholds, accepts an
+  optional explicit `search_budget` policy with consistency checks
+  against the legacy fields, and reports resolved filter thresholds
+  with their unit in the perceptual policy report. Schema baselines
+  regenerated.
+
+## 0.5.16
+
+- `QaSeedOutcome` gains optional `elapsed_millis` and
+  `optimizer_evaluations` (serde-defaulted, absent when unrecorded), so QA seed
+  records carry per-seed wall time and evaluation totals.
+
 - Introduce the breaking RoomEQ 3.0.0 configuration contract: derive logical
   stereo inputs from `L`/`R`, add canonical implicit home-cinema `LFE`, and
   describe measured subwoofers as ordered physical `subwoofers.outputs` with a

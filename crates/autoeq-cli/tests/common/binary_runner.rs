@@ -59,11 +59,58 @@ impl Default for ProcessBinaryRunner {
     }
 }
 
+/// Resolve a CLI binary built alongside the running test executable.
+///
+/// Cargo records the exact binary path at compile time in
+/// `CARGO_BIN_EXE_<name>`; that stays correct across target layouts
+/// (plain `target/<profile>/deps` and per-target `build/<crate>/<hash>/out`
+/// artifact dirs alike), so it wins when the recorded file still exists.
+/// The fallback walks up from the test executable to the first ancestor
+/// directory containing the binary, covering runners that relocate test
+/// executables after compilation.
+fn resolve_binary_path(binary_name: &str) -> Option<PathBuf> {
+    let compiled = match binary_name {
+        "autoeq" => option_env!("CARGO_BIN_EXE_autoeq"),
+        "roomeq" => option_env!("CARGO_BIN_EXE_roomeq"),
+        _ => None,
+    };
+    if let Some(path) = compiled.map(PathBuf::from)
+        && path.is_file()
+    {
+        return Some(path);
+    }
+    let file = format!("{binary_name}{}", std::env::consts::EXE_SUFFIX);
+    let executable = std::env::current_exe().ok()?;
+    executable
+        .ancestors()
+        .skip(1)
+        .take(10)
+        .map(|ancestor| ancestor.join(&file))
+        .find(|candidate| candidate.is_file())
+}
+
+#[test]
+fn resolves_owning_cli_binary_in_this_build_layout() {
+    let binary_name = if option_env!("CARGO_BIN_EXE_autoeq").is_some() {
+        "autoeq"
+    } else {
+        "roomeq"
+    };
+    let path = resolve_binary_path(binary_name)
+        .unwrap_or_else(|| panic!("{binary_name} binary must resolve next to the test executable"));
+    assert!(
+        path.is_file(),
+        "resolved binary must exist: {}",
+        path.display()
+    );
+}
+
 impl BinaryRunner for ProcessBinaryRunner {
     fn run(&self, binary_name: &str, args: &[&str]) -> std::io::Result<Output> {
-        let path = self
-            .bin_dir
-            .join(format!("{binary_name}{}", std::env::consts::EXE_SUFFIX));
+        let path = resolve_binary_path(binary_name).unwrap_or_else(|| {
+            self.bin_dir
+                .join(format!("{binary_name}{}", std::env::consts::EXE_SUFFIX))
+        });
         Command::new(path).args(args).output()
     }
 }

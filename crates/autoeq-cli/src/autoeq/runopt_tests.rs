@@ -551,6 +551,10 @@ mod tests {
         let update = autoeq::optim::setup::ProgressUpdate {
             iteration: 7,
             max_iterations: 100,
+            generation: 7,
+            max_generations: None,
+            evaluations_started: None,
+            evaluation_budget: 100,
             loss: finalized.loss,
             score: None,
             convergence: 0.0,

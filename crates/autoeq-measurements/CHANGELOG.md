@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.5.6
+
+- CSV loading dispatches by recognized schema: `read_stereo_curves_from_csv`
+  preserves both ears on their own grids, `StereoCurves::averaged` aligns the
+  right ear onto the left grid over the frequency overlap instead of averaging
+  by row, and ambiguous headerless files with four or more columns are refused
+  (column 3 is driver phase or the right-ear frequency) instead of fabricating
+  phase. `load_frequency_response` keeps the headerless stereo layout as its
+  explicit disambiguation.
+- `interpolate` and `interpolate_log_space` delegate to `autoeq-core`, so the
+  retained source resolution survives denser grids and one implementation owns
+  metadata handling.
+
 ## 0.5.5
 
 - CEA2034 smoothness (`sm`) now matches spinorama's

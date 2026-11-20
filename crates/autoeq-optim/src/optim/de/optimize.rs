@@ -327,8 +327,41 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     };
 
     // Extract parameters from args
-    let population = params.population;
     let maxeval = params.maxeval;
+    // Ordinary-path budget preflight: shrink the population to the
+    // largest complete search unit the budget affords, or refuse
+    // explicitly — never silently overspend via a forced generation.
+    // Exact resumed checkpoints retain their persisted schedule.
+    let population = if exact.is_some() {
+        params.population
+    } else {
+        match super::misc::affordable_population(
+            lower_bounds,
+            upper_bounds,
+            params.population,
+            maxeval,
+        ) {
+            Some(affordable) => {
+                if affordable != params.population && !params.quiet {
+                    log::warn!(
+                        "DE maxeval={maxeval} cannot afford population {}; using {affordable}",
+                        params.population
+                    );
+                }
+                affordable
+            }
+            None => {
+                return Err((
+                    format!(
+                        "autoeq:de requires at least {} objective evaluations for one complete search unit; requested budget is {}",
+                        super::misc::minimum_complete_unit(lower_bounds, upper_bounds),
+                        maxeval
+                    ),
+                    f64::INFINITY,
+                ));
+            }
+        }
+    };
 
     // Reuse same setup as standard AutoEQ DE
     let setup = setup_de_common(
@@ -367,6 +400,8 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         let smart_config = SmartInitConfig {
             seed: params.seed, // Pass seed for deterministic initialization
             pre_detected_problems,
+            // Generate only what the seeding pool can keep.
+            num_guesses: params.de_seed_quota.clamp(1, 5),
             ..SmartInitConfig::default()
         };
 
@@ -410,30 +445,37 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
             .collect()
     };
 
-    // Generate Sobol quasi-random population for better space coverage
-    let sobol_samples = init_halton(
-        x.len(),
-        setup.population_size.saturating_sub(smart_guesses.len()),
+    // Generate only the Halton candidates the seeding pool can keep;
+    // the solver fills the remaining population with its own Latin
+    // hypercube background.
+    let seed_quota = params.de_seed_quota.max(1);
+    let halton_samples = init_halton(x.len(), seed_quota, &setup.bounds);
+
+    if !params.quiet {
+        log::debug!("🎯 Generated {} Halton samples", halton_samples.len());
+    }
+
+    // Diverse seed pool: explicit warm start first, then greedy
+    // max-min selection over smart + Halton candidates. The backend
+    // currently accepts a single x0, so the pool head seeds the run;
+    // the full pool is ready for seeded-population injection.
+    let seed_pool = select_diverse_seeds(
+        explicit_initial_candidate.as_deref(),
+        &smart_guesses,
+        &halton_samples,
+        seed_quota,
         &setup.bounds,
     );
+    let best_initial_guess = seed_pool
+        .first()
+        .map(|candidate| Array1::from(candidate.clone()))
+        .unwrap_or_else(|| Array1::from(x.to_vec()));
 
     if !params.quiet {
         log::debug!(
-            "🎯 Generated {} Sobol quasi-random samples",
-            sobol_samples.len()
+            "🚀 Seeded DE with {} diverse candidate(s); head used as x0",
+            seed_pool.len()
         );
-    }
-
-    // A validated warm-start candidate takes precedence as DE's x0.
-    let best_initial_guess = choose_best_initial_guess(
-        explicit_initial_candidate.as_deref(),
-        &smart_guesses,
-        &sobol_samples,
-        x,
-    );
-
-    if !params.quiet {
-        log::debug!("🚀 Using smart initial guess with Sobol population initialization");
     }
 
     // Parse strategy from CLI args
@@ -466,9 +508,14 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         None
     };
 
-    // Adjust tolerance for adaptive strategies (they need much more relaxed convergence)
+    // Adjust tolerance for adaptive strategies (they need much more relaxed convergence).
+    // High-precision reference budgets skip the relaxation so the run
+    // honors the requested tolerances verbatim.
+    let high_precision = params.search_budget.as_ref().is_some_and(|resolved| {
+        resolved.policy.precision == autoeq_optim_types::SearchPrecision::HighPrecisionReference
+    });
     let (tolerance, atolerance) =
-        if matches!(strategy, Strategy::AdaptiveBin | Strategy::AdaptiveExp) {
+        if matches!(strategy, Strategy::AdaptiveBin | Strategy::AdaptiveExp) && !high_precision {
             // Use much more relaxed tolerances for adaptive strategies - they converge differently
             (params.tolerance * 10.0, params.atolerance * 10.0)
         } else {
@@ -482,7 +529,13 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         // before the scored preference has improved. Use the existing
         // generation/evaluation cap before accepting population convergence.
         .min_convergence_iter(
-            if setup.penalty_data.loss_type == crate::LossType::SpeakerScore {
+            // An explicit plateau window replaces the blanket
+            // speaker-score floor: convergence may be accepted once the
+            // window of generations has elapsed. Without one, today's
+            // behavior is preserved exactly.
+            if let Some(window) = params.plateau_window {
+                window.min(setup.max_iter)
+            } else if setup.penalty_data.loss_type == crate::LossType::SpeakerScore {
                 setup.max_iter
             } else {
                 0
@@ -611,18 +664,101 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
 fn choose_best_initial_guess(
     explicit_candidate: Option<&[f64]>,
     smart_guesses: &[Vec<f64>],
-    sobol_samples: &[Vec<f64>],
+    halton_samples: &[Vec<f64>],
     current: &[f64],
 ) -> Array1<f64> {
     if let Some(candidate) = explicit_candidate {
         Array1::from(candidate.to_vec())
     } else if let Some(candidate) = smart_guesses.first() {
         Array1::from(candidate.clone())
-    } else if let Some(candidate) = sobol_samples.first() {
+    } else if let Some(candidate) = halton_samples.first() {
         Array1::from(candidate.clone())
     } else {
         Array1::from(current.to_vec())
     }
+}
+
+/// Select up to `quota` seed candidates: the explicit warm start first
+/// (when present), then greedy max-min diversification over the smart
+/// and Halton pools in bound-normalized parameter space. Exact
+/// duplicates collapse. With quota 1 the head preserves the legacy
+/// precedence (explicit, else first smart guess, else first Halton
+/// sample).
+fn select_diverse_seeds(
+    explicit_candidate: Option<&[f64]>,
+    smart_guesses: &[Vec<f64>],
+    halton_samples: &[Vec<f64>],
+    quota: usize,
+    bounds: &[(f64, f64)],
+) -> Vec<Vec<f64>> {
+    if quota == 0 {
+        return Vec::new();
+    }
+    let mut pool: Vec<Vec<f64>> = Vec::new();
+    let push_unique = |pool: &mut Vec<Vec<f64>>, candidate: &[f64]| {
+        if !pool.iter().any(|kept| kept.as_slice() == candidate) {
+            pool.push(candidate.to_vec());
+        }
+    };
+    if let Some(candidate) = explicit_candidate {
+        push_unique(&mut pool, candidate);
+    }
+    let mut rest: Vec<&Vec<f64>> = smart_guesses.iter().chain(halton_samples).collect();
+    if pool.is_empty() {
+        if let Some(first) = rest.first() {
+            pool.push((*first).clone());
+            rest.remove(0);
+        }
+    }
+    let spans: Vec<f64> = bounds
+        .iter()
+        .map(|(lo, hi)| {
+            let span = hi - lo;
+            if span.is_finite() && span > 0.0 {
+                span
+            } else {
+                1.0
+            }
+        })
+        .collect();
+    let distance = |a: &[f64], b: &[f64]| -> f64 {
+        a.iter()
+            .zip(b.iter())
+            .zip(spans.iter().chain(std::iter::repeat(&1.0)))
+            .map(|((av, bv), span)| {
+                let d = (av - bv) / span;
+                d * d
+            })
+            .sum::<f64>()
+            .sqrt()
+    };
+    while pool.len() < quota && !rest.is_empty() {
+        let mut best_index = 0;
+        let mut best_distance = f64::NEG_INFINITY;
+        for (index, candidate) in rest.iter().enumerate() {
+            if pool
+                .iter()
+                .any(|kept| kept.as_slice() == candidate.as_slice())
+            {
+                continue;
+            }
+            let nearest = pool
+                .iter()
+                .map(|kept| distance(candidate, kept))
+                .fold(f64::INFINITY, f64::min);
+            if nearest > best_distance {
+                best_distance = nearest;
+                best_index = index;
+            }
+        }
+        if best_distance == f64::NEG_INFINITY {
+            break;
+        }
+        let chosen = rest.remove(best_index).clone();
+        push_unique(&mut pool, &chosen);
+    }
+    pool.truncate(quota);
+    pool
 }
 
 pub(super) fn epa_progress_input_spl(
@@ -711,7 +847,7 @@ pub(crate) fn run_autoeq_de_with_epa_callback(
 
 #[cfg(test)]
 mod warm_start_initialization_tests {
-    use super::choose_best_initial_guess;
+    use super::{choose_best_initial_guess, select_diverse_seeds};
 
     #[test]
     fn explicit_candidate_is_the_de_initial_vector() {
@@ -727,5 +863,27 @@ mod warm_start_initialization_tests {
         );
 
         assert_eq!(selected.to_vec(), saved);
+    }
+
+    #[test]
+    fn diverse_seed_selection_precedence_dedup_and_quota() {
+        let bounds = vec![(0.0, 1.0), (0.0, 1.0)];
+        let explicit = [0.0, 0.0];
+        let smart = vec![vec![0.0, 0.0], vec![0.1, 0.1], vec![1.0, 1.0]];
+        let halton = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
+        let pool = select_diverse_seeds(Some(&explicit), &smart, &halton, 3, &bounds);
+        assert_eq!(pool.len(), 3);
+        assert_eq!(pool[0], explicit, "warm start stays first");
+        // Duplicate of the explicit candidate collapses; farthest point next.
+        assert_eq!(pool[1], vec![1.0, 1.0]);
+        assert_eq!(
+            pool.iter().filter(|c| c.as_slice() == explicit).count(),
+            1,
+            "exact duplicates collapse"
+        );
+        // Quota 1 preserves legacy precedence without an explicit candidate.
+        let single = select_diverse_seeds(None, &smart, &halton, 1, &bounds);
+        assert_eq!(single, vec![smart[0].clone()]);
+        assert!(select_diverse_seeds(None, &[], &[], 4, &bounds).is_empty());
     }
 }

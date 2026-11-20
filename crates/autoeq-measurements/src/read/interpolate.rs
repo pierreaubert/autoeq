@@ -1,10 +1,13 @@
 use crate::{Curve, MeasurementRecord, ProvenanceError};
-use autoeq_core::phase_utils::unwrap_phase_degrees;
 use ndarray::Array1;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-/// Helper to interpolate a single value array in log frequency space
+/// Helper to interpolate a single value array in log frequency space.
+/// Retained for the unit tests that pin its extrapolation semantics; the
+/// public transforms below delegate to `autoeq-core` so there is one
+/// implementation of metadata and resolution handling.
+#[cfg(test)]
 fn interpolate_log_space_vals(
     log_freq_out: &[f64],
     log_freq_in: &[f64],
@@ -124,70 +127,14 @@ pub(crate) fn mean_over_log_frequency(
     (width > 0.0).then_some(integral / width)
 }
 
-/// Interpolate frequency response to a standard grid using linear interpolation in log space
+/// Interpolate a curve onto `freq_out` in log-frequency space.
 ///
-/// # Arguments
-/// * `freq_in` - Input frequency points
-/// * `spl_in` - Input SPL values
-/// * `freq_out` - Target frequency grid for interpolation
-///
-/// # Returns
-/// * Interpolated SPL values on the target grid
+/// Delegates to [`autoeq_core::curve_transforms::interpolate_log_space`] so
+/// measured metadata (coherence, noise floor) and the retained source
+/// resolution follow one implementation: a denser display grid can never
+/// authorize a narrower filter than the original sampling support.
 pub fn interpolate_log_space(freq_out: &Array1<f64>, curve: &Curve) -> Curve {
-    let freq_in = &curve.freq;
-    debug_assert!(
-        freq_in
-            .as_slice()
-            .is_none_or(|frequencies| frequencies.windows(2).all(|w| w[0] <= w[1])),
-        "interpolate_log_space() requires sorted frequencies"
-    );
-
-    // A logarithm has no DC value. If either grid reaches DC, use a
-    // continuous hybrid axis: linear from DC to the first positive input bin,
-    // logarithmic above it. For strictly positive grids, retain ordinary
-    // log-frequency interpolation.
-    let needs_dc_axis = freq_in.first().is_some_and(|frequency| *frequency <= 0.0)
-        || freq_out.iter().any(|frequency| *frequency <= 0.0);
-    let first_positive = freq_in.iter().copied().find(|frequency| *frequency > 0.0);
-    let transform = |frequency: f64| match (needs_dc_axis, first_positive) {
-        (true, Some(pivot)) if frequency <= pivot => frequency / pivot,
-        (true, Some(pivot)) => 1.0 + (frequency / pivot).ln(),
-        (true, None) => frequency,
-        (false, _) => frequency.ln(),
-    };
-    let log_freq_in: Vec<f64> = freq_in
-        .iter()
-        .map(|&frequency| transform(frequency))
-        .collect();
-    let log_freq_out: Vec<f64> = freq_out
-        .iter()
-        .map(|&frequency| transform(frequency))
-        .collect();
-
-    let spl_out = interpolate_log_space_vals(&log_freq_out, &log_freq_in, &curve.spl);
-
-    let phase_out = curve.phase.as_ref().map(|p| {
-        let unwrapped = unwrap_phase_degrees(p);
-        interpolate_log_space_vals(&log_freq_out, &log_freq_in, &unwrapped)
-    });
-    let coherence_out = curve
-        .coherence
-        .as_ref()
-        .map(|c| interpolate_log_space_vals(&log_freq_out, &log_freq_in, c));
-    let noise_floor_db_out = curve
-        .noise_floor_db
-        .as_ref()
-        .map(|n| interpolate_log_space_vals(&log_freq_out, &log_freq_in, n));
-
-    Curve {
-        freq: freq_out.clone(),
-        spl: spl_out,
-        phase: phase_out,
-        coherence: coherence_out,
-        noise_floor_db: noise_floor_db_out,
-        resolution: Some(curve.retained_resolution()),
-        ..Default::default()
-    }
+    autoeq_core::curve_transforms::interpolate_log_space(freq_out, curve)
 }
 
 /// Interpolate a tracked record and record the target grid in its provenance
@@ -212,80 +159,13 @@ pub fn create_log_frequency_grid(n_points: usize, f_min: f64, f_max: f64) -> Arr
     Array1::logspace(10.0, f_min.log10(), f_max.log10(), n_points)
 }
 
-/// Linear interpolation function
+/// Interpolate a curve onto `freqs` on a linear frequency axis.
 ///
-/// # Arguments
-/// * `target_freqs` - Target frequencies to interpolate to
-/// * `source_freqs` - Source frequency array
-/// * `source_spls` - Source SPL values
-///
-/// # Returns
-/// * Interpolated SPL values at target frequencies
+/// Delegates to [`autoeq_core::curve_transforms::interpolate`]; see
+/// [`interpolate_log_space`] for why this crate keeps no second
+/// implementation.
 pub fn interpolate(freqs: &Array1<f64>, curve: &Curve) -> Curve {
-    debug_assert!(
-        curve
-            .freq
-            .as_slice()
-            .unwrap()
-            .windows(2)
-            .all(|w| w[0] <= w[1]),
-        "interpolate() requires sorted frequencies"
-    );
-    let mut result_spl = Array1::zeros(freqs.len());
-    let unwrapped_phase = curve.phase.as_ref().map(unwrap_phase_degrees);
-    let mut result_phase = unwrapped_phase.as_ref().map(|_| Array1::zeros(freqs.len()));
-
-    for (i, &target_freq) in freqs.iter().enumerate() {
-        // Find the two nearest points in the source data
-        let mut left_idx = 0;
-        let mut right_idx = curve.freq.len() - 1;
-
-        // Binary search for the closest points
-        if target_freq <= curve.freq[0] {
-            // Target frequency is below the range, use the first point
-            result_spl[i] = curve.spl[0];
-            if let (Some(res_p), Some(src_p)) = (result_phase.as_mut(), &unwrapped_phase) {
-                res_p[i] = src_p[0];
-            }
-        } else if target_freq >= curve.freq[curve.freq.len() - 1] {
-            // Target frequency is above the range, use the last point
-            result_spl[i] = curve.spl[curve.freq.len() - 1];
-            if let (Some(res_p), Some(src_p)) = (result_phase.as_mut(), &unwrapped_phase) {
-                res_p[i] = src_p[curve.freq.len() - 1];
-            }
-        } else {
-            // Find the two points that bracket the target frequency
-            for j in 1..curve.freq.len() {
-                if curve.freq[j] >= target_freq {
-                    left_idx = j - 1;
-                    right_idx = j;
-                    break;
-                }
-            }
-
-            // Linear interpolation
-            let freq_left = curve.freq[left_idx];
-            let freq_right = curve.freq[right_idx];
-            let t = (target_freq - freq_left) / (freq_right - freq_left);
-
-            let spl_left = curve.spl[left_idx];
-            let spl_right = curve.spl[right_idx];
-            result_spl[i] = spl_left + t * (spl_right - spl_left);
-
-            if let (Some(res_p), Some(src_p)) = (result_phase.as_mut(), &unwrapped_phase) {
-                let p_left = src_p[left_idx];
-                let p_right = src_p[right_idx];
-                res_p[i] = p_left + t * (p_right - p_left);
-            }
-        }
-    }
-
-    Curve {
-        freq: freqs.clone(),
-        spl: result_spl,
-        phase: result_phase,
-        ..Default::default()
-    }
+    autoeq_core::curve_transforms::interpolate(freqs, curve)
 }
 
 #[cfg(test)]
@@ -519,6 +399,43 @@ mod tests {
         let result = interpolate(&freq_out, &curve);
         // Above range uses last point
         assert!((result.spl[0] - 10.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn denser_grid_never_narrows_retained_resolution() {
+        // Audit regression: densifying 100/200/400 Hz to a 1 Hz grid must
+        // keep the source sampling support (2 octaves at 200 Hz), not treat
+        // interpolated samples as original evidence.
+        let curve = Curve {
+            freq: Array1::from_vec(vec![100.0, 200.0, 400.0]),
+            spl: Array1::from_vec(vec![0.0, 1.0, 0.0]),
+            coherence: Some(Array1::from_vec(vec![0.1, 0.2, 0.3])),
+            noise_floor_db: Some(Array1::from_vec(vec![20.0, 20.0, 20.0])),
+            ..Default::default()
+        };
+        let source_width = curve.retained_resolution().width_octaves(200.0);
+        let dense_grid = Array1::from_iter((100..=400).map(f64::from));
+        for dense in [
+            interpolate(&dense_grid, &curve),
+            interpolate_log_space(&dense_grid, &curve),
+        ] {
+            assert_eq!(
+                dense.retained_resolution().width_octaves(200.0),
+                source_width
+            );
+            assert!(
+                source_width.expect("supported width") > 1.9,
+                "source width must stay near 2 octaves, got {source_width:?}"
+            );
+            assert!(
+                dense.coherence.is_some(),
+                "coherence must survive resampling"
+            );
+            assert!(
+                dense.noise_floor_db.is_some(),
+                "noise floor must survive resampling"
+            );
+        }
     }
 
     #[test]

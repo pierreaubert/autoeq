@@ -39,18 +39,30 @@ lfxOf[f_, lwV_, spV_] := Module[{iMin, iMax, ref, cand, last},
   Do[If[cand[[k]] == last + 1, last = cand[[k]], Break[]], {k, 2, Length[cand]}];
   N[Log[10, f[[last + 1]]], 16]];
 
-smOf[f_, v_] := Module[{iMin, iMax, x, y, n, sx, sy, sxx, syy, sxy, num, den},
-  iMin = First[Flatten[Position[f, x_ /; x > 100.]]];
-  iMax = First[Flatten[Position[f, x_ /; x >= 16000.]], {Length[f] + 1}];
-  x = N[Log[10, #] & /@ Take[f, {iMin, iMax - 1}], 16];
-  y = Take[v, {iMin, iMax - 1}];
+(* Smoothness as in spinorama's compute_smoothness_regression: shear the
+   response to the VituixCAD reference slope of -1 against ln(f)
+   (-Log[10] dB per decade on the log10 axis), then the regression R^2 of
+   the normalized response over the inclusive [100, 16000] Hz band,
+   clamped to [0, 1]. Plain Pearson R^2 of the raw response is not
+   equivalent: the shear changes the correlation. *)
+smOf[f_, v_] := Module[{iMin, iLast, x, y, n, mx, my, dx, dy, ssxx, ssyy,
+    slope, yn, mn, dn, ssnn, r2},
+  iMin = First[Flatten[Position[f, x_ /; x >= 100.]]];
+  iLast = Last[Flatten[Position[f, x_ /; x <= 16000.]]];
+  x = N[Log[10, #] & /@ Take[f, {iMin, iLast}], 16];
+  y = Take[v, {iMin, iLast}];
   n = Length[x];
-  sx = Total[x]; sy = Total[y];
-  sxx = Total[#^2 & /@ x]; syy = Total[#^2 & /@ y];
-  sxy = Total[Table[x[[i]]*y[[i]], {i, n}]];
-  num = (n*sxy - sx*sy)^2;
-  den = (n*sxx - sx^2)*(n*syy - sy^2);
-  N[num/den, 16]];
+  mx = Mean[x]; my = Mean[y];
+  dx = # - mx & /@ x; dy = # - my & /@ y;
+  ssxx = Total[#^2 & /@ dx]; ssyy = Total[#^2 & /@ dy];
+  If[ssxx == 0. || ssyy == 0., Return[1.]];
+  slope = Total[Table[dx[[i]]*dy[[i]], {i, n}]]/ssxx;
+  yn = Table[y[[i]] + x[[i]]*(-Log[10] - slope), {i, n}];
+  mn = Mean[yn]; dn = # - mn & /@ yn;
+  ssnn = Total[#^2 & /@ dn];
+  If[ssnn == 0., Return[1.]];
+  r2 = Total[Table[dx[[i]]*dn[[i]], {i, n}]]^2/(ssxx*ssnn);
+  N[Max[0., Min[1., r2]], 16]];
 
 prefOf[nbdOn_, nbdPir_, lfxV_, smV_] :=
   N[12.69 - 2.49*nbdOn - 2.99*nbdPir - 4.31*lfxV + 2.32*smV, 16];

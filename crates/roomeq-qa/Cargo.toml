@@ -1,7 +1,7 @@
 [package]
 publish = false
 name = "roomeq-qa"
-version = "0.5.68"
+version = "0.5.70"
 edition = "2024"
 description = "RoomEQ QA scenario matrices, runners, scorecards, and command implementations"
 license = "GPL-3.0-or-later"

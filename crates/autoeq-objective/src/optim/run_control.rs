@@ -50,6 +50,7 @@ impl OptimizerBudgetProfile {
 pub struct OptimizerRunControl {
     inner: Arc<RunControlInner>,
     stage: Option<Arc<RunStageInner>>,
+    validation_budget: Option<NonZeroUsize>,
 }
 
 /// Separates solver search work from safety/result validation work.
@@ -149,6 +150,10 @@ pub struct OptimizerRunSnapshot {
     pub deadline_reached: bool,
     /// Whether the hard search-score budget has been fully admitted.
     pub budget_exhausted: bool,
+    /// Separate hard cap on validation evaluations, when one was set.
+    pub validation_evaluation_budget: Option<usize>,
+    /// Whether the validation allowance has been fully admitted.
+    pub validation_budget_exhausted: bool,
 }
 
 /// Point-in-time accounting for one stage sharing a run-wide control.
@@ -206,7 +211,30 @@ impl OptimizerRunControl {
                 idle: Condvar::new(),
             }),
             stage: None,
+            validation_budget: None,
         }
+    }
+
+    /// Create a run gate with separate search and validation allowances.
+    pub fn new_with_validation_budget(
+        evaluation_budget: NonZeroUsize,
+        validation_budget: NonZeroUsize,
+    ) -> Self {
+        Self::new(evaluation_budget).with_validation_budget(validation_budget)
+    }
+
+    /// Cap validation evaluations separately from search. Validation
+    /// admissions past the cap are refused (and counted as refused)
+    /// without debiting the search budget. Set this before cloning or
+    /// staging the control; stage views inherit the cap.
+    pub fn with_validation_budget(mut self, validation_budget: NonZeroUsize) -> Self {
+        self.validation_budget = Some(validation_budget);
+        self
+    }
+
+    /// The separate validation allowance, when set.
+    pub fn validation_evaluation_budget(&self) -> Option<usize> {
+        self.validation_budget.map(NonZeroUsize::get)
     }
 
     /// Create a fresh stage quota that shares this run's global cap and stop flags.
@@ -221,6 +249,7 @@ impl OptimizerRunControl {
                 budget: stage_budget,
                 state: Mutex::new(RunStageState::default()),
             })),
+            validation_budget: self.validation_budget,
         }
     }
 
@@ -325,13 +354,13 @@ impl OptimizerRunControl {
                 .wait(state)
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
         }
-        snapshot(self.inner.budget.get(), &state)
+        snapshot(self.inner.budget.get(), self.validation_budget, &state)
     }
 
     /// Read current counters without closing the evaluation gate.
     pub fn snapshot(&self) -> OptimizerRunSnapshot {
         let state = self.lock_state();
-        snapshot(self.inner.budget.get(), &state)
+        snapshot(self.inner.budget.get(), self.validation_budget, &state)
     }
 
     /// Evaluate one candidate after admitting it through the shared budget gate.
@@ -393,7 +422,12 @@ impl OptimizerRunControl {
                 }
             }
             EvaluationStage::Validation => {
-                if state.cancellation_requested || state.deadline_reached {
+                if state.cancellation_requested
+                    || state.deadline_reached
+                    || self
+                        .validation_budget
+                        .is_some_and(|cap| state.validation_evaluations_started >= cap.get())
+                {
                     state.validation_evaluations_refused =
                         state.validation_evaluations_refused.saturating_add(1);
                     if let Some(stage_state) = stage_state.as_mut() {
@@ -542,7 +576,11 @@ fn stage_snapshot(
     }
 }
 
-fn snapshot(budget: usize, state: &RunState) -> OptimizerRunSnapshot {
+fn snapshot(
+    budget: usize,
+    validation_budget: Option<NonZeroUsize>,
+    state: &RunState,
+) -> OptimizerRunSnapshot {
     OptimizerRunSnapshot {
         evaluation_budget: budget,
         evaluations_started: state.evaluations_started,
@@ -563,6 +601,9 @@ fn snapshot(budget: usize, state: &RunState) -> OptimizerRunSnapshot {
         cancellation_requested: state.cancellation_requested,
         deadline_reached: state.deadline_reached,
         budget_exhausted: state.evaluations_started >= budget,
+        validation_evaluation_budget: validation_budget.map(NonZeroUsize::get),
+        validation_budget_exhausted: validation_budget
+            .is_some_and(|cap| state.validation_evaluations_started >= cap.get()),
     }
 }
 

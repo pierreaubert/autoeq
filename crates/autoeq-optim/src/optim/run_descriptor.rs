@@ -36,6 +36,21 @@ pub struct OptimizationRunDescriptor {
     pub backend_version: String,
     pub stopping_reason: String,
     pub platform: OptimizerExecutionPlatform,
+    /// Backend name after registry alias resolution (schema v2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_backend: Option<String>,
+    /// Seed actually in effect after defaulting (schema v2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_seed: Option<u64>,
+    /// Advertised end-to-end search evaluation allowance (schema v2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_evaluation_budget: Option<usize>,
+    /// Search evaluations admitted across all stages (schema v2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_evaluations_started: Option<usize>,
+    /// Validation evaluations admitted, counted separately (schema v2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation_evaluations_started: Option<usize>,
 }
 
 impl OptimizationRunDescriptor {
@@ -101,7 +116,7 @@ impl OptimizationRunDescriptor {
 
         Self {
             schema: "autoeq.optimization-run".into(),
-            schema_version: 1,
+            schema_version: 2,
             objective: format!("{:?}", objective_data.loss_type),
             parameter_bounds: lower_bounds
                 .iter()
@@ -113,6 +128,12 @@ impl OptimizationRunDescriptor {
             backend: params.algo.clone(),
             backend_version: env!("CARGO_PKG_VERSION").into(),
             stopping_reason: "not_started".into(),
+            resolved_backend: super::registry::resolve(&params.algo)
+                .map(|backend| backend.name().to_string()),
+            resolved_seed: Some(params.seed.unwrap_or(crate::DEFAULT_SEED)),
+            search_evaluation_budget: Some(params.maxeval),
+            search_evaluations_started: None,
+            validation_evaluations_started: None,
             platform: OptimizerExecutionPlatform {
                 operating_system: std::env::consts::OS.into(),
                 architecture: std::env::consts::ARCH.into(),

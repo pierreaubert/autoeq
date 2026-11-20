@@ -370,6 +370,34 @@ impl Args {
         }
     }
 
+    /// Effective search budget after preset application, for resolved
+    /// reporting. Call after `apply_preset()` so the published values are
+    /// the ones the run will actually use.
+    pub fn resolved_search_budget(&self) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+        autoeq_optim_types::OptimizationConfig::from(self)
+            .resolved_search_budget(autoeq_optim_types::SearchBudgetScope::Channel)
+    }
+
+    /// One-line resolved-budget header for run output.
+    pub fn resolved_search_budget_summary(&self) -> Option<String> {
+        let resolved = self.resolved_search_budget()?;
+        Some(format!(
+            "Resolved search budget: preset={} backend={} search_evaluations={} \
+             validation_evaluations={} seed={} scope={:?}",
+            self.preset.as_deref().unwrap_or("none"),
+            self.algo,
+            resolved.policy.search_evaluations.get(),
+            resolved
+                .policy
+                .validation_evaluations
+                .map_or("unbounded".to_string(), |cap| cap.get().to_string()),
+            resolved
+                .resolved_seed
+                .map_or("unpinned".to_string(), |seed| seed.to_string()),
+            resolved.policy.scope,
+        ))
+    }
+
     /// Display available presets and exit.
     pub fn display_preset_list() -> ! {
         println!("Available Presets");
@@ -728,6 +756,29 @@ mod tests {
         assert_eq!(args.population, 100);
         assert_eq!(args.maxeval, 10000);
         assert!(args.refine);
+    }
+
+    #[test]
+    fn resolved_budget_reflects_applied_preset() {
+        for (preset, evaluations) in [
+            ("quick", 2000usize),
+            ("balanced", 5000),
+            ("max-quality", 20000),
+            ("score", 10000),
+        ] {
+            let mut args = parsed_base();
+            args.preset = Some(preset.to_string());
+            args.apply_preset();
+            let resolved = args.resolved_search_budget().expect("resolves");
+            assert_eq!(
+                resolved.policy.search_evaluations.get(),
+                evaluations,
+                "{preset}"
+            );
+            let summary = args.resolved_search_budget_summary().expect("summary");
+            assert!(summary.contains(preset), "{summary}");
+            assert!(summary.contains(&evaluations.to_string()), "{summary}");
+        }
     }
 
     #[test]

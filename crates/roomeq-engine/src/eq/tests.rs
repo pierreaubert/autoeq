@@ -1,7 +1,7 @@
 use super::consts::MAX_PLAUSIBLE_BASS_RT60_SECONDS;
 use super::consts::decide_schroeder_override;
-use super::misc::adaptive_budget_for_step;
 use super::misc::trim_ir_length_to_noise_floor;
+use super::misc::{adaptive_budget_for_step, adaptive_total_budget};
 use super::prepared_single_channel_eq::prepare_single_channel_eq;
 use super::representative::representative_multi_measurement_curve;
 use super::representative::{measure_bass_rt60, representative_bass_rt60};
@@ -21,6 +21,15 @@ use make::make_fdw_e2e_ir;
 use misc::fdw_e2e_config;
 use misc::lcg_noise;
 use misc::nearest_value;
+
+#[test]
+fn adaptive_total_budget_matches_audit_schedule_sums() {
+    // Sum of k * max(floor(max_iter / max_filters), 5000) for k = 1..=7.
+    assert_eq!(adaptive_total_budget(50_000, 7, 7), 199_976);
+    assert_eq!(adaptive_total_budget(2_000, 7, 7), 140_000);
+    assert_eq!(adaptive_total_budget(50_000, 7, 0), 0);
+    assert_eq!(adaptive_total_budget(50_000, 7, 1), 7_142);
+}
 
 #[test]
 fn adaptive_budget_scales_with_filter_count() {

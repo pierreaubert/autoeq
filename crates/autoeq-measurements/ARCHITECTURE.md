@@ -21,13 +21,17 @@ I/O and conditioning layer over `autoeq-core`. Adds `reqwest` (download APIs),
 
 ## Core abstractions
 
-- **Two reader tiers.** `load_driver_measurement` is header-name driven
-  (freq/spl/phase/coherence/noise-floor columns in any order, BOM-tolerant,
-  headerless positional fallback); `load_frequency_response` handles legacy
-  2-col and 4-col stereo-average files. `read_curve_from_csv` tries the
-  driver reader first, falls back to the legacy one, then sorts by frequency
-  (rejecting non-finite/duplicate bins) and populates the min/excess-phase
-  cache.
+- **Schema-dispatched CSV readers.** `classify_csv_schema` dispatches by
+  recognized header: driver (`load_driver_measurement`, header-name driven,
+  BOM-tolerant, headerless 2–3 column positional fallback) or stereo
+  (`read_stereo_curves_from_csv`, both ears preserved on their own grids;
+  `StereoCurves::averaged` aligns the right ear onto the left grid over the
+  overlap). Headerless files with ≥4 columns are ambiguous (driver phase
+  vs right-ear frequency) and are refused by the generic readers; the
+  explicit stereo entry points are the disambiguation.
+  `read_curve_from_csv` aggregates a stereo schema at that single-curve
+  boundary, then sorts by frequency (rejecting non-finite/duplicate bins)
+  and populates the min/excess-phase cache.
 - **`load_source` family.** `load_source(&MeasurementSource) -> Curve`
   averages multi-file sources onto a `common_overlap_grid` clipped to the
   physical intersection of supports — disjoint measurements fail instead of

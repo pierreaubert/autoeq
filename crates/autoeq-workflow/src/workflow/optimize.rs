@@ -171,7 +171,10 @@ where
                 algorithm_version: &identity_data.algorithm_version,
                 budget: identity_data.budget,
             };
-            let iteration = update.iteration.min(identity_data.budget);
+            let iteration = update
+                .evaluations_started
+                .unwrap_or(update.generation)
+                .min(identity_data.budget);
             if candidate.loss.is_finite() {
                 let improved = {
                     let mut best = context
@@ -1364,6 +1367,10 @@ mod checkpoint_progress_tests {
         let update = ProgressUpdate {
             iteration: 3,
             max_iterations: params.maxeval,
+            generation: 3,
+            max_generations: None,
+            evaluations_started: None,
+            evaluation_budget: params.maxeval,
             loss: f64::MAX,
             score: None,
             convergence: 0.0,

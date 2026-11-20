@@ -34,6 +34,14 @@ impl Objective for SpeakerScoreStrategy {
         // SpeakerScore fitness: minimize (100 - score + flatness/3 + smoothness)
         Some(100.0 - s + p + ctx.smoothness_penalty(peq_spl))
     }
+
+    fn preference_score(
+        &self,
+        peq_spl: &ndarray::Array1<f64>,
+        ctx: &ObjectiveContext,
+    ) -> Option<f64> {
+        Some(speaker_score_loss(&self.score_data, ctx.freqs, peq_spl))
+    }
 }
 
 /// Headphone preference-score objective for [`LossType::HeadphoneScore`].
@@ -71,5 +79,21 @@ impl Objective for HeadphoneScoreStrategy {
         let p = flat_loss(ctx.freqs, &error, ctx.min_freq, ctx.max_freq);
         // HeadphoneScore fitness: minimize (1000 - score + flatness*20 + smoothness)
         Some(1000.0 - s + p * 20.0 + ctx.smoothness_penalty(peq_spl))
+    }
+
+    fn preference_score(
+        &self,
+        peq_spl: &ndarray::Array1<f64>,
+        ctx: &ObjectiveContext,
+    ) -> Option<f64> {
+        let error = ctx.deviation - peq_spl;
+        let error = ctx.apply_deadband(&error);
+        let error_curve = Curve {
+            freq: ctx.freqs.clone(),
+            spl: error,
+            phase: None,
+            ..Default::default()
+        };
+        Some(headphone_loss(&error_curve))
     }
 }

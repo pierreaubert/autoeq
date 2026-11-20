@@ -490,6 +490,9 @@ pub struct ControlledCellResult {
     pub runtime_os: &'static str,
     pub runtime_arch: &'static str,
     pub outcome: ControlledCellOutcome,
+    /// Delivered outcome classification, shared with the ordinary
+    /// benchmark matrix so both paths count delivery the same way.
+    pub delivered_decision: super::DeliveredDecision,
     pub status: String,
     pub refusal: Option<String>,
     pub optimizer_loss_after_engine_normalization: Option<f64>,
@@ -511,6 +514,145 @@ pub struct ControlledCellResult {
     pub engine_elapsed_millis: u64,
     /// Total single-cell process time, including setup and reporting checks.
     pub elapsed_millis: u64,
+}
+
+/// Per-(case, backend, purpose, budget, filter-count) summary of
+/// controlled cell results. Refusals and invalid candidates are
+/// counted, never folded into loss quantiles.
+#[derive(Debug, Clone, Serialize)]
+pub struct ControlledDistribution {
+    pub case_id: String,
+    pub backend: String,
+    pub purpose: String,
+    pub root_search_budget: usize,
+    pub filter_count: usize,
+    pub cell_count: usize,
+    pub completed_count: usize,
+    pub budget_refused_count: usize,
+    pub timed_out_count: usize,
+    pub invalid_candidate_count: usize,
+    pub other_outcome_count: usize,
+    pub delivered_improvement_count: usize,
+    pub delivered_no_improvement_count: usize,
+    pub timed_out_with_incumbent_count: usize,
+    pub not_delivered_count: usize,
+    pub median_comparison_loss: Option<f64>,
+    pub median_validation_evaluations: Option<f64>,
+    pub median_evaluations_refused: Option<f64>,
+    pub max_abs_gain_db: Option<f64>,
+    pub max_q: Option<f64>,
+    pub max_bound_violation: Option<f64>,
+}
+
+fn median(values: &mut [f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(f64::total_cmp);
+    Some(values[values.len() / 2])
+}
+
+/// Summarize controlled cell results without merging unlike cells:
+/// grouping keeps budget and filter count apart so budget sweeps at a
+/// fixed count and count sweeps at a fixed budget stay comparable.
+pub fn summarize_controlled_results(
+    results: &[ControlledCellResult],
+) -> Vec<ControlledDistribution> {
+    use std::collections::BTreeMap;
+    let mut groups: BTreeMap<(String, String, String, usize, usize), Vec<&ControlledCellResult>> =
+        BTreeMap::new();
+    for result in results {
+        groups
+            .entry((
+                result.spec.case_id.clone(),
+                result.spec.backend.clone(),
+                format!("{:?}", result.spec.purpose),
+                result.spec.root_search_budget,
+                result.spec.filter_count,
+            ))
+            .or_default()
+            .push(result);
+    }
+    groups
+        .into_iter()
+        .map(
+            |((case_id, backend, purpose, root_search_budget, filter_count), rows)| {
+                let count = |decisions: &[super::DeliveredDecision]| {
+                    rows.iter()
+                        .filter(|row| decisions.contains(&row.delivered_decision))
+                        .count()
+                };
+                let outcome_count = |outcome: ControlledCellOutcome| {
+                    rows.iter().filter(|row| row.outcome == outcome).count()
+                };
+                let completed = outcome_count(ControlledCellOutcome::Completed);
+                let budget_refused = outcome_count(ControlledCellOutcome::BudgetRefused);
+                let timed_out = outcome_count(ControlledCellOutcome::TimedOut);
+                let invalid = outcome_count(ControlledCellOutcome::InvalidCandidate);
+                let mut losses: Vec<f64> = rows
+                    .iter()
+                    .filter(|row| row.outcome == ControlledCellOutcome::Completed)
+                    .filter_map(|row| row.comparison_loss)
+                    .filter(|loss| loss.is_finite())
+                    .collect();
+                let mut validations: Vec<f64> = rows
+                    .iter()
+                    .map(|row| row.root_counters.validation_evaluations_completed as f64)
+                    .collect();
+                let mut refused: Vec<f64> = rows
+                    .iter()
+                    .map(|row| row.root_counters.evaluations_refused as f64)
+                    .collect();
+                let realized_max = |pick: fn(&RealizedCandidateRecord) -> f64| {
+                    rows.iter()
+                        .filter_map(|row| row.realized.as_ref().map(pick))
+                        .filter(|value| value.is_finite())
+                        .fold(None, |acc: Option<f64>, value| {
+                            Some(acc.map_or(value, |current| current.max(value)))
+                        })
+                };
+                ControlledDistribution {
+                    case_id,
+                    backend,
+                    purpose,
+                    root_search_budget,
+                    filter_count,
+                    cell_count: rows.len(),
+                    completed_count: completed,
+                    budget_refused_count: budget_refused,
+                    timed_out_count: timed_out,
+                    invalid_candidate_count: invalid,
+                    other_outcome_count: rows.len()
+                        - completed
+                        - budget_refused
+                        - timed_out
+                        - invalid,
+                    delivered_improvement_count: count(&[
+                        super::DeliveredDecision::AcceptedImprovement,
+                    ]),
+                    delivered_no_improvement_count: count(&[
+                        super::DeliveredDecision::AcceptedNoImprovement,
+                        super::DeliveredDecision::AcceptedComparisonUnavailable,
+                    ]),
+                    timed_out_with_incumbent_count: count(&[
+                        super::DeliveredDecision::TimedOutWithIncumbent,
+                    ]),
+                    not_delivered_count: count(&[
+                        super::DeliveredDecision::TimedOutNoCandidate,
+                        super::DeliveredDecision::Cancelled,
+                        super::DeliveredDecision::Refused,
+                        super::DeliveredDecision::Infeasible,
+                    ]),
+                    median_comparison_loss: median(&mut losses),
+                    median_validation_evaluations: median(&mut validations),
+                    median_evaluations_refused: median(&mut refused),
+                    max_abs_gain_db: realized_max(|record| record.max_abs_gain_db),
+                    max_q: realized_max(|record| record.max_q),
+                    max_bound_violation: realized_max(|record| record.maximum_bound_violation),
+                }
+            },
+        )
+        .collect()
 }
 
 /// Generate the immutable 841-cell matrix from the pinned manifest and registry.
@@ -1286,6 +1428,16 @@ fn execute_cell(
     } else {
         refusal
     };
+    let delivered = super::delivered_decision(
+        realized.is_some() && final_outcome == ControlledCellOutcome::Completed,
+        final_outcome == ControlledCellOutcome::TimedOut || snapshot.deadline_reached,
+        final_outcome == ControlledCellOutcome::ObserverStopped,
+        final_refusal.is_some(),
+        comparison_measurements_expected > 0
+            && comparison_measurements_available == comparison_measurements_expected,
+        super::worst_metric(metrics_for_comparison, |metric| metric.baseline_loss),
+        comparison_loss,
+    );
     let score_calls = if parameters.is_some() {
         baseline_score_calls.saturating_add(case.training.len() + case.held_out.len())
     } else {
@@ -1303,6 +1455,7 @@ fn execute_cell(
         runtime_os: std::env::consts::OS,
         runtime_arch: std::env::consts::ARCH,
         outcome: final_outcome,
+        delivered_decision: delivered,
         status: final_status,
         refusal: final_refusal,
         optimizer_loss_after_engine_normalization: optimizer_loss,
@@ -1357,6 +1510,7 @@ fn build_invalid_candidate_result(
         runtime_os: std::env::consts::OS,
         runtime_arch: std::env::consts::ARCH,
         outcome: ControlledCellOutcome::InvalidCandidate,
+        delivered_decision: super::DeliveredDecision::Refused,
         status,
         refusal: Some(input.reason),
         optimizer_loss_after_engine_normalization: None,
@@ -1686,6 +1840,105 @@ mod tests {
     };
     use autoeq_optim::optim::OptimizerTermination;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn controlled_summary_separates_budgets_and_refusals() {
+        use super::{ControlledCellResult, CounterRecord, summarize_controlled_results};
+        use std::collections::BTreeMap;
+        let spec = benchmark_cell_specs().expect("fixed specs").remove(0);
+        let result = |budget: usize,
+                      outcome: ControlledCellOutcome,
+                      decision: crate::optimizer_benchmark::DeliveredDecision,
+                      loss: Option<f64>| {
+            let mut spec = spec.clone();
+            spec.root_search_budget = budget;
+            ControlledCellResult {
+                schema: "test",
+                matrix_expected_cell_count: 0,
+                matrix_spec_inventory_sha256: String::new(),
+                cell_id: "cell".into(),
+                spec_sha256: String::new(),
+                spec,
+                executable_path: String::new(),
+                executable_sha256: String::new(),
+                runtime_os: "test",
+                runtime_arch: "test",
+                outcome,
+                delivered_decision: decision,
+                status: String::new(),
+                refusal: None,
+                optimizer_loss_after_engine_normalization: loss,
+                parameters_log10_hz_q_gain_db: None,
+                active_filter_count: None,
+                training_source_metrics: Vec::new(),
+                held_out_source_metrics: Vec::new(),
+                comparison_loss: loss,
+                comparison_measurements_expected: 1,
+                comparison_measurements_available: usize::from(loss.is_some()),
+                realized: None,
+                stage_evidence: Vec::new(),
+                root_counters: CounterRecord {
+                    evaluation_budget: budget,
+                    evaluations_started: 0,
+                    evaluations_completed: 0,
+                    evaluations_failed: 0,
+                    component_evaluations_started: 0,
+                    component_evaluations_completed: 0,
+                    evaluations_refused: 0,
+                    evaluations_in_flight: 0,
+                    validation_evaluations_started: 0,
+                    validation_evaluations_completed: 3,
+                    validation_evaluations_failed: 0,
+                    validation_evaluations_refused: 0,
+                    validation_component_evaluations_started: 0,
+                    validation_component_evaluations_completed: 0,
+                    validation_evaluations_in_flight: 0,
+                    cancellation_requested: false,
+                    deadline_reached: false,
+                    budget_exhausted: false,
+                },
+                input_source_hashes: BTreeMap::new(),
+                source_normalization_reference_hz: 425.0,
+                source_metric_score_calls: 0,
+                callback_invocations: 0,
+                engine_elapsed_millis: 0,
+                elapsed_millis: 0,
+            }
+        };
+        use crate::optimizer_benchmark::DeliveredDecision;
+        let summary = summarize_controlled_results(&[
+            result(
+                128,
+                ControlledCellOutcome::Completed,
+                DeliveredDecision::AcceptedImprovement,
+                Some(1.0),
+            ),
+            result(
+                128,
+                ControlledCellOutcome::BudgetRefused,
+                DeliveredDecision::Refused,
+                Some(99.0),
+            ),
+            result(
+                512,
+                ControlledCellOutcome::Completed,
+                DeliveredDecision::AcceptedNoImprovement,
+                Some(2.0),
+            ),
+        ]);
+        assert_eq!(summary.len(), 2, "budgets must never merge");
+        let small = summary
+            .iter()
+            .find(|d| d.root_search_budget == 128)
+            .unwrap();
+        assert_eq!(small.cell_count, 2);
+        assert_eq!(small.budget_refused_count, 1);
+        assert_eq!(small.not_delivered_count, 1);
+        assert_eq!(small.delivered_improvement_count, 1);
+        // The refused cell's loss never enters the quantile.
+        assert_eq!(small.median_comparison_loss, Some(1.0));
+        assert_eq!(small.median_validation_evaluations, Some(3.0));
+    }
 
     #[test]
     fn generated_matrix_has_exact_declared_cells_and_stage_quotas() {

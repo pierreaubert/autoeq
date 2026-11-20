@@ -1,3 +1,10 @@
+# 0.5.1
+
+- Add the versioned `SearchBudgetPolicy`/`ResolvedSearchBudget` types
+  (scope, search + separate validation allowances, physical plateau,
+  seed, latency, precision, backend stop units) and legacy resolution
+  from `OptimizationConfig` with no value changes.
+
 # 0.5.0
 
 - Initial extraction from `roomeq-model` (refactor-20261025 Phase 3c):

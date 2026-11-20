@@ -1,5 +1,64 @@
 # Unreleased
 
+# 0.5.81
+
+- Audit 2026-11-19 remaining P1 mechanisms (no production defaults,
+  presets, or thresholds changed): objective evaluations now expose
+  named physical components (pre-deadband ERB residual, worst
+  band/seat, feasibility, penalty/preference breakdown) beside the
+  unchanged scalar fitness; a versioned search-budget policy resolves
+  and reports the effective allowance (separate validation cap,
+  plateau/latency terms refused pre-launch when a backend cannot honor
+  them); one root allowance is enforced across global+local fits in
+  the workflow and speaker benchmark with strict-improvement
+  refinement selection; DE seeding uses a diverse quota pool without
+  generating discarded candidates, ordinary DE/CMA-ES budgets shrink
+  or refuse explicitly instead of overspending; RoomEQ adaptive
+  search caps cumulative work at its schedule sum with a bounded cold
+  alternative start; programmatic NaN/out-of-range policy values are
+  rejected by name before adaptation; finalization deduplicates exact
+  trial parameters and reports candidate counts; controlled benchmark
+  cells record delivered decisions with per-budget summaries; and
+  cross-mode QA comparisons refuse empty bands instead of reporting
+  perfect agreement. Upstream DE seeded-population injection,
+  finalization replay caching (gated on measured duplicates), and
+  benchmark preset promotion remain follow-ups requiring the
+  measured comparisons in the audit.
+
+# 0.5.80
+
+- Fix the CLI executable test lane in per-target build layouts: the shared
+  integration-test binary runner resolves `autoeq`/`roomeq` via Cargo's
+  `CARGO_BIN_EXE_<name>` (with an ancestor-directory fallback) instead of
+  assuming test executables live in a `deps/` directory, which made every
+  binary-spawning test fail with NotFound under `build/<crate>/<hash>/out`
+  artifact layouts. `just test-cli` passes 56/56.
+- Correct the M01 Wolfram smoothness oracle to spinorama's slope-normalized
+  regression over the inclusive [100, 16000] Hz band (it still implemented
+  the superseded plain-R² definition and its golden was stale on HEAD).
+  Its golden regenerates via `just qa-wolfram-goldens` on an activated
+  Wolfram Engine.
+
+# 0.5.79
+
+- Audit 2026-11-19, Order-1 correctness tranche (no optimizer defaults changed):
+  CSV loading now dispatches by recognized schema — stereo files keep both ears
+  on their own grids (`read_stereo_curves_from_csv`, aligned `averaged()`),
+  ambiguous headerless ≥4-column files are refused instead of fabricating phase
+  from the right-ear frequency column, and linear/log resampling preserves
+  coherence and noise-floor evidence (γ² = 0 outside measured support) through
+  the single `autoeq-core` implementation, so denser grids cannot narrow the
+  retained resolution. Every workflow FIR writer (channel sidecars, GD batch,
+  phase, per-driver) now holds an owned atomic artifact reservation until the
+  write succeeds, so sanitized-name collisions can no longer share a WAV
+  destination; the legacy non-atomic `reserve_convolution_artifact_path` is
+  deprecated. QA records delivered decisions separately from delivery:
+  benchmark cells carry `delivered_decision` with per-distribution counters and
+  median finalization evaluations, and RoomEQ seed outcomes record per-seed
+  `elapsed_millis` and `optimizer_evaluations` (unknown totals stay absent).
+  RoomEQ schema baselines regenerated (also picks up the previously stale
+  `time_budget_seconds` field).
+
 - Keep conditioned measurement positions and their representative on a shared
   frequency grid while retaining each position's narrow peaks and nulls. Record
   the alignment in source-conditioning receipts for spatial-analysis inputs.

@@ -136,6 +136,40 @@ pub struct BenchmarkManifest {
     pub filter_limits: FilterLimits,
     /// Fixed cases with source and rights declarations.
     pub cases: Vec<FixtureDeclaration>,
+    /// Optional explicit search-budget policy. When absent, the legacy
+    /// fields resolve to the same effective per-cell budget; the
+    /// checked-in fixture intentionally omits it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_budget: Option<autoeq_optim_types::SearchBudgetPolicy>,
+}
+
+impl BenchmarkManifest {
+    /// Effective per-cell search budget: the explicit policy when set,
+    /// otherwise the legacy manifest fields resolved verbatim.
+    pub fn resolved_search_budget(
+        &self,
+        seed: u64,
+    ) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+        let policy = match &self.search_budget {
+            Some(policy) => policy.clone(),
+            None => {
+                let mut policy = autoeq_optim_types::SearchBudgetPolicy::from_legacy(
+                    autoeq_optim_types::SearchBudgetScope::Pass,
+                    self.default_evaluation_budget,
+                    0.0,
+                    0.0,
+                    Some(seed),
+                )?;
+                policy.latency_budget_ms = Some(self.default_time_budget_millis);
+                policy
+            }
+        };
+        Some(autoeq_optim_types::ResolvedSearchBudget {
+            resolved_seed: policy.seed.or(Some(seed)),
+            policy,
+            stop_units: None,
+        })
+    }
 }
 
 /// Common filter limits for the benchmark matrix.
@@ -296,6 +330,9 @@ pub struct BenchmarkCell {
     pub refusal: Option<String>,
     /// True only when the production optimizer finalizer accepted the result.
     pub feasible: bool,
+    /// What the cell actually delivered, split so delivery, useful
+    /// improvement, timeouts, and refusals are never counted as one another.
+    pub delivered_decision: DeliveredDecision,
     /// Finite final PEQ parameter triplets, when the result was accepted.
     pub parameters: Option<Vec<f64>>,
     /// Per-measurement baseline and final training losses.
@@ -314,6 +351,71 @@ pub struct BenchmarkCell {
     pub realized: Option<RealizedFilterSummary>,
     /// Finite bound violation computed from final candidate evidence.
     pub maximum_bound_violation: Option<f64>,
+}
+
+/// Delivered outcome of one benchmark cell.
+///
+/// A delivered artifact, a useful correction, and a timeout that kept its
+/// incumbent are different outcomes and must be counted separately:
+/// `feasible` alone cannot distinguish an accepted improvement from an
+/// accepted regression, nor a converged run from a timed-out one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeliveredDecision {
+    /// Feasible candidate whose worst comparison loss beat the baseline.
+    AcceptedImprovement,
+    /// Feasible candidate that did not beat the baseline comparison loss.
+    AcceptedNoImprovement,
+    /// Feasible candidate delivered without complete comparison scoring.
+    AcceptedComparisonUnavailable,
+    /// Cooperative time budget hit; the feasible incumbent was retained.
+    TimedOutWithIncumbent,
+    /// Cooperative time budget hit with no feasible candidate.
+    TimedOutNoCandidate,
+    /// Explicit cancellation before a feasible candidate was delivered.
+    Cancelled,
+    /// Refused before or during search (see `refusal` for the reason).
+    Refused,
+    /// Search completed without a feasible candidate and no refusal reason.
+    Infeasible,
+}
+
+/// Classify what a cell delivered from its terminal evidence.
+///
+/// Improvement compares worst final versus worst baseline loss over the
+/// same selected comparison measurements, mirroring `comparison_loss`.
+#[allow(clippy::too_many_arguments)]
+fn delivered_decision(
+    feasible: bool,
+    timed_out: bool,
+    user_cancelled: bool,
+    has_refusal: bool,
+    comparison_available: bool,
+    baseline_worst: Option<f64>,
+    final_worst: Option<f64>,
+) -> DeliveredDecision {
+    if !feasible {
+        if timed_out {
+            return DeliveredDecision::TimedOutNoCandidate;
+        }
+        if user_cancelled {
+            return DeliveredDecision::Cancelled;
+        }
+        if has_refusal {
+            return DeliveredDecision::Refused;
+        }
+        return DeliveredDecision::Infeasible;
+    }
+    if timed_out {
+        return DeliveredDecision::TimedOutWithIncumbent;
+    }
+    match (comparison_available, baseline_worst, final_worst) {
+        (true, Some(baseline), Some(final_loss)) if final_loss < baseline => {
+            DeliveredDecision::AcceptedImprovement
+        }
+        (true, Some(_), Some(_)) => DeliveredDecision::AcceptedNoImprovement,
+        _ => DeliveredDecision::AcceptedComparisonUnavailable,
+    }
 }
 
 /// Effective generation or evaluation settings supplied to a backend.
@@ -451,6 +553,10 @@ pub struct BenchmarkDistribution {
     pub case_id: String,
     /// Canonical resolved backend identity.
     pub resolved_backend: String,
+    /// Declared per-cell search evaluation budget grouping these rows.
+    pub declared_evaluation_budget: usize,
+    /// PEQ filter count grouping these rows.
+    pub filter_count: usize,
     /// Number of completed seed cells.
     pub seed_count: usize,
     /// Number of feasible seed cells.
@@ -467,8 +573,20 @@ pub struct BenchmarkDistribution {
     pub p95_comparison_loss: Option<f64>,
     /// Median actual admitted search evaluations.
     pub median_search_evaluations: Option<f64>,
+    /// Median finalization (validation) evaluations, counted separately
+    /// from search so restart policies cannot hide validation work.
+    pub median_finalization_evaluations: Option<f64>,
     /// 95th percentile runtime in milliseconds.
     pub p95_elapsed_millis: Option<f64>,
+    /// Cells that delivered a feasible improvement over baseline.
+    pub delivered_improvement_count: usize,
+    /// Cells that delivered a feasible candidate without improving.
+    pub delivered_no_improvement_count: usize,
+    /// Timed-out cells that retained a feasible incumbent.
+    pub timed_out_with_incumbent_count: usize,
+    /// Cells that delivered nothing (refused, infeasible, cancelled, or
+    /// timed out with no candidate).
+    pub not_delivered_count: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -505,6 +623,11 @@ pub fn benchmark_manifest() -> Result<BenchmarkManifest, String> {
     }
     ensure_unique_case_ids(&manifest.cases)?;
     ensure_unique_seeds(&manifest.seed_set)?;
+    if let Some(policy) = &manifest.search_budget {
+        policy
+            .validate()
+            .map_err(|error| format!("optimizer benchmark manifest search_budget: {error}"))?;
+    }
     Ok(manifest)
 }
 
@@ -893,6 +1016,15 @@ fn run_cell(
         | OptimizerTermination::NonConverged => None,
     };
     let termination = Some(evidence.termination);
+    let delivered = delivered_decision(
+        feasible,
+        timed_out,
+        user_cancelled,
+        refusal.is_some(),
+        comparison_available,
+        worst_metric(comparison_metrics, |metric| metric.baseline_loss),
+        comparison_loss,
+    );
 
     BenchmarkCell {
         case_id: case.declaration.id.clone(),
@@ -928,6 +1060,7 @@ fn run_cell(
         status,
         refusal,
         feasible,
+        delivered_decision: delivered,
         parameters: parameters_record,
         training,
         held_out,
@@ -1072,7 +1205,10 @@ fn worst_metric(
 
 #[cfg(test)]
 mod comparison_metric_tests {
-    use super::{ObjectiveMetric, refresh_evidence_from_final_control, worst_metric};
+    use super::{
+        ObjectiveMetric, benchmark_manifest, delivered_decision,
+        refresh_evidence_from_final_control, worst_metric,
+    };
     use autoeq_optim::optim::run_control::OptimizerRunControl;
     use autoeq_optim::optim::{OptimizerRunEvidence, OptimizerTermination};
     use std::num::NonZeroUsize;
@@ -1083,6 +1219,72 @@ mod comparison_metric_tests {
             baseline_loss: Some(1.0),
             final_loss,
         }
+    }
+
+    #[test]
+    fn checked_in_manifest_resolves_legacy_budget_unchanged() {
+        let manifest = benchmark_manifest().expect("checked-in manifest");
+        assert!(manifest.search_budget.is_none());
+        let resolved = manifest.resolved_search_budget(42).expect("resolves");
+        assert_eq!(resolved.policy.search_evaluations.get(), 128);
+        assert_eq!(resolved.policy.latency_budget_ms, Some(10_000));
+        assert_eq!(resolved.resolved_seed, Some(42));
+        assert_eq!(
+            format!("{:?}", resolved.policy.scope),
+            "Pass",
+            "per-cell scope"
+        );
+        // An explicit policy in a synthetic manifest wins over legacy fields.
+        let mut synthetic = manifest.clone();
+        synthetic.search_budget = Some(
+            autoeq_optim_types::SearchBudgetPolicy::from_legacy(
+                autoeq_optim_types::SearchBudgetScope::Pass,
+                512,
+                0.0,
+                0.0,
+                Some(7),
+            )
+            .expect("nonzero"),
+        );
+        let resolved = synthetic.resolved_search_budget(42).expect("resolves");
+        assert_eq!(resolved.policy.search_evaluations.get(), 512);
+        assert_eq!(resolved.resolved_seed, Some(7));
+    }
+
+    #[test]
+    fn delivered_decision_separates_delivery_improvement_and_timeouts() {
+        use super::DeliveredDecision::*;
+        // Feasible and better than baseline: a useful correction.
+        assert_eq!(
+            delivered_decision(true, false, false, false, true, Some(3.0), Some(2.0)),
+            AcceptedImprovement
+        );
+        // Feasible but no better: delivered, not useful.
+        assert_eq!(
+            delivered_decision(true, false, false, false, true, Some(3.0), Some(3.0)),
+            AcceptedNoImprovement
+        );
+        // A timed-out feasible incumbent is not convergence.
+        assert_eq!(
+            delivered_decision(true, true, false, true, true, Some(3.0), Some(2.0)),
+            TimedOutWithIncumbent
+        );
+        assert_eq!(
+            delivered_decision(false, true, false, true, false, None, None),
+            TimedOutNoCandidate
+        );
+        assert_eq!(
+            delivered_decision(false, false, false, true, false, None, None),
+            Refused
+        );
+        assert_eq!(
+            delivered_decision(false, false, false, false, false, None, None),
+            Infeasible
+        );
+        assert_eq!(
+            delivered_decision(true, false, false, false, false, None, None),
+            AcceptedComparisonUnavailable
+        );
     }
 
     #[test]
@@ -1144,47 +1346,83 @@ mod comparison_metric_tests {
 }
 
 fn summarize_distributions(cells: &[BenchmarkCell]) -> Vec<BenchmarkDistribution> {
-    let mut keys = BTreeMap::<(String, String), Vec<&BenchmarkCell>>::new();
+    let mut keys = BTreeMap::<(String, String, usize, usize), Vec<&BenchmarkCell>>::new();
     for cell in cells {
-        keys.entry((cell.case_id.clone(), cell.resolved_backend.clone()))
-            .or_default()
-            .push(cell);
+        keys.entry((
+            cell.case_id.clone(),
+            cell.resolved_backend.clone(),
+            cell.declared_evaluation_budget,
+            cell.search_config.filter_count,
+        ))
+        .or_default()
+        .push(cell);
     }
     keys.into_iter()
-        .map(|((case_id, resolved_backend), rows)| {
-            let mut losses = rows
-                .iter()
-                .filter(|row| row.feasible)
-                .filter_map(|row| row.comparison_loss)
-                .collect::<Vec<_>>();
-            let mut evals = rows
-                .iter()
-                .map(|row| row.evaluation_counts.search_completed as f64)
-                .collect::<Vec<_>>();
-            let mut runtimes = rows
-                .iter()
-                .map(|row| row.elapsed_millis as f64)
-                .collect::<Vec<_>>();
-            losses.sort_by(f64::total_cmp);
-            evals.sort_by(f64::total_cmp);
-            runtimes.sort_by(f64::total_cmp);
-            BenchmarkDistribution {
-                case_id,
-                resolved_backend,
-                seed_count: rows.len(),
-                feasible_count: rows.iter().filter(|row| row.feasible).count(),
-                refused_count: rows.iter().filter(|row| row.refusal.is_some()).count(),
-                comparison_unavailable_count: rows
+        .map(
+            |((case_id, resolved_backend, declared_evaluation_budget, filter_count), rows)| {
+                let mut losses = rows
                     .iter()
-                    .filter(|row| !row.comparison_available)
-                    .count(),
-                median_comparison_loss: quantile(&losses, 0.5),
-                p05_comparison_loss: quantile(&losses, 0.05),
-                p95_comparison_loss: quantile(&losses, 0.95),
-                median_search_evaluations: quantile(&evals, 0.5),
-                p95_elapsed_millis: quantile(&runtimes, 0.95),
-            }
-        })
+                    .filter(|row| row.feasible)
+                    .filter_map(|row| row.comparison_loss)
+                    .collect::<Vec<_>>();
+                let mut evals = rows
+                    .iter()
+                    .map(|row| row.evaluation_counts.search_completed as f64)
+                    .collect::<Vec<_>>();
+                let mut finalization_evals = rows
+                    .iter()
+                    .map(|row| row.evaluation_counts.finalization_completed as f64)
+                    .collect::<Vec<_>>();
+                finalization_evals.sort_by(f64::total_cmp);
+                let decision_count = |decisions: &[DeliveredDecision]| {
+                    rows.iter()
+                        .filter(|row| decisions.contains(&row.delivered_decision))
+                        .count()
+                };
+                let mut runtimes = rows
+                    .iter()
+                    .map(|row| row.elapsed_millis as f64)
+                    .collect::<Vec<_>>();
+                losses.sort_by(f64::total_cmp);
+                evals.sort_by(f64::total_cmp);
+                runtimes.sort_by(f64::total_cmp);
+                BenchmarkDistribution {
+                    case_id,
+                    resolved_backend,
+                    declared_evaluation_budget,
+                    filter_count,
+                    seed_count: rows.len(),
+                    feasible_count: rows.iter().filter(|row| row.feasible).count(),
+                    refused_count: rows.iter().filter(|row| row.refusal.is_some()).count(),
+                    comparison_unavailable_count: rows
+                        .iter()
+                        .filter(|row| !row.comparison_available)
+                        .count(),
+                    median_comparison_loss: quantile(&losses, 0.5),
+                    p05_comparison_loss: quantile(&losses, 0.05),
+                    p95_comparison_loss: quantile(&losses, 0.95),
+                    median_search_evaluations: quantile(&evals, 0.5),
+                    median_finalization_evaluations: quantile(&finalization_evals, 0.5),
+                    p95_elapsed_millis: quantile(&runtimes, 0.95),
+                    delivered_improvement_count: decision_count(&[
+                        DeliveredDecision::AcceptedImprovement,
+                    ]),
+                    delivered_no_improvement_count: decision_count(&[
+                        DeliveredDecision::AcceptedNoImprovement,
+                        DeliveredDecision::AcceptedComparisonUnavailable,
+                    ]),
+                    timed_out_with_incumbent_count: decision_count(&[
+                        DeliveredDecision::TimedOutWithIncumbent,
+                    ]),
+                    not_delivered_count: decision_count(&[
+                        DeliveredDecision::TimedOutNoCandidate,
+                        DeliveredDecision::Cancelled,
+                        DeliveredDecision::Refused,
+                        DeliveredDecision::Infeasible,
+                    ]),
+                }
+            },
+        )
         .collect()
 }
 

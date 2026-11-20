@@ -527,7 +527,9 @@ fn optimize_headphone_with_csv_runs() {
 
     let mut args = Args::headphone_defaults();
     args.algo = "autoeq:de".to_string();
-    args.maxeval = 20;
+    // Adequate for one complete DE search unit at population 36
+    // (minimum 2*36+1 = 73 evaluations).
+    args.maxeval = 200;
     args.population = 6;
     args.seed = Some(1);
     args.num_filters = 3;
@@ -598,6 +600,47 @@ fn optimize_headphone_with_csv_runs() {
         Some(autoeq_measurements::Determinism::PlatformSensitive)
     );
 
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn optimize_headphone_inadequate_budget_is_refused() {
+    let dir = std::env::temp_dir().join(format!("autoeq-test-{}-hp-tiny", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let curve_path = dir.join("headphone.csv");
+    write_headphone_csv(&curve_path);
+    let target_curve = Curve {
+        freq: Array1::from(vec![20.0, 100.0, 1000.0, 10000.0, 20000.0]),
+        spl: Array1::from(vec![0.0, 0.0, 0.0, 0.0, 0.0]),
+        phase: None,
+        ..Default::default()
+    };
+    let mut args = Args::headphone_defaults();
+    args.algo = "autoeq:de".to_string();
+    args.maxeval = 20;
+    args.population = 6;
+    args.seed = Some(1);
+    args.num_filters = 3;
+    args.min_freq = 100.0;
+    args.max_freq = 10000.0;
+    let grid = super::VisualizationGridConfig {
+        points: 37,
+        min_freq: None,
+        max_freq: None,
+    };
+    let result = super::optimize_headphone_with_grid(
+        &curve_path,
+        &target_curve,
+        &crate::OptimParams::from(&args),
+        &grid,
+        None,
+        None::<fn(&_) -> _>,
+    );
+    let error = result.expect_err("budget below one complete DE unit must refuse");
+    assert!(
+        error.to_string().contains("requires at least"),
+        "typed budget refusal expected, got: {error}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

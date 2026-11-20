@@ -64,6 +64,11 @@ pub struct OptimizerState {
     pub current_params: Vec<f64>,
     /// Objective value for best_params.
     pub best_loss: f64,
+    /// Detailed physical evaluation of `best_params`, when the saving
+    /// path assessed one. Carry-only: resume selection still uses
+    /// `best_loss`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_evaluation: Option<autoeq_optim::ObjectiveEvaluation>,
     /// Current optimizer iteration or evaluation count.
     pub iteration: usize,
     /// Iteration or evaluation budget for this run.
@@ -173,6 +178,7 @@ impl OptimizerState {
             best_params: candidate.to_vec(),
             current_params: candidate.to_vec(),
             best_loss: loss,
+            best_evaluation: None,
             iteration,
             total_iterations,
             converged,

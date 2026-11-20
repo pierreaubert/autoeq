@@ -203,6 +203,28 @@ fn perform_optimization_with_optional_candidate(
     .0;
     validate_initial_candidate(&x, &lower_bounds, &upper_bounds)?;
 
+    // One root run control for the whole invocation: global search,
+    // local refinement, and any in-backend restarts debit the same
+    // advertised allowance; validation is capped separately when the
+    // resolved policy grants it an allowance. Finalization rescoring
+    // runs on the validation stage (see finalize_dispatch_winner).
+    let root_budget = std::num::NonZeroUsize::new(params.maxeval)
+        .ok_or_else(|| std::io::Error::other("optimizer evaluation budget must be positive"))?;
+    let root_control = match params
+        .search_budget
+        .as_ref()
+        .and_then(|resolved| resolved.policy.validation_evaluations)
+    {
+        Some(validation) => {
+            super::super::run_control::OptimizerRunControl::new_with_validation_budget(
+                root_budget,
+                validation,
+            )
+        }
+        None => super::super::run_control::OptimizerRunControl::new(root_budget),
+    };
+    let controlled_objective_data = objective_data.with_run_control(root_control.clone());
+
     let result = if let Some(continuation) = exact_continuation {
         if initial_candidate.is_some() {
             return Err(std::io::Error::other(
@@ -214,7 +236,7 @@ fn perform_optimization_with_optional_candidate(
             &mut x,
             &lower_bounds,
             &upper_bounds,
-            objective_data.clone(),
+            controlled_objective_data.clone(),
             &params.algo,
             params,
             callback,
@@ -231,7 +253,7 @@ fn perform_optimization_with_optional_candidate(
                 &mut x,
                 &lower_bounds,
                 &upper_bounds,
-                objective_data.clone(),
+                controlled_objective_data.clone(),
                 &params.algo,
                 params,
                 Some(&explicit_initial_candidate),
@@ -242,7 +264,7 @@ fn perform_optimization_with_optional_candidate(
                 &mut x,
                 &lower_bounds,
                 &upper_bounds,
-                objective_data.clone(),
+                controlled_objective_data.clone(),
                 &params.algo,
                 params,
                 callback,
@@ -253,7 +275,7 @@ fn perform_optimization_with_optional_candidate(
             &mut x,
             &lower_bounds,
             &upper_bounds,
-            objective_data.clone(),
+            controlled_objective_data.clone(),
             params,
             None,
         )
@@ -273,13 +295,15 @@ fn perform_optimization_with_optional_candidate(
             &mut x,
             &lower_bounds,
             &upper_bounds,
-            objective_data.clone(),
+            controlled_objective_data.clone(),
             params,
             Some(&params.local_algo),
         );
         match local_result {
             Ok((local_status, local_value)) => {
-                if !local_value.is_finite() || local_value > global_fun {
+                // Strict improvement only: on an exact tie the global
+                // chain is the simpler provenance (one solver stage).
+                if !local_value.is_finite() || local_value >= global_fun {
                     if !params.quiet {
                         log::warn!(
                             "Local refine ({}) regressed: {:.6} -> {:.6}; keeping global result.",
@@ -312,6 +336,9 @@ fn perform_optimization_with_optional_candidate(
     )
     .0;
 
+    let root_snapshot = root_control.snapshot();
+    descriptor.search_evaluations_started = Some(root_snapshot.evaluations_started);
+    descriptor.validation_evaluations_started = Some(root_snapshot.validation_evaluations_started);
     descriptor.finished(stopping_reason);
     Ok(OptimizationRunResult {
         parameters,
@@ -522,6 +549,10 @@ where
             let update = ProgressUpdate {
                 iteration: intermediate.iter,
                 max_iterations: maxeval,
+                generation: intermediate.iter,
+                max_generations: None,
+                evaluations_started: None,
+                evaluation_budget: maxeval,
                 loss: intermediate.fun,
                 score,
                 convergence: intermediate.convergence,

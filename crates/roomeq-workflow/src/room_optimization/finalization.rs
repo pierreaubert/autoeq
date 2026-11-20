@@ -1075,6 +1075,18 @@ fn training_seats_show_benefit(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Stable exact-duplicate removal for enumerated trial parameters:
+/// first occurrence wins (trial tie-breaking uses the lowest index).
+fn dedup_trial_parameters<P: PartialEq>(parameters: Vec<P>) -> Vec<P> {
+    let mut kept: Vec<P> = Vec::with_capacity(parameters.len());
+    for candidate in parameters {
+        if !kept.contains(&candidate) {
+            kept.push(candidate);
+        }
+    }
+    kept
+}
+
 fn select_inner(
     result: &mut RoomOptimizationResult,
     captures: &[seat_replay::Capture],
@@ -1366,6 +1378,18 @@ fn select_inner(
                 .map(|parameters| (parameters, true))
         }))
         .collect();
+    // Exact duplicate trial parameters (e.g. an electrical-boundary
+    // strength equal to a sampled strength, or zero drive-cut entries)
+    // deterministically realize the same chain; evaluate each once,
+    // keeping the first index for tie-breaking.
+    let enumerated_parameters = parameters.len();
+    let parameters = dedup_trial_parameters(parameters);
+    let duplicate_parameters_removed = enumerated_parameters - parameters.len();
+    if duplicate_parameters_removed > 0 {
+        log::info!(
+            "  Finalization: {enumerated_parameters} trial parameters enumerated, {duplicate_parameters_removed} exact duplicates removed"
+        );
+    }
     let configured_comparison =
         seat_replay::ConfiguredComparison::new(&original, captures, held_out, config, fs, dir);
     let evaluation_context = TrialEvaluationContext {
@@ -1613,6 +1637,10 @@ fn select_inner(
         return published;
     }
     let mut selection_advisories = vec![
+        format!(
+            "finalization_candidates_enumerated={enumerated_parameters} duplicates_removed={duplicate_parameters_removed} evaluated={}",
+            trials.len()
+        ),
         "all_candidates_compared_against_fixed_structural_baseline".to_string(),
         "selection_score_basis=configured_routing_unprocessed_captures_v1".into(),
         format!(
@@ -4509,6 +4537,24 @@ fn refinement_delay_reference(delay_samples: f64, support: usize, fs: f64) -> Re
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dedup_trial_parameters_keeps_first_occurrence() {
+        let deduped = super::dedup_trial_parameters(vec![
+            (0.75, 0.75, "output", 0.0),
+            (0.5, 0.5, "output", 0.0),
+            (0.75, 0.75, "output", 0.0),
+            (0.75, 0.75, "common", 0.0),
+        ]);
+        assert_eq!(
+            deduped,
+            vec![
+                (0.75, 0.75, "output", 0.0),
+                (0.5, 0.5, "output", 0.0),
+                (0.75, 0.75, "common", 0.0),
+            ]
+        );
+    }
+
     #[test]
     fn deployed_acceptance_comparison_detects_physical_target_mutation() {
         let mut result = crate::test_fixtures::single_channel_room_result("L");

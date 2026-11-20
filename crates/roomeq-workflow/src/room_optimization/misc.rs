@@ -772,6 +772,22 @@ mod tests {
     }
 
     #[test]
+    fn prepare_rejects_non_finite_optimizer_policy_before_adaptation() {
+        let mut config = room_config_with_speakers(HashMap::new());
+        config.optimizer.min_filter_improvement = f64::NAN;
+        let error = match super::super::prepare_room_optimization_with_frequency_samples(
+            &config, None, 128,
+        ) {
+            Ok(_) => panic!("NaN policy field must fail before adaptation"),
+            Err(error) => error,
+        };
+        assert!(
+            error.to_string().contains("min_filter_improvement"),
+            "error must name the field, got: {error}"
+        );
+    }
+
+    #[test]
     fn roadmap_shared_references_ignore_declared_unusable_samples() {
         let mut outputs = Vec::new();
         let mut delivered = Vec::new();

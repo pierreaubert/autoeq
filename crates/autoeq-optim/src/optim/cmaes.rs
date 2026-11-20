@@ -114,13 +114,28 @@ impl AutoeqCmaEsBackend {
         );
 
         let lambda = params.population.max(4);
+        // Never silently inflate the user's budget: a run needs at
+        // least one full population plus the initial point.
+        if params.maxeval < lambda + 1 {
+            return (
+                Err((
+                    format!(
+                        "autoeq:cmaes requires at least {} objective evaluations for one complete search unit; requested budget is {}",
+                        lambda + 1,
+                        params.maxeval
+                    ),
+                    f64::INFINITY,
+                )),
+                None,
+            );
+        }
         let mut cfg = CmaEsConfig {
             bounds,
             x0: Some(x0),
             sigma0: Some(0.20),
             lambda,
             mu: 0,
-            maxeval: params.maxeval.max(lambda + 1),
+            maxeval: params.maxeval,
             seed: params.seed,
             f_tol: params.atolerance.max(1e-12),
             stagnation_window: 80,
@@ -198,7 +213,7 @@ impl FilterOptimizer for AutoeqCmaEsBackend {
         }
         let lambda = params.population.max(4);
         let minimum = lambda.saturating_add(1);
-        let solver_limit = params.maxeval.max(minimum);
+        let solver_limit = params.maxeval;
         Some(OptimizerBudgetProfile::new(
             params.maxeval,
             Some(solver_limit),

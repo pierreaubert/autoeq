@@ -5,8 +5,8 @@
 //! IIR+FIR, routed shared-bass) and writes them plus a `manifest.json`
 //! integrity index to the directory in `ROOMEQ_EXPORT_FIXTURE_DIR` (or a
 //! temporary directory when unset; the in-memory assertions always run).
-//! Root owns real backend execution; this crate only supplies the inputs.
-//! Parse-back here is not playback proof and implies no listening benefit.
+//! The required CamillaDSP contract replays the hybrid package alongside the
+//! matching serial reference and compares both channels sample by sample.
 
 use roomeq_export::{
     ConvolutionResource, ExportFormat, build_export_package, canonical_dsp_identity,
@@ -27,7 +27,7 @@ fn fixture_dir() -> (PathBuf, Option<tempfile::TempDir>) {
     }
 }
 
-fn impulse_wav(frames: usize) -> Vec<u8> {
+fn two_tap_wav(frames: usize) -> Vec<u8> {
     let spec = hound::WavSpec {
         channels: 1,
         sample_rate: 48_000,
@@ -39,7 +39,11 @@ fn impulse_wav(frames: usize) -> Vec<u8> {
         let mut writer = hound::WavWriter::new(&mut cursor, spec).unwrap();
         for frame in 0..frames {
             writer
-                .write_sample(if frame == 0 { 1.0_f32 } else { 0.0 })
+                .write_sample(match frame {
+                    3 => 0.5_f32,
+                    11 => -0.25,
+                    _ => 0.0,
+                })
                 .unwrap();
         }
         writer.finalize().unwrap();
@@ -80,7 +84,7 @@ fn hybrid_graph() -> (roomeq_model::DspGraph, Vec<ConvolutionResource>) {
     );
     let resource = ConvolutionResource {
         reference: "left.wav".into(),
-        bytes: impulse_wav(256).into(),
+        bytes: two_tap_wav(256).into(),
     };
     let sha = resource.sha256();
     graph.metadata = Some(
@@ -178,6 +182,10 @@ fn routed_graph() -> roomeq_model::DspGraph {
 #[test]
 fn emit_backend_harness_fixtures() {
     let (dir, _temp) = fixture_dir();
+    emit_fixtures(&dir);
+}
+
+fn emit_fixtures(dir: &Path) {
     let mut manifest: BTreeMap<String, serde_json::Value> = BTreeMap::new();
 
     // Serial IIR: coefficient artifact plus CamillaDSP at all three rates.
@@ -223,7 +231,8 @@ fn emit_backend_harness_fixtures() {
     let fingerprint = package_fingerprint(&package);
     assert_ne!(identity.dsp_identity, fingerprint);
     for member in &package.members {
-        let name = format!("hybrid_{}", member.relative_path.display());
+        let name = format!("hybrid/{}", member.relative_path.display());
+        std::fs::create_dir_all(dir.join(&name).parent().unwrap()).unwrap();
         std::fs::write(dir.join(&name), member.bytes.as_ref()).unwrap();
         manifest.insert(
             name,
@@ -263,6 +272,66 @@ fn emit_backend_harness_fixtures() {
         assert!(
             entry.get("dsp_identity").is_some(),
             "missing DSP identity for {name}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires ROOMEQ_CAMILLADSP_BIN"]
+fn tool_contract_camilladsp_hybrid_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    emit_fixtures(root);
+    let mut input = vec![0_i32; 8192 * 2];
+    input[256] = 1 << 27;
+    input[257] = 1 << 26;
+    let pcm = root.join("input.pcm");
+    std::fs::write(
+        &pcm,
+        input
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let replay = |config: &str| {
+        let config = root.join(config);
+        let result = std::process::Command::new(std::env::var("ROOMEQ_CAMILLADSP_BIN").unwrap())
+            .current_dir(config.parent().unwrap())
+            .arg(config.file_name().unwrap())
+            .stdin(std::fs::File::open(&pcm).unwrap())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert_eq!(result.stdout.len(), input.len() * 4);
+        result
+            .stdout
+            .chunks_exact(4)
+            .map(|s| i32::from_le_bytes(s.try_into().unwrap()) as f64)
+            .collect::<Vec<_>>()
+    };
+    let serial = replay("serial_iir_48000.yaml");
+    for channel in 0..2 {
+        assert!(
+            serial[channel..].iter().step_by(2).any(|s| s.abs() > 1e6),
+            "silent serial reference on channel {channel}"
+        );
+    }
+    let hybrid = replay("hybrid/hybrid.yaml");
+    for frame in 0..8192_usize {
+        let left = |lag| frame.checked_sub(lag).map_or(0.0, |i| serial[2 * i]);
+        let expected = 0.5 * left(3) - 0.25 * left(11);
+        assert!(
+            (hybrid[2 * frame] - expected).abs() <= 8.0,
+            "left frame {frame}"
+        );
+        assert!(
+            (hybrid[2 * frame + 1] - serial[2 * frame + 1]).abs() <= 2.0,
+            "right frame {frame}"
         );
     }
 }

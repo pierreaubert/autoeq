@@ -56,18 +56,30 @@ pub(super) fn extract_gain_db(plugins: &[PluginConfigWrapper]) -> f64 {
         .sum()
 }
 
-/// Extract delay in ms (sum of all delay plugins)
-pub(super) fn extract_delay_ms(plugins: &[PluginConfigWrapper]) -> Option<f64> {
-    let total: f64 = plugins
-        .iter()
-        .filter(|p| p.plugin_type == "delay")
-        .filter_map(|p| p.parameters.get("delay_ms").and_then(|v| v.as_f64()))
-        .sum();
-    if total.abs() > 0.001 {
-        Some(total)
-    } else {
-        None
+/// Extract delay in ms (sum of all delay plugins).
+///
+/// A delay plugin with a missing, non-numeric, or non-finite
+/// `delay_ms` is a refusal, never a silent zero: exporting the wrong
+/// chain delay would corrupt every downstream latency claim. Any
+/// nonzero finite total is preserved, including representable delays
+/// at or below the historical 0.001 ms cutoff.
+pub(super) fn extract_delay_ms(plugins: &[PluginConfigWrapper]) -> anyhow::Result<Option<f64>> {
+    let mut total = 0.0;
+    for (plugin_index, plugin) in plugins.iter().enumerate() {
+        if plugin.plugin_type != "delay" {
+            continue;
+        }
+        let delay = plugin
+            .parameters
+            .get("delay_ms")
+            .and_then(|value| value.as_f64())
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| {
+                anyhow::anyhow!("delay plugin #{plugin_index} requires finite numeric 'delay_ms'")
+            })?;
+        total += delay;
     }
+    Ok(if total != 0.0 { Some(total) } else { None })
 }
 
 /// Extract convolution IR file paths

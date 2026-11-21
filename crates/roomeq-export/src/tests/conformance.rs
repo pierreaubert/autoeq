@@ -45,6 +45,89 @@ fn output_with_plugins(plugins: Vec<PluginConfigWrapper>) -> DspGraph {
     }
 }
 
+#[test]
+fn public_exports_refuse_malformed_gain_and_delay() {
+    use ExportFormat::*;
+    for format in [
+        CamillaDsp,
+        PipeWire,
+        EqualizerApo,
+        BiquadCoefficients,
+        RoonDsp,
+        EasyEffects,
+        Rew,
+        Wavelet,
+    ] {
+        for (kind, field) in [("gain", "gain_db"), ("delay", "delay_ms")] {
+            for parameters in [json!({}), json!({(field): "1"}), json!({(field): true})] {
+                let graph = output_with_plugins(vec![PluginConfigWrapper {
+                    plugin_type: kind.into(),
+                    parameters,
+                }]);
+                let error = render_dsp_chain(&graph, format, 48000.0)
+                    .unwrap_err()
+                    .to_string();
+                assert!(error.contains(kind), "{format:?}: {error}");
+                let capability =
+                    crate::query_export_capability_at_sample_rate(&graph, format, 48000.0);
+                assert!(
+                    !capability.supported
+                        && capability.reasons.iter().any(|r| r.message.contains(kind)),
+                    "{capability:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn public_exports_preserve_sub_microsecond_delay() {
+    use ExportFormat::*;
+    let graph = output_with_plugins(vec![PluginConfigWrapper {
+        plugin_type: "delay".into(),
+        parameters: json!({"delay_ms": 0.0005}),
+    }]);
+    for (format, expected) in [
+        (CamillaDsp, "type: Values"),
+        (PipeWire, "\"Delay (s)\" = 0.000000500"),
+        (EqualizerApo, "Delay: 0.000500000 ms"),
+        (RoonDsp, "\"delay_ms\": 0.0005"),
+        (BiquadCoefficients, "\"delay_ms\": 0.0005"),
+    ] {
+        let cap = crate::query_export_capability_at_sample_rate(&graph, format, 48000.0);
+        assert!(cap.supported, "{cap:?}");
+        let artifact = render_dsp_chain(&graph, format, 48000.0).unwrap();
+        if format == CamillaDsp {
+            // At 48 kHz the requested delay is 0.024 samples beyond the 64-sample FIR padding.
+            let taps: Vec<f64> = artifact
+                .lines()
+                .filter_map(|line| line.strip_prefix("      - "))
+                .map(|v| v.parse().unwrap())
+                .collect();
+            let centroid: f64 = taps
+                .iter()
+                .enumerate()
+                .map(|(i, tap)| i as f64 * tap)
+                .sum::<f64>()
+                / taps.iter().sum::<f64>();
+            assert!(
+                (centroid - 64.024).abs() < 0.001,
+                "delay centroid {centroid}"
+            );
+        }
+        assert!(artifact.contains(expected), "{format:?}: {artifact}");
+    }
+    for format in [EasyEffects, Rew, Wavelet] {
+        let cap = crate::query_export_capability_at_sample_rate(&graph, format, 48000.0);
+        assert!(
+            !cap.supported && cap.reasons.iter().any(|r| r.message.contains("delay")),
+            "{cap:?}"
+        );
+        let error = render_dsp_chain(&graph, format, 48000.0).unwrap_err();
+        assert!(error.to_string().contains("delay"), "{format:?}: {error}");
+    }
+}
+
 fn camilladsp_error(output: &DspGraph) -> String {
     render_dsp_chain(output, ExportFormat::CamillaDsp, 48_000.0)
         .unwrap_err()
@@ -165,58 +248,95 @@ fn tool_contract_camilladsp_pcm_preserves_polarity_and_delay() {
 #[test]
 #[ignore = "requires ROOMEQ_CAMILLADSP_BIN; run scripts/run_camilladsp_backend_contracts.py"]
 fn tool_contract_camilladsp_pcm_preserves_routed_channel_matrix() {
-    std::env::var("ROOMEQ_CAMILLADSP_BIN").expect("CamillaDSP backend is required");
-    let mut output = make_routed_bass_output();
-    for chain in output.channels.values_mut() {
-        chain.plugins.clear();
+    check_routed_playback(ExportFormat::CamillaDsp);
+}
+
+#[test]
+#[ignore = "requires a Linux PipeWire daemon; run just qa-export-pipewire"]
+fn tool_contract_pipewire_routed_playback() {
+    check_routed_playback(ExportFormat::PipeWire);
+}
+
+fn check_routed_playback(format: ExportFormat) {
+    for (layout, mains, subs) in [
+        ("2.1", &["L", "R"][..], &["LFE"][..]),
+        ("2.2", &["L", "R"][..], &["LFE", "SUB2"][..]),
+        ("5.1", &["L", "R", "C", "SL", "SR"][..], &["LFE"][..]),
+    ] {
+        let mut output = make_routed_bass_output();
+        let report = output
+            .metadata
+            .as_mut()
+            .unwrap()
+            .bass_management
+            .as_mut()
+            .unwrap();
+        let graph = report.routing_graph.as_mut().unwrap();
+        let template = graph.routes.clone();
+        graph.input_channels = mains
+            .iter()
+            .chain([&"LFE"])
+            .map(|s| s.to_string())
+            .collect();
+        graph.output_channels = mains.iter().chain(subs).map(|s| s.to_string()).collect();
+        graph.physical_sub_outputs = subs.iter().map(|s| s.to_string()).collect();
+        report.physical_sub_outputs = graph.physical_sub_outputs.clone();
+        graph.matrix = None;
+        graph.routes.clear();
+        output.channels.clear();
+        for name in &graph.output_channels {
+            output.channels.insert(name.clone(), channel(name, vec![]));
+        }
+        for (i, source) in graph.input_channels.iter().enumerate() {
+            for (j, dest) in graph.output_channels.iter().enumerate() {
+                if j < mains.len() && i != j {
+                    continue;
+                }
+                let mut route = template[if j < mains.len() {
+                    0
+                } else if i < mains.len() {
+                    1
+                } else {
+                    4
+                }]
+                .clone();
+                route.source_index = i;
+                route.destination_index = j;
+                route.source_channel = source.clone();
+                route.destination = dest.clone();
+                route.pre_chain_channel = Some(source.clone());
+                route.post_chain_channel = Some(dest.clone());
+                route.low_pass_hz = None;
+                route.high_pass_hz = None;
+                route.delay_ms = 0.0;
+                route.gain_linear = if j < mains.len() {
+                    1.0
+                } else {
+                    0.5_f64.powi((1 + i + j - mains.len()) as i32)
+                };
+                route.matrix_gain = route.gain_linear;
+                route.gain_db = 20.0 * route.gain_linear.log10();
+                graph.routes.push(route);
+            }
+        }
+        let config = render_dsp_chain(&output, format, 48000.0).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("routing.conf");
+        std::fs::write(&path, config).unwrap();
+        let script =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check_routed_playback.py");
+        assert!(
+            Command::new("python3")
+                .arg(script)
+                .arg(format!("{format:?}"))
+                .arg(layout)
+                .arg(&path)
+                .status()
+                .unwrap()
+                .success(),
+            "{format:?} {layout}"
+        );
     }
-    let routes = &mut output
-        .metadata
-        .as_mut()
-        .unwrap()
-        .bass_management
-        .as_mut()
-        .unwrap()
-        .routing_graph
-        .as_mut()
-        .unwrap()
-        .routes;
-    for route in routes.iter_mut() {
-        route.high_pass_hz = None;
-        route.low_pass_hz = None;
-        route.delay_ms = 0.0;
-        route.polarity_inverted = false;
-        route.gain_db = 0.0;
-        route.gain_linear = 1.0;
-        route.matrix_gain = 1.0;
-    }
-    // L -> LFE is exactly one half in amplitude.
-    routes[1].gain_db = -6.020_599_913;
-    routes[1].gain_linear = 0.5;
-    routes[1].matrix_gain = 0.5;
-
-    let config = render_dsp_chain(&output, ExportFormat::CamillaDsp, 48_000.0).unwrap();
-    let frame_count = 8192;
-    let channel_count = 3;
-    let impulse_frame = 128;
-    let amplitude = 1 << 27;
-    let mut input = vec![0_i32; frame_count * channel_count];
-    input[impulse_frame * channel_count] = amplitude;
-
-    let Some(rendered) =
-        run_optional_pcm_backend_contract("ROOMEQ_CAMILLADSP_BIN", "yaml", &config, &input, |_| {})
-    else {
-        return;
-    };
-
-    let frame = &rendered[impulse_frame * channel_count..(impulse_frame + 1) * channel_count];
-    assert!((frame[0] - amplitude).abs() <= 2, "unexpected L sample");
-    assert_eq!(frame[1], 0, "L input leaked into R output");
-    assert!(
-        (frame[2] - amplitude / 2).abs() <= 4,
-        "unexpected LFE sample {}",
-        frame[2]
-    );
 }
 
 #[test]

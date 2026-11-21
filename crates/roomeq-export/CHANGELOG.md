@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.5.10
+
+- Delay extraction refuses missing/non-numeric/non-finite `delay_ms`
+  by plugin index instead of silently exporting a wrong chain delay,
+  and preserves representable delays at or below the historical
+  0.001 ms cutoff.
+
 - Render the selected logical-input-to-physical-output bass matrix in
   CamillaDSP and Equalizer APO exports, preserving named subwoofer identities,
   exposing only `L`/`R` for stereo and canonical `LFE` for home cinema, and

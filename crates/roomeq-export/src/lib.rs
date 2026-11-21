@@ -303,7 +303,7 @@ fn export_normalized_biquad_coefficients(
             "channel": channel_short_name(channel_name),
             "source_channel": channel_name,
             "preamp_gain_db": extract_gain_db(&chain.plugins),
-            "delay_ms": extract_delay_ms(&chain.plugins).unwrap_or(0.0),
+            "delay_ms": extract_delay_ms(&chain.plugins)?.unwrap_or(0.0),
             "sections": sections,
         }));
     }
@@ -798,7 +798,7 @@ fn export_equalizer_apo(output: &DspGraph) -> anyhow::Result<String> {
         }
 
         // Delay
-        if let Some(delay) = extract_delay_ms(&plugins) {
+        if let Some(delay) = extract_delay_ms(&plugins)? {
             writeln!(out, "Delay: {delay:.9} ms")?;
         }
 
@@ -1045,7 +1045,7 @@ fn write_equalizer_apo_plugins(
     if gain.abs() > 0.01 {
         writeln!(out, "Preamp: {gain:+.9} dB")?;
     }
-    if let Some(delay) = extract_delay_ms(plugins) {
+    if let Some(delay) = extract_delay_ms(plugins)? {
         writeln!(out, "Delay: {delay:.9} ms")?;
     }
     for filter in extract_eq_filters(plugins)? {
@@ -1832,7 +1832,7 @@ fn export_roon_manifest(
 
         // Delay (Roon doesn't have a per-channel delay in PEQ, but we include it
         // so the user knows what value to set in Speaker Setup > Distance)
-        if let Some(delay_ms) = extract_delay_ms(&all_plugins) {
+        if let Some(delay_ms) = extract_delay_ms(&all_plugins)? {
             ch.insert("delay_ms".to_string(), serde_json::json!(delay_ms));
             operations.push(serde_json::json!({
                 "type": "Delay",

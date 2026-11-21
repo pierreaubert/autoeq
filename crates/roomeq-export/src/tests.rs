@@ -76,10 +76,33 @@ fn test_extract_delay_ms() {
         plugin_type: "delay".to_string(),
         parameters: json!({"delay_ms": 3.5}),
     }];
-    assert_eq!(extract_delay_ms(&plugins), Some(3.5));
+    assert_eq!(extract_delay_ms(&plugins).unwrap(), Some(3.5));
 
     let empty: Vec<PluginConfigWrapper> = vec![];
-    assert_eq!(extract_delay_ms(&empty), None);
+    assert_eq!(extract_delay_ms(&empty).unwrap(), None);
+
+    // Representable sub-microsecond delays are preserved, not dropped
+    // by the historical 0.001 ms cutoff.
+    let tiny = vec![PluginConfigWrapper {
+        plugin_type: "delay".to_string(),
+        parameters: json!({"delay_ms": 0.0005}),
+    }];
+    assert_eq!(extract_delay_ms(&tiny).unwrap(), Some(0.0005));
+
+    // Missing or malformed delay data refuses instead of silently
+    // exporting a wrong chain delay.
+    for parameters in [
+        json!({}),
+        json!({"delay_ms": "3.5"}),
+        json!({"delay_ms": true}),
+    ] {
+        let malformed = vec![PluginConfigWrapper {
+            plugin_type: "delay".to_string(),
+            parameters,
+        }];
+        let error = extract_delay_ms(&malformed).expect_err("malformed delay must refuse");
+        assert!(error.to_string().contains("delay_ms"), "{error}");
+    }
 }
 
 #[test]

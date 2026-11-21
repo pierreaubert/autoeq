@@ -101,7 +101,7 @@ pub fn verify_biquad_json_roundtrip(
             (rendered_gain - expected_gain).abs() <= f64::EPSILON,
             "preamp normalization changed in export ({rendered_gain} vs {expected_gain})"
         );
-        let expected_delay = super::extract::extract_delay_ms(&chain.plugins).unwrap_or(0.0);
+        let expected_delay = super::extract::extract_delay_ms(&chain.plugins)?.unwrap_or(0.0);
         let rendered_delay = rendered
             .get("delay_ms")
             .and_then(serde_json::Value::as_f64)

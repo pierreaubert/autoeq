@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.5.12
+
+- Run-log appends are checked: destination and assets-directory
+  containment are validated before writing (symlink/non-file
+  destinations refused), existing content is appended with one
+  checked write and a separator repair, never read-modify-rewritten,
+  and failures propagate instead of warning silently. Schema
+  baselines regenerated (loudness basis).
+
+
 ## 0.5.11
 
 - Regenerated schema baselines for the search-budget policy, filter

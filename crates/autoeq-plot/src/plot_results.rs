@@ -40,12 +40,18 @@ pub fn plot_compute(
     }
 
     if cea2034_curves.is_some() {
-        let eq_response = compute_peq_response_from_x(
-            &freqs,
-            optimized_params,
-            config.sample_rate,
-            config.peq_model,
-        );
+        let eq_response_curve = crate::Curve {
+            freq: freqs.clone(),
+            spl: compute_peq_response_from_x(
+                &freqs,
+                optimized_params,
+                config.sample_rate,
+                config.peq_model,
+            ),
+            phase: None,
+            ..Default::default()
+        };
+        let eq_response = &eq_response_curve;
         for fig in plot_spin_details(cea2034_curves.as_ref(), Some(&eq_response)) {
             payload.sections.push(Section::Figure {
                 figure: fig,

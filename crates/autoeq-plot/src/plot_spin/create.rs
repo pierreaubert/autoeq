@@ -42,10 +42,27 @@ pub(super) fn create_cea2034_series(
     out
 }
 
+/// EQ response evaluated on one panel curve's own frequency grid.
+/// The response arrives on the input measurement grid; panels may use
+/// different grids, so it is aligned by log-frequency interpolation
+/// (edge-held outside its support) instead of zipped by index.
+pub(super) fn eq_response_on_grid(eq_response: &crate::Curve, freq: &Array1<f64>) -> Array1<f64> {
+    if eq_response.freq.len() == freq.len()
+        && eq_response
+            .freq
+            .iter()
+            .zip(freq.iter())
+            .all(|(a, b)| a == b)
+    {
+        return eq_response.spl.clone();
+    }
+    autoeq_core::interpolate_log_space_hold_edges(freq, eq_response).spl
+}
+
 /// CEA2034 per-panel series with the EQ response applied.
 pub(super) fn create_cea2034_with_eq_series(
     curves: &HashMap<String, crate::Curve>,
-    eq_response: &Array1<f64>,
+    eq_response: &crate::Curve,
 ) -> Vec<(usize, Series)> {
     let mut out = Vec::new();
     for (i, curve_name) in CEA2034_CURVE_NAMES.iter().enumerate() {
@@ -55,7 +72,7 @@ pub(super) fn create_cea2034_with_eq_series(
                 line_series(
                     format!("{} w/EQ", shorten_curve_name(curve_name)),
                     curve.freq.to_vec(),
-                    (&curve.spl + eq_response).to_vec(),
+                    (&curve.spl + &eq_response_on_grid(eq_response, &curve.freq)).to_vec(),
                     filter_color(i + 4),
                     2.0,
                 ),
@@ -100,7 +117,7 @@ pub(super) fn create_cea2034_combined_series(
 /// Combined CEA2034 + DI series with the EQ response applied to the main curves.
 pub(super) fn create_cea2034_with_eq_combined_series(
     curves: &HashMap<String, crate::Curve>,
-    eq_response: &Array1<f64>,
+    eq_response: &crate::Curve,
 ) -> Vec<Series> {
     let mut out = Vec::new();
     for (i, curve_name) in CEA2034_CURVE_NAMES_FULL.iter().enumerate() {
@@ -108,7 +125,7 @@ pub(super) fn create_cea2034_with_eq_combined_series(
             out.push(line_series(
                 format!("{} w/EQ", shorten_curve_name(curve_name)),
                 curve.freq.to_vec(),
-                (&curve.spl + eq_response).to_vec(),
+                (&curve.spl + &eq_response_on_grid(eq_response, &curve.freq)).to_vec(),
                 filter_color(i),
                 2.0,
             ));

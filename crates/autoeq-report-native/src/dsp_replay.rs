@@ -48,6 +48,13 @@ pub enum DspReplayState {
     },
 }
 
+/// Stable machine-readable code for graphs whose routed sources the
+/// channel-only replay cannot represent. Hosts should surface this at
+/// the same prominence as product curves: per-channel curves are
+/// absent precisely because what each seat receives depends on the
+/// full route, not on any single channel chain.
+pub const FULL_ROUTE_REPLAY_UNAVAILABLE: &str = "full_route_replay_unavailable";
+
 /// Prepared channel responses and FIR evidence from one frozen report input.
 #[derive(Debug, Clone, Serialize)]
 pub struct DspReplayReport {
@@ -55,6 +62,10 @@ pub struct DspReplayReport {
     pub sample_rate_hz: u32,
     /// Explicit statement of graph-wide limitations, if any.
     pub unavailable_reason: Option<String>,
+    /// Stable code for `unavailable_reason` (e.g.
+    /// [`FULL_ROUTE_REPLAY_UNAVAILABLE`]) so hosts can key prominent
+    /// missing-evidence UI on it instead of matching prose.
+    pub unavailable_code: Option<String>,
     /// Channel replay results keyed by the graph's stable channel key.
     pub channels: BTreeMap<String, DspReplayState>,
     /// Captured FIR samples keyed by the exact graph ir_file reference.
@@ -125,6 +136,9 @@ pub(super) fn prepare(
 
     Ok(DspReplayReport {
         sample_rate_hz,
+        unavailable_code: unavailable_reason
+            .as_ref()
+            .map(|_| FULL_ROUTE_REPLAY_UNAVAILABLE.to_owned()),
         unavailable_reason,
         channels,
         captured_fir_resources: fir_provider.into_resources(),

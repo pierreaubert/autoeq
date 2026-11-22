@@ -153,7 +153,7 @@ pub fn physical_residual(
     }
     let lo = min_freq.max(freqs[0]);
     let hi = max_freq.min(freqs[freqs.len() - 1]);
-    if !(lo < hi) {
+    if lo >= hi {
         return None;
     }
     let slice = |band_lo: f64, band_hi: f64| -> Option<(Array1<f64>, Vec<f64>)> {

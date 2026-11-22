@@ -25,6 +25,13 @@ qa-autoeq-quick:
 	--target ./data_tests/targets/harman-over-ear-2018.csv --loss headphone-score \
 	--maxeval 20000 --algo autoeq:cobyla --seed 42 --qa 3.0
 
+# PR tier: bounded functional smoke plus the algebra (Wolfram golden)
+# checks, which are reproducible without any solver convergence.
+# Multi-seed / full-budget convergence comparisons stay in
+# `qa-autoeq-all` (scheduled/full QA), never on this lane.
+[group('qa-autoeq')]
+qa-autoeq-pr: qa-autoeq-quick qa-wolfram-smoke
+
 [group('qa-autoeq')]
 qa-autoeq-all: prod-autoeq \
 	qa-ascilab-6b \

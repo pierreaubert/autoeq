@@ -1406,6 +1406,8 @@ fn select_inner(
         allow_role_refinement,
         has_post_eq_alternative: without_post_eq.is_some(),
     };
+    let mut realized_chain_hashes: std::collections::HashSet<u64> = Default::default();
+    let mut realized_chain_duplicates = 0usize;
     let started = std::time::Instant::now();
     let mut last_progress = started;
     log::info!(
@@ -1456,6 +1458,24 @@ fn select_inner(
             continue;
         };
         trials.push(check);
+        // Gate evidence for realized-chain caching: count accepted
+        // trials whose realized channel plugins are exact duplicates
+        // of an earlier accepted trial. Measurement only — every
+        // trial is still evaluated until duplicates are proven common.
+        if attempt.is_ok()
+            && let Some(candidate) = &candidate
+        {
+            use std::collections::hash_map::DefaultHasher;
+            use std::hash::{Hash, Hasher};
+            let mut hasher = DefaultHasher::new();
+            for (channel, chain) in &candidate.channels {
+                channel.hash(&mut hasher);
+                format!("{:?}", chain.plugins).hash(&mut hasher);
+            }
+            if !realized_chain_hashes.insert(hasher.finish()) {
+                realized_chain_duplicates += 1;
+            }
+        }
         if let Ok(score) = attempt
             && let Some(mut candidate) = candidate
             && best
@@ -1638,7 +1658,7 @@ fn select_inner(
     }
     let mut selection_advisories = vec![
         format!(
-            "finalization_candidates_enumerated={enumerated_parameters} duplicates_removed={duplicate_parameters_removed} evaluated={}",
+            "finalization_candidates_enumerated={enumerated_parameters} duplicates_removed={duplicate_parameters_removed} realized_chain_duplicates={realized_chain_duplicates} evaluated={}",
             trials.len()
         ),
         "all_candidates_compared_against_fixed_structural_baseline".to_string(),

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.5.67
+
+- DE seed pool is injected into the solver's initial population via
+  math-optimisation 0.5.16 `seed_candidates` (workspace pin bumped
+  to d974e7f), plateau windows map to the solver's typed plateau
+  termination, and `DECompletion` carries the typed stop reason and
+  placed seed count.
+
+
+## 0.5.66
+
+- Rerank exact ties break on the candidates' physical residual when
+  both carry one; run evidence records backend stop units in the
+  resolved search budget.
+
 ## 0.5.65
 
 - One root run control per `perform_optimization` invocation: global

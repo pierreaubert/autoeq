@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.5.71
+
+- Public-workflow registry fixtures use one complete DE search unit
+  (64 evaluations) instead of budgets that relied on silent overspend.
+
 ## 0.5.70
 
 - Cross-mode curve comparison aligns by log-frequency interpolation

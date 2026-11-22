@@ -51,6 +51,11 @@ type HeadphoneEarCurves = (CurvePoints, CurvePoints);
 pub struct BenchmarkRunOptions {
     /// Override the manifest's search evaluation cap.
     pub evaluation_budget: Option<usize>,
+    /// Sweep these evaluation budgets (overrides the single cap and
+    /// any manifest axis). Budgets vary at fixed filter count.
+    pub evaluation_budgets: Option<Vec<usize>>,
+    /// Sweep these PEQ filter counts (overrides any manifest axis).
+    pub filter_counts: Option<Vec<usize>>,
     /// Override the manifest's cooperative per-cell wall-clock cutoff in milliseconds.
     pub time_budget_millis: Option<u64>,
     /// Override the manifest's seeds.
@@ -128,6 +133,15 @@ pub struct BenchmarkManifest {
     pub population_size: usize,
     /// Number of PEQ filters optimized for every case.
     pub filter_count: usize,
+    /// Optional budget sweep axis: when non-empty, every case/backend/
+    /// seed cell runs at each listed evaluation budget (filter count
+    /// fixed), so budget response is comparable without confounding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evaluation_budgets: Vec<usize>,
+    /// Optional filter-count sweep axis: when non-empty, every cell
+    /// also runs at each listed filter count.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filter_counts: Vec<usize>,
     /// Fixed seed set used for distribution summaries.
     pub seed_set: Vec<u64>,
     /// Digital realization rate used for all cases.
@@ -266,6 +280,10 @@ pub struct BenchmarkReport {
     pub declared_time_budget_millis: u64,
     /// Seed set actually requested.
     pub seeds: Vec<u64>,
+    /// Evaluation budgets actually swept (one entry = fixed budget).
+    pub declared_evaluation_budgets: Vec<usize>,
+    /// Filter counts actually swept (one entry = fixed count).
+    pub filter_counts: Vec<usize>,
     /// Whether every requested fixture/backend/seed cell ran.
     pub complete_matrix: bool,
     /// Whether cancellation stopped the matrix or a cell.
@@ -623,6 +641,25 @@ pub fn benchmark_manifest() -> Result<BenchmarkManifest, String> {
     }
     ensure_unique_case_ids(&manifest.cases)?;
     ensure_unique_seeds(&manifest.seed_set)?;
+    for (name, axis) in [
+        ("evaluation_budgets", &manifest.evaluation_budgets),
+        ("filter_counts", &manifest.filter_counts),
+    ] {
+        if axis.iter().any(|value| *value == 0) {
+            return Err(format!(
+                "optimizer benchmark manifest {name} must be positive"
+            ));
+        }
+        let unique = axis
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>();
+        if unique.len() != axis.len() {
+            return Err(format!(
+                "optimizer benchmark manifest {name} has duplicates"
+            ));
+        }
+    }
     if let Some(policy) = &manifest.search_budget {
         policy
             .validate()
@@ -658,11 +695,24 @@ pub fn run_optimizer_benchmark(
     cancellation: BenchmarkCancellation,
 ) -> Result<BenchmarkReport, String> {
     let manifest = benchmark_manifest()?;
-    let budget = options
-        .evaluation_budget
-        .unwrap_or(manifest.default_evaluation_budget);
-    if budget == 0 {
+    let budgets: Vec<usize> = match (&options.evaluation_budgets, options.evaluation_budget) {
+        (Some(axis), _) if !axis.is_empty() => axis.clone(),
+        (_, Some(single)) => vec![single],
+        _ if !manifest.evaluation_budgets.is_empty() => manifest.evaluation_budgets.clone(),
+        _ => vec![manifest.default_evaluation_budget],
+    };
+    if budgets.iter().any(|budget| *budget == 0) {
         return Err("evaluation budget must be positive".into());
+    }
+    ensure_unique_seeds(&budgets.iter().map(|b| *b as u64).collect::<Vec<_>>())
+        .map_err(|_| "evaluation budgets has duplicates".to_string())?;
+    let filter_counts: Vec<usize> = match &options.filter_counts {
+        Some(axis) if !axis.is_empty() => axis.clone(),
+        _ if !manifest.filter_counts.is_empty() => manifest.filter_counts.clone(),
+        _ => vec![manifest.filter_count],
+    };
+    if filter_counts.iter().any(|count| *count == 0) {
+        return Err("filter count must be positive".into());
     }
     let time_budget_millis = options
         .time_budget_millis
@@ -704,7 +754,9 @@ pub fn run_optimizer_benchmark(
     let requested_cell_count = loaded
         .len()
         .saturating_mul(backend_names.len())
-        .saturating_mul(seeds.len());
+        .saturating_mul(seeds.len())
+        .saturating_mul(budgets.len())
+        .saturating_mul(filter_counts.len());
     let run_cell_limit = options
         .limit_cells
         .unwrap_or(requested_cell_count)
@@ -713,35 +765,40 @@ pub fn run_optimizer_benchmark(
     let mut cancellation_seen = false;
 
     'matrix: for case in &loaded {
-        for backend_name in &backend_names {
-            for &seed in &seeds {
-                if cancellation.is_requested() || cells.len() >= run_cell_limit {
-                    cancellation_seen = cancellation.is_requested();
-                    break 'matrix;
+        for &budget in &budgets {
+            for &filter_count in &filter_counts {
+                for backend_name in &backend_names {
+                    for &seed in &seeds {
+                        if cancellation.is_requested() || cells.len() >= run_cell_limit {
+                            cancellation_seen = cancellation.is_requested();
+                            break 'matrix;
+                        }
+                        let control = OptimizerRunControl::new(
+                            std::num::NonZeroUsize::new(budget).expect("positive budget checked"),
+                        );
+                        if !cancellation.install(control.clone()) {
+                            cancellation_seen = true;
+                            break 'matrix;
+                        }
+                        let cell = run_cell(
+                            case,
+                            backend_name,
+                            seed,
+                            budget,
+                            filter_count,
+                            time_budget_millis,
+                            &manifest,
+                            &control,
+                        );
+                        cancellation.clear();
+                        if cell.user_cancelled {
+                            cancellation_seen = true;
+                            cells.push(cell);
+                            break 'matrix;
+                        }
+                        cells.push(cell);
+                    }
                 }
-                let control = OptimizerRunControl::new(
-                    std::num::NonZeroUsize::new(budget).expect("positive budget checked"),
-                );
-                if !cancellation.install(control.clone()) {
-                    cancellation_seen = true;
-                    break 'matrix;
-                }
-                let cell = run_cell(
-                    case,
-                    backend_name,
-                    seed,
-                    budget,
-                    time_budget_millis,
-                    &manifest,
-                    &control,
-                );
-                cancellation.clear();
-                if cell.user_cancelled {
-                    cancellation_seen = true;
-                    cells.push(cell);
-                    break 'matrix;
-                }
-                cells.push(cell);
             }
         }
     }
@@ -753,7 +810,9 @@ pub fn run_optimizer_benchmark(
         schema: "autoeq.optimizer_benchmark/v1",
         manifest_sha256,
         optimizer_version: autoeq_optim::optim::OPTIMIZER_IMPLEMENTATION_VERSION,
-        declared_evaluation_budget: budget,
+        declared_evaluation_budget: budgets[0],
+        declared_evaluation_budgets: budgets,
+        filter_counts,
         declared_time_budget_millis: time_budget_millis,
         seeds,
         complete_matrix,
@@ -815,6 +874,7 @@ pub fn run_optimizer_benchmark_cell_with_time_budget(
         backend_name,
         seed,
         budget,
+        manifest.filter_count,
         time_budget_millis,
         &manifest,
         &control,
@@ -826,6 +886,7 @@ fn run_cell(
     backend_name: &str,
     seed: u64,
     budget: usize,
+    filter_count: usize,
     time_budget_millis: u64,
     manifest: &BenchmarkManifest,
     control: &OptimizerRunControl,
@@ -833,7 +894,7 @@ fn run_cell(
     let started = Instant::now();
     let args = autoeq_optim::OptimizationConfig {
         algo: backend_name.to_string(),
-        num_filters: manifest.filter_count,
+        num_filters: filter_count,
         sample_rate: manifest.sample_rate_hz,
         min_freq: case.declaration.frequency_min_hz,
         max_freq: case.declaration.frequency_max_hz,
@@ -1893,6 +1954,13 @@ pub struct BenchmarkCliArgs {
     /// Override the common search evaluation cap.
     #[arg(long)]
     pub evaluation_budget: Option<usize>,
+    /// Sweep evaluation budgets as a comma-separated list (budget
+    /// response at fixed filter count).
+    #[arg(long, value_delimiter = ',')]
+    pub evaluation_budgets: Vec<usize>,
+    /// Sweep PEQ filter counts as a comma-separated list.
+    #[arg(long, value_delimiter = ',')]
+    pub filter_counts: Vec<usize>,
     /// Override the cooperative per-cell optimizer cutoff in seconds.
     #[arg(long)]
     pub time_budget_seconds: Option<u64>,

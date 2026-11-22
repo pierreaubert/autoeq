@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.5.2
+
+- IR group delay validates the time axis before the FFT: steps must
+  be finite, positive, and within the declared rounding tolerance of
+  the median step. Gaps, duplicates, and reversals return unavailable
+  instead of a plausible trace on the wrong time base (the former
+  nonuniform-axis golden now expects unavailable).
+
 - Early-reflection candidate figures now plot the measured 1–8 kHz
   envelope behind the discrete candidate stems, and predicted-after-EQ
   candidate figures are derived from the saved predicted post-EQ IR

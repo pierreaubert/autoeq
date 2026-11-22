@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.5.86
+
+- The per-filter loudness proxy is labelled as a level-matched shape
+  comparison everywhere (types, verdicts, status docs): broadband
+  level changes cancel by construction and deltas are never absolute
+  loudness. Enforcement stays experimental/report-only by default.
+
 ## 0.5.85
 
 - Adaptive filter-count search caps cumulative work at the sum of the

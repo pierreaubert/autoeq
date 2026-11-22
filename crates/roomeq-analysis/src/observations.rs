@@ -15,6 +15,12 @@ pub enum ObservationKind {
     RepeatablePeak,
     MovingDip,
     CombinedSourceCancellation,
+    /// Coherent sum at or above the incoherent power sum (+3 dB for
+    /// two equal sources): sources are adding constructively.
+    CombinedSourceConstructive,
+    /// Coherent sum between constructive and cancellation: partial
+    /// combination, neither claim is supported.
+    CombinedSourcePartial,
     InsufficientSupport,
 }
 
@@ -141,30 +147,63 @@ pub fn observe_seat_dips(
     (observations, Some(diagnosis))
 }
 
-/// Source-combination claim. Without measured phase there is no cancellation
-/// observation, only `InsufficientSupport`. `level_sum_db` carries the
-/// coherent-sum evidence (e.g. ~+6.02 dB for two equal in-phase sources,
-/// deep null for opposite polarity) when phase is available.
+/// Level at/above which a coherent sum counts as constructive: the
+/// incoherent power sum of two equal sources (+3.01 dB). At or above
+/// it, phase-backed addition is required to explain the level.
+pub const CONSTRUCTIVE_SUM_MIN_DB: f64 = 3.0;
+/// Level at/below which a coherent sum counts as cancellation: the
+/// sum sits at least 6 dB below one source alone.
+pub const CANCELLATION_SUM_MAX_DB: f64 = -6.0;
+
+/// Source-combination claim from a phase-backed coherent sum.
+///
+/// `level_change_db` is the level of the coherent sum **relative to
+/// one source alone at the same drive**: +6.02 dB for two equal
+/// in-phase sources, +3.01 dB for an incoherent power sum, a deep
+/// negative null for opposite polarity. Without measured phase, or
+/// with missing/non-finite level evidence, there is no combination
+/// observation, only `InsufficientSupport` — missing level is never
+/// silently read as 0 dB.
 pub fn observe_combined_sources(
     level_change_db: Option<f64>,
     has_phase: bool,
     evidence_ref: &str,
 ) -> Observation {
-    if !has_phase {
-        return Observation {
-            kind: ObservationKind::InsufficientSupport,
-            frequency_hz: f64::NAN,
-            level_db: 0.0,
-            evidence_refs: vec![evidence_ref.to_string()],
-            note: "source-combination claim requires measured phase".to_string(),
-        };
-    }
-    Observation {
-        kind: ObservationKind::CombinedSourceCancellation,
+    let insufficient = |note: &str| Observation {
+        kind: ObservationKind::InsufficientSupport,
         frequency_hz: f64::NAN,
-        level_db: level_change_db.unwrap_or(0.0),
+        level_db: 0.0,
         evidence_refs: vec![evidence_ref.to_string()],
-        note: "phase-backed coherent combination result".to_string(),
+        note: note.to_string(),
+    };
+    if !has_phase {
+        return insufficient("source-combination claim requires measured phase");
+    }
+    let Some(level_db) = level_change_db.filter(|value| value.is_finite()) else {
+        return insufficient("source-combination claim requires a finite coherent-sum level");
+    };
+    let (kind, note) = if level_db >= CONSTRUCTIVE_SUM_MIN_DB {
+        (
+            ObservationKind::CombinedSourceConstructive,
+            "phase-backed coherent sum at/above the incoherent power sum: constructive addition",
+        )
+    } else if level_db <= CANCELLATION_SUM_MAX_DB {
+        (
+            ObservationKind::CombinedSourceCancellation,
+            "phase-backed coherent sum well below one source alone: destructive cancellation",
+        )
+    } else {
+        (
+            ObservationKind::CombinedSourcePartial,
+            "phase-backed coherent sum between cancellation and constructive addition: partial combination",
+        )
+    };
+    Observation {
+        kind,
+        frequency_hz: f64::NAN,
+        level_db,
+        evidence_refs: vec![evidence_ref.to_string()],
+        note: note.to_string(),
     }
 }
 
@@ -312,6 +351,27 @@ mod tests {
         assert_eq!(with_phase.kind, ObservationKind::CombinedSourceCancellation);
         assert_eq!(with_phase.level_db, -40.0);
         assert_eq!(with_phase.evidence_refs, vec!["combo-ev"]);
+    }
+
+    #[test]
+    fn analysis_combined_sources_distinguish_constructive_partial_and_missing() {
+        // Two equal in-phase sources: +6.02 dB is constructive, never
+        // labelled cancellation.
+        let constructive = observe_combined_sources(Some(6.02), true, "combo-ev");
+        assert_eq!(
+            constructive.kind,
+            ObservationKind::CombinedSourceConstructive
+        );
+        assert_eq!(constructive.level_db, 6.02);
+        // Between the claims: partial combination.
+        let partial = observe_combined_sources(Some(0.0), true, "combo-ev");
+        assert_eq!(partial.kind, ObservationKind::CombinedSourcePartial);
+        // Missing or non-finite level evidence cannot carry any claim.
+        for missing in [None, Some(f64::NAN), Some(f64::INFINITY)] {
+            let observation = observe_combined_sources(missing, true, "combo-ev");
+            assert_eq!(observation.kind, ObservationKind::InsufficientSupport);
+            assert_eq!(observation.level_db, 0.0);
+        }
     }
 
     #[test]

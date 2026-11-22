@@ -366,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-fir"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -403,7 +403,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-objective"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -425,7 +425,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-optim"
-version = "0.5.65"
+version = "0.5.67"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -462,7 +462,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-plot"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-qa"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "autoeq-artifacts",
  "autoeq-cli",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-native"
-version = "0.5.81"
+version = "0.5.85"
 dependencies = [
  "autoeq-core",
  "autoeq-report-wasm",
@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-wasm"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "autoeq-core",
  "base64",
@@ -2658,7 +2658,7 @@ dependencies = [
 [[package]]
 name = "math-dsp"
 version = "0.5.37"
-source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
+source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
 dependencies = [
  "clap",
  "hound",
@@ -2680,7 +2680,7 @@ dependencies = [
 [[package]]
 name = "math-iir-fir"
 version = "0.5.29"
-source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
+source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
 dependencies = [
  "base64",
  "byteorder",
@@ -2696,8 +2696,8 @@ dependencies = [
 
 [[package]]
 name = "math-optimisation"
-version = "0.5.15"
-source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
+version = "0.5.16"
+source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
 dependencies = [
  "chacha20",
  "clap",
@@ -2716,7 +2716,7 @@ dependencies = [
 [[package]]
 name = "math-rir"
 version = "0.5.14"
-source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
+source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
 dependencies = [
  "math-iir-fir",
  "rayon",
@@ -2725,7 +2725,7 @@ dependencies = [
 [[package]]
 name = "math-test-functions"
 version = "0.5.4"
-source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
+source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
 dependencies = [
  "clap",
  "directories",
@@ -3820,7 +3820,7 @@ checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
 name = "roomeq-analysis"
-version = "0.5.10"
+version = "0.5.11"
 dependencies = [
  "autoeq-core",
  "hound",
@@ -3842,7 +3842,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-cli"
-version = "0.5.11"
+version = "0.5.12"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-dsp"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "math-iir-fir",
  "roomeq-model",
@@ -3880,7 +3880,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-engine"
-version = "0.5.85"
+version = "0.5.86"
 dependencies = [
  "autoeq-core",
  "autoeq-fir",
@@ -3913,7 +3913,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-export"
-version = "0.5.9"
+version = "0.5.10"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -3931,7 +3931,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-model"
-version = "0.5.17"
+version = "0.5.18"
 dependencies = [
  "autoeq-core",
  "autoeq-optim-types",
@@ -3946,7 +3946,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-qa"
-version = "0.5.70"
+version = "0.5.71"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -3977,7 +3977,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-quality"
-version = "0.5.62"
+version = "0.5.63"
 dependencies = [
  "autoeq-core",
  "hound",

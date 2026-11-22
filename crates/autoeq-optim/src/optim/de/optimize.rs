@@ -36,6 +36,10 @@ pub struct DECompletion {
     pub generations: usize,
     pub generation_limit: usize,
     pub evaluations: usize,
+    /// Typed stop reason from the solver report.
+    pub termination: crate::de::DETermination,
+    /// Seed candidates placed in the initial population.
+    pub initial_seed_count: usize,
 }
 
 /// Exact continuation inputs and generation-barrier persistence callback.
@@ -456,9 +460,9 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     }
 
     // Diverse seed pool: explicit warm start first, then greedy
-    // max-min selection over smart + Halton candidates. The backend
-    // currently accepts a single x0, so the pool head seeds the run;
-    // the full pool is ready for seeded-population injection.
+    // max-min selection over smart + Halton candidates. The pool head
+    // is x0; the full pool is injected into the initial population
+    // via the solver's seed_candidates.
     let seed_pool = select_diverse_seeds(
         explicit_initial_candidate.as_deref(),
         &smart_guesses,
@@ -533,8 +537,8 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
             // speaker-score floor: convergence may be accepted once the
             // window of generations has elapsed. Without one, today's
             // behavior is preserved exactly.
-            if let Some(window) = params.plateau_window {
-                window.min(setup.max_iter)
+            if params.plateau_window.is_some() {
+                0
             } else if setup.penalty_data.loss_type == crate::LossType::SpeakerScore {
                 setup.max_iter
             } else {
@@ -558,6 +562,21 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     config_builder = config_builder.seed(seed_value);
     if !params.quiet {
         log::debug!("🎲 Using deterministic seed: {}", seed_value);
+    }
+
+    // Seeded-population injection (fresh runs only; the solver
+    // ignores seeds on exact resume): the full diverse pool enters
+    // the initial population, x0 keeps its existing scored slot.
+    if exact.is_none() && !seed_pool.is_empty() {
+        config_builder = config_builder.seed_candidates(
+            seed_pool
+                .iter()
+                .map(|candidate| Array1::from(candidate.clone()))
+                .collect(),
+        );
+    }
+    if let Some(window) = params.plateau_window {
+        config_builder = config_builder.plateau_generations(window);
     }
 
     // Add adaptive configuration if present
@@ -656,6 +675,8 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
             generations: result.nit,
             generation_limit: setup.max_iter,
             evaluations: result.nfev,
+            termination: result.termination,
+            initial_seed_count: result.initial_seed_count,
         });
     }
     process_de_results(x, result, "AutoDE")

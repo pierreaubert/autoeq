@@ -18,7 +18,10 @@ mod live;
 pub use live::{LiveReportInput, hydrate_live_report, prepare_live_report};
 
 #[doc(inline)]
-pub use dsp_replay::{CapturedFirResource, DspReplayError, DspReplayReport, DspReplayState};
+pub use dsp_replay::{
+    CapturedFirResource, DspReplayError, DspReplayReport, DspReplayState,
+    FULL_ROUTE_REPLAY_UNAVAILABLE,
+};
 #[doc(inline)]
 pub use roomeq_workflow::OutputBundleVerification;
 /// Bounds match the frozen bundle loader's accepted asset-tree limits.

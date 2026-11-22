@@ -5906,8 +5906,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "loudness_basis": {
+          "$ref": "#/$defs/LoudnessBasis",
+          "default": "LevelMatchedShape",
+          "description": "Basis of `loudness_delta_sones`."
+        },
         "loudness_delta_sones": {
-          "description": "Approximate masked-loudness delta in sones at calibrated SPL.",
+          "description": "Level-matched shape loudness delta in proxy sones (see\n`loudness_basis`): each shape is anchored to its own mean at\nthe nominal phon level, so broadband level changes cancel by\nconstruction. Not an absolute-loudness measurement.",
           "format": "double",
           "type": "number"
         },
@@ -7411,6 +7416,16 @@
         "gain_applied_to_chain"
       ],
       "type": "object"
+    },
+    "LoudnessBasis": {
+      "description": "Basis on which a verdict's loudness delta was computed.",
+      "oneOf": [
+        {
+          "const": "LevelMatchedShape",
+          "description": "Level-matched shape comparison: each shape is re-anchored to\nits own ERB-weighted mean at the nominal listening level, so a\npure broadband gain change yields ~0 delta by construction.\nThis is a shape proxy, never absolute loudness.",
+          "type": "string"
+        }
+      ]
     },
     "LowFreqFilterConfig": {
       "description": "Low frequency filter configuration for Schroeder split",

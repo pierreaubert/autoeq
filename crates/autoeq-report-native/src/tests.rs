@@ -707,6 +707,10 @@ fn legacy_convolution_and_global_routing_are_explicitly_unavailable() {
             .unwrap()
             .contains("global routing")
     );
+    assert_eq!(
+        replay.unavailable_code.as_deref(),
+        Some(crate::FULL_ROUTE_REPLAY_UNAVAILABLE)
+    );
     assert!(matches!(
         replay.channels["L"],
         DspReplayState::Unavailable { .. }

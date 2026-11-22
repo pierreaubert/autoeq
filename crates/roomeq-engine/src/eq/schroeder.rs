@@ -401,6 +401,7 @@ mod tests {
             peak_delta_db: 1.0,
             affected_erb_width: 1.0,
             loudness_delta_sones: 0.1,
+            loudness_basis: roomeq_model::LoudnessBasis::LevelMatchedShape,
             decision: roomeq_model::VetoDecision::Remove,
             reason: roomeq_model::VetoReason::SubJnd,
             enforced: false,

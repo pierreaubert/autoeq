@@ -674,9 +674,121 @@ pub fn abx_min_correct(n_trials: u32, alpha: f64) -> Result<u32, String> {
     ))
 }
 
+/// Exact-computation trial cap shared by the binomial helpers.
+pub const ABX_MAX_EXACT_TRIALS: u32 = 5_000;
+
+/// Outcome of sizing an ABX study.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AbxPlan {
+    /// A trial count within the exact range attains the target power
+    /// under the actual binomial decision rule.
+    Feasible {
+        trials: u32,
+        min_correct: u32,
+        achieved_power: f64,
+    },
+    /// The request needs more trials than the exact range supports.
+    /// Never silently clamp such a plan to the cap: at cap it would be
+    /// severely underpowered.
+    Impractical {
+        /// Normal-approximation estimate of the required trials.
+        estimated_trials: f64,
+        /// Exact-computation cap the estimate exceeds.
+        cap: u32,
+        /// Smallest `p_alt` detectable at the cap (normal approximation).
+        minimum_detectable_p_alt_at_cap: f64,
+        /// Exact power the cap actually achieves for the requested
+        /// `p_alt` under the binomial rule.
+        achieved_power_at_cap: f64,
+    },
+}
+
+fn exact_abx_power(n_trials: u32, alpha: f64, p_alt: f64) -> Result<(u32, f64), String> {
+    // Smallest k with abx_p_value(k, n) <= alpha, by binary search on
+    // the monotone upper tail.
+    let (mut lo, mut hi) = (0u32, n_trials + 1);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if abx_p_value(mid, n_trials)? <= alpha {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if lo > n_trials {
+        return Err(String::from(
+            "no attainable significance threshold at this trial count",
+        ));
+    }
+    let power = if lo == 0 {
+        1.0
+    } else {
+        1.0 - binomial_lower_tail(lo - 1, n_trials, p_alt)?
+    };
+    Ok((lo, power))
+}
+
+/// Size an ABX study for detecting `p_alt` correct at level `alpha`
+/// with `power`, checking achievable power under the exact binomial
+/// decision rule. Requests beyond [`ABX_MAX_EXACT_TRIALS`] come back
+/// as [`AbxPlan::Impractical`] with the estimated requirement and the
+/// minimum detectable effect at the cap, instead of a silently
+/// undersized plan. Repeated judgments by the same listeners are not
+/// independent trials; sizing a real study must still account for
+/// listener-level clustering separately.
+pub fn plan_abx_trials(p_alt: f64, alpha: f64, power: f64) -> Result<AbxPlan, String> {
+    if !(0.5 < p_alt && p_alt < 1.0) {
+        return Err(String::from("p_alt must lie in (0.5, 1)"));
+    }
+    if !(0.0 < alpha && alpha < 1.0) || !(0.0 < power && power < 1.0) {
+        return Err(String::from("alpha and power must lie in (0, 1)"));
+    }
+    let z_alpha = normal_quantile(1.0 - alpha);
+    let z_power = normal_quantile(power);
+    let estimate = (z_alpha * 0.5 + z_power * (p_alt * (1.0 - p_alt)).sqrt()) / (p_alt - 0.5);
+    let estimated_trials = estimate * estimate;
+    let impractical = |estimated_trials: f64| -> Result<AbxPlan, String> {
+        let (_, achieved) = exact_abx_power(ABX_MAX_EXACT_TRIALS, alpha, p_alt)?;
+        // Invert the normal approximation at the cap (two fixed-point
+        // passes on the p(1-p) term are plenty at planning precision).
+        let mut detectable: f64 = 0.5;
+        for _ in 0..3 {
+            detectable = 0.5
+                + (z_alpha * 0.5 + z_power * (detectable * (1.0 - detectable)).sqrt())
+                    / f64::from(ABX_MAX_EXACT_TRIALS).sqrt();
+        }
+        Ok(AbxPlan::Impractical {
+            estimated_trials,
+            cap: ABX_MAX_EXACT_TRIALS,
+            minimum_detectable_p_alt_at_cap: detectable,
+            achieved_power_at_cap: achieved,
+        })
+    };
+    if estimated_trials > f64::from(ABX_MAX_EXACT_TRIALS) {
+        return impractical(estimated_trials);
+    }
+    let mut n = (estimated_trials.ceil() as u32).clamp(8, ABX_MAX_EXACT_TRIALS);
+    loop {
+        let (min_correct, achieved) = exact_abx_power(n, alpha, p_alt)?;
+        if achieved >= power {
+            return Ok(AbxPlan::Feasible {
+                trials: n,
+                min_correct,
+                achieved_power: achieved,
+            });
+        }
+        if n >= ABX_MAX_EXACT_TRIALS {
+            return impractical(estimated_trials);
+        }
+        n = ((f64::from(n) * 1.1).ceil() as u32 + 1).min(ABX_MAX_EXACT_TRIALS);
+    }
+}
+
 /// Normal-approximation trial count for detecting `p_alt` correct at
-/// level `alpha` with `power`. Starting value for staging, not a
-/// substitute for the exact rule actually applied.
+/// level `alpha` with `power`, clamped to the exact range. Staging
+/// estimate only: for effects near chance the clamped value is
+/// severely undersized — use [`plan_abx_trials`], which labels such
+/// requests impractical instead of silently clamping them.
 pub fn abx_trials_needed(p_alt: f64, alpha: f64, power: f64) -> Result<u32, String> {
     if !(0.5 < p_alt && p_alt < 1.0) {
         return Err(String::from("p_alt must lie in (0.5, 1)"));
@@ -1110,6 +1222,46 @@ mod protocol_tests {
         // the applied rule stays exact, this only stages trial counts).
         let sized = abx_trials_needed(0.75, 0.05, 0.8).unwrap();
         assert!((20..=28).contains(&sized), "sized={sized}");
+    }
+
+    #[test]
+    fn abx_plan_labels_near_chance_requests_impractical() {
+        // 0.501 vs 0.5 chance at alpha 0.05 / power 0.8 needs ~1.55M
+        // trials: never a silently clamped 5000-trial plan.
+        let plan = plan_abx_trials(0.501, 0.05, 0.8).unwrap();
+        match plan {
+            AbxPlan::Impractical {
+                estimated_trials,
+                cap,
+                minimum_detectable_p_alt_at_cap,
+                achieved_power_at_cap,
+            } => {
+                assert_eq!(cap, ABX_MAX_EXACT_TRIALS);
+                assert!(estimated_trials > 1.0e6, "estimated {estimated_trials}");
+                assert!(
+                    minimum_detectable_p_alt_at_cap > 0.501,
+                    "detectable {minimum_detectable_p_alt_at_cap}"
+                );
+                assert!(
+                    achieved_power_at_cap < 0.2,
+                    "cap is severely underpowered: {achieved_power_at_cap}"
+                );
+            }
+            other => panic!("expected Impractical, got {other:?}"),
+        }
+        // A realistic effect sizes feasibly with exact power at/above target.
+        match plan_abx_trials(0.75, 0.05, 0.8).unwrap() {
+            AbxPlan::Feasible {
+                trials,
+                min_correct,
+                achieved_power,
+            } => {
+                assert!((20..=40).contains(&trials), "trials {trials}");
+                assert!(achieved_power >= 0.8, "power {achieved_power}");
+                assert!(abx_p_value(min_correct, trials).unwrap() <= 0.05);
+            }
+            other => panic!("expected Feasible, got {other:?}"),
+        }
     }
 
     #[test]

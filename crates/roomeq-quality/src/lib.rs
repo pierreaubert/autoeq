@@ -116,11 +116,11 @@ pub use promotion::{
     EnforcementReadiness, ProgrammeEntry, ProgrammeSet, check_loudness_claim, summarize_controls,
 };
 pub use protocol::{
-    AbxAnswer, BlindedProtocol, ComparisonDesign, ComparisonIntent, ComparisonSpec,
-    ConditionOutcome, DecisionRule, ReferenceKind, TrialAssignment, ValidationResult,
-    WorstSeatReport, abx_min_correct, abx_p_value, abx_trials_needed, binomial_lower_tail,
-    score_abx_condition, score_abx_condition_under_protocol, score_abx_condition_with_alpha,
-    write_results_sidecar, write_results_sidecar_under_protocol,
+    ABX_MAX_EXACT_TRIALS, AbxAnswer, AbxPlan, BlindedProtocol, ComparisonDesign, ComparisonIntent,
+    ComparisonSpec, ConditionOutcome, DecisionRule, ReferenceKind, TrialAssignment,
+    ValidationResult, WorstSeatReport, abx_min_correct, abx_p_value, abx_trials_needed,
+    binomial_lower_tail, plan_abx_trials, score_abx_condition, score_abx_condition_under_protocol,
+    score_abx_condition_with_alpha, write_results_sidecar, write_results_sidecar_under_protocol,
 };
 pub use quality::{
     AcousticQualityScorecard, AssessedScorecardSupport, CoherentTimingEvidence,

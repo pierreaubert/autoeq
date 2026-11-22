@@ -56,6 +56,13 @@ pub enum FirDesignError {
         max_freq: f64,
         nyquist: f64,
     },
+    /// The requested correction band does not intersect a curve's
+    /// measured support, so no correction can be designed from knots.
+    DisjointSupport {
+        which: &'static str,
+        band: [f64; 2],
+        support: [f64; 2],
+    },
     /// Excess-phase correction requested without measurement phase data.
     MissingPhase,
     /// Measurement phase contains a non-finite value.
@@ -96,6 +103,15 @@ impl std::fmt::Display for FirDesignError {
             } => write!(
                 f,
                 "unsupported frequency span [{min_freq}, {max_freq}] with Nyquist {nyquist}"
+            ),
+            Self::DisjointSupport {
+                which,
+                band,
+                support,
+            } => write!(
+                f,
+                "correction band [{}, {}] does not intersect {which} support [{}, {}]",
+                band[0], band[1], support[0], support[1]
             ),
             Self::MissingPhase => write!(
                 f,
@@ -175,6 +191,66 @@ fn check_band(min_freq: f64, max_freq: f64, nyquist: f64) -> Result<(), FirDesig
         });
     }
     Ok(())
+}
+
+/// How the checked Kirkeby design treats target support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetSupport {
+    /// The target is defined by measured knots: the correction band
+    /// must intersect the target support.
+    MeasuredKnots,
+    /// The target is deliberately analytic/extended: edge-held values
+    /// outside its knots are the caller's declared definition.
+    AnalyticExtended,
+}
+
+/// Result of the detailed checked Kirkeby design.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CheckedKirkebyCorrection {
+    /// FIR coefficients (length = requested tap count).
+    pub coefficients: Vec<f64>,
+    /// Band actually supported by measurement (and target knots,
+    /// unless analytic): requested band intersected with support.
+    pub effective_band_hz: [f64; 2],
+}
+
+fn support_of(curve: &Curve) -> [f64; 2] {
+    [curve.freq[0], curve.freq[curve.freq.len() - 1]]
+}
+
+/// Intersect the requested band with measurement support (always
+/// required: correction cannot be designed from unmeasured knots) and,
+/// for measured-knot targets, with target support.
+fn check_support(
+    measurement: &Curve,
+    target: &Curve,
+    min_freq: f64,
+    max_freq: f64,
+    target_support: TargetSupport,
+) -> Result<[f64; 2], FirDesignError> {
+    let measurement_support = support_of(measurement);
+    let mut lo = min_freq.max(measurement_support[0]);
+    let mut hi = max_freq.min(measurement_support[1]);
+    if lo >= hi {
+        return Err(FirDesignError::DisjointSupport {
+            which: "measurement",
+            band: [min_freq, max_freq],
+            support: measurement_support,
+        });
+    }
+    if target_support == TargetSupport::MeasuredKnots {
+        let support = support_of(target);
+        lo = lo.max(support[0]);
+        hi = hi.min(support[1]);
+        if lo >= hi {
+            return Err(FirDesignError::DisjointSupport {
+                which: "target",
+                band: [min_freq, max_freq],
+                support,
+            });
+        }
+    }
+    Ok([lo, hi])
 }
 
 fn check_excess_phase(
@@ -431,7 +507,10 @@ pub fn generate_kirkeby_correction_with_smoothing_and_pre_ringing(
 /// [`FirDesignError::UnsupportedFrequencySpan`] when the `[min_freq,
 /// max_freq]` band is empty, inverted, or outside `(0, Nyquist]`, and
 /// [`FirDesignError::MissingPhase`]/[`FirDesignError::NonFinitePhase`] when
-/// excess-phase correction is requested without usable phase data.
+/// excess-phase correction is requested without usable phase data, and
+/// [`FirDesignError::DisjointSupport`] when the band intersects neither
+/// the measurement support nor (for measured-knot targets) the target
+/// support.
 #[allow(clippy::too_many_arguments)]
 pub fn generate_kirkeby_correction_with_smoothing_and_pre_ringing_checked(
     measurement: &Curve,
@@ -456,6 +535,13 @@ pub fn generate_kirkeby_correction_with_smoothing_and_pre_ringing_checked(
             index: 0,
         });
     }
+    check_support(
+        measurement,
+        target,
+        min_freq,
+        max_freq,
+        TargetSupport::MeasuredKnots,
+    )?;
     Ok(generate_kirkeby_correction_with_smoothing_and_pre_ringing(
         measurement,
         target,
@@ -467,6 +553,62 @@ pub fn generate_kirkeby_correction_with_smoothing_and_pre_ringing_checked(
         phase_smoothing_octaves,
         pre_ringing,
     ))
+}
+
+/// Detailed checked Kirkeby design reporting the effective band.
+///
+/// Like
+/// [`generate_kirkeby_correction_with_smoothing_and_pre_ringing_checked`],
+/// but the caller declares how target support is treated
+/// ([`TargetSupport`]) and receives the band actually supported by the
+/// measurement (and target knots, when measured) alongside the
+/// coefficients. The design itself still uses the requested band;
+/// `effective_band_hz` reports where measured knots back it.
+///
+/// # Errors
+/// As the checked variant, plus [`FirDesignError::DisjointSupport`]
+/// when the band does not intersect measurement support, or target
+/// support for measured-knot targets.
+#[allow(clippy::too_many_arguments)]
+pub fn generate_kirkeby_correction_detailed_checked(
+    measurement: &Curve,
+    target: &Curve,
+    sample_rate: f64,
+    n_taps: usize,
+    min_freq: f64,
+    max_freq: f64,
+    correct_excess_phase: bool,
+    phase_smoothing_octaves: f64,
+    pre_ringing: Option<math_audio_iir_fir::PreRingingConfig>,
+    target_support: TargetSupport,
+) -> Result<CheckedKirkebyCorrection, FirDesignError> {
+    let nyquist = check_sample_rate(sample_rate)?;
+    check_taps(n_taps)?;
+    check_curve(measurement, "measurement")?;
+    check_curve(target, "target")?;
+    check_band(min_freq, max_freq, nyquist)?;
+    check_excess_phase(measurement, correct_excess_phase)?;
+    if !phase_smoothing_octaves.is_finite() || phase_smoothing_octaves < 0.0 {
+        return Err(FirDesignError::NonFiniteValue {
+            which: "phase smoothing",
+            index: 0,
+        });
+    }
+    let effective_band_hz = check_support(measurement, target, min_freq, max_freq, target_support)?;
+    Ok(CheckedKirkebyCorrection {
+        coefficients: generate_kirkeby_correction_with_smoothing_and_pre_ringing(
+            measurement,
+            target,
+            sample_rate,
+            n_taps,
+            min_freq,
+            max_freq,
+            correct_excess_phase,
+            phase_smoothing_octaves,
+            pre_ringing,
+        ),
+        effective_band_hz,
+    })
 }
 
 /// Checked variant of [`generate_kirkeby_correction`].
@@ -1037,6 +1179,89 @@ mod tests {
                 .expect("valid kirkeby design should succeed");
         assert_eq!(coeffs.len(), 512);
         assert_all_finite(&coeffs);
+    }
+
+    #[test]
+    fn checked_kirkeby_support_contract() {
+        let measurement = create_flat_curve(100.0, 8_000.0, 40, 80.0);
+        let target = create_flat_curve(100.0, 8_000.0, 40, 80.0);
+        // Partial overlap: effective band is the supported intersection,
+        // and the realized taps are finite.
+        let detailed = generate_kirkeby_correction_detailed_checked(
+            &measurement,
+            &target,
+            96_000.0,
+            256,
+            20.0,
+            12_000.0,
+            false,
+            0.167,
+            None,
+            TargetSupport::MeasuredKnots,
+        )
+        .expect("partially overlapping support designs");
+        assert_eq!(detailed.effective_band_hz, [100.0, 8_000.0]);
+        assert_eq!(detailed.coefficients.len(), 256);
+        assert_all_finite(&detailed.coefficients);
+
+        // Disjoint from measurement support: refused, not edge-held.
+        let err = generate_kirkeby_correction_checked(
+            &measurement,
+            &target,
+            96_000.0,
+            256,
+            21_000.0,
+            22_000.0,
+        )
+        .expect_err("disjoint measurement support must refuse");
+        assert!(
+            matches!(
+                err,
+                FirDesignError::DisjointSupport {
+                    which: "measurement",
+                    ..
+                }
+            ),
+            "got {err:?}"
+        );
+
+        // Disjoint target knots refuse for measured targets but are the
+        // declared analytic extension when opted in.
+        let disjoint_target = create_flat_curve(21_000.0, 22_000.0, 5, 80.0);
+        let err = generate_kirkeby_correction_checked(
+            &measurement,
+            &disjoint_target,
+            96_000.0,
+            256,
+            100.0,
+            8_000.0,
+        )
+        .expect_err("disjoint target knots must refuse");
+        assert!(
+            matches!(
+                err,
+                FirDesignError::DisjointSupport {
+                    which: "target",
+                    ..
+                }
+            ),
+            "got {err:?}"
+        );
+        let analytic = generate_kirkeby_correction_detailed_checked(
+            &measurement,
+            &disjoint_target,
+            96_000.0,
+            256,
+            100.0,
+            8_000.0,
+            false,
+            0.167,
+            None,
+            TargetSupport::AnalyticExtended,
+        )
+        .expect("declared analytic target designs");
+        assert_eq!(analytic.effective_band_hz, [100.0, 8_000.0]);
+        assert_all_finite(&analytic.coefficients);
     }
 
     #[test]

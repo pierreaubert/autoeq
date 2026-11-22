@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.5.63
+
+- `plan_abx_trials` sizes ABX studies under the exact binomial rule
+  and returns an explicit `Impractical` plan (estimated requirement,
+  exact cap, minimum detectable effect and achieved power at cap)
+  instead of a silently clamped, underpowered trial count.
+
 ## 0.4.53
 
 - Keep non-regressing corrections when the uncorrected room already exceeds

@@ -419,10 +419,35 @@ pub fn rerank(
             ));
         }
     }
+    // Exact evaluator-score ties break on the physical residual when
+    // both candidates carry one (lower ERB residual wins), then by id
+    // for determinism. Scores remain the primary order.
+    let physical_rms: std::collections::HashMap<&str, f64> = shortlist
+        .candidates
+        .iter()
+        .filter_map(|candidate| {
+            candidate
+                .evaluation
+                .as_ref()
+                .and_then(|evaluation| evaluation.physical.as_ref())
+                .map(|physical| (candidate.id.as_str(), physical.target_weighted_rms_db))
+        })
+        .collect();
     scored.sort_by(|left, right| {
         left.1
             .partial_cmp(&right.1)
             .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| {
+                match (
+                    physical_rms.get(left.0.as_str()),
+                    physical_rms.get(right.0.as_str()),
+                ) {
+                    (Some(a), Some(b)) => a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => std::cmp::Ordering::Equal,
+                }
+            })
             .then_with(|| left.0.cmp(&right.0))
     });
     let ranked = scored
@@ -872,6 +897,61 @@ mod rerank_tests {
         .unwrap();
         assert_eq!(ledger2.evaluations, 3);
         assert!(report2.ranked.iter().all(|ranked| !ranked.cached));
+    }
+
+    #[test]
+    fn rerank_exact_tie_breaks_on_physical_residual() {
+        use autoeq_objective::optim::evaluation::{
+            BandRms, FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
+            PhysicalResidual,
+        };
+        let evaluation_with = |rms: f64| ObjectiveEvaluation {
+            scalar_fitness: 1.0,
+            physical: Some(PhysicalResidual {
+                auditory_frequency_measure: "test".into(),
+                band_hz: [20.0, 20_000.0],
+                target_weighted_rms_db: rms,
+                p95_abs_residual_db: rms,
+                worst_abs_residual_db: rms,
+                band_rms_db: BandRms {
+                    bass: Some(rms),
+                    mid: None,
+                    treble: None,
+                },
+                worst_band: None,
+            }),
+            seats: Vec::new(),
+            worst_seat_index: None,
+            feasibility: FeasibilityAssessment::Feasible,
+            components: ObjectiveComponents::default(),
+        };
+        let mut list = shortlist();
+        // "opt-a" has the larger id-order disadvantage reversed: give
+        // alphabetically-first candidate the worse physical residual so
+        // only the physical tie-break can order them as asserted.
+        for candidate in &mut list.candidates {
+            candidate.evaluation = Some(evaluation_with(match candidate.id.as_str() {
+                "identity" => 3.0,
+                "opt-a" => 1.0,
+                _ => 2.0,
+            }));
+        }
+        let mut cache = RerankCache::default();
+        let mut ledger = BudgetLedger::default();
+        let transform = RerankCache::hash_transforms(b"tie-v1");
+        let report = rerank(
+            &list,
+            &evaluator(),
+            &pin(),
+            &transform,
+            &mut cache,
+            &mut ledger,
+            |_| Ok(1.0),
+        )
+        .unwrap();
+        let order: Vec<&str> = report.ranked.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(order[0], "opt-a", "lowest physical residual wins the tie");
+        assert_eq!(order[2], "identity", "highest physical residual ranks last");
     }
 
     #[test]

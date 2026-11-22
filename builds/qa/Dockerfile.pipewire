@@ -9,4 +9,5 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         pipewire \
         pipewire-bin \
+        wireplumber dbus-daemon \
         && rm -rf /var/lib/apt/lists/*

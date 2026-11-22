@@ -1,7 +1,7 @@
 [package]
 publish = false
 name = "autoeq-qa"
-version = "0.5.5"
+version = "0.5.6"
 edition = "2024"
 description = "Wolfram Engine cross-validation for AutoEQ / RoomEQ (oracles, goldens, comparison tests)"
 license = "GPL-3.0-or-later"

@@ -76,7 +76,12 @@ fn test_create_cea2034_series() {
     let names: Vec<&str> = series.iter().map(|(_, s)| s.name.as_str()).collect();
     assert_eq!(names, vec!["ON", "LW", "ER", "SP"]);
 
-    let eq_response = Array1::from(vec![1.0, 1.0, 1.0, 1.0, 1.0]);
+    let eq_response = crate::Curve {
+        freq: Array1::from(vec![20.0, 100.0, 1000.0, 10000.0, 20000.0]),
+        spl: Array1::from(vec![1.0, 1.0, 1.0, 1.0, 1.0]),
+        phase: None,
+        ..Default::default()
+    };
     let eq_series = create_cea2034_with_eq_series(&curves, &eq_response);
     assert_eq!(eq_series.len(), 4);
     assert_eq!(eq_series[0].1.name, "ON w/EQ");
@@ -117,7 +122,12 @@ fn test_create_cea2034_combined_series_counts_and_axes() {
 #[test]
 fn test_create_cea2034_with_eq_combined_series_counts_and_names() {
     let curves = di_curves();
-    let eq = Array1::from(vec![1.0, -1.0, 0.5]);
+    let eq = crate::Curve {
+        freq: Array1::from(vec![100.0, 1000.0, 10000.0]),
+        spl: Array1::from(vec![1.0, -1.0, 0.5]),
+        phase: None,
+        ..Default::default()
+    };
     let series = create_cea2034_with_eq_combined_series(&curves, &eq);
     assert_eq!(series.len(), 6);
     let names: Vec<&str> = series.iter().map(|s| s.name.as_str()).collect();
@@ -133,6 +143,38 @@ fn test_create_cea2034_with_eq_combined_series_counts_and_names() {
     let erdi = series.iter().find(|s| s.name == "ERDI").unwrap();
     assert_eq!(erdi.y, vec![Some(5.0), Some(6.0), Some(7.0)]);
     assert_eq!(erdi.y_axis, 1);
+}
+
+#[test]
+fn eq_response_aligns_onto_each_panels_own_grid() {
+    // Panel grid differs from the EQ response grid: values must be
+    // evaluated at the panel frequencies, never zipped by index.
+    let mut curves = four_panel_curves();
+    curves.insert(
+        "On Axis".to_string(),
+        crate::Curve {
+            freq: Array1::from(vec![100.0, 400.0, 1600.0]),
+            spl: Array1::from(vec![80.0, 80.0, 80.0]),
+            phase: None,
+            ..Default::default()
+        },
+    );
+    // EQ response is log-linear in frequency on its own grid, so exact
+    // values at panel frequencies are known analytically.
+    let eq_freq = Array1::from(vec![100.0, 10000.0]);
+    let eq_response = crate::Curve {
+        freq: eq_freq.clone(),
+        spl: Array1::from(vec![0.0, 6.0]),
+        phase: None,
+        ..Default::default()
+    };
+    let series = create_cea2034_with_eq_series(&curves, &eq_response);
+    let on = &series[0].1;
+    assert_eq!(on.x, vec![100.0, 400.0, 1600.0]);
+    // At 400/1600 Hz the log-linear response is 6*log10(f/100)/2.
+    assert!((on.y[0].unwrap() - 80.0).abs() < 1e-9);
+    assert!((on.y[1].unwrap() - (80.0 + 3.0 * (4.0f64).log10())).abs() < 1e-9);
+    assert!((on.y[2].unwrap() - (80.0 + 3.0 * (16.0f64).log10())).abs() < 1e-9);
 }
 
 #[test]

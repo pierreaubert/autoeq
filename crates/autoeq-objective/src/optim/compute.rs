@@ -1059,17 +1059,10 @@ pub fn compute_detailed_response_fitness(
                     worst_rms = physical.target_weighted_rms_db;
                     worst_seat_index = Some(index);
                 }
-                if data.multi_objective.is_some() {
-                    seats.push(SeatResidual {
-                        objective_index: index,
-                        physical,
-                    });
-                } else {
-                    seats.push(SeatResidual {
-                        objective_index: index,
-                        physical,
-                    });
-                }
+                seats.push(SeatResidual {
+                    objective_index: index,
+                    physical,
+                });
             }
         }
         if preference_score.is_none()
@@ -1532,9 +1525,10 @@ mod multi_objective_and_base_fitness_tests {
     fn detailed_response_matches_scalar_and_reports_physical() {
         let data = base_objective(LossType::SpeakerFlat);
         let response = Array1::zeros(5);
-        let detailed = super::compute_detailed_response_fitness(&[response.clone()], &data)
-            .expect("supported");
-        let scalar = super::compute_response_fitness(&[response], &data).expect("supported");
+        let responses = [response];
+        let detailed =
+            super::compute_detailed_response_fitness(&responses, &data).expect("supported");
+        let scalar = super::compute_response_fitness(&responses, &data).expect("supported");
         assert!((detailed.scalar_fitness - scalar).abs() < 1e-12);
         assert!((detailed.physical.expect("physical").target_weighted_rms_db - 5.0).abs() < 1e-9);
         assert_eq!(

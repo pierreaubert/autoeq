@@ -1,13 +1,28 @@
-use crate::Curve;
 use crate::loss::{
-    HeadphoneLossData, SpeakerLossData, flat_loss, headphone_loss, speaker_score_loss,
+    HeadphoneLossData, PreparedFlatLoss, SpeakerLossData, headphone_loss_slices, speaker_score_loss,
 };
 use crate::optim::loss::{Objective, ObjectiveContext};
+use ndarray::Array1;
+use std::borrow::Cow;
+
+/// Deadbanded error without cloning when no deadband is configured.
+fn deadbanded<'a>(ctx: &ObjectiveContext, error: Cow<'a, Array1<f64>>) -> Cow<'a, Array1<f64>> {
+    match ctx.audibility_deadband {
+        Some(config) if config.enabled => Cow::Owned(ctx.apply_deadband(&error)),
+        _ => error,
+    }
+}
 
 /// Speaker preference-score objective for [`LossType::SpeakerScore`].
+///
+/// The flatness term reuses the fixed-grid prepared kernel built once
+/// per objective (same values as the allocating `flat_loss` helper,
+/// pinned by parity tests) instead of rebuilding in-range arrays on
+/// every evaluation.
 #[derive(Debug, Clone)]
 pub struct SpeakerScoreStrategy {
     pub score_data: SpeakerLossData,
+    pub flat: std::sync::Arc<PreparedFlatLoss>,
 }
 
 impl Objective for SpeakerScoreStrategy {
@@ -29,8 +44,8 @@ impl Objective for SpeakerScoreStrategy {
         }
         let error = peq_spl - ctx.deviation;
         let s = speaker_score_loss(&self.score_data, ctx.freqs, peq_spl);
-        let error = ctx.apply_deadband(&error);
-        let p = flat_loss(ctx.freqs, &error, ctx.min_freq, ctx.max_freq) / 3.0;
+        let error = deadbanded(ctx, Cow::Owned(error));
+        let p = self.flat.evaluate(&error) / 3.0;
         // SpeakerScore fitness: minimize (100 - score + flatness/3 + smoothness)
         Some(100.0 - s + p + ctx.smoothness_penalty(peq_spl))
     }
@@ -48,6 +63,7 @@ impl Objective for SpeakerScoreStrategy {
 #[derive(Debug, Clone)]
 pub struct HeadphoneScoreStrategy {
     pub data: HeadphoneLossData,
+    pub flat: std::sync::Arc<PreparedFlatLoss>,
 }
 
 impl Objective for HeadphoneScoreStrategy {
@@ -68,15 +84,9 @@ impl Objective for HeadphoneScoreStrategy {
             return Some(f64::INFINITY);
         }
         let error = ctx.deviation - peq_spl;
-        let error = ctx.apply_deadband(&error);
-        let error_curve = Curve {
-            freq: ctx.freqs.clone(),
-            spl: error.clone(),
-            phase: None,
-            ..Default::default()
-        };
-        let s = headphone_loss(&error_curve);
-        let p = flat_loss(ctx.freqs, &error, ctx.min_freq, ctx.max_freq);
+        let error = deadbanded(ctx, Cow::Owned(error));
+        let s = headphone_loss_slices(ctx.freqs, &error);
+        let p = self.flat.evaluate(&error);
         // HeadphoneScore fitness: minimize (1000 - score + flatness*20 + smoothness)
         Some(1000.0 - s + p * 20.0 + ctx.smoothness_penalty(peq_spl))
     }
@@ -87,13 +97,7 @@ impl Objective for HeadphoneScoreStrategy {
         ctx: &ObjectiveContext,
     ) -> Option<f64> {
         let error = ctx.deviation - peq_spl;
-        let error = ctx.apply_deadband(&error);
-        let error_curve = Curve {
-            freq: ctx.freqs.clone(),
-            spl: error,
-            phase: None,
-            ..Default::default()
-        };
-        Some(headphone_loss(&error_curve))
+        let error = deadbanded(ctx, Cow::Owned(error));
+        Some(headphone_loss_slices(ctx.freqs, &error))
     }
 }

@@ -18,6 +18,8 @@ async fn run() -> Result<(), String> {
     if args.list_cell_specs {
         if args.output.is_some()
             || args.evaluation_budget.is_some()
+            || !args.evaluation_budgets.is_empty()
+            || !args.filter_counts.is_empty()
             || args.time_budget_seconds.is_some()
             || !args.seeds.is_empty()
             || args.limit_cells.is_some()
@@ -34,6 +36,8 @@ async fn run() -> Result<(), String> {
     }
     if let Some(path) = args.cell_spec.as_deref() {
         if args.evaluation_budget.is_some()
+            || !args.evaluation_budgets.is_empty()
+            || !args.filter_counts.is_empty()
             || args.time_budget_seconds.is_some()
             || !args.seeds.is_empty()
             || args.limit_cells.is_some()
@@ -72,6 +76,9 @@ async fn run() -> Result<(), String> {
         .transpose()?;
     let options = BenchmarkRunOptions {
         evaluation_budget: args.evaluation_budget,
+        evaluation_budgets: (!args.evaluation_budgets.is_empty())
+            .then_some(args.evaluation_budgets.clone()),
+        filter_counts: (!args.filter_counts.is_empty()).then_some(args.filter_counts.clone()),
         time_budget_millis,
         seeds: (!args.seeds.is_empty()).then_some(args.seeds.clone()),
         limit_cells: args.limit_cells,

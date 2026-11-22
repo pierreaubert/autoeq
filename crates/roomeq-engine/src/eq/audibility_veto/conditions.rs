@@ -150,7 +150,7 @@ impl<'a> ConditionEvaluator<'a> {
             }
             let full = &condition.background_db + f0;
             let anchor = weighted_mean(&full, &weights);
-            let loudness = super::approximate_loudness_sones(
+            let loudness = super::approximate_level_matched_loudness_sones(
                 &full,
                 &erb,
                 Some(&weights),
@@ -178,7 +178,12 @@ impl<'a> ConditionEvaluator<'a> {
         // normalization so every candidate retains the original F0 level anchor.
         let level =
             condition.listening_phon + weighted_mean(&shape, &self.weights) - self.anchors[index];
-        super::approximate_loudness_sones(&shape, &self.erb, Some(&self.weights), level)
+        super::approximate_level_matched_loudness_sones(
+            &shape,
+            &self.erb,
+            Some(&self.weights),
+            level,
+        )
     }
 
     /// Worst-condition incremental impact and aggregated distance from frozen F0.

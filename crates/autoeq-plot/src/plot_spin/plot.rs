@@ -59,7 +59,7 @@ fn detail_y_range(panel: usize) -> (f64, f64) {
 /// optionally with EQ-applied variants overlaid, plus ±1 dB references.
 pub fn plot_spin_details(
     cea2034_curves: Option<&HashMap<String, crate::Curve>>,
-    eq_response: Option<&Array1<f64>>,
+    eq_response: Option<&crate::Curve>,
 ) -> Vec<Figure> {
     let mut panels: [Vec<autoeq_report_wasm::Series>; 4] = Default::default();
     if let Some(curves) = cea2034_curves {
@@ -101,7 +101,7 @@ pub fn plot_spin_details(
 /// Tonal-balance figures (regression slopes per panel, with and without EQ).
 pub fn plot_spin_tonal(
     cea2034_curves: Option<&HashMap<String, crate::Curve>>,
-    eq_response: Option<&Array1<f64>>,
+    eq_response: Option<&crate::Curve>,
 ) -> Vec<Figure> {
     let mut panels: [Vec<autoeq_report_wasm::Series>; 4] = Default::default();
     if let Some(curves) = cea2034_curves {
@@ -122,7 +122,8 @@ pub fn plot_spin_tonal(
         if let Some(eq_resp) = eq_response {
             for (i, curve_name) in CEA2034_CURVE_NAMES.iter().enumerate() {
                 if let Some(curve) = curves.get(*curve_name) {
-                    let eq_applied = &curve.spl + eq_resp;
+                    let eq_applied =
+                        &curve.spl + &super::create::eq_response_on_grid(eq_resp, &curve.freq);
                     if let Some((slope, intercept)) =
                         calculate_tonal_balance(&curve.freq, &eq_applied, 100.0, 10000.0)
                     {
@@ -171,7 +172,7 @@ pub fn plot_spin_tonal(
 /// with and without the EQ response.
 pub fn plot_spin(
     cea2034_curves: Option<&HashMap<String, crate::Curve>>,
-    eq_response: Option<&Array1<f64>>,
+    eq_response: Option<&crate::Curve>,
 ) -> Vec<Figure> {
     let di_axis = || AxisSpec {
         label: "DI (dB)".to_string(),

@@ -165,6 +165,17 @@ pub enum VetoReason {
     Audible,
 }
 
+/// Basis on which a verdict's loudness delta was computed.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, Default)]
+pub enum LoudnessBasis {
+    /// Level-matched shape comparison: each shape is re-anchored to
+    /// its own ERB-weighted mean at the nominal listening level, so a
+    /// pure broadband gain change yields ~0 delta by construction.
+    /// This is a shape proxy, never absolute loudness.
+    #[default]
+    LevelMatchedShape,
+}
+
 /// Reason-coded audibility verdict for one emitted biquad.
 ///
 /// In report-only mode `decision` is still computed honestly, but the
@@ -184,8 +195,14 @@ pub struct FilterVetoVerdict {
     pub peak_delta_db: f64,
     /// ERB-rate width of the affected region.
     pub affected_erb_width: f64,
-    /// Approximate masked-loudness delta in sones at calibrated SPL.
+    /// Level-matched shape loudness delta in proxy sones (see
+    /// `loudness_basis`): each shape is anchored to its own mean at
+    /// the nominal phon level, so broadband level changes cancel by
+    /// construction. Not an absolute-loudness measurement.
     pub loudness_delta_sones: f64,
+    /// Basis of `loudness_delta_sones`.
+    #[serde(default)]
+    pub loudness_basis: LoudnessBasis,
     /// Keep/remove outcome of the veto rules.
     ///
     /// This is the heuristic *nomination*, not an accepted removal: a

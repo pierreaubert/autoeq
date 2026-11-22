@@ -925,6 +925,7 @@ pub(super) fn apply(
                 peak_delta_db: maximum,
                 affected_erb_width: 0.0,
                 loudness_delta_sones: step,
+                loudness_basis: roomeq_model::LoudnessBasis::LevelMatchedShape,
                 decision: if removed.contains(&index) {
                     VetoDecision::Remove
                 } else {

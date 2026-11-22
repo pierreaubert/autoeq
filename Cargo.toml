@@ -55,7 +55,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.5.81"
+version = "0.5.85"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -79,13 +79,13 @@ autoeq-report-native = { path = "crates/autoeq-report-native", version = "0.5" }
 autoeq-report-wasm = { path = "crates/autoeq-report-wasm", version = "0.5" }
 autoeq-report-wasm-shell = { path = "crates/autoeq-report-wasm-shell", version = "0.5" }
 autoeq-report-gpui = { path = "crates/autoeq-report-gpui", version = "0.5" }
-roomeq-model = { path = "crates/roomeq-model", version = "0.5.17" }
+roomeq-model = { path = "crates/roomeq-model", version = "0.5.18" }
 roomeq-dsp = { path = "crates/roomeq-dsp", version = "0.5" }
-roomeq-engine = { path = "crates/roomeq-engine", version = "0.5.85" }
+roomeq-engine = { path = "crates/roomeq-engine", version = "0.5.86" }
 roomeq-export = { path = "crates/roomeq-export", version = "0.5.9" }
 roomeq-quality = { path = "crates/roomeq-quality", version = "0.5" }
 roomeq-qa = { path = "crates/roomeq-qa", version = "0.5" }
-roomeq-cli = { path = "crates/roomeq-cli", version = "0.5.11" }
+roomeq-cli = { path = "crates/roomeq-cli", version = "0.5.12" }
 roomeq-analysis = { path = "crates/roomeq-analysis", version = "0.5" }
 roomeq-synthetic = { path = "crates/roomeq-synthetic", version = "0.5" }
 roomeq-workflow = { path = "crates/roomeq-workflow", version = "0.5.38" }
@@ -130,10 +130,10 @@ wide = "0.6.1"
 # Shared primitives from the math-audio repository. The rev pin
 # carries CallbackAction::StopAcceptBest (fix/linux-phase4-optim)
 # until that branch merges to main.
-math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
-math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
-math-optimisation = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
-math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
+math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "d974e7fa65368fdc436713c73e997ea63a416cc9" }
+math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "d974e7fa65368fdc436713c73e997ea63a416cc9" }
+math-optimisation = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "d974e7fa65368fdc436713c73e997ea63a416cc9" }
+math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-audio", rev = "d974e7fa65368fdc436713c73e997ea63a416cc9" }
 sofa-reader = { version = "0.2", git = "https://github.com/pierreaubert/sofa-reader" }
 
 # Core numerical computing

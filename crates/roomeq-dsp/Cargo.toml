@@ -1,6 +1,6 @@
 [package]
 name = "roomeq-dsp"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 description = "Shared RoomEQ DSP realization helpers used by engine tiers and exporters"
 license = "GPL-3.0-or-later"

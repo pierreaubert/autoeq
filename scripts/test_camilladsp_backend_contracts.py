@@ -59,11 +59,11 @@ class RequiredBackendTests(unittest.TestCase):
             self.assertEqual(record["status"], "passed" if output == self.success and not (missing or error or returncode) else "failed")
             return record
 
-    success = "".join(f"test {name} ... ok\n" for name in sorted(launcher.REQUIRED_TESTS)) + "test result: ok. 6 passed; 0 failed; 0 ignored; 100 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 600 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 50 filtered out\n"
+    success = "".join(f"test {name} ... ok\n" for name in sorted(launcher.REQUIRED_TESTS)) + "test result: ok. 6 passed; 0 failed; 0 ignored; 100 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 600 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 50 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 1 filtered out\n"
 
     def test_success(self):
         record = self.run_launcher(self.success)
-        self.assertEqual(record["tests_passed"], 8)
+        self.assertEqual(record["tests_passed"], 9)
         self.assertIn("roomeq-workflow", record["command"])
         self.assertIn("--include-ignored", record["command"])
         self.assertNotIn("--nocapture", record["command"])

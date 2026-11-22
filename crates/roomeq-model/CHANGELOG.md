@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.5.18
+
+- `FilterVetoVerdict` carries an explicit `LoudnessBasis`
+  (level-matched shape) so serialized verdicts cannot be read as
+  absolute-loudness measurements. Schema baselines regenerated.
+
 ## 0.5.17
 
 - Validation now rejects non-finite/out-of-range numeric policy fields

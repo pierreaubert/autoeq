@@ -18,6 +18,8 @@ fn fixed_manifest_and_measurement_sources_are_identified() {
     let report = run_optimizer_benchmark(
         BenchmarkRunOptions {
             evaluation_budget: Some(64),
+            evaluation_budgets: None,
+            filter_counts: None,
             time_budget_millis: Some(10_000),
             seeds: Some(vec![1]),
             limit_cells: Some(0),
@@ -178,6 +180,8 @@ fn pre_cancelled_matrix_returns_an_explicit_partial_report() {
     let report = run_optimizer_benchmark(
         BenchmarkRunOptions {
             evaluation_budget: Some(64),
+            evaluation_budgets: None,
+            filter_counts: None,
             time_budget_millis: Some(10_000),
             seeds: Some(vec![1]),
             limit_cells: None,

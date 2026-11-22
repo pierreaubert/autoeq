@@ -22,10 +22,24 @@ qa-roomeq-pr:
 # response, deforms it with a few parametric peaks plus light noise, runs the
 # production optimizer once with a fixed seed (no median-seed search), and
 # asserts the corrected response reconstructs the ideal. ~10s, runs first.
+# Cost split measured 2026-11-19 (nextest execution): generator half
+# (roomeq-synthetic roundtrip) 0.059s vs optimizer half (roomeq-qa
+# synthetic::roundtrip) 10.9s — fixture generation is noise; do not
+# cache fixtures or trim generator coverage to speed this lane up.
 [group('qa-roomeq')]
 qa-roomeq-roundtrip:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	# Fixture generation and optimizer work are timed separately:
+	# optimization dominates this lane by orders of magnitude, and a
+	# combined wall time must never be read as generator cost.
+	now() { python3 -c 'import time; print(time.time())'; }
+	start=$(now)
 	{{cargo}} test --release -p roomeq-synthetic roundtrip --lib
+	python3 -c "import sys, time; print(f'fixture_generation_seconds={time.time() - float(sys.argv[1]):.3f}')" "$start"
+	start=$(now)
 	{{cargo}} test --release -p roomeq-qa synthetic::roundtrip --lib
+	python3 -c "import sys, time; print(f'optimizer_seconds={time.time() - float(sys.argv[1]):.3f}')" "$start"
 
 # Audit composition contracts: a safe fallback cannot satisfy the accepted
 # correction fixture. Both physical DBA cardinalities survive serialized export.

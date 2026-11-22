@@ -22,3 +22,10 @@ if ! grep -q ': test$' "$test_list"; then
 fi
 
 $CARGO test --release -p roomeq-export --lib pipewire -- --nocapture
+
+routed_test=tests::conformance::tool_contract_pipewire_routed_playback
+grep -Fxq "$routed_test: test" "$test_list"
+playback_log="$(mktemp)"
+trap 'rm -f "$test_list" "$playback_log"' EXIT
+dbus-run-session -- $CARGO test --release -p roomeq-export --lib "$routed_test" -- --exact --ignored --nocapture | tee "$playback_log"
+grep -Fxq "test $routed_test ... ok" "$playback_log"

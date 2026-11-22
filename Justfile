@@ -331,6 +331,16 @@ qa:
 	just qa-wolfram-validation || status=1
 	exit $status
 
+# PR tier: bounded functional smoke + algebra checks per domain.
+# Convergence comparisons stay in the full `qa` lane above.
+qa-pr:
+	#!/usr/bin/env bash
+	set -u
+	status=0
+	just qa-autoeq-pr || status=1
+	just qa-roomeq-pr || status=1
+	exit $status
+
 # ----------------------------------------------------------------------
 # utils
 # ----------------------------------------------------------------------

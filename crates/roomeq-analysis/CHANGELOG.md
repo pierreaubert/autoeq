@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.5.11
+
+- `observe_combined_sources` classifies phase-backed coherent sums by
+  documented relative level: constructive (>= +3 dB vs one source),
+  cancellation (<= -6 dB), or partial; missing/non-finite level
+  evidence is `InsufficientSupport`, never a silent 0 dB. A +6.02 dB
+  constructive sum can no longer be labelled cancellation.
+
 - Expose the impulse-analysis inventory module.
 
 - Preserve the configured steady-state correction ceiling in the FDW diffuse-field branch.

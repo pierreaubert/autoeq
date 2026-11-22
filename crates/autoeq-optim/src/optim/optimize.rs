@@ -818,6 +818,49 @@ pub fn optimize_filters_with_typed_completion_evidence(
     (result, de_completion, None, None)
 }
 
+/// Backend stop-unit interpretation for resolved-budget reporting.
+/// The shared tolerance fields mean different things per backend;
+/// this records the interpretation the dispatched backend used.
+fn stop_units_for(
+    algorithm: &str,
+    params: &crate::OptimParams,
+) -> Option<autoeq_optim_types::StopUnits> {
+    let name = algorithm.to_ascii_lowercase();
+    if name.contains("cma") {
+        Some(autoeq_optim_types::StopUnits::FitnessTolAbs {
+            stagnation_window: 80,
+        })
+    } else if name.contains("cobyla") {
+        Some(autoeq_optim_types::StopUnits::FitnessTolAbsRel)
+    } else if name.contains("de") {
+        let adaptive = matches!(
+            params.strategy.as_str(),
+            "adaptivebin" | "adaptiveexp" | "adaptive_bin" | "adaptive_exp"
+        ) || params.strategy.to_ascii_lowercase().contains("adaptive");
+        let high_precision = params.search_budget.as_ref().is_some_and(|resolved| {
+            resolved.policy.precision == autoeq_optim_types::SearchPrecision::HighPrecisionReference
+        });
+        Some(autoeq_optim_types::StopUnits::PopulationSpread {
+            adaptive_relaxed: adaptive && !high_precision,
+            min_convergence_iter: params.plateau_window.unwrap_or(0),
+        })
+    } else {
+        None
+    }
+}
+
+/// Clone the resolved budget with stop units filled when known.
+fn budget_with_stop_units(
+    params: &crate::OptimParams,
+    algorithm: &str,
+) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+    let mut resolved = params.search_budget.clone()?;
+    if resolved.stop_units.is_none() {
+        resolved.stop_units = stop_units_for(algorithm, params);
+    }
+    Some(resolved)
+}
+
 /// Optimize filters and return structured termination/convergence evidence.
 pub(super) fn ordinary_dispatch_evidence(
     x: &mut [f64],
@@ -968,7 +1011,7 @@ pub(super) fn ordinary_dispatch_evidence(
         evidence.confidence = OptimizerConfidence::Low;
     }
     evidence.pareto_report = pareto;
-    evidence.effective_search_budget = params.search_budget.clone();
+    evidence.effective_search_budget = budget_with_stop_units(&params, &evidence.algorithm.clone());
     evidence
 }
 
@@ -1480,7 +1523,7 @@ pub fn optimize_filters_with_run_control_and_algo_override_detailed(
             stage.evaluations_started
         }),
     );
-    evidence.effective_search_budget = params.search_budget.clone();
+    evidence.effective_search_budget = budget_with_stop_units(params, &evidence.algorithm.clone());
     if let Some(search) = search_evidence {
         evidence.backend_evaluation_count = Some(search.evaluations);
         evidence.backend_denied_evaluation_count = Some(search.denied_evaluations);

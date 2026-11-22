@@ -1,11 +1,15 @@
 //! Computes measured impulse-response group delay for report plots.
 //!
 //! This module uses the input waveform as the authoritative phase source,
-//! rather than trying to unwrap a sparse transfer-curve phase. It mirrors the
-//! report's NumPy behavior: infer the sample rate from the median positive time
-//! step, transform the finite waveform with an FFT, interpolate onto a log
-//! frequency grid, differentiate unwrapped phase, and discard low-magnitude
-//! bins. Malformed, silent, or undersized inputs produce empty vectors.
+//! rather than trying to unwrap a sparse transfer-curve phase. The time
+//! axis is validated first: every step must be positive and within the
+//! declared rounding tolerance of the median step, otherwise the record
+//! is not a uniform waveform (gaps, duplicates, or reversals would put
+//! the FFT on the wrong time base) and the result is empty
+//! (unavailable). Valid records are transformed with an FFT,
+//! interpolated onto a log frequency grid, phase-differentiated, and
+//! low-magnitude bins are discarded. Malformed, silent, or undersized
+//! inputs also produce empty vectors.
 //!
 //! # Examples
 //! ```
@@ -23,6 +27,11 @@ use rustfft::{FftPlanner, num_complex::Complex};
 use serde::Serialize;
 
 const MIN_SAMPLE_COUNT: usize = 4;
+/// Relative step deviation from the median step still accepted as
+/// timestamp rounding on an otherwise uniform time axis.
+const MAX_STEP_RELATIVE_DEVIATION: f64 = 0.02;
+/// Absolute step slack (ms) for timestamp quantization.
+const MAX_STEP_ABSOLUTE_DEVIATION_MS: f64 = 0.001;
 const MIN_FFT_MAGNITUDE: f64 = 1.0e-12;
 const RELATIVE_MAGNITUDE_FLOOR: f64 = 1.0e-8;
 const MIN_OUTPUT_POINTS: usize = 8;
@@ -48,16 +57,19 @@ impl IrGroupDelay {
 
 /// Computes group delay from a sampled impulse response.
 ///
-/// `time_ms` and `amplitude` must contain matching waveform samples. The
-/// sample rate is inferred from the median of positive finite time steps;
-/// nonuniform timestamps are therefore treated as a uniform record at that
-/// median rate, matching the report's existing behavior. At least eight
-/// output points are always generated before low-magnitude bins are removed.
+/// `time_ms` and `amplitude` must contain matching waveform samples on
+/// a uniform time axis: every step must be finite, positive, and
+/// within [`MAX_STEP_RELATIVE_DEVIATION`] (plus a small absolute
+/// rounding slack) of the median step, from which the sample rate is
+/// inferred. Gaps, duplicates, and reversals return empty vectors
+/// (unavailable) rather than a plausible delay on the wrong time
+/// base. At least eight output points are always generated before
+/// low-magnitude bins are removed.
 ///
-/// Invalid settings, mismatched arrays, fewer than four samples, non-finite
-/// samples, or silence return empty frequency and delay vectors. Empty output
-/// is also returned when the requested frequency interval contains no valid
-/// data. This is intentional for absent or unusable measurement evidence.
+/// Invalid settings, mismatched arrays, fewer than four samples,
+/// non-finite samples, or silence also return empty vectors, as does
+/// a requested frequency interval containing no valid data. This is
+/// intentional for absent or unusable measurement evidence.
 ///
 /// # Examples
 /// ```
@@ -86,16 +98,9 @@ pub fn compute_group_delay_from_ir(
         return IrGroupDelay::empty();
     }
 
-    let mut positive_steps: Vec<f64> = time_ms
-        .windows(2)
-        .map(|pair| pair[1] - pair[0])
-        .filter(|step| step.is_finite() && *step > 0.0)
-        .collect();
-    if positive_steps.is_empty() {
+    let Some(median_step_ms) = validated_uniform_step_ms(time_ms) else {
         return IrGroupDelay::empty();
-    }
-    positive_steps.sort_by(f64::total_cmp);
-    let median_step_ms = median_sorted(&positive_steps);
+    };
     let sample_rate_hz = 1_000.0 / median_step_ms;
     let sample_count = amplitude.len();
     let nyquist_hz = sample_rate_hz / 2.0;
@@ -170,6 +175,27 @@ pub fn compute_group_delay_from_ir(
         frequency_hz: valid_frequency_hz,
         group_delay_ms: valid_group_delay_ms,
     }
+}
+
+/// Median step of a uniform time axis, or `None` when the axis is not
+/// a usable uniform sampling grid (non-finite, non-positive, or
+/// deviating steps beyond timestamp-rounding tolerance).
+fn validated_uniform_step_ms(time_ms: &[f64]) -> Option<f64> {
+    if time_ms.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    let steps: Vec<f64> = time_ms.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    if steps.is_empty() || steps.iter().any(|step| !step.is_finite() || *step <= 0.0) {
+        return None;
+    }
+    let mut sorted = steps.clone();
+    sorted.sort_by(f64::total_cmp);
+    let median = median_sorted(&sorted);
+    let tolerance = MAX_STEP_RELATIVE_DEVIATION * median + MAX_STEP_ABSOLUTE_DEVIATION_MS;
+    if steps.iter().any(|step| (step - median).abs() > tolerance) {
+        return None;
+    }
+    Some(median)
 }
 
 fn median_sorted(values: &[f64]) -> f64 {
@@ -324,6 +350,57 @@ mod tests {
                     assert_close(*actual, expected, 1.0e-7, name);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn time_axis_validation_accepts_jitter_and_rejects_gaps() {
+        // 8 kHz uniform axis (0.125 ms steps), impulse at sample 4:
+        // known 0.5 ms delay.
+        let uniform: Vec<f64> = (0..64).map(|i| i as f64 * 0.125).collect();
+        let mut amplitude = vec![0.0; 64];
+        amplitude[4] = 1.0;
+        let regular = compute_group_delay_from_ir(&uniform, &amplitude, 20.0, 4_000.0, 32);
+        assert!(!regular.frequency_hz.is_empty());
+        assert!(
+            regular
+                .group_delay_ms
+                .iter()
+                .all(|delay| (delay - 0.5).abs() < 0.05),
+            "delayed impulse must read ~0.5 ms: {:?}",
+            regular.group_delay_ms
+        );
+
+        // Timestamp rounding within tolerance still computes.
+        let jittered: Vec<f64> = uniform
+            .iter()
+            .enumerate()
+            .map(|(i, t)| t + if i % 2 == 0 { 0.0004 } else { -0.0004 })
+            .collect();
+        assert!(
+            !compute_group_delay_from_ir(&jittered, &amplitude, 20.0, 4_000.0, 32)
+                .frequency_hz
+                .is_empty(),
+            "rounding-level jitter must be accepted"
+        );
+
+        // Dropped block (one step doubled), duplicate, and reversal are
+        // unavailable, never a plausible trace on the wrong time base.
+        let mut dropped = uniform.clone();
+        for t in &mut dropped[32..] {
+            *t += 0.125;
+        }
+        let mut duplicate = uniform.clone();
+        duplicate[10] = duplicate[9];
+        let mut reversed = uniform.clone();
+        reversed.swap(10, 11);
+        for axis in [dropped, duplicate, reversed] {
+            assert!(
+                compute_group_delay_from_ir(&axis, &amplitude, 20.0, 4_000.0, 32)
+                    .frequency_hz
+                    .is_empty(),
+                "non-uniform axis must be unavailable"
+            );
         }
     }
 

@@ -365,6 +365,7 @@ mod pruning_audit_tests {
             peak_delta_db: filter.db_gain.abs(),
             affected_erb_width: 1.0,
             loudness_delta_sones: 0.05,
+            loudness_basis: roomeq_model::LoudnessBasis::LevelMatchedShape,
             decision: VetoDecision::Remove,
             reason: VetoReason::Audible,
             enforced: false,

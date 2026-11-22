@@ -1,5 +1,61 @@
 # Unreleased
 
+# 0.5.85
+
+- DE seeded-population injection is wired end to end: the diverse
+  seed pool now enters the solver's initial population via
+  math-optimisation 0.5.16 (pin d974e7f), plateau windows use the
+  solver's typed plateau termination, and completion records carry
+  the typed stop reason and placed seed count.
+
+# 0.5.84
+
+- Deferred audit mechanisms: math-optimisation (upstream, pending
+  rev bump) gains seeded-population injection and typed plateau
+  termination, with the AutoEQ seed pool ready to feed it; rerank
+  exact ties break on physical residual and evidence records backend
+  stop units; finalization reports realized-chain duplicate counts
+  (measurement for the caching gate, no skipping yet); the ordinary
+  benchmark matrix can sweep evaluation budgets and filter counts as
+  independent axes without changing the pinned 841-cell controlled
+  inventory; the round-trip recipe times fixture generation and
+  optimizer work on separate labeled timers; and a PR-tier
+  `qa-autoeq-pr` / top-level `qa-pr` lane wires the bounded smoke
+  plus algebra checks while convergence comparisons stay in full QA.
+
+# 0.5.83
+
+- Preference-score objectives no longer allocate on the hot path:
+  the flatness term uses the prepared fixed-grid kernel and headphone
+  scoring runs on slices (headphone-score evaluation -26% at identical
+  results, measured by the new `score_path_timing` example). The two
+  remaining performance P2s were validated rather than changed:
+  synthetic fixture generation is 0.059s of the round-trip lane vs
+  10.9s of optimizer work (recorded in the recipe; no fixture caching
+  is justified), and algebra/search QA are already in separate lanes
+  except that the bounded `qa-autoeq-quick` smoke is not wired into
+  any PR/top-level lane yet.
+
+# 0.5.82
+
+- Audit 2026-11-19 bounded P2 defects: checked Kirkeby designs
+  refuse bands disjoint from measured support and report the
+  effective band (analytic targets are an explicit opt-in);
+  phase-backed source combinations are classified constructive /
+  partial / cancellation by documented relative level instead of
+  every result reading as cancellation; FIR delay realization is
+  size-bounded before allocation; near-chance ABX sizing returns an
+  explicit impractical plan (exact-power checked) instead of a
+  silently clamped trial count; delay export refuses malformed
+  plugin data and preserves sub-microsecond delays; run-log appends
+  are destination-checked and propagate failures; CEA-2034 EQ
+  overlays align the EQ response onto each panel's own grid; routed
+  replay unavailability carries a stable machine-readable code; IR
+  group delay validates its time axis (gaps/duplicates/reversals are
+  unavailable, never a wrong-time-base trace); and the per-filter
+  loudness proxy is labelled level-matched shape everywhere so
+  broadband gain cannot masquerade as audibility evidence.
+
 # 0.5.81
 
 - Audit 2026-11-19 remaining P1 mechanisms (no production defaults,

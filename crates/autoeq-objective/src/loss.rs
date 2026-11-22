@@ -38,7 +38,7 @@ pub use drivers::{
     compute_drivers_combined_response_complex, compute_per_driver_responses, drivers_flat_loss,
 };
 pub use flat::{PreparedFlatLoss, flat_loss};
-pub use headphone::{headphone_loss, headphone_loss_with_target};
+pub use headphone::{headphone_loss, headphone_loss_slices, headphone_loss_with_target};
 pub use joint_multisub::{JointSubComponents, JointSubWeights, joint_multisub_loss};
 pub use multisub::multisub_flat_loss;
 pub use slope::{

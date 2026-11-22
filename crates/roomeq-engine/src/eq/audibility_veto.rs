@@ -76,13 +76,16 @@ fn erb_positions(freqs: &Array1<f64>) -> Vec<f64> {
     freqs.iter().map(|frequency| erb_rate(*frequency)).collect()
 }
 
-/// Approximate total masked loudness in sones for a composite dB shape
-/// anchored so its ERB-weighted mean sits at `listening_phon`.
+/// Approximate level-matched masked loudness in proxy sones for a
+/// composite dB shape anchored so its ERB-weighted mean sits at
+/// `listening_phon`. The mean anchoring makes this a shape comparison:
+/// adding a constant gain to the whole shape leaves the result
+/// unchanged by construction.
 ///
 /// `shape_db` is a perturbation shape (e.g. summed filter responses);
 /// anchoring puts the background at the calibrated level independent of
 /// measurement shape (see module docs).
-fn approximate_loudness_sones(
+fn approximate_level_matched_loudness_sones(
     shape_db: &Array1<f64>,
     erb: &[f64],
     weights: Option<&Array1<f64>>,
@@ -137,7 +140,7 @@ fn approximate_loudness_sones(
 
 /// Masked-loudness delta in sones between the full filter set and the set
 /// without filter `without_index`.
-fn loudness_delta_sones(
+fn level_matched_loudness_delta_sones(
     responses: &[Array1<f64>],
     without_index: usize,
     erb: &[f64],
@@ -153,8 +156,8 @@ fn loudness_delta_sones(
     if let Some(removed) = responses.get(without_index) {
         partial -= removed;
     }
-    (approximate_loudness_sones(&full, erb, weights, listening_phon)
-        - approximate_loudness_sones(&partial, erb, weights, listening_phon))
+    (approximate_level_matched_loudness_sones(&full, erb, weights, listening_phon)
+        - approximate_level_matched_loudness_sones(&partial, erb, weights, listening_phon))
     .abs()
 }
 
@@ -238,7 +241,7 @@ pub fn evaluate_audibility_veto(evaluation: &VetoEvaluation<'_>) -> Vec<FilterVe
                 .fold(0.0_f64, |max, value| max.max(value.abs()));
             let width_threshold_db = (peak_delta_db / 2.0).max(config.jnd_db / 2.0);
             let width = affected_erb_width(response, &erb, width_threshold_db);
-            let loudness_delta = loudness_delta_sones(
+            let loudness_delta = level_matched_loudness_delta_sones(
                 &responses,
                 index,
                 &erb,
@@ -279,6 +282,7 @@ pub fn evaluate_audibility_veto(evaluation: &VetoEvaluation<'_>) -> Vec<FilterVe
                 peak_delta_db,
                 affected_erb_width: width,
                 loudness_delta_sones: loudness_delta,
+                loudness_basis: roomeq_model::LoudnessBasis::LevelMatchedShape,
                 decision,
                 reason,
                 enforced: false,
@@ -980,8 +984,13 @@ pub fn backward_eliminate_veto_units(
         let mut min_impact = f64::INFINITY;
         let mut min_idx = 0;
         for i in 0..remaining.len() {
-            let impact =
-                loudness_delta_sones(&remaining, i, &erb, weights.as_ref(), listening_phon);
+            let impact = level_matched_loudness_delta_sones(
+                &remaining,
+                i,
+                &erb,
+                weights.as_ref(),
+                listening_phon,
+            );
             if impact < min_impact {
                 min_impact = impact;
                 min_idx = i;
@@ -1242,10 +1251,49 @@ mod audibility_veto_tests {
         let shape = Array1::<f64>::zeros(freqs.len());
         let erb = erb_positions(&freqs);
         let weights = erb_weights(&freqs);
-        let loudness = approximate_loudness_sones(&shape, &erb, weights.as_ref(), 75.0);
+        let loudness =
+            approximate_level_matched_loudness_sones(&shape, &erb, weights.as_ref(), 75.0);
         assert!(
             (loudness - 11.3).abs() < 3.0,
             "flat-75phon loudness should be ~11 sones, got {loudness:.2}"
+        );
+    }
+
+    #[test]
+    fn loudness_proxy_is_level_matched_shape_only() {
+        // The proxy re-anchors each shape to its own mean: a pure
+        // broadband gain cancels by construction (this is the labelled
+        // semantics, not absolute loudness), while a localized peak
+        // changes the shape and registers.
+        let freqs = grid();
+        let erb = erb_positions(&freqs);
+        let weights = erb_weights(&freqs);
+        let zeros = Array1::<f64>::zeros(freqs.len());
+        let flat_gain = Array1::<f64>::from_elem(freqs.len(), 6.0);
+        let gain_delta = level_matched_loudness_delta_sones(
+            &[zeros.clone(), flat_gain],
+            1,
+            &erb,
+            weights.as_ref(),
+            75.0,
+        );
+        assert!(
+            gain_delta < 1e-9,
+            "broadband gain must cancel in a level-matched shape proxy, got {gain_delta}"
+        );
+        let mut peak_shape = zeros.clone();
+        let mid = freqs.len() / 2;
+        peak_shape[mid] = 12.0;
+        let peak_delta = level_matched_loudness_delta_sones(
+            &[zeros, peak_shape],
+            1,
+            &erb,
+            weights.as_ref(),
+            75.0,
+        );
+        assert!(
+            peak_delta > 0.0,
+            "localized peak must register, got {peak_delta}"
         );
     }
 

@@ -23,13 +23,13 @@ use crate::read;
 /// - **AS** = Absolute value of slope of the deviation over 50 Hz to 10 kHz
 ///
 /// # Arguments
-/// * `curve` - Frequency response curve representing deviation from Harman AE/OE target
+/// * `freq`/`deviation` - Deviation-from-target samples (see the note below)
 ///
 /// # Returns
 /// * Predicted preference rating (higher values indicate better preference)
 ///
 /// # Important Note
-/// The input curve should represent deviation from the Harman Around-Ear (AE) or
+/// The input deviation should represent deviation from the Harman Around-Ear (AE) or
 /// On-Ear (OE) target curve, **not** deviation from flat or neutral response.
 ///
 /// The frequency range for calculations is 50 Hz to 10 kHz as specified in the paper.
@@ -38,10 +38,9 @@ use crate::read;
 /// Olive, S. E., Welti, T., & McMullin, E. (2013). "A Statistical Model that
 /// Predicts Listeners' Preference Ratings of Around-Ear and On-Ear Headphones".
 /// Presented at the 135th Convention of the Audio Engineering Society.
-pub fn headphone_loss(curve: &Curve) -> f64 {
-    let freq = &curve.freq;
-    let deviation = &curve.spl;
-
+/// Slice form of [`headphone_loss`] for hot paths that already hold
+/// frequency/deviation arrays (no temporary `Curve` allocation).
+pub fn headphone_loss_slices(freq: &ndarray::Array1<f64>, deviation: &ndarray::Array1<f64>) -> f64 {
     // Define frequency range for analysis (50 Hz to 10 kHz per paper)
     const FMIN: f64 = 50.0;
     const FMAX: f64 = 10000.0;
@@ -58,6 +57,11 @@ pub fn headphone_loss(curve: &Curve) -> f64 {
     // Return the preference rating directly.
     // Optimizer wrappers convert this score into a minimization objective.
     114.49 - (12.62 * sd) - (15.52 * as_value)
+}
+
+/// [`headphone_loss_slices`] over a deviation [`Curve`].
+pub fn headphone_loss(curve: &Curve) -> f64 {
+    headphone_loss_slices(&curve.freq, &curve.spl)
 }
 
 /// Compute headphone preference score with additional target curve
@@ -123,6 +127,22 @@ mod tests {
             "Perfect Harman score incorrect: got {}, expected {}",
             score,
             expected_score
+        );
+    }
+
+    #[test]
+    fn slice_and_curve_forms_agree_on_irregular_grid() {
+        let freq = Array1::from(vec![20.0, 63.0, 250.0, 900.0, 4000.0, 12000.0, 20000.0]);
+        let deviation = Array1::from(vec![2.0, -1.0, 0.5, 3.0, -2.0, 1.0, 0.0]);
+        let curve = Curve {
+            freq: freq.clone(),
+            spl: deviation.clone(),
+            phase: None,
+            ..Default::default()
+        };
+        assert_eq!(
+            headphone_loss_slices(&freq, &deviation),
+            headphone_loss(&curve)
         );
     }
 

@@ -10,6 +10,7 @@ import subprocess
 
 
 REQUIRED_TESTS = {
+    "tool_contract_camilladsp_hybrid_package",
     "room_optimization::gd::tests::tool_contract_camilladsp_fractional_gd_matches_exported_response",
     "tests::conformance::tool_contract_camilladsp_pcm_preserves_polarity_and_delay",
     "tests::conformance::tool_contract_camilladsp_pcm_processes_convolution_sidecar",
@@ -61,7 +62,7 @@ def main():
                                  check=True, timeout=10)
         record.update(binary=binary, version=version.stdout.strip())
         environment = dict(os.environ, ROOMEQ_CAMILLADSP_BIN=binary)
-        command = ["cargo", "test", "--profile", "qa", "-p", "roomeq-export", "-p", "roomeq-workflow", "--lib", "--test", "realized_transfer_conformance", "tool_contract_camilladsp",
+        command = ["cargo", "test", "--profile", "qa", "-p", "roomeq-export", "-p", "roomeq-workflow", "--lib", "--test", "harness_fixtures", "--test", "realized_transfer_conformance", "tool_contract_camilladsp",
                    "--no-default-features", "--", "--include-ignored", "--show-output"]
         log = artifact.with_suffix(".log")
         record.update(command=command, log=str(log))
@@ -84,11 +85,11 @@ def main():
             completed.stdout,
         )
         passed = sum(int(summary[1]) for summary in summaries)
-        if (completed.returncode or len(summaries) != 3
+        if (completed.returncode or len(summaries) != 4
                 or any(status != "ok" or int(failed) or int(ignored)
                        for status, _, failed, ignored in summaries)
                 or passed < len(REQUIRED_TESTS)):
-            raise RuntimeError("backend contracts failed or all three contract suites did not execute")
+            raise RuntimeError("backend contracts failed or all four contract suites did not execute")
         if "skipping optional PCM backend" in completed.stdout:
             raise RuntimeError("required backend contract was skipped")
         executed = set(re.findall(r"test (\S+) \.\.\. ok", completed.stdout))

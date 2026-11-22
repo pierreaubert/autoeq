@@ -229,6 +229,11 @@ impl ObjectiveData {
                 if let Some(ref sd) = self.speaker_score_data {
                     Arc::new(SpeakerScoreStrategy {
                         score_data: sd.clone(),
+                        flat: std::sync::Arc::new(crate::loss::PreparedFlatLoss::new(
+                            &self.freqs,
+                            self.min_freq,
+                            self.max_freq,
+                        )),
                     })
                 } else {
                     log::error!("speaker score loss requested but score data is missing");
@@ -237,7 +242,14 @@ impl ObjectiveData {
             }
             LossType::HeadphoneScore => {
                 if let Some(ref hd) = self.headphone_score_data {
-                    Arc::new(HeadphoneScoreStrategy { data: hd.clone() })
+                    Arc::new(HeadphoneScoreStrategy {
+                        data: hd.clone(),
+                        flat: std::sync::Arc::new(crate::loss::PreparedFlatLoss::new(
+                            &self.freqs,
+                            self.min_freq,
+                            self.max_freq,
+                        )),
+                    })
                 } else {
                     log::error!("headphone score loss requested but headphone data is missing");
                     Arc::new(MissingDataStrategy)

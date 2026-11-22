@@ -806,6 +806,8 @@ mod de_completion_tests {
                     generations,
                     generation_limit: 12,
                     evaluations: 91,
+                    termination: autoeq::de::DETermination::Converged,
+                    initial_seed_count: 0,
                 },
                 100,
             )
@@ -827,6 +829,8 @@ mod de_completion_tests {
                     generations: 12,
                     generation_limit: 12,
                     evaluations: 101,
+                    termination: autoeq::de::DETermination::Converged,
+                    initial_seed_count: 0,
                 },
                 100,
             )
@@ -856,6 +860,8 @@ mod de_completion_tests {
                 generations: 12,
                 generation_limit: 12,
                 evaluations: 91,
+                termination: autoeq::de::DETermination::Converged,
+                initial_seed_count: 0,
             },
             100,
         )

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.5.6
+
+- Ordinary benchmark matrix gains evaluation-budget and filter-count
+  sweep axes (manifest fields or `--evaluation-budgets` /
+  `--filter-counts`); checked-in inventory (841 cells) is unchanged
+  with its pin refreshed for the optimizer version.
+
 ## 0.5.5
 
 - Controlled benchmark cells record `delivered_decision`; new

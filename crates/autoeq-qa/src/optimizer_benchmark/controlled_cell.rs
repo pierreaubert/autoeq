@@ -2040,7 +2040,7 @@ mod tests {
         // spec, fixture, registry, or optimizer-version change.
         assert_eq!(
             first.spec_inventory_sha256,
-            "1ada75a4aec97f878b8e20e86dca43f62d9e8a19ecab8cce13ca98849d0a87bd"
+            "204663acadc00321a780911123e406f9a52a8aa8d3f656493b17369503bbde09"
         );
         assert_eq!(first.spec_inventory_sha256, second.spec_inventory_sha256);
         assert_eq!(first.cells, second.cells);

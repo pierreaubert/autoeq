@@ -364,15 +364,63 @@ fn owned_assets(
 /// Append run-summary lines to the run log inside the assets directory.
 /// The log is a run summary (not a full stderr capture); detailed logs
 /// remain on stderr via `RUST_LOG`.
-fn append_run_log(output_path: &std::path::Path, lines: &[String]) {
+///
+/// Checked append: the destination is validated before writing — an
+/// existing non-file or symlink destination, or an assets directory
+/// escaping the output tree through a symlink, is refused instead of
+/// followed. Existing content is never rewritten: lines are appended
+/// with one checked write (plus a separator newline when the current
+/// log does not end with one).
+fn append_run_log(output_path: &std::path::Path, lines: &[String]) -> anyhow::Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+
     let path = run_log_path_for(output_path);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    if let Ok(metadata) = std::fs::symlink_metadata(&path) {
+        if metadata.file_type().is_symlink() {
+            anyhow::bail!(
+                "run log destination {} is a symlink; refusing to follow it",
+                path.display()
+            );
+        }
+        if !metadata.is_file() {
+            anyhow::bail!("run log destination {} is not a file", path.display());
+        }
     }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create run log directory {}", parent.display()))?;
+        // The assets directory must stay inside the output tree: a
+        // symlinked assets directory pointing elsewhere is an escape.
+        if let (Ok(canonical_assets), Some(output_parent)) =
+            (std::fs::canonicalize(parent), output_path.parent())
+            && let Ok(canonical_output_parent) = std::fs::canonicalize(output_parent)
+            && !canonical_assets.starts_with(&canonical_output_parent)
+        {
+            anyhow::bail!(
+                "run log directory {} escapes the output tree {}",
+                canonical_assets.display(),
+                canonical_output_parent.display()
+            );
+        }
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(&path)
+        .with_context(|| format!("Failed to open run log {}", path.display()))?;
+    let len = file
+        .metadata()
+        .with_context(|| format!("Failed to stat run log {}", path.display()))?
+        .len();
     let mut text = String::new();
-    if path.is_file() {
-        text = std::fs::read_to_string(&path).unwrap_or_default();
-        if !text.is_empty() && !text.ends_with('\n') {
+    if len > 0 {
+        file.seek(SeekFrom::End(-1))
+            .with_context(|| format!("Failed to inspect run log {}", path.display()))?;
+        let mut last = [0u8; 1];
+        file.read_exact(&mut last)
+            .with_context(|| format!("Failed to inspect run log {}", path.display()))?;
+        if last[0] != b'\n' {
             text.push('\n');
         }
     }
@@ -380,9 +428,11 @@ fn append_run_log(output_path: &std::path::Path, lines: &[String]) {
         text.push_str(line);
         text.push('\n');
     }
-    if let Err(error) = std::fs::write(&path, text) {
-        warn!("Failed to write run log to {:?}: {:#}", path, error);
-    }
+    file.write_all(text.as_bytes())
+        .with_context(|| format!("Failed to append run log {}", path.display()))?;
+    file.flush()
+        .with_context(|| format!("Failed to flush run log {}", path.display()))?;
+    Ok(())
 }
 
 /// Persist a run manifest; returns the path written.
@@ -1137,7 +1187,7 @@ where
                 index + 1,
                 attempts.len()
             )],
-        );
+        )?;
         match outcome {
             FallbackAttemptOutcome::Accepted => {
                 info!(
@@ -1153,7 +1203,7 @@ where
                         attempts.len(),
                         outcome_of(attempt_override)
                     )],
-                );
+                )?;
                 if shutdown.load(Ordering::Acquire) {
                     anyhow::bail!("RoomEQ optimization cancelled before fallback publication");
                 }
@@ -1185,7 +1235,7 @@ where
                                 format!("fallback: rejected attempt retained at {}", path.display())
                             })
                             .collect::<Vec<_>>(),
-                    );
+                    )?;
                 }
                 return Ok(());
             }
@@ -1209,7 +1259,7 @@ where
                 winner + 1,
                 attempts.len()
             )],
-        );
+        )?;
         info!(
             "Fallback selected unchanged attempt {}/{}.",
             winner + 1,
@@ -1240,7 +1290,7 @@ where
                         format!("fallback: rejected attempt retained at {}", path.display())
                     })
                     .collect::<Vec<_>>(),
-            );
+            )?;
         }
         return Ok(());
     }
@@ -1258,7 +1308,7 @@ where
                 .map(|path| format!("fallback: rejected attempt retained at {}", path.display())),
         )
         .collect::<Vec<_>>(),
-    );
+    )?;
     Err(anyhow!(
         "Fallback exhausted ({} attempts, outcomes: {outcomes:?}); no approved playback result. Retained diagnostics: {retained_diagnostics:?}",
         attempts.len(),
@@ -1971,10 +2021,10 @@ fn execute_optimization_candidate(
             .iter()
             .map(|line| format!("summary: {line}"))
             .collect::<Vec<_>>(),
-    );
+    )?;
 
     if let Err(error) = require_output_playback_approval(&dsp_output) {
-        append_run_log(&output_path, &[format!("status: rejected: {error:#}")]);
+        append_run_log(&output_path, &[format!("status: rejected: {error:#}")])?;
         persist_run_manifest_best_effort(
             &output_path,
             &RunManifest {
@@ -2037,7 +2087,7 @@ fn execute_optimization_candidate(
                         "export: {format:?} staged for {}",
                         destination_path.display()
                     )],
-                );
+                )?;
                 persist_run_manifest_best_effort(
                     &output_path,
                     &RunManifest {
@@ -2060,7 +2110,7 @@ fn execute_optimization_candidate(
                 append_run_log(
                     &output_path,
                     &[format!("export: {format:?} failed: {error:#}")],
-                );
+                )?;
                 // Record the partial run: the native graph is owned and valid,
                 // the export path is deliberately absent from asset ownership.
                 persist_run_manifest_best_effort(
@@ -2083,7 +2133,7 @@ fn execute_optimization_candidate(
             }
         }
     } else {
-        append_run_log(&output_path, &["status: complete".to_string()]);
+        append_run_log(&output_path, &["status: complete".to_string()])?;
         persist_run_manifest_best_effort(
             &output_path,
             &RunManifest {
@@ -3390,6 +3440,39 @@ mod tests {
             }),
             "failed export must not be owned"
         );
+    }
+
+    #[test]
+    fn run_log_appends_checked_and_refuses_bad_destinations() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("result.json");
+        let log = super::run_log_path_for(&output);
+
+        // Consecutive appends accumulate; a missing trailing newline in
+        // existing (even non-UTF-8) content is repaired, never truncated.
+        super::append_run_log(&output, &["one".into()]).unwrap();
+        let mut bytes = std::fs::read(&log).unwrap();
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        std::fs::write(&log, &bytes).unwrap();
+        super::append_run_log(&output, &["two".into()]).unwrap();
+        let content = std::fs::read(&log).unwrap();
+        assert!(content.starts_with(b"one\n\xff\xfe\ntwo\n"), "{content:?}");
+
+        // A directory at the destination refuses.
+        std::fs::remove_file(&log).unwrap();
+        std::fs::create_dir(&log).unwrap();
+        assert!(super::append_run_log(&output, &["three".into()]).is_err());
+        std::fs::remove_dir(&log).unwrap();
+
+        // A symlink destination refuses instead of following the link.
+        #[cfg(unix)]
+        {
+            let elsewhere = dir.path().join("elsewhere.log");
+            std::fs::write(&elsewhere, "keep me\n").unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &log).unwrap();
+            assert!(super::append_run_log(&output, &["three".into()]).is_err());
+            assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), "keep me\n");
+        }
     }
 
     #[test]

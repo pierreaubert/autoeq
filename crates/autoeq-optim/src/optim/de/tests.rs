@@ -23,6 +23,36 @@ fn test_objective_data() -> ObjectiveData {
 }
 
 #[test]
+fn seed_pool_reaches_initial_population() {
+    let mut config = crate::OptimizationConfig::speaker_defaults();
+    config.maxeval = 300;
+    config.population = 8;
+    config.seed = Some(3);
+    let mut params = crate::OptimParams::from(&config);
+    params.de_seed_quota = 3;
+    params.quiet = true;
+    let mut x = vec![2.7, 1.0, 0.0];
+    let lower = vec![1.3, 0.3, -6.0];
+    let upper = vec![4.3, 10.0, 6.0];
+    let (result, completion) = super::optimize::optimize_filters_autoeq_with_completion(
+        &mut x,
+        &lower,
+        &upper,
+        test_objective_data(),
+        "autoeq:de",
+        &params,
+    );
+    assert!(result.is_ok(), "{result:?}");
+    let completion = completion.expect("completion summary");
+    assert!(
+        completion.initial_seed_count >= 1,
+        "seed pool must enter the initial population, got {}",
+        completion.initial_seed_count
+    );
+    assert_ne!(completion.termination, crate::de::DETermination::AllFixed);
+}
+
+#[test]
 fn setup_de_common_clamps_to_maxeval_when_budget_is_small() {
     // B6 — when maxeval is smaller than MIN_DE_GENERATIONS × pop_size,
     // the floor is disabled so user intent is honoured.

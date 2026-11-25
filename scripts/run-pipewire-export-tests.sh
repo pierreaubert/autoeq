@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+repo_root="$(cd "$(dirname "$0")/.." && pwd -P)"
+export ROOMEQ_ROUTED_PLAYBACK_ARTIFACT_DIR="${ROOMEQ_ROUTED_PLAYBACK_ARTIFACT_DIR:-$repo_root/target/qa/pipewire-routes}"
 
 # Use `mbx` when installed, else plain `cargo` (mirrors the justfile).
 if [ -z "${CARGO:-}" ]; then
@@ -29,3 +31,13 @@ playback_log="$(mktemp)"
 trap 'rm -f "$test_list" "$playback_log"' EXIT
 dbus-run-session -- $CARGO test --release -p roomeq-export --lib "$routed_test" -- --exact --ignored --nocapture | tee "$playback_log"
 grep -Fxq "test $routed_test ... ok" "$playback_log"
+dbus-run-session -- python3 "$repo_root/scripts/check_routed_playback.py" PipeWire height_aux
+
+filter_artifacts="$ROOMEQ_ROUTED_PLAYBACK_ARTIFACT_DIR/filters"
+mkdir -p "$filter_artifacts/fixtures"
+fixture_test=pipewire::emit_pipewire_filter_playback
+ROOMEQ_EXPORT_FIXTURE_DIR="$filter_artifacts/fixtures" \
+    $CARGO test --release -p roomeq-export --test harness_fixtures "$fixture_test" -- --exact | tee "$playback_log"
+grep -Fxq "test $fixture_test ... ok" "$playback_log"
+dbus-run-session -- python3 "$repo_root/scripts/check_pipewire_filters.py" \
+    "$filter_artifacts/fixtures" "$filter_artifacts/local"

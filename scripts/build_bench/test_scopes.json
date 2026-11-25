@@ -3083,7 +3083,6 @@
         "topology::home_cinema::post_dsp_level_tests::zero_strength_recalibration_removes_obsolete_gains_and_preserves_configuration": false,
         "topology::home_cinema::splice_revert_tests::splice_predicates_ignore_structural_plugins": false,
         "topology::home_cinema::splice_revert_tests::splice_strip_removes_fir_then_peq_and_preserves_routing": false,
-        "topology::home_cinema::splice_revert_tests::underfill_role_parses_routed_error": false,
         "topology::home_cinema::tests::canonical_main_roles_is_independent_of_map_insertion_order": false,
         "topology::home_cinema::tests::crossover_quality_gate_includes_group_frequency_overrides": false,
         "topology::home_cinema::tests::explicit_seats_do_not_authorize_mismatched_coherent_post_eq_clocks": false,

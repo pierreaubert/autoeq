@@ -1,5 +1,7 @@
 //! Neutral serialized result and diagnostic contracts.
 
+use std::collections::BTreeMap;
+
 use ndarray::Array1;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,7 +9,7 @@ use serde::{Deserialize, Serialize};
 pub use autoeq_optim_types::{
     InputNormalizationEvidence, MultiInputNormalizationEvidence, NormalizationPopulation,
     NormalizationReferencePolicy, ParetoCandidateEvidence, ParetoCrowdingDistance,
-    ParetoDispatchReport, ParetoSelectionEvidence,
+    ParetoDispatchReport, ParetoSelectionEvidence, SelectionSensitivity,
 };
 
 /// Serializable summary of the audibility-veto adjudication against the
@@ -28,7 +30,7 @@ pub struct VetoAdjudicationReport {
 mod pareto_dispatch_report_tests {
     use super::{
         ParetoCandidateEvidence, ParetoCrowdingDistance, ParetoDispatchReport,
-        ParetoSelectionEvidence,
+        ParetoSelectionEvidence, SelectionSensitivity,
     };
 
     fn report() -> ParetoDispatchReport {
@@ -69,6 +71,13 @@ mod pareto_dispatch_report_tests {
                 scalar_baseline_rule: Some("configured_scalar:minimax".to_string()),
                 scalar_best_source_index: Some(2),
                 scalar_best_loss: Some(2.0),
+                objective_units: vec!["dB".to_string(), "scalar loss units".to_string()],
+                sensitivity: Some(SelectionSensitivity {
+                    runner_up_candidate_index: 0,
+                    runner_up_source_index: 0,
+                    margin: 0.25,
+                    weight_flip_radius: Some(0.05),
+                }),
             },
             returned_parameters: vec![0.7, 0.1],
             search_evaluations: Some(64),
@@ -271,9 +280,9 @@ pub struct PlaybackSummary {
     pub outcome: RoomEqOutcome,
     /// Aggregate shape improvement in dB (echoes the acceptance metrics).
     pub improvement_db: f64,
-    /// Training seats whose uncertainty-adjusted improvement clears zero.
+    /// Training input/position checks whose uncertainty-adjusted improvement clears zero.
     pub training_seats_improved: usize,
-    /// Training seats evaluated.
+    /// Training input/position checks evaluated. Position indices are local to each input.
     pub training_seats_total: usize,
     /// Lowest-benefit training seat as `input:index`, when evaluated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -299,9 +308,8 @@ pub struct PlaybackSummary {
 
 /// Render the claim-level playback summary for an acceptance report.
 ///
-/// Pure projection: seat counts come from uncertainty-adjusted training
-/// bounds, latency/headroom echo the temporal block, and headlines are
-/// fixed templates over the outcome. No new judgment is introduced here.
+/// Counts group the training evaluations by logical input. A position index
+/// or display label alone does not establish a shared physical seat across inputs.
 pub fn playback_summary(report: &CorrectionAcceptanceReport) -> PlaybackSummary {
     let seats: Vec<&FinalSeatEvaluation> = report
         .acoustic_quality
@@ -314,10 +322,16 @@ pub fn playback_summary(report: &CorrectionAcceptanceReport) -> PlaybackSummary 
                 .collect()
         })
         .unwrap_or_default();
-    let improved = seats
-        .iter()
-        .filter(|seat| seat.improvement_lower_bound_db > 0.0)
-        .count();
+    let mut counts_by_input = BTreeMap::<&str, (usize, usize)>::new();
+    for seat in &seats {
+        let (improved, total) = counts_by_input.entry(&seat.logical_input).or_default();
+        *improved += usize::from(seat.improvement_lower_bound_db > 0.0);
+        *total += 1;
+    }
+    let improved = counts_by_input
+        .values()
+        .map(|(above_zero, _)| above_zero)
+        .sum();
     let worst_seat = seats
         .iter()
         .min_by(|a, b| {
@@ -349,14 +363,25 @@ pub fn playback_summary(report: &CorrectionAcceptanceReport) -> PlaybackSummary 
     let mut violations = report.violations.clone();
     violations.sort();
     let headlines = match report.outcome {
-        RoomEqOutcome::Accepted => vec![format!(
-            "Accepted: aggregate improvement +{:.2} dB across {}/{} training seats; total latency {}; headroom {}.",
-            report.metrics.improvement_db,
-            improved,
-            seats.len(),
-            latency,
-            headroom,
-        )],
+        RoomEqOutcome::Accepted => {
+            let coverage = if counts_by_input.is_empty() {
+                "Training input/position coverage is unassessed.".to_string()
+            } else {
+                let by_input = counts_by_input
+                    .iter()
+                    .map(|(input, (better, total))| format!("{input} {better}/{total}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!(
+                    "{improved}/{} training input/position checks had a positive lower bound on predicted benefit ({by_input}).",
+                    seats.len()
+                )
+            };
+            vec![format!(
+                "Accepted with {:+.2} dB aggregate improvement. {coverage} Total latency {latency}, headroom {headroom}.",
+                report.metrics.improvement_db
+            )]
+        }
         RoomEqOutcome::Unchanged => vec![format!(
             "Unchanged: no candidate demonstrated benefit beyond uncertainty; protected baseline published ({}).",
             if violations.is_empty() {
@@ -1740,20 +1765,23 @@ mod outcome_tests {
             RuntimeOutputClass::Fir,
         ));
         accepted.acoustic_quality = Some(scorecard_with_seats(vec![
+            seat("training", "R", 0, 0.0),
             seat("training", "L", 0, 1.5),
             seat("training", "R", 1, -0.5),
+            seat("training", "L", 1, 0.5),
             seat("held_out", "C", 2, 3.0),
         ]));
         let summary = super::playback_summary(&accepted);
         assert_eq!(summary.outcome, RoomEqOutcome::Accepted);
-        assert_eq!(summary.training_seats_improved, 1);
-        assert_eq!(summary.training_seats_total, 2);
+        assert_eq!(summary.training_seats_improved, 2);
+        assert_eq!(summary.training_seats_total, 4);
         assert_eq!(summary.worst_seat.as_deref(), Some("R:1"));
         assert_eq!(summary.total_latency_ms, Some(6.0));
         assert_eq!(summary.available_headroom_db, Some(-3.0));
         assert_eq!(summary.limits.len(), 3);
         assert_eq!(summary.headlines.len(), 1);
-        assert!(summary.headlines[0].contains("1/2 training seats"));
+        assert!(summary.headlines[0].contains("2/4 training input/position checks"));
+        assert!(summary.headlines[0].contains("L 2/2, R 0/2"));
         assert!(summary.headlines[0].contains("6.0 ms"));
     }
 
@@ -1767,7 +1795,7 @@ mod outcome_tests {
         assert_eq!(summary.worst_seat, None);
         assert_eq!(summary.total_latency_ms, None);
         assert!(summary.limits.is_empty());
-        assert!(summary.headlines[0].contains("0/0 training seats"));
+        assert!(summary.headlines[0].contains("Training input/position coverage is unassessed"));
         assert!(summary.headlines[0].contains("unassessed"));
     }
 }

@@ -12,7 +12,7 @@ pub mod reference_registry;
 pub use evidence::{
     InputNormalizationEvidence, MultiInputNormalizationEvidence, NormalizationPopulation,
     NormalizationReferencePolicy, ParetoCandidateEvidence, ParetoCrowdingDistance,
-    ParetoDispatchReport, ParetoSelectionEvidence,
+    ParetoDispatchReport, ParetoSelectionEvidence, SelectionSensitivity,
 };
 
 pub mod config;

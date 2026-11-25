@@ -19,20 +19,67 @@ fixed frequency-dependent magnitude and phase offsets. With
 `0.32 sin(o (1.1 + 0.13 p) + c) + 0.11 cos(2.3 o + p)` and the phase delta is
 `2.5 sin(0.9 o + p + c)` degrees. These rows remain useful for numerical
 robustness comparisons, but they are not separately captured positions and
-cannot authorize measured-seat generalization. They are evaluated after the
-candidate is built; they are not optimizer training inputs.
+cannot authorize measured-seat generalization. Current QA runs select the seed,
+finalize the correction on its fitting inputs, publish the native preset, and
+freeze its identity before scoring the reserved responses. The input inventory
+rejects a reserved file whose bytes also appear among the fitting inputs.
+Earlier runs through commit `2a18442e` also sent reserved curves to selection
+and finalization. Treat their results as validation on consulted positions.
+
+Each current and candidate report has a `frozen_graph` receipt. Its numeric
+`dsp_identity_version` identifies the algorithm used for `dsp_sha256`. A
+missing version means 1. Both versions bind the ordered processing, routing and
+convolution content at the specified sample rate. Version 2 omits advisories,
+search candidates and the selection explanation in the generated bass matrix.
+Archived version 1 digests include those fields. To compare runs produced by
+different versions, run `roomeq-qa-acoustic verify-identities REPORT.json` on
+each retained report. It reopens the native bundles, verifies each recorded
+digest under its original version and prints the current-version digest for
+each preset. An unknown version or a mismatched receipt fails verification.
+[Archived comparison and receiver control](../../../qa/pilot/acoustic-baseline-diagnosis.md#when-a-routing-advisory-changes-the-dsp-hash)
+
+The receipt's `bundle_json_sha256` identifies the exact
+published JSON bytes, including run metadata. Pass `--graph-dir DIRECTORY`
+to retain independently reopenable native bundles and their sidecars. Each
+variant gets its own directory, including across reruns. A bundle stored under
+the JSON report’s directory uses a path relative to that directory. Move or
+download the report and its graph directory together. Reports printed to
+standard output use the working directory. Graphs stored outside that tree
+keep their absolute location. The acoustic PR, nightly and report recipes
+retain these bundles. Explicit recalibration records the executable hash, seed,
+role and hash of every input, scoring conventions and per-partition replay
+digests. A relative graph path in a recalibrated baseline is resolved from
+that baseline’s own directory.
 
 FEM held-out rows are tagged `fem_generated`. Their responses use the generator's
 two normalized convex interpolation patterns over simulated training positions,
 then receive deterministic magnitude and phase perturbations. Their scores are
-model-space regression evidence only. No independent measured held-out seat is
-currently registered in this corpus. The acoustic report keeps numeric
+model-space regression evidence only. The separate report-only MeshRIR S32 case
+fits one source using three measured microphone positions and evaluates its
+frozen graph on two other physically acquired positions. The five input
+transforms share the same relative magnitude reference. The original responses
+predate the RoomEQ preset, so commissioning still requires bypass and candidate
+sweeps after deployment. [Preregistration](meshrir_s32/PREREGISTRATION.txt) ·
+[Measured-position result](meshrir_s32/RESULTS.txt)
+
+The small 2.2 MSO and large 2.1 inputs come from Sonium's fast-hybrid room
+simulator. All 20 small-room and nine large-room fitting CSVs matched the
+bytes imported in AutoEQ commit `b576ca34`. The Sonium implementation at
+`fb198630288d4909cfe6e0bea240d524a4e41992` defines one ordered receiver list
+for every source in each scenario in `sonium-sim-room/src/scenarios.rs`.
+Its `csv_export.rs` writes every source against that same listening-position
+index. The fixtures declare that shared order in
+`optimizer.multi_seat.seat_identity.ids`, five positions in the small room
+and three in the large room. The two derived evaluation positions per room
+stay outside those lists. [Small-room inputs](../generate/fem/small_stereo_2_2_mso/config.json) · [Large-room inputs](../generate/fem/large_multi_seat_2_1/config.json)
+
+The acoustic report keeps numeric
 candidate preference separate from promotion: measured scenarios with unknown
 or derived held-outs are not promoted as measured generalization, while any
 FEM or synthetic-control promotion is explicitly limited to that domain.
-The class and seat IDs are corpus declarations checked against distinct file
-identities; they do not independently certify acquisition procedure,
-calibration, or timing.
+For independent physical rows, the checker requires distinct seat IDs and
+distinct response-file contents per channel. Acquisition procedure, level
+calibration and timing require their own evidence.
 
 The related FEM `small_stereo_2_2_group` declaration now uses explicit main/sub
 driver IDs in low-to-high crossover order. Its original five-seat captures,
@@ -78,7 +125,7 @@ recalibrate acceptance limits, or establish listening-study evidence.
 
 | Scenario family | Source | Rights classification | Privacy review |
 |---|---|---|---|
-| fem_* | Deterministic finite-element fixtures under ../generate/fem/ | Generated project test data; covered by the repository license | Contains numeric curves/configuration only; no personal data |
+| fem_* | Deterministic room simulations under `../generate/fem/`, including the Sonium fast-hybrid inputs described above | Generated project test data; covered by the repository license | Contains numeric curves/configuration only; no personal data |
 | measured_stereo_8361a | Contributor-supplied stereo room capture under ../measured/2.0_8361a/ | LicenseRef-SOTF-Project-Test-Data | Opaque room ID; CSV/WAV and channel names only |
 | measured_stereo_d3v | Contributor-supplied stereo room capture under ../measured/2.0_d3v/ | LicenseRef-SOTF-Project-Test-Data | Opaque device-family ID; CSV/WAV and channel names only |
 | measured_stereo_t7v | Contributor-supplied stereo room capture under ../measured/2.0_t7v_2024/ | LicenseRef-SOTF-Project-Test-Data | Opaque device-family ID; CSV/WAV and channel names only |
@@ -86,6 +133,7 @@ recalibrate acceptance limits, or establish listening-study evidence.
 | measured_stereo_ascilab1 | Contributor-supplied stereo room capture under ../measured/2.0_ascilab1/ | LicenseRef-SOTF-Project-Test-Data | Opaque device-family ID; REW TXT and channel names only |
 | measured_stereo_ascilab2 | Contributor-supplied stereo room capture under ../measured/2.0_ascilab2/ | LicenseRef-SOTF-Project-Test-Data | Opaque device-family ID; REW TXT and channel names only |
 | measured_stereo_ascilab3 | Contributor-supplied stereo room capture under ../measured/2.0_ascilab3/ | LicenseRef-SOTF-Project-Test-Data | Opaque device-family ID; REW TXT and channel names only |
+| meshrir_s32_source2_reserved_positions | Five different positions for source 2 of MeshRIR S32-M441 v1.2. Magnitude-only derivatives cover 250–1000 Hz. | CC BY 4.0. [Authors, source, license and changes](meshrir_s32/ATTRIBUTION.txt) | Relative robot coordinates and source indices only. No operator identities, serial numbers, photos or raw audio. |
 
 FEM held-out entries use `synthetic-heldout-1` and
 `synthetic-heldout-2` seat IDs. The generator applies the same indexed
@@ -110,14 +158,18 @@ Before committing a real measurement:
 3. Use opaque scenario and directory identifiers.
 4. Record the source family, rights classification, and privacy result here.
 5. For measured-generalization evidence, add two or more separately acquired
-   held-out positions per scored channel, assign each an explicit unique seat
-   identity, set `evidence_class` to `independent_real_measurement`, and set
-   `gate_mode` to `enforce`. A single-position capture may remain report-only.
+   held-out positions per scored channel and assign each a unique seat
+   identity. Set `evidence_class` to `independent_real_measurement`.
+   Report-only cases can document real positions and an adverse result.
+   Set `gate_mode` to `enforce` for a qualified release gate with a reference
+   baseline. A single-position capture can remain report-only.
    Deterministic perturbations and generated positions must use their
    corresponding evidence classes and cannot stand in for measured seats.
    `measured_stereo_fidelia` currently has no held-out rows and remains
    report-only.
-6. Run the PR corpus twice and confirm byte-identical JSON output.
+6. Run the selected case twice. Check the executable DSP digest, per-position
+   replay curves and scorecard for agreement. Verify each run's native JSON
+   against its own digest. Run metadata can differ between repetitions.
 
 The unused ../measured/5_1_kef/*.mdat capture is not in the acoustic corpus.
 The privacy-safe converter can recover its seven channel labels and numeric

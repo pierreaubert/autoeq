@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added `optimizer.finalization.protected_preset_scoring` (default `false`, omitted from serialized form while off).
+
+- Added `DspIdentityVersion` for persisted DSP hash receipts. New producers use `CURRENT`. Unversioned archives use version 1 and unknown version numbers fail decoding.
+- Playback summaries identify training checks by input and position. A stereo assessment at one position reports both routes and their individual results.
+- Measured IR declarations support distinct sessions, seats and repeated takes per physical output. A primary take selects the displayed response when several are available. Legacy declarations remain readable.
+
 ## 0.5.18
 
 - `FilterVetoVerdict` carries an explicit `LoudnessBasis`

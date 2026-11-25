@@ -242,6 +242,7 @@ fn to_pareto_filters(pool: &[Candidate], three_objective: bool) -> Vec<ParetoFil
             score_loss: three_objective.then_some(candidate.boost),
             num_filters: candidate.count,
             converged: true,
+            physical: None,
         })
         .collect()
 }

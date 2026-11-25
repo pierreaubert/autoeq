@@ -6129,6 +6129,10 @@
           "format": "double",
           "type": "number"
         },
+        "protected_preset_scoring": {
+          "description": "Opt-in fitting-time preset-switch scoring.\n\nWhen enabled, accepted candidates are re-ranked as complete preset\nswitches against the frozen structural incumbent at fixed source\nlevel on the fitting seats (protected, aligned graphs), ordered by\nworst protected seat. A candidate that does not beat the incumbent\nunder that fixed-level comparison is not delivered. Disabled by\ndefault; the configured-reference ranking is unchanged while off.",
+          "type": "boolean"
+        },
         "subwoofer_limiter": {
           "default": false,
           "description": "Protect summed physical sub outputs with a runtime limiter instead of static cuts.\nRequires native playback to preserve the limiter and matching output delays.",
@@ -7480,11 +7484,36 @@
           "description": "IR file path, resolved against the configuration directory.\nCSV with a `time_ms,amplitude` header.",
           "type": "string"
         },
+        "repeat_id": {
+          "description": "Repeat identity within a session and seat.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_primary": {
+          "description": "Select this take for the single-take acoustic report.",
+          "type": "boolean"
+        },
         "sample_rate_hz": {
           "description": "Declared IR sample rate in Hz. When present it is verified against\nthe file's time grid; a mismatch fails ingestion fail-closed.",
           "format": "double",
           "type": [
             "number",
+            "null"
+          ]
+        },
+        "seat_id": {
+          "description": "Seat identity for a named capture.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "description": "Session identity for a named capture.",
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -10111,6 +10140,13 @@
           },
           "type": "array"
         },
+        "objective_units": {
+          "description": "Per-objective units of the validated objective values, in\nobjective order. Empty for legacy reports that never recorded\nthem; a non-flat scalar keeps its true meaning here instead of\nbeing silently read as dB.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "rule": {
           "description": "Selection rule, such as `normalized_compromise`.",
           "type": "string"
@@ -10150,6 +10186,17 @@
           "format": "uint",
           "minimum": 0,
           "type": "integer"
+        },
+        "sensitivity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SelectionSensitivity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Runner-up margin and weight-flip radius, when probed."
         },
         "weights": {
           "description": "Objective weights used by the selection rule.",
@@ -10774,13 +10821,13 @@
           ]
         },
         "training_seats_improved": {
-          "description": "Training seats whose uncertainty-adjusted improvement clears zero.",
+          "description": "Training input/position checks whose uncertainty-adjusted improvement clears zero.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "training_seats_total": {
-          "description": "Training seats evaluated.",
+          "description": "Training input/position checks evaluated. Position indices are local to each input.",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -12574,6 +12621,42 @@
       },
       "required": [
         "ids"
+      ],
+      "type": "object"
+    },
+    "SelectionSensitivity": {
+      "description": "How close the selection was, and how easily reasonable weight or\nmeasurement changes would reverse it. Recorded so an installer can\nsee a near-tie instead of treating the winner as robust.",
+      "properties": {
+        "margin": {
+          "description": "Runner-up selection distance minus winner distance (>= 0).",
+          "format": "double",
+          "type": "number"
+        },
+        "runner_up_candidate_index": {
+          "description": "Index into the candidate list of the runner-up under the rule.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runner_up_source_index": {
+          "description": "Original submitted-front index of the runner-up.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weight_flip_radius": {
+          "description": "Smallest relative per-objective weight perturbation, among the\nprobed axis directions, that flips the winner. `None` when no\nprobed perturbation up to the stated ceiling flipped it.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "runner_up_candidate_index",
+        "runner_up_source_index",
+        "margin"
       ],
       "type": "object"
     },

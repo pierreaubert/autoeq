@@ -599,6 +599,69 @@ window.openEqTab = function (evt, panelId) {
     evt.currentTarget.classList.add("active");
 };
 
+// Inspect the current plotted samples without duplicating them in the payload.
+function addFieldDataInspector(wrap, graph) {
+    const measured = graph.section.field_measurement;
+    if (!measured?.source_id || !measured.seat_id) return;
+    const location = measured.source_id + " · " + measured.seat_id;
+    const details = document.createElement("details");
+    details.className = "field-data-inspector";
+    const summary = document.createElement("summary");
+    summary.textContent = "Inspect plotted values for " + location;
+    const label = document.createElement("label");
+    label.textContent = "Frequency (Hz) ";
+    const frequency = document.createElement("input");
+    frequency.type = "range";
+    frequency.min = "0";
+    frequency.step = "1";
+    frequency.setAttribute("aria-label", "Frequency in hertz for " + location);
+    const value = document.createElement("output");
+    value.setAttribute("aria-live", "polite");
+    label.append(frequency, value);
+    const table = document.createElement("table");
+    const caption = document.createElement("caption");
+    caption.textContent = "Values in the displayed figure (" + (graph.section.figure.y?.label || "value") + ")";
+    table.appendChild(caption);
+    const body = document.createElement("tbody");
+    table.appendChild(body);
+    details.append(summary, label, table);
+    wrap.appendChild(details);
+    let frequencies = [];
+    function update() {
+        const x = frequencies[Number(frequency.value) || 0];
+        value.textContent = x === undefined ? " No samples" : " " + String(x) + " Hz";
+        frequency.setAttribute("aria-valuetext", x === undefined ? "No samples" : String(x) + " hertz");
+        body.replaceChildren();
+        for (const series of graph.section.figure.series) {
+            const row = document.createElement("tr");
+            const name = document.createElement("th");
+            name.scope = "row";
+            name.textContent = series.name;
+            const cell = document.createElement("td");
+            const index = series.x.indexOf(x);
+            const y = index < 0 ? null : series.y[index];
+            cell.textContent = series.visible === false ? "Hidden" :
+                (typeof y === "number" && Number.isFinite(y) ? String(y) : "No value");
+            row.append(name, cell);
+            body.appendChild(row);
+        }
+    }
+    function refresh() {
+        if (!details.open) return;
+        const previous = frequencies[Number(frequency.value) || 0];
+        frequencies = [...new Set(graph.section.figure.series.flatMap(series => series.x.filter(Number.isFinite)))].sort((a, b) => a - b);
+        frequency.max = String(Math.max(0, frequencies.length - 1));
+        frequency.disabled = frequencies.length === 0;
+        const index = frequencies.indexOf(previous);
+        frequency.value = String(index < 0 ? 0 : index);
+        update();
+    }
+    details.addEventListener("toggle", refresh);
+    frequency.addEventListener("focus", refresh);
+    frequency.addEventListener("input", update);
+    graph.refreshFieldInspector = refresh;
+}
+
 function appendSection(host, sec, i) {
     if (sec.kind === "html") {
         const div = document.createElement("div");
@@ -711,6 +774,7 @@ function appendSection(host, sec, i) {
         panEnabled: Boolean(sec.grid?.surface),
         geomZoom: 1,
     };
+    if (sec.kind === "figure") addFieldDataInspector(wrap, graph);
     // Sankey and bar cards have no data viewport: +/− Zoom magnifies the
     // whole card instead, and the (viewport-only) Move toggle is hidden.
     const viewportZoom = ["figure", "grid"].includes(sec.kind);
@@ -743,6 +807,7 @@ function appendSection(host, sec, i) {
                 series.visible = graph.section.figure.series[index].visible;
             });
             graph.section = section;
+            graph.refreshFieldInspector?.();
             renderOne(graph);
         });
     }
@@ -1268,6 +1333,7 @@ function wireLegendClicks() {
                     wasm2d.toggle_series(c.id, g.series);
                     if (["figure", "grid"].includes(c.section.kind) && c.section.figure.series[g.series]) {
                         c.section.figure.series[g.series].visible = !c.section.figure.series[g.series].visible;
+                        c.refreshFieldInspector?.();
                     }
                     return;
                 }

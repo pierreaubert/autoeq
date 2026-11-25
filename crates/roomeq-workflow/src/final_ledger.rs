@@ -298,6 +298,45 @@ pub use roomeq_model::decision_ledger::{
     GraphIdentity, canonical_graph_identity, canonical_value_identity,
 };
 
+/// Bind acceptance decisions to the native preset after assets and metadata are finalized.
+///
+/// # Errors
+/// Returns an error for missing required metadata or an invalid decision ledger.
+pub fn finalize_native_output(
+    output: &mut DspGraph,
+    provisional: &[DecisionRecord],
+    events: &ReconciliationEvents,
+    effective_config: Option<&roomeq_model::RoomConfig>,
+) -> anyhow::Result<()> {
+    if let Some(config) = effective_config {
+        let metadata = output
+            .metadata
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("RoomEQ output is missing optimization metadata"))?;
+        metadata.effective_config = Some(Box::new(config.clone()));
+    }
+    let requested = output
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.effective_config.as_ref())
+        .map(|config| config.optimizer.processing_mode.clone());
+    if let Some(report) = output
+        .metadata
+        .as_mut()
+        .and_then(|metadata| metadata.correction_acceptance.as_mut())
+        && let Some(realized) = report.realized_processing
+    {
+        report.processing_fallback = roomeq_model::report_contracts::processing_fallback_reason(
+            requested.as_ref(),
+            &realized,
+        );
+    }
+    finalize_output_ledger(output, provisional, events).map_err(|reason| {
+        anyhow::anyhow!("final decision ledger refused delivered output: {reason}")
+    })?;
+    Ok(())
+}
+
 /// Reconcile provisional records against the delivered output and attach
 /// the finalized ledger.
 ///

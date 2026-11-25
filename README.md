@@ -26,7 +26,7 @@ AutoEQ and RoomEQ are CLIs for computing corrections that make the speakers or h
 | Listening area | Single or multiple measurements, weighted/minimax/variance strategies, continuous listening-area priors, modal-basis optimization, and distance/directivity-weighted RIR prototypes |
 | Correction | Parametric IIR, FIR, mixed/hybrid phase, warped IIR, decomposed correction, frequency-dependent windowing, and TV² smoothness control |
 | Time and phase | Driver alignment, sub/main phase alignment, polarity and delay search, all-pass optimization, group-delay correction, and phase-confidence safety gates |
-| Perceptual quality | EPA loudness/sharpness/roughness scoring, audibility deadbands, role-aware targets, inter-channel timbre matching, and height-channel alignment |
+| Perceptual diagnostics | Spectral EPA objective, experimental loudness/sharpness/roughness estimates, audibility deadbands, role-aware targets, inter-channel timbre matching, and height-channel alignment. [Metric definitions](docs/PERCEPTUAL_METRIC_STATUS.md) |
 | Home cinema | Role-aware bass management, crossover optimization, physical sub routing, headroom simulation, and topology-aware reporting |
 | Safety | Measurement-grid validation, bounded filters, null and headroom protection, do-no-harm acceptance gates, and structured applied/skipped/degraded/failed outcomes |
 | Export | SotF DSP graphs, CamillaDSP, Equalizer APO, PipeWire, Roon, REW Generic EQ, normalized biquad coefficients, Wavelet, EasyEffects, convolution WAV sidecars, and explicit rejection when a target format cannot preserve the routing graph |
@@ -52,14 +52,12 @@ single aggregate score.
   field-by-field reference and complete system examples
 - [RoomEQ output DSP-chain guide](docs/ROOMEQ_OUTPUT_FORMAT.md) — filters,
   per-driver chains, routing, curves, metadata, and export examples
-- [Focused configuration examples](crates/roomeq-cli/schemas/INPUT_FORMAT.md) — timbre
-  matching, height alignment, and RIR prototypes
+- [Stereo and 2.1 quick start](examples/roomeq/README.md) with generated inputs and a portable download
 - [RoomEQ input schema](crates/roomeq-cli/schemas/input_schema.json) — complete
   machine-readable configuration contract
 - [RoomEQ output schema](crates/roomeq-cli/schemas/output_schema.json) — generated filters,
   routing, reports, and metadata contract
-- [RIR prototype configuration](crates/roomeq-cli/schemas/INPUT_FORMAT.md#multi-measurement-rir-prototype)
-  — distance/directivity weighting fields and validation rules
+- [RIR prototype configuration](crates/roomeq-model/src/rir_prototype_config.rs) for distance and directivity weighting
 
 ## Research and references
 
@@ -150,22 +148,26 @@ See the [AutoEQ Manual](docs/AUTOEQ_MANUAL.md) for usage, parameters, algorithm 
 
 ## RoomEQ CLI
 
-The `roomeq` binary runs the complete RoomEQ pipeline from a versioned JSON
-configuration and writes a structured result suitable for reporting, export,
-or direct application by SotF:
+Use your REW measurements to set up your mains and sub, then check the result with another sweep.
+Try the [downloadable stereo and 2.1 examples](examples/roomeq.zip) first. Unzip the session and
+open `results.html` in a browser to see what the 2.1 preset did at the modelled position. The
+same page shows a separate measured-room example where keeping the starting subwoofer pair
+protected the worst position. With CamillaDSP and Python installed, run `python3 check_playback.py`
+in the extracted directory to see which outputs the preset feeds. From a source checkout, run the stereo example directly.
 
 ```bash
 cargo run -p roomeq-cli --release --bin roomeq -- \
-  --config path/to/room.json \
-  --output path/to/result.json
+  --config examples/roomeq/stereo.json \
+  --output target/stereo-dsp.json
 ```
 
-Use `--export-format rew` for a single-channel Room EQ Wizard Generic EQ text
-file or `--export-format coefficients` for canonical normalized biquad
-coefficients. Both exports fail closed if the source DSP graph contains stages
-or routing that the target artifact cannot represent.
+Use `--export-format rew` for a single-channel reference sheet. Enter its filters
+manually in Room EQ Wizard’s Generic equaliser and save them from REW as a
+`.req` file. Use `--export-format coefficients` for normalized biquad coefficients.
+Both exports report incompatible stages or routing before writing the preset.
 
-Start with the [input-format examples](crates/roomeq-cli/schemas/INPUT_FORMAT.md), then use
+Follow the [quick start](examples/roomeq/README.md) to inspect the result and reopen the exported graph.
+For your own measurements, use the [input configuration guide](docs/ROOMEQ_INPUT_FORMAT.md),
 the [input schema](crates/roomeq-cli/schemas/input_schema.json) and
 [output schema](crates/roomeq-cli/schemas/output_schema.json) as the complete contracts.
 
@@ -183,8 +185,8 @@ From a source checkout, install the shipping commands with the locked dependenci
 ```bash
 just report-dist
 just report-dist-gpui
-cargo install --path crates/autoeq-cli --bin autoeq --bin autoeq-download-speakers
-cargo install --path crates/roomeq-cli --bin roomeq --bin convert-recording
+cargo install --locked --path crates/autoeq-cli --bin autoeq --bin autoeq-download-speakers
+cargo install --locked --path crates/roomeq-cli --bin roomeq --bin convert-recording
 ```
 
 Terminal and report-shell packages use `publish = false`; install the commands

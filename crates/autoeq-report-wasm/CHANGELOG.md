@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show calibrated baseline and candidate sweeps, per-seat target error, repeatability and worst protected seat for a bound commissioning report. Changed session files produce a repair action.
+- The HTML plot exposes the selected source, seat, frequency and measured values through a keyboard-operated table.
+
 ## 0.5.2
 
 - IR group delay validates the time axis before the FFT: steps must

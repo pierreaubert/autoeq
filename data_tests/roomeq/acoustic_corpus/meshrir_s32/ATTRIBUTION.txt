@@ -1,0 +1,13 @@
+MeshRIR S32-M441, version 1.2, by Shoichi Koyama, Tomoya Nishida,
+Keisuke Kimura, Takumi Abe, Natsuki Ueno, and Jesper Brunnström.
+Dataset: https://doi.org/10.5281/zenodo.10852693
+Authors' project and citation: https://www.sh01.org/MeshRIR/
+License: Creative Commons Attribution 4.0 International,
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: source index 2 and five specified microphone positions were extracted.
+Each 32768-sample impulse was transformed with a 48000 Hz real FFT. Only
+magnitude bins from 250 through 1000 Hz were retained, in dB relative to the
+same unscaled FFT magnitude of 1. No phase or per-position normalization was
+retained. The CSVs are derivatives and are not acoustic SPL measurements.
+The source-member SHA-256 checksums and coordinates are in derivatives.json.

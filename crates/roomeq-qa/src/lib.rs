@@ -5,7 +5,6 @@ use roomeq_model::{
     CorrectionDecision, QaSeedDistribution, QaSeedOutcome, RoomConfig, RoomOptimizerEvidence,
     StageOutcome, StageStatus,
 };
-use std::collections::HashMap;
 use std::path::Path;
 
 pub mod acoustic;
@@ -495,40 +494,6 @@ pub(crate) fn optimize_room_single_seed(
         .map_err(|error| anyhow::anyhow!(error.to_string()))
 }
 
-pub(crate) fn optimize_room_with_validation(
-    config: &RoomConfig,
-    sample_rate: f64,
-    output_dir: Option<&Path>,
-    validation_measurements: HashMap<String, Vec<roomeq_model::Curve>>,
-) -> anyhow::Result<RoomOptimizationResult> {
-    let (selected_seed, scores) = select_median_seed(config, sample_rate, |seeded| {
-        let scratch = tempfile::tempdir()?;
-        roomeq_workflow::RoomPipeline::new(roomeq_workflow::RoomPipelineRequest {
-            config: seeded,
-            sample_rate,
-            output_dir: Some(scratch.path()),
-            probe_arrival_overrides: None,
-        })
-        .with_validation_measurements(validation_measurements.clone())
-        .run(None)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
-    })?;
-    let mut selected = config.clone();
-    selected.optimizer.seed = Some(selected_seed);
-    let result = roomeq_workflow::RoomPipeline::new(roomeq_workflow::RoomPipelineRequest {
-        config: &selected,
-        sample_rate,
-        output_dir,
-        probe_arrival_overrides: None,
-    })
-    .with_validation_measurements(validation_measurements)
-    .run(None)
-    .map_err(|error| anyhow::anyhow!(error.to_string()));
-    finish_selected_seed(config, selected_seed, &scores, result, |record| {
-        append_seed_record_at_rate(record, sample_rate)
-    })
-}
-
 /// QA evidence directory for test artifact retention (test builds only).
 ///
 /// Tests that retain JSON evidence for the QA harness write through this
@@ -549,6 +514,7 @@ mod psycho_fast;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
 
     fn seed_fixture(post_score: f64) -> RoomOptimizationResult {
         RoomOptimizationResult {

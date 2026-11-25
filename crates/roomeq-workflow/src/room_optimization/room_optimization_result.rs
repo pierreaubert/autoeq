@@ -1,3 +1,4 @@
+use roomeq_engine::room_result::ChannelOptimizationResult;
 use roomeq_model::{AutoeqError, Result};
 use roomeq_model::{ChannelDspChain, RoomConfig};
 use std::collections::BTreeSet;
@@ -637,25 +638,14 @@ pub(super) fn apply_final_correction_safety_gate(
         }
     }
 
-    if score_basis_changed {
-        let count = result.channel_results.len().max(1) as f64;
-        result.combined_pre_score = result
-            .channel_results
-            .values()
-            .map(|channel| channel.pre_score)
-            .sum::<f64>()
-            / count;
-        result.metadata.pre_score = result.combined_pre_score;
-    }
     if !reverted.is_empty() || score_basis_changed {
-        let count = result.channel_results.len().max(1) as f64;
-        result.combined_post_score = result
-            .channel_results
-            .values()
-            .map(|channel| channel.post_score)
-            .sum::<f64>()
-            / count;
-        result.metadata.post_score = result.combined_post_score;
+        let (pre, post) = mean_channel_scores(&result.channel_results);
+        if score_basis_changed {
+            result.combined_pre_score = pre;
+            result.metadata.pre_score = pre;
+        }
+        result.combined_post_score = post;
+        result.metadata.post_score = post;
     }
     let had_acceptance_report = accepted_report.is_some();
     if let Some(mut report) = accepted_report {
@@ -1670,14 +1660,25 @@ pub(super) fn revert_all_correction_stages(
 }
 
 fn refresh_combined_scores(result: &mut RoomOptimizationResult) {
-    let count = result.channel_results.len().max(1) as f64;
-    result.combined_post_score = result
-        .channel_results
-        .values()
-        .map(|channel| channel.post_score)
-        .sum::<f64>()
-        / count;
+    let (_, post) = mean_channel_scores(&result.channel_results);
+    result.combined_post_score = post;
     result.metadata.post_score = result.combined_post_score;
+}
+
+/// Seed ranking compares these means directly. Add channels in a fixed order.
+pub(crate) fn mean_channel_scores<'a>(
+    channels: impl IntoIterator<Item = (&'a String, &'a ChannelOptimizationResult)>,
+) -> (f64, f64) {
+    let mut channels: Vec<_> = channels.into_iter().collect();
+    channels.sort_unstable_by_key(|(name, _)| *name);
+    let count = channels.len().max(1) as f64;
+    let mut pre = 0.0;
+    let mut post = 0.0;
+    for (_, channel) in channels {
+        pre += channel.pre_score;
+        post += channel.post_score;
+    }
+    (pre / count, post / count)
 }
 
 pub(super) fn runtime_temporal_quality_evidence(
@@ -3103,6 +3104,31 @@ mod tests {
     use roomeq_engine::quality::CorrectionDecision;
     use roomeq_model::{CtcConfig, RoomConfig, SystemConfig, SystemModel};
     use std::collections::HashMap;
+
+    #[test]
+    fn six_channel_score_is_identical_for_opposite_accumulation_orders() {
+        let names = ["C", "L", "R", "SL", "SR", "Sub1"];
+        let values = [3.8_f64, 4.7, 5.3, 6.9, 7.1, 12.6];
+        let forward = values.iter().sum::<f64>() / values.len() as f64;
+        let reverse = values.iter().rev().sum::<f64>() / values.len() as f64;
+        assert_ne!(forward.to_bits(), reverse.to_bits());
+
+        let template = single_channel_room_result("L")
+            .channel_results
+            .remove("L")
+            .unwrap();
+        let mut channels = Vec::new();
+        for (i, name) in names.into_iter().enumerate() {
+            let mut channel = template.clone();
+            channel.name = name.to_owned();
+            channel.pre_score = values[i];
+            channel.post_score = values[values.len() - 1 - i];
+            channels.push(channel);
+        }
+        let entries = channels.iter().map(|ch| (&ch.name, ch));
+        assert_eq!(mean_channel_scores(entries.clone()), (forward, reverse));
+        assert_eq!(mean_channel_scores(entries.rev()), (forward, reverse));
+    }
 
     #[test]
     fn sole_physical_target_keeps_absolute_plane_through_final_safety_gate() {

@@ -59,5 +59,8 @@ def produce(request):
     result = subprocess.run(command, input=serialized_request,
                             text=True, capture_output=True, check=False, timeout=120)
     if result.returncode:
-        raise RuntimeError("Shared AutoEQ report producer failed: " + result.stderr.strip())
+        code = result.returncode
+        status = f"signal {-code}" if code < 0 else f"exit status {code}"
+        message = f"Shared AutoEQ report producer failed ({Path(command[0]).name}, {status})."
+        raise RuntimeError("\n".join(filter(None, [message, result.stderr.strip()])))
     return result.stdout

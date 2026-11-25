@@ -120,7 +120,8 @@ pub fn home_cinema_joint(subs: usize, seats: usize) -> RoomConfig {
             min_freq: 20.0,
             max_freq: 200.0,
             num_filters: 0,
-            max_iter: 20,
+            // The four-parameter DBA search needs 33 evaluations to finish its first generation.
+            max_iter: 40,
             population: 10,
             algorithm: "autoeq:de".into(),
             seed: Some(7),

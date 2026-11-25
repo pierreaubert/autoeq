@@ -127,6 +127,7 @@ fn engine_adapter_reports_infeasible_despite_converged_backend() {
             score_loss: None,
             num_filters: 2,
             converged: true,
+            physical: None,
         },
         ParetoFilter {
             params: vec![500.0_f64.log10(), 1.0, 0.0],
@@ -134,6 +135,7 @@ fn engine_adapter_reports_infeasible_despite_converged_backend() {
             score_loss: None,
             num_filters: 1,
             converged: true,
+            physical: None,
         },
     ];
     let feasibility = check_pareto_feasibility(&front, &data, &ConstraintSpec::unconstrained())

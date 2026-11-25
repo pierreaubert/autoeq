@@ -5,7 +5,6 @@ version = "0.5.6"
 edition = "2024"
 description = "Wolfram Engine cross-validation for AutoEQ / RoomEQ (oracles, goldens, comparison tests)"
 license = "GPL-3.0-or-later"
-homepage = "https://github.com/pierreaubert/autoeq"
 repository = "https://github.com/pierreaubert/autoeq"
 keywords = ["qa", "validation", "audio", "wolfram", "dsp"]
 categories = ["science", "development-tools::testing"]
@@ -29,6 +28,10 @@ bench = false
 # target. The case -> target/module mapping lives in
 # validation-manifest.toml and is enforced by qa_contract plus
 # scripts/run_crate_test_matrix.py.
+
+[[test]]
+name = "device_profile_consistency"
+path = "tests/device_profile_consistency.rs"
 
 [[test]]
 name = "oracle_core"

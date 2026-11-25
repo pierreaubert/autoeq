@@ -401,6 +401,7 @@ pub fn evidence_envelope_for_record(
             snr_db: uncertainty.snr_db,
             coherence,
             spread: None,
+            common_bias: None,
             timing_uncertainty_s: None,
             reasons: vec!["loader-declared usable range".into()],
             references: vec![record.id.clone()],

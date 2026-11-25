@@ -1,0 +1,17 @@
+{
+  "id": "conversion_overwrites_native_graph",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::default_json_exports_have_names_distinct_from_the_native_graph"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/export_format.rs",
+    "find": "return native_path.with_extension(qualified);",
+    "replace": "return native_path.with_extension(extension);",
+    "expected_failure": "the default conversion destination must preserve the native graph"
+  }
+}

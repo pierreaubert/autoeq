@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reverse the mode guard and require explicit missing-FIR reporting to fail."""
+"""Skip the mixed-phase branch and require missing-FIR acceptance to fail."""
 from pathlib import Path
 import sys
 

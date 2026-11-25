@@ -11,6 +11,14 @@ use tempfile::{Builder, NamedTempFile, TempDir};
 /// Deterministic RoomEQ convolution-sidecar naming and reservation helpers.
 pub mod roomeq;
 
+/// Separately permissioned derivative bundles with per-comparison digest invalidation.
+pub mod derivative;
+pub use derivative::{
+    ComparisonDependency, DERIVATIVE_MANIFEST_NAME, DERIVATIVE_MANIFEST_VERSION,
+    DerivativeManifest, DerivativeMember, DerivativeVerification, verify_derivative_bundle,
+    write_derivative_bundle,
+};
+
 /// Abstraction over artifact persistence (directories, JSON exports, FIR WAVs,
 /// reports, sidecars, etc.).
 pub trait ArtifactStore: Send + Sync {

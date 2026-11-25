@@ -192,6 +192,21 @@ pub fn export_dsp_chain_with_convolution_sidecars(
     sample_rate: f64,
     source_dir: &Path,
 ) -> anyhow::Result<()> {
+    let resources = load_convolution_resources(graph, source_dir)?;
+    export_dsp_chain_with_resources(graph, format, path, sample_rate, &resources)
+}
+
+/// Publish an external preset from the supplied immutable filter bytes.
+///
+/// # Errors
+/// Returns an error if rendering, resource validation, or package publication fails.
+pub fn export_dsp_chain_with_resources(
+    graph: &DspGraph,
+    format: ExportFormat,
+    path: &Path,
+    sample_rate: f64,
+    resources: &[ConvolutionResource],
+) -> anyhow::Result<()> {
     let file_name = path
         .file_name()
         .context("external export path must include a file name")?;
@@ -209,14 +224,7 @@ pub fn export_dsp_chain_with_convolution_sidecars(
             )
         })?;
     let staged_path = staging.path().join(file_name);
-    export_dsp_chain_with_convolution_sidecars_to_staging(
-        graph,
-        format,
-        &staged_path,
-        sample_rate,
-        source_dir,
-        path,
-    )?;
+    stage_export_with_resources(graph, format, &staged_path, sample_rate, resources, path)?;
     publish_staged_export_package_with(&staged_path, path, || Ok(()))
 }
 
@@ -236,6 +244,25 @@ pub fn export_dsp_chain_with_convolution_sidecars_to_staging(
     source_dir: &Path,
     destination_path: &Path,
 ) -> anyhow::Result<()> {
+    let resources = load_convolution_resources(graph, source_dir)?;
+    stage_export_with_resources(
+        graph,
+        format,
+        staging_path,
+        sample_rate,
+        &resources,
+        destination_path,
+    )
+}
+
+fn stage_export_with_resources(
+    graph: &DspGraph,
+    format: ExportFormat,
+    staging_path: &Path,
+    sample_rate: f64,
+    resources: &[ConvolutionResource],
+    destination_path: &Path,
+) -> anyhow::Result<()> {
     let destination_dir = staging_path.parent().unwrap_or_else(|| Path::new("."));
     let naming_dir = destination_path.parent().unwrap_or_else(|| Path::new("."));
     let main_file_name = destination_path
@@ -246,15 +273,14 @@ pub fn export_dsp_chain_with_convolution_sidecars_to_staging(
         staging_path.file_name() == Some(main_file_name.as_os_str()),
         "staged and destination export paths must use the same file name"
     );
-    let resources = load_convolution_resources(graph, source_dir)?;
     let occupied_names = occupied_member_names(naming_dir)?;
-    let reusable_names = reusable_member_names(naming_dir, &resources, &occupied_names)?;
+    let reusable_names = reusable_member_names(naming_dir, resources, &occupied_names)?;
     let package = build_export_package(
         graph,
         format,
         &main_file_name,
         sample_rate,
-        &resources,
+        resources,
         &occupied_names,
         &reusable_names,
     )?;
@@ -524,9 +550,20 @@ pub fn package_convolution_sidecars(
     Ok(graph)
 }
 
-fn load_convolution_resources(
+/// Read the graph's referenced FIR files once from a known source directory.
+///
+/// # Errors
+/// Rejects missing, invalid, oversized, or changing resources.
+pub fn load_convolution_resources(
     graph: &DspGraph,
     source_dir: &Path,
+) -> anyhow::Result<Vec<ConvolutionResource>> {
+    load_convolution_resources_with(graph, |reference| source_dir.join(reference))
+}
+
+pub(crate) fn load_convolution_resources_with(
+    graph: &DspGraph,
+    resolve: impl Fn(&Path) -> PathBuf,
 ) -> anyhow::Result<Vec<ConvolutionResource>> {
     const MAX_RESOURCE_BYTES: u64 = 256 * 1024 * 1024;
     const MAX_RESOURCE_SET_BYTES: u64 = 512 * 1024 * 1024;
@@ -534,12 +571,7 @@ fn load_convolution_resources(
     let mut resources = Vec::new();
     let mut total_bytes = 0_u64;
     for reference in checked_convolution_resource_references(graph)? {
-        let path = Path::new(&reference);
-        let path = if path.is_absolute() {
-            path.to_path_buf()
-        } else {
-            source_dir.join(path)
-        };
+        let path = resolve(Path::new(&reference));
         let metadata = std::fs::symlink_metadata(&path).with_context(|| {
             format!(
                 "convolution resource '{}' was not found at '{}'",
@@ -581,6 +613,7 @@ fn load_convolution_resources(
             bytes: Arc::from(bytes),
         });
     }
+    roomeq_export::validate_final_convolution_identity(graph, &resources)?;
     Ok(resources)
 }
 
@@ -748,7 +781,7 @@ struct ExternalExportJournalMember {
     installed_by_transaction: bool,
 }
 
-fn external_export_journal_path(native_output_path: &Path) -> anyhow::Result<PathBuf> {
+pub(crate) fn external_export_journal_path(native_output_path: &Path) -> anyhow::Result<PathBuf> {
     let name = native_output_path
         .file_name()
         .context("native output path must include a file name")?;

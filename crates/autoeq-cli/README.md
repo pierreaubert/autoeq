@@ -1,6 +1,9 @@
 # autoeq-cli
 
-Command-line adapters for user-facing AutoEQ operations.
+Use `autoeq` to fit an individual speaker or headphone curve. Use `roomeq` when
+you need to route mains and a subwoofer or compare multiple listening seats.
+The downloadable stereo and 2.1 examples include the measurements and commands.
+[RoomEQ quick start](../../examples/roomeq/README.md)
 
 ## Ownership
 

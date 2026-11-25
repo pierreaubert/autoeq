@@ -56,12 +56,12 @@ class Element {
         toggle: (name, on) => { this.className = (this.className || '').split(' ').filter(c => c && c !== name).concat(on ? [name] : []).join(' '); },
     }; }
 }
-const wiring = slice('function appendSection(', 'function setFreqPreset(')
+const wiring = slice('function addFieldDataInspector(', 'function setFreqPreset(')
     + slice('function isVisible(', 'function wireGraphPan(');
 const canvases = [];
 const ui = {
     document: {createElement: tag => new Element(tag)},
-    structuredClone, canvases,
+    structuredClone, canvases, wasm2d: {},
     wireGraphPan: () => {}, renderOne: () => {},
     smoothedSection: s => s, setFreqPreset: () => {}, setDbSpan: () => {},
     syncSurfaceControls: () => {},

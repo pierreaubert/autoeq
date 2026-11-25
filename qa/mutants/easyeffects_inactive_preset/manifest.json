@@ -1,0 +1,17 @@
+{
+  "id": "easyeffects_inactive_preset",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/make/formats.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::make::tool_contract_easyeffects_json_has_mirrored_stereo_preset"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/easyeffects.rs",
+    "find": "\"plugins_order\": [\"equalizer#0\"],",
+    "replace": "",
+    "expected_failure": "EasyEffects must activate the exported equalizer"
+  }
+}

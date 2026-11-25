@@ -13,6 +13,7 @@ mod representative;
 pub mod resources;
 mod run_control;
 mod schroeder;
+mod search_checkpoint;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -26,3 +27,7 @@ pub use run_control::{
     EqOptimizerStageRecord,
 };
 pub use schroeder::{SchroederOptimizationResult, optimize_with_schroeder_split_detailed};
+pub use search_checkpoint::{
+    BindingConstraint, SearchCheckpoint, WouldStopPolicy, WouldStopReport, candidate_fingerprint,
+    replay_would_stop,
+};

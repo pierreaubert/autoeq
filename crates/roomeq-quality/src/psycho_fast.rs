@@ -266,6 +266,7 @@ fn binding() -> ChainStimulusBinding {
         sample_rate_hz: 48_000.0,
         calibration_id: "cal-1".to_string(),
         processing_state: "final-delivered".to_string(),
+        stimulus_protocol: None,
     }
 }
 

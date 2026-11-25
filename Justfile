@@ -144,7 +144,7 @@ test-pr base="main":
 # CLI binaries, built and run with the shared `qa` artifact set.
 [group('test')]
 test-cli:
-	python3 scripts/run_with_report_producer.py --profile qa --cargo "{{cargo}}" -- {{cargo}} nextest run --cargo-profile qa --profile qa -p autoeq-cli -p roomeq-cli --test autoeq_golden_tests --test autoeq_integration_test --test broadband_matching_test --test multi_measurement_test --test roomeq_integration_test --test roomeq_capture_verification --test product_renderer_capabilities --no-tests fail
+	python3 scripts/run_with_report_producer.py --profile qa --cargo "{{cargo}}" -- {{cargo}} nextest run --cargo-profile qa --profile qa -p autoeq-cli -p roomeq-cli --test autoeq_golden_tests --test autoeq_integration_test --test broadband_matching_test --test multi_measurement_test --test roomeq_integration_test --test roomeq_capture_verification --test export_advice --test product_renderer_capabilities --no-tests fail
 
 # Each optimizer internally forks rayon evaluators over all
 # cores, so the effective thread count is num_cpus × num_cpus. On small-

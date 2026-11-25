@@ -55,7 +55,7 @@ pub(super) fn write_camilladsp_filters_for_plugins(
                 writeln!(out, "  {name}:")?;
                 writeln!(out, "    type: Gain")?;
                 writeln!(out, "    parameters:")?;
-                writeln!(out, "      gain: {gain_db:.2}")?;
+                writeln!(out, "      gain: {gain_db}")?;
                 if inverted {
                     writeln!(out, "      inverted: true")?;
                 }
@@ -119,14 +119,15 @@ pub(super) fn write_camilladsp_filters_for_plugins(
                     writeln!(out, "    type: Biquad")?;
                     writeln!(out, "    parameters:")?;
                     writeln!(out, "      type: {}", camilladsp_filter_type(ft))?;
-                    writeln!(out, "      freq: {freq:.1}")?;
-                    writeln!(out, "      q: {q:.4}")?;
-                    match ft {
-                        "lowpass" | "highpass" | "highpassvariableq" | "notch" | "bandpass"
-                        | "allpass" => {}
-                        _ => {
-                            writeln!(out, "      gain: {gain:.2}")?;
-                        }
+                    writeln!(out, "      freq: {freq}")?;
+                    if matches!(ft, "lowshelf" | "highshelf") {
+                        // CamillaDSP's 12 dB slope is the native shelf's S = 1.
+                        writeln!(out, "      slope: 12")?;
+                    } else {
+                        writeln!(out, "      q: {q}")?;
+                    }
+                    if matches!(ft, "peak" | "lowshelf" | "highshelf") {
+                        writeln!(out, "      gain: {gain}")?;
                     }
                     names.push(name);
                     eq_idx += 1;

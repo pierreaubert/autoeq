@@ -64,6 +64,66 @@ fn biquad_json_roundtrip_rejects_bad_shapes() {
 }
 
 #[test]
+fn normalized_biquad_refuses_nonfinite_rendered_values() {
+    use crate::{ExportFormat, query_export_capability_at_sample_rate, render_dsp_graph};
+
+    let format = ExportFormat::BiquadCoefficients;
+    let rate = 48_000.0;
+    for (stage, parameters, count, diagnostic) in [
+        (
+            "eq",
+            json!({"filters": [{"filter_type": "peak", "freq": 750,
+            "q": 1e-310, "db_gain": -6.25}]}),
+            1,
+            "section 0",
+        ),
+        (
+            "eq",
+            json!({"filters": [{"filter_type": "peakmatched", "freq": 750,
+            "q": 1.6, "db_gain": 4000}]}),
+            1,
+            "section 0",
+        ),
+        ("gain", json!({"gain_db": 1e308}), 2, "gain_db"),
+        ("delay", json!({"delay_ms": 1e308}), 2, "delay_ms"),
+    ] {
+        let mut graph = make_test_output();
+        graph.channels.get_mut("left").unwrap().plugins = vec![
+            PluginConfigWrapper {
+                plugin_type: stage.to_owned(),
+                parameters,
+            };
+            count
+        ];
+        let error = render_dsp_graph(&graph, format, rate)
+            .expect_err("unrepresentable coefficient preset was returned as playable");
+        assert!(error.to_string().contains(diagnostic), "{error}");
+        let capability = query_export_capability_at_sample_rate(&graph, format, rate);
+        assert!(!capability.supported && !capability.ready_to_export);
+    }
+}
+
+#[test]
+fn biquad_roundtrip_refuses_bass_routes_stored_in_metadata() {
+    let mut graph = super::make::make_routed_bass_output();
+    graph.global_plugins.clear();
+    crate::render_dsp_graph(&graph, crate::ExportFormat::CamillaDsp, 48_000.0)
+        .expect("CamillaDSP can render this metadata-routed fixture");
+    let format = crate::ExportFormat::BiquadCoefficients;
+    let export_error = crate::render_dsp_graph(&graph, format, 48_000.0).unwrap_err();
+    let verification_error = verify_biquad_json_roundtrip(&graph, 48_000.0, 1e-12)
+        .expect_err("round trip verified a serial projection of routed bass");
+    assert!(
+        export_error.to_string().contains("routed"),
+        "{export_error}"
+    );
+    assert!(
+        verification_error.to_string().contains("routed"),
+        "{verification_error}"
+    );
+}
+
+#[test]
 fn convolution_wav_roundtrip_is_sample_exact() {
     let mut graph = make_test_output();
     graph

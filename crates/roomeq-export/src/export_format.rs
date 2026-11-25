@@ -1,7 +1,7 @@
 use super::conformance::{
     validate_camilladsp_input, validate_pipewire_input, validate_serial_external_input,
 };
-use roomeq_model::DspGraph;
+use roomeq_model::{DspGraph, RoomConfig};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -141,7 +141,7 @@ pub enum ExportFormat {
     /// EasyEffects JSON preset
     #[serde(rename = "easyeffects")]
     EasyEffects,
-    /// Wavelet GraphicEQ text format
+    /// Relative magnitude profile for Wavelet's normalizing AutoEq importer.
     #[serde(rename = "wavelet")]
     Wavelet,
     /// PipeWire filter-chain SPA-JSON configuration
@@ -156,6 +156,172 @@ pub enum ExportFormat {
     /// Raw normalized biquad coefficients with channel/order metadata
     #[serde(rename = "coefficients")]
     BiquadCoefficients,
+}
+
+/// Strongest independent observation recorded for a format, weakest first.
+///
+/// A compatibility result says whether RoomEQ can render a graph; this
+/// says how the rendered artifact was actually checked. Levels are
+/// ordered so "strongest" is comparable, and a missing runner stays a
+/// visible low level instead of silently inheriting a stronger claim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObservationLevel {
+    /// Only the renderer's own syntax/shape checks ran.
+    SyntaxOnly,
+    /// Serialized values were compared with an independent calculation.
+    SerializedValues,
+    /// A portable parser or typed reference reproduced the artifact.
+    TypedReference,
+    /// The stock consumer application played the artifact and its
+    /// output was recorded.
+    StockReceiverPlayback,
+    /// Decoded PCM from the real backend was compared sample-wise
+    /// against independently specified expectations.
+    PcmPlayback,
+}
+
+/// Strongest observation on record for one format, with its exact scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct FormatObservation {
+    pub format: ExportFormat,
+    pub level: ObservationLevel,
+    /// Qualified scope actually observed (versions, rates, layouts) and
+    /// the named gap that remains, when one is known.
+    pub scope: &'static str,
+    /// Lane or script that produced the observation.
+    pub runner: &'static str,
+}
+
+/// The strongest-observation table for every external format.
+///
+/// Update a row only when its lane actually ran at the stronger level;
+/// the compatibility page should publish this table verbatim so a
+/// missing runner leaves a visible gap.
+pub fn format_observations() -> Vec<FormatObservation> {
+    vec![
+        FormatObservation {
+            format: ExportFormat::CamillaDsp,
+            level: ObservationLevel::PcmPlayback,
+            scope: "CamillaDSP 4.1.3, routed/serial PCM contracts at 44.1/48/96 kHz",
+            runner: "scripts/run_camilladsp_backend_contracts.py",
+        },
+        FormatObservation {
+            format: ExportFormat::PipeWire,
+            level: ObservationLevel::PcmPlayback,
+            scope: "PipeWire 1.0.5 and 1.4.2 daemon playback, six supported layouts; mixed speaker/AUX refused",
+            runner: "scripts/run-pipewire-export-tests.sh",
+        },
+        FormatObservation {
+            format: ExportFormat::EqualizerApo,
+            level: ObservationLevel::StockReceiverPlayback,
+            scope: "Stock Equalizer APO 1.4.2 under Wine at 44.1/48/96 kHz; native Windows endpoint still pending",
+            runner: "scripts/run-equalizer-apo-wine.sh",
+        },
+        FormatObservation {
+            format: ExportFormat::EasyEffects,
+            level: ObservationLevel::StockReceiverPlayback,
+            scope: "EasyEffects 7.1.6 stock playback at 48 kHz; fractional delay refused with a CamillaDSP alternative",
+            runner: "scripts/check_easyeffects_playback.py",
+        },
+        FormatObservation {
+            format: ExportFormat::Rew,
+            level: ObservationLevel::TypedReference,
+            scope: "REW 5.40 beta 132 typed filter impulses at 44.1/48/96 kHz plus saved-settings GUI reopen",
+            runner: "scripts/check_rew_filter_sheets.py",
+        },
+        FormatObservation {
+            format: ExportFormat::BiquadCoefficients,
+            level: ObservationLevel::TypedReference,
+            scope: "Independent state-variable receiver over serialized coefficients at 44.1/48/96 kHz",
+            runner: "scripts/check_biquad_stereo.py",
+        },
+        FormatObservation {
+            format: ExportFormat::Wavelet,
+            level: ObservationLevel::SerializedValues,
+            scope: "127-band serialized values vs independent calculation; stock Android import/playback still pending",
+            runner: "scripts/check_wavelet_profiles.py",
+        },
+        FormatObservation {
+            format: ExportFormat::RoonDsp,
+            level: ObservationLevel::SyntaxOnly,
+            scope: "Portable renderer/parser checks only; private-zone application run still pending",
+            runner: "scripts/roon-qa/run-app-qa.sh (manual)",
+        },
+    ]
+}
+
+/// Strongest observation recorded for `format`.
+pub fn strongest_observation(format: ExportFormat) -> FormatObservation {
+    format_observations()
+        .into_iter()
+        .find(|observation| observation.format == format)
+        .expect("every external format has an observation row")
+}
+
+/// Configuration-level observations; final graph checks decide exportability.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportConfigAdviceCode {
+    /// The backend can represent standard bass-management routing.
+    RoutedBassManagement,
+    /// The backend cannot represent routed bass-management graphs.
+    RoutedBassManagementUnsupported,
+    /// Configured protection may install a limiter unsupported by the backend.
+    MandatoryRuntimeLimiter,
+    /// Wavelet normalizes the profile before playback.
+    NormalizedMagnitudeProfile,
+    /// The realized stages, rate, and resources require a final check.
+    FinalGraphRequired,
+}
+
+/// A structured configuration-level export observation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ExportConfigAdvice {
+    /// The observation to present in the calling application.
+    pub code: ExportConfigAdviceCode,
+}
+
+/// Describe known target capabilities before optimization.
+///
+/// This advisory does not validate the configuration or approve an export.
+/// Finalization may produce different stages or no routed sub outputs. Check
+/// the actual graph, operating rate, and resources before delivery.
+pub fn query_config_export_advice(
+    config: &RoomConfig,
+    format: ExportFormat,
+) -> Vec<ExportConfigAdvice> {
+    let mut advice = Vec::new();
+    let has_subs = config
+        .system
+        .as_ref()
+        .and_then(|s| s.subwoofers.as_ref())
+        .is_some_and(|subs| !subs.outputs.is_empty());
+    if has_subs {
+        let code = if matches!(
+            format,
+            ExportFormat::CamillaDsp | ExportFormat::PipeWire | ExportFormat::EqualizerApo
+        ) {
+            ExportConfigAdviceCode::RoutedBassManagement
+        } else {
+            ExportConfigAdviceCode::RoutedBassManagementUnsupported
+        };
+        advice.push(ExportConfigAdvice { code });
+    }
+    if config.optimizer.finalization.subwoofer_limiter {
+        advice.push(ExportConfigAdvice {
+            code: ExportConfigAdviceCode::MandatoryRuntimeLimiter,
+        });
+    }
+    if format == ExportFormat::Wavelet {
+        advice.push(ExportConfigAdvice {
+            code: ExportConfigAdviceCode::NormalizedMagnitudeProfile,
+        });
+    }
+    advice.push(ExportConfigAdvice {
+        code: ExportConfigAdviceCode::FinalGraphRequired,
+    });
+    advice
 }
 
 /// Stable reason codes explaining why one backend cannot render a graph.
@@ -406,13 +572,43 @@ impl ExportFormat {
         match self {
             ExportFormat::CamillaDsp => "room_eq_cdsp.yaml",
             ExportFormat::EqualizerApo => "room_eq.txt",
-            ExportFormat::EasyEffects => "room_eq.json",
-            ExportFormat::Wavelet => "room_eq.txt",
+            ExportFormat::EasyEffects => "room_eq.easyeffects.json",
+            ExportFormat::Wavelet => "room_eq.wavelet.txt",
             ExportFormat::PipeWire => "room_eq.conf",
-            ExportFormat::RoonDsp => "room_eq.json",
+            ExportFormat::RoonDsp => "room_eq.roon.json",
             ExportFormat::Rew => "room_eq_rew.txt",
             ExportFormat::BiquadCoefficients => "room_eq_biquads.json",
         }
+    }
+
+    /// Choose a filename that preserves the native graph and its other exports.
+    pub fn default_conversion_path(&self, native_path: &Path) -> PathBuf {
+        let extension = self.default_extension();
+        let needs_target_name = matches!(
+            self,
+            Self::Wavelet
+                | Self::Rew
+                | Self::EasyEffects
+                | Self::RoonDsp
+                | Self::BiquadCoefficients
+        );
+        let would_replace_native = native_path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(std::ffi::OsStr::new(extension)));
+        if needs_target_name || would_replace_native {
+            let qualified = match self {
+                Self::EasyEffects => "easyeffects.json",
+                Self::RoonDsp => "roon.json",
+                Self::BiquadCoefficients => "biquads.json",
+                Self::CamillaDsp => "cdsp.yaml",
+                Self::EqualizerApo => "apo.txt",
+                Self::Wavelet => "wavelet.txt",
+                Self::Rew => "rew.txt",
+                Self::PipeWire => "pipewire.conf",
+            };
+            return native_path.with_extension(qualified);
+        }
+        native_path.with_extension(extension)
     }
 
     pub fn default_export_path(&self, output_path: &Path) -> PathBuf {
@@ -424,7 +620,7 @@ impl ExportFormat {
             return path;
         }
 
-        output_path.with_extension(self.default_extension())
+        self.default_conversion_path(output_path)
     }
 }
 

@@ -9,6 +9,7 @@ use std::{
 
 use autoeq_report_wasm::{
     draw::{DrawMeta, PlotGeometry},
+    field_verification::FieldRetakeRequest,
     grid::DEFAULT_SURFACE_ROTATION,
     report_document::{
         ARRIVAL_PLOT_NOTE, DiagnosticBlock, EPA_CAPTION, EPA_COLUMNS, EPA_TITLE, EpaDelta,
@@ -47,13 +48,26 @@ pub struct ReportView {
     open_stages: HashSet<(usize, usize, usize)>,
     open_diagnostics: HashSet<ChartKey>,
     flow_scope: usize,
+    retake_requests: Vec<FieldRetakeRequest>,
 }
+
+/// Action selected in the field report; neither variant starts recording.
+#[derive(Debug, Clone)]
+pub struct FieldRetakeEvent {
+    /// Verified source, seat, rig and preset identities.
+    pub request: FieldRetakeRequest,
+    /// True to register an acquisition, false to use an existing registry.
+    pub register: bool,
+}
+
+impl gpui::EventEmitter<FieldRetakeEvent> for ReportView {}
 
 /// Report data prepared for a native window without touching GPUI state.
 pub struct NativeReport {
     document: Arc<ReportDocument>,
     sections: Vec<DisplaySection>,
     dashboards: Vec<String>,
+    retake_requests: Vec<FieldRetakeRequest>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -80,7 +94,7 @@ enum Content {
     Filters,
     Chart(Arc<Section>),
     Diagnostics(Vec<Option<Arc<Section>>>),
-    BrowserContent,
+    Browser,
 }
 
 fn is_chart(kind: Option<&str>) -> bool {
@@ -88,6 +102,12 @@ fn is_chart(kind: Option<&str>) -> bool {
 }
 
 impl NativeReport {
+    /// Attach validated protected-seat retake actions to this report.
+    #[must_use]
+    pub fn with_retake_requests(mut self, requests: Vec<FieldRetakeRequest>) -> Self {
+        self.retake_requests = requests;
+        self
+    }
     /// Prepares the document's charts and dashboard navigation.
     pub fn new(document: Arc<ReportDocument>) -> Self {
         let mut dashboards = Vec::<String>::new();
@@ -129,9 +149,7 @@ impl NativeReport {
                         section.bucket(),
                         section.subhead(),
                         section.tab(),
-                        charts
-                            .map(Content::Diagnostics)
-                            .unwrap_or(Content::BrowserContent),
+                        charts.map(Content::Diagnostics).unwrap_or(Content::Browser),
                     )
                 }
                 ReportSection::Filters(section) => (
@@ -151,9 +169,9 @@ impl NativeReport {
                     let content = if is_chart(value["kind"].as_str()) {
                         serde_json::from_value(value.clone())
                             .map(|section| Content::Chart(Arc::new(section)))
-                            .unwrap_or(Content::BrowserContent)
+                            .unwrap_or(Content::Browser)
                     } else {
-                        Content::BrowserContent
+                        Content::Browser
                     };
                     (
                         value["bucket"].as_str(),
@@ -183,6 +201,7 @@ impl NativeReport {
             document,
             sections,
             dashboards,
+            retake_requests: Vec::new(),
         }
     }
 
@@ -205,7 +224,7 @@ impl NativeReport {
             && self
                 .sections
                 .iter()
-                .all(|section| !matches!(section.content, Content::BrowserContent))
+                .all(|section| !matches!(section.content, Content::Browser))
     }
 
     /// Returns the source document for standalone export.
@@ -226,6 +245,7 @@ impl ReportView {
             document,
             sections,
             dashboards,
+            retake_requests,
         } = report;
         let dashboard = sections
             .iter()
@@ -255,6 +275,7 @@ impl ReportView {
             open_stages: HashSet::new(),
             open_diagnostics: HashSet::new(),
             flow_scope: 0,
+            retake_requests,
         }
     }
 
@@ -713,11 +734,13 @@ enum ChartDrag {
     },
 }
 
+type ChartGeometry = Rc<RefCell<Option<(Bounds<Pixels>, DrawMeta)>>>;
+
 struct ChartView {
     original: Arc<Section>,
     section: Arc<Section>,
     bars: Arc<Vec<bool>>,
-    geometry: Rc<RefCell<Option<(Bounds<Pixels>, DrawMeta)>>>,
+    geometry: ChartGeometry,
     drag: Option<ChartDrag>,
     move_mode: bool,
     smoothing: ViewerSmoothing,
@@ -1442,6 +1465,59 @@ impl Render for ReportView {
             .flex()
             .flex_col()
             .gap_3();
+        if !self.retake_requests.is_empty() {
+            let mut retakes = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child("Review a protected-seat retake");
+            for (index, request) in self.retake_requests.iter().cloned().enumerate() {
+                let label = format!(
+                    "{} · {} · {:?} — {}",
+                    request.source_id, request.seat_id, request.role, request.reason
+                );
+                let register_request = request.clone();
+                retakes = retakes.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(
+                            button(
+                                cx,
+                                format!("report-retake-{index}"),
+                                format!("Use registry · {label}"),
+                                false,
+                            )
+                            .on_click(cx.listener(
+                                move |_, _: &ClickEvent, _, cx| {
+                                    cx.emit(FieldRetakeEvent {
+                                        request: request.clone(),
+                                        register: false,
+                                    })
+                                },
+                            )),
+                        )
+                        .child(
+                            button(
+                                cx,
+                                format!("report-register-retake-{index}"),
+                                format!("Register acquisition · {label}"),
+                                false,
+                            )
+                            .on_click(cx.listener(
+                                move |_, _: &ClickEvent, _, cx| {
+                                    cx.emit(FieldRetakeEvent {
+                                        request: register_request.clone(),
+                                        register: true,
+                                    })
+                                },
+                            )),
+                        ),
+                );
+            }
+            contents = contents.child(retakes);
+        }
         let mut flow_scopes = Vec::new();
         for section in &self.sections {
             if section.dashboard == self.dashboard
@@ -1463,7 +1539,7 @@ impl Render for ReportView {
             if section.dashboard != self.dashboard {
                 continue;
             }
-            if matches!(section.content, Content::BrowserContent) {
+            if matches!(section.content, Content::Browser) {
                 omitted = true;
                 continue;
             }
@@ -1815,7 +1891,7 @@ impl Render for ReportView {
                         ))
                         .into_any_element()
                 }
-                Content::BrowserContent => continue,
+                Content::Browser => continue,
             };
             contents = contents.child(div().flex_none().child(element));
         }

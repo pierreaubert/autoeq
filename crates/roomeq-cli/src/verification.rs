@@ -16,9 +16,11 @@
 use anyhow::{Context, Result, anyhow, bail};
 use std::path::{Path, PathBuf};
 
+pub mod convert_ir;
 pub mod ir;
 pub mod ir_views;
 mod prediction;
+pub mod session;
 
 /// Capture source vocabulary for CLI display.
 ///
@@ -354,8 +356,19 @@ pub fn write_verification_report(
     outcome: Option<roomeq_model::RoomEqOutcome>,
     detail: Option<String>,
 ) -> Result<PathBuf> {
+    write_report(
+        destination,
+        &verification_summary(manifest, outcome, detail),
+    )
+}
+
+fn verification_summary(
+    manifest: &ValidatedManifest,
+    outcome: Option<roomeq_model::RoomEqOutcome>,
+    detail: Option<String>,
+) -> VerificationReport {
     let status = verification_status_for_outcome(outcome).to_string();
-    let report = VerificationReport {
+    VerificationReport {
         coverage_plan_sha256: None,
         comparisons: Vec::new(),
         exit_code: exit_code_for_verification_status(&status),
@@ -363,8 +376,7 @@ pub fn write_verification_report(
         graph_id: manifest.graph_id.clone(),
         verified_captures: manifest.entries.len(),
         detail,
-    };
-    write_report(destination, &report)
+    }
 }
 
 fn write_report(destination: &Path, report: &VerificationReport) -> Result<PathBuf> {
@@ -450,9 +462,26 @@ fn sha256_bytes_hex(bytes: &[u8]) -> String {
 
 /// SHA-256 hex of a file's bytes (stimulus and resource identities).
 pub fn sha256_file_hex(path: &Path) -> Result<String> {
-    let bytes =
-        std::fs::read(path).with_context(|| format!("Cannot read file for hashing: {path:?}"))?;
-    Ok(sha256_bytes_hex(&bytes))
+    use sha2::Digest;
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)
+        .with_context(|| format!("Cannot read file for hashing: {path:?}"))?;
+    let mut hash = sha2::Sha256::new();
+    let mut buffer = [0_u8; 16384];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .with_context(|| format!("Cannot read file for hashing: {path:?}"))?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&buffer[..count]);
+    }
+    Ok(hash
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 /// Operator inputs for verification-bundle generation.
@@ -494,6 +523,16 @@ pub fn generate_verification_bundle(
     dsp_output: &roomeq_model::DspGraph,
     request: &BundleRequest,
     source_dir: &Path,
+    dest_dir: &Path,
+) -> Result<PathBuf> {
+    let resources = roomeq_workflow::export::load_convolution_resources(dsp_output, source_dir)?;
+    generate_verification_bundle_with_resources(dsp_output, request, &resources, dest_dir)
+}
+
+pub(crate) fn generate_verification_bundle_with_resources(
+    dsp_output: &roomeq_model::DspGraph,
+    request: &BundleRequest,
+    captured: &[roomeq_export::ConvolutionResource],
     dest_dir: &Path,
 ) -> Result<PathBuf> {
     if request.baseline_graph.trim().is_empty() {
@@ -543,45 +582,18 @@ pub fn generate_verification_bundle(
         canonical_json: String::new(),
         fingerprint: request.baseline_graph.clone(),
     };
-    let mut resources = Vec::new();
+    let resources = captured
+        .iter()
+        .map(|resource| {
+            Ok(roomeq_workflow::verification::BundleResource {
+                resource_id: resource.reference.clone(),
+                taps: decode_wav_frames(&resource.bytes, &resource.reference)?,
+                content_hash: resource.sha256(),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
     for channel in &sources {
         let chain = dsp_output.channels.get(channel).expect("channel listed");
-        for plugin in chain.plugins.iter().chain(
-            chain
-                .drivers
-                .iter()
-                .flatten()
-                .flat_map(|driver| driver.plugins.iter()),
-        ) {
-            if plugin.plugin_type == "convolution" {
-                let ir_file = plugin
-                    .parameters
-                    .get("ir_file")
-                    .and_then(|value| value.as_str())
-                    .ok_or_else(|| {
-                        anyhow!(
-                            "Channel '{channel}' convolution plugin has no ir_file; cannot bundle its resource"
-                        )
-                    })?;
-                let raw = PathBuf::from(ir_file);
-                let resolved = if raw.is_absolute() {
-                    raw
-                } else {
-                    source_dir.join(&raw)
-                };
-                let bytes = std::fs::read(&resolved).with_context(|| {
-                    format!(
-                        "Verification bundle needs convolution resource '{ir_file}' for channel '{channel}': cannot read {resolved:?}"
-                    )
-                })?;
-                let taps = decode_wav_frames(&bytes, ir_file)?;
-                resources.push(roomeq_workflow::verification::BundleResource {
-                    resource_id: ir_file.to_string(),
-                    taps,
-                    content_hash: sha256_bytes_hex(&bytes),
-                });
-            }
-        }
         if request.prediction_manifest.is_none()
             && let Some(drivers) = chain.drivers.as_ref()
             && drivers
@@ -594,11 +606,10 @@ pub fn generate_verification_bundle(
             );
         }
     }
-    resources.sort_by(|left, right| left.resource_id.cmp(&right.resource_id));
     let prediction = request
         .prediction_manifest
         .as_ref()
-        .map(|manifest| prediction::generate(dsp_output, request, manifest, source_dir))
+        .map(|manifest| prediction::generate(dsp_output, request, manifest, captured))
         .transpose()?;
     if let Some((plans, _)) = &prediction {
         sources = plans
@@ -637,13 +648,11 @@ pub fn generate_verification_bundle(
     }
     let json = serde_json::to_vec_pretty(&document)?;
     use std::io::Write;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .with_context(|| format!("Verification bundle destination must be new: {path:?}"))?;
+    let mut file = tempfile::NamedTempFile::new_in(dest_dir)?;
     file.write_all(&json)
         .with_context(|| format!("Failed to write verification bundle to {path:?}"))?;
+    file.persist_noclobber(&path)
+        .with_context(|| format!("Verification bundle destination must be new: {path:?}"))?;
     Ok(path)
 }
 
@@ -717,6 +726,11 @@ pub struct VerifyRequest {
 /// Rejects malformed or incompatible inputs and report paths that overwrite
 /// captures, the manifest, or the plan. The binary maps errors to exit code 2.
 pub fn verify_operator_captures(request: &VerifyRequest) -> Result<(PathBuf, i32)> {
+    let report = evaluate_operator_captures(request)?;
+    Ok((write_report(&request.report, &report)?, report.exit_code))
+}
+
+fn evaluate_operator_captures(request: &VerifyRequest) -> Result<VerificationReport> {
     refuse_raw_take_overwrite(&request.manifest, &request.report)
         .context("Verification report must not replace its capture manifest")?;
     if let Some(plan) = &request.coverage_plan {
@@ -838,8 +852,7 @@ pub fn verify_operator_captures(request: &VerifyRequest) -> Result<(PathBuf, i32
             }
             let mut report = ir::compare_capture_set(&bundle, &manifest, &plans)?;
             report.coverage_plan_sha256 = Some(sha256_bytes_hex(raw.as_bytes()));
-            let exit_code = report.exit_code;
-            return Ok((write_report(&request.report, &report)?, exit_code));
+            return Ok(report);
         }
     } else {
         for entry in &manifest.entries {
@@ -864,11 +877,10 @@ pub fn verify_operator_captures(request: &VerifyRequest) -> Result<(PathBuf, i32
     detail.push(String::from(
         "prediction comparison outstanding: validated captures are not a playback pass",
     ));
-    let written =
-        write_verification_report(&request.report, &manifest, None, Some(detail.join("; ")))?;
-    Ok((
-        written,
-        exit_code_for_verification_status("insufficient_evidence"),
+    Ok(verification_summary(
+        &manifest,
+        None,
+        Some(detail.join("; ")),
     ))
 }
 

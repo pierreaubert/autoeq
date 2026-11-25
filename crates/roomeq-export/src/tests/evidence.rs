@@ -10,6 +10,7 @@ use super::super::roundtrip::{
     encode_mono_f32_wav, verify_biquad_json_roundtrip, verify_convolution_wav_roundtrip,
 };
 use super::super::{ExportFormat, build_export_package, export_readiness, render_dsp_graph};
+use super::camilladsp_section_gains;
 use super::make::{add_convolution, make_routed_bass_output, make_test_output, resource, test_wav};
 use roomeq_model::PluginConfigWrapper;
 use serde_json::json;
@@ -38,9 +39,14 @@ fn hybrid_graph() -> (
     (graph, vec![current])
 }
 
-/// PEQ sections re-parsed from rendered CamillaDSP YAML, in document order:
-/// (filter type, frequency Hz, Q, optional gain dB).
-fn parse_camilladsp_peq_sections(yaml: &str) -> Vec<(String, f64, f64, Option<f64>)> {
+struct CamillaPeq {
+    kind: String,
+    frequency: f64,
+    q: Option<f64>,
+    gain: Option<f64>,
+}
+
+fn parse_camilladsp_peq_sections(yaml: &str) -> Vec<CamillaPeq> {
     let lines: Vec<&str> = yaml.lines().collect();
     let mut sections = Vec::new();
     let mut index = 0;
@@ -57,29 +63,30 @@ fn parse_camilladsp_peq_sections(yaml: &str) -> Vec<(String, f64, f64, Option<f6
             );
             let filter_type = body[1].strip_prefix("type: ").unwrap().to_string();
             let freq: f64 = body[2].strip_prefix("freq: ").unwrap().parse().unwrap();
-            let q: f64 = body[3].strip_prefix("q: ").unwrap().parse().unwrap();
+            let q = if matches!(filter_type.as_str(), "Lowshelf" | "Highshelf") {
+                let slope: f64 = body[3]
+                    .strip_prefix("slope: ")
+                    .expect("CamillaDSP fixed shelf slope")
+                    .parse()
+                    .unwrap();
+                assert_eq!(slope, 12.0);
+                None
+            } else {
+                Some(body[3].strip_prefix("q: ").unwrap().parse().unwrap())
+            };
             let gain = body[4]
                 .strip_prefix("gain: ")
                 .map(|text| text.parse().unwrap());
-            sections.push((filter_type, freq, q, gain));
+            sections.push(CamillaPeq {
+                kind: filter_type,
+                frequency: freq,
+                q,
+                gain,
+            });
         }
         index += 1;
     }
     sections
-}
-
-/// Mixer `gain:` values in dB inside one YAML section starting at `marker`.
-fn parse_mixer_gains(yaml: &str, marker: &str, end: &str) -> Vec<f64> {
-    let start = yaml.find(marker).unwrap();
-    let stop = yaml[start..]
-        .find(end)
-        .map(|offset| start + offset)
-        .unwrap_or(yaml.len());
-    yaml[start..stop]
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("gain: "))
-        .map(|text| text.parse().unwrap())
-        .collect()
 }
 
 #[test]
@@ -169,27 +176,17 @@ fn export_roundtrip_evidence_bound_iir_fir_hybrid() {
             canonical.len(),
             "PEQ section count changed at {rate}"
         );
-        for (index, ((filter_type, freq, q, gain), expected)) in
-            parsed.iter().zip(canonical.iter()).enumerate()
-        {
-            // Renderer spelling ("Peaking") versus canonical name ("peak")
-            // is a documented convention, not a DSP change.
+        for (index, (section, expected)) in parsed.iter().zip(canonical.iter()).enumerate() {
             let spelled = super::super::misc::camilladsp_filter_type(&expected.filter_type);
-            assert_eq!(filter_type, spelled, "section {index} type changed");
-            assert!(
-                (freq - expected.freq).abs() <= 0.06,
-                "section {index} freq moved ({freq} vs {})",
-                expected.freq
+            assert_eq!(section.kind, spelled, "section {index} type changed");
+            assert_eq!(
+                section.frequency, expected.freq,
+                "section {index} frequency"
             );
-            assert!((q - expected.q).abs() <= 1e-4, "section {index} Q moved");
-            if expected.filter_type != "lowshelf" {
-                // All non-shelf sections in this fixture carry gain.
-                let gain = gain.unwrap();
-                assert!(
-                    (gain - expected.gain_db).abs() <= 0.006,
-                    "section {index} gain moved"
-                );
+            if let Some(q) = section.q {
+                assert_eq!(q, expected.q, "section {index} Q");
             }
+            assert_eq!(section.gain, Some(expected.gain_db), "section {index} gain");
         }
     }
 
@@ -218,20 +215,23 @@ fn export_roundtrip_evidence_bound_iir_fir_hybrid() {
     let parsed = parse_camilladsp_peq_sections(&yaml);
     let center = parsed
         .iter()
-        .find(|(filter_type, freq, _, _)| {
-            filter_type == "Peaking" && (*freq - 1000.0).abs() <= 0.06
-        })
+        .find(|section| section.kind == "Peaking" && section.frequency == 1000.0)
         .expect("1 kHz peak section must survive export");
     let filter_type = super::super::misc::parse_biquad_filter_type("peak").unwrap();
     let canonical = math_audio_iir_fir::Biquad::new(filter_type, 1000.0, rate, 1.5, 3.0);
-    let realized =
-        math_audio_iir_fir::Biquad::new(filter_type, center.1, rate, center.2, center.3.unwrap());
+    let realized = math_audio_iir_fir::Biquad::new(
+        filter_type,
+        center.frequency,
+        rate,
+        center.q.unwrap(),
+        center.gain.unwrap(),
+    );
     let expected_db = canonical.log_result(1000.0);
     assert!(
         (expected_db - 3.0).abs() < 0.01,
         "analytic anchor moved: {expected_db}"
     );
-    let parsed_db = realized.log_result(center.1);
+    let parsed_db = realized.log_result(center.frequency);
     assert!(
         (parsed_db - expected_db).abs() < 0.01,
         "parsed section disagrees: {parsed_db} vs {expected_db}"
@@ -280,7 +280,7 @@ fn export_shared_bass_and_lfe_conventions_preserved() {
     let yaml = render_dsp_graph(&graph, ExportFormat::CamillaDsp, rate).unwrap();
 
     // Route gains are applied exactly once, in the expand mixer.
-    let expand = parse_mixer_gains(&yaml, "  roomeq_route_matrix:", "  roomeq_route_sum:");
+    let expand = camilladsp_section_gains(&yaml, "  roomeq_route_matrix:");
     assert_eq!(
         expand.len(),
         5,
@@ -597,12 +597,11 @@ fn export_mutation_control_gain_changes_conformance() {
     let rate = 48_000.0;
     let base = make_test_output();
     let base_yaml = render_dsp_graph(&base, ExportFormat::CamillaDsp, rate).unwrap();
-    assert!(
-        base_yaml.contains("gain: -2.50"),
-        "baseline gain line missing"
-    );
+    let left_gain = |yaml: &str| camilladsp_section_gains(yaml, "  left_gain:");
+    assert_eq!(left_gain(&base_yaml), [-2.5]);
 
     let mut mutant = base.clone();
+    let programmed_db = 20.0 * 0.25_f64.log10();
     mutant
         .channels
         .get_mut("left")
@@ -611,26 +610,23 @@ fn export_mutation_control_gain_changes_conformance() {
         .iter_mut()
         .find(|plugin| plugin.plugin_type == "gain")
         .unwrap()
-        .parameters["gain_db"] = json!(-1.5);
+        .parameters["gain_db"] = json!(programmed_db);
     let mutant_yaml = render_dsp_graph(&mutant, ExportFormat::CamillaDsp, rate).unwrap();
     assert_ne!(
         mutant_yaml, base_yaml,
         "gain mutation went undetected in YAML"
     );
-    assert!(
-        mutant_yaml.contains("gain: -1.50"),
-        "mutated gain line missing"
-    );
-    assert!(
-        !mutant_yaml.contains("gain: -2.50"),
-        "stale baseline gain leaked into mutant"
+    assert_eq!(
+        left_gain(&mutant_yaml),
+        [programmed_db],
+        "CamillaDSP output trim precision"
     );
 
     // Cross-check, not self-comparison: the mutant artifact fails the
     // original graph's expectation.
     let artifact = render_dsp_graph(&mutant, ExportFormat::BiquadCoefficients, rate).unwrap();
     let document: serde_json::Value = serde_json::from_str(&artifact).unwrap();
-    let expected = super::super::extract::extract_gain_db(&base.channels["left"].plugins);
+    let expected = super::super::extract::extract_gain_db(&base.channels["left"].plugins).unwrap();
     let rendered = document["channels"]
         .as_array()
         .unwrap()
@@ -718,7 +714,11 @@ fn export_mutation_control_route_gain_detected_in_mixer() {
     }
     let rate = 48_000.0;
     let base_yaml = render_dsp_graph(&graph, ExportFormat::CamillaDsp, rate).unwrap();
-    let base_gains = parse_mixer_gains(&base_yaml, "  roomeq_route_matrix:", "  roomeq_route_sum:");
+    let base_gains = camilladsp_section_gains(&base_yaml, "  roomeq_route_matrix:");
+    assert_eq!(
+        base_gains[1], -6.020_599_913,
+        "CamillaDSP route gain precision"
+    );
     let base_sum: f64 = [1, 3]
         .iter()
         .map(|index| 10.0_f64.powf(base_gains[*index] / 20.0))
@@ -747,11 +747,7 @@ fn export_mutation_control_route_gain_detected_in_mixer() {
         mutant_yaml, base_yaml,
         "route gain mutation went undetected in YAML"
     );
-    let mutant_gains = parse_mixer_gains(
-        &mutant_yaml,
-        "  roomeq_route_matrix:",
-        "  roomeq_route_sum:",
-    );
+    let mutant_gains = camilladsp_section_gains(&mutant_yaml, "  roomeq_route_matrix:");
     let mutant_sum: f64 = [1, 3]
         .iter()
         .map(|index| 10.0_f64.powf(mutant_gains[*index] / 20.0))
@@ -809,5 +805,37 @@ fn export_mutation_control_resource_replacement_rejected() {
     assert!(
         !error.is_empty(),
         "tampered resources must fail the convolution round trip"
+    );
+}
+
+#[test]
+fn observation_table_covers_every_format_once_with_visible_gaps() {
+    use crate::{ObservationLevel, format_observations, strongest_observation};
+    let rows = format_observations();
+    assert_eq!(rows.len(), 8, "one row per external format");
+    let formats: BTreeSet<String> = rows.iter().map(|row| format!("{:?}", row.format)).collect();
+    assert_eq!(formats.len(), 8);
+    for row in &rows {
+        assert!(!row.scope.is_empty() && !row.runner.is_empty(), "{row:?}");
+        assert_eq!(strongest_observation(row.format), *row);
+    }
+    // PCM-playback formats outrank serialized-value-only formats, and the
+    // known gaps stay visible instead of inheriting a stronger claim.
+    assert!(
+        strongest_observation(ExportFormat::CamillaDsp).level
+            > ObservationLevel::StockReceiverPlayback
+    );
+    assert_eq!(
+        strongest_observation(ExportFormat::Wavelet).level,
+        ObservationLevel::SerializedValues
+    );
+    assert!(
+        strongest_observation(ExportFormat::Wavelet)
+            .scope
+            .contains("pending")
+    );
+    assert_eq!(
+        strongest_observation(ExportFormat::RoonDsp).level,
+        ObservationLevel::SyntaxOnly
     );
 }

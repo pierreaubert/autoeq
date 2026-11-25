@@ -90,6 +90,24 @@ pub struct ParetoCandidateEvidence {
     pub scalar_loss: Option<f64>,
 }
 
+/// How close the selection was, and how easily reasonable weight or
+/// measurement changes would reverse it. Recorded so an installer can
+/// see a near-tie instead of treating the winner as robust.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SelectionSensitivity {
+    /// Index into the candidate list of the runner-up under the rule.
+    pub runner_up_candidate_index: usize,
+    /// Original submitted-front index of the runner-up.
+    pub runner_up_source_index: usize,
+    /// Runner-up selection distance minus winner distance (>= 0).
+    pub margin: f64,
+    /// Smallest relative per-objective weight perturbation, among the
+    /// probed axis directions, that flips the winner. `None` when no
+    /// probed perturbation up to the stated ceiling flipped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_flip_radius: Option<f64>,
+}
+
 /// Policy and winner identity for one validated Pareto front.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ParetoSelectionEvidence {
@@ -114,6 +132,15 @@ pub struct ParetoSelectionEvidence {
     /// Scalar-best loss, when computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scalar_best_loss: Option<f64>,
+    /// Per-objective units of the validated objective values, in
+    /// objective order. Empty for legacy reports that never recorded
+    /// them; a non-flat scalar keeps its true meaning here instead of
+    /// being silently read as dB.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objective_units: Vec<String>,
+    /// Runner-up margin and weight-flip radius, when probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensitivity: Option<SelectionSensitivity>,
 }
 
 /// Invocation-local, post-validation evidence for a Pareto optimizer result.
@@ -198,6 +225,34 @@ impl ParetoDispatchReport {
                 .any(|(ideal, nadir)| ideal > nadir)
         {
             return Err("Pareto report selection frame is invalid".to_string());
+        }
+        if !self.selection.objective_units.is_empty()
+            && (self.selection.objective_units.len() != objective_count
+                || self
+                    .selection
+                    .objective_units
+                    .iter()
+                    .any(|unit| unit.trim().is_empty()))
+        {
+            return Err("Pareto report objective units are incomplete".to_string());
+        }
+        if let Some(sensitivity) = &self.selection.sensitivity {
+            let runner_up_ok = self
+                .candidates
+                .get(sensitivity.runner_up_candidate_index)
+                .is_some_and(|candidate| {
+                    candidate.source_index == sensitivity.runner_up_source_index
+                });
+            if !runner_up_ok
+                || sensitivity.runner_up_candidate_index == self.selection.selected_candidate_index
+                || !sensitivity.margin.is_finite()
+                || sensitivity.margin < 0.0
+                || sensitivity
+                    .weight_flip_radius
+                    .is_some_and(|radius| !radius.is_finite() || !(0.0..=1.0).contains(&radius))
+            {
+                return Err("Pareto report selection sensitivity is invalid".to_string());
+            }
         }
         let mut source_indices = vec![false; self.submitted_count];
         for candidate in &self.candidates {

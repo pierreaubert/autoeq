@@ -795,7 +795,7 @@ pub fn compute_fitness_penalties(
 
 use super::evaluation::{
     FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation, PenaltyBreakdown,
-    SeatResidual, physical_residual,
+    SeatResidual, physical_residual_with_target,
 };
 
 fn penalty_breakdown(x: &[f64], data: &ObjectiveData) -> PenaltyBreakdown {
@@ -885,7 +885,13 @@ fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluat
         );
         let response = super::super::x2peq::x2spl(&data.freqs, clamped, data.srate, data.peq_model);
         let mut error = &response - &*data.deviation;
-        let physical = physical_residual(&data.freqs, &error, data.min_freq, data.max_freq);
+        let physical = physical_residual_with_target(
+            &data.freqs,
+            &error,
+            data.min_freq,
+            data.max_freq,
+            Some(&data.target),
+        );
         let summands = evaluate_prepared_flat_response_detailed(&response, &mut error, data);
         components.base_loss = summands.base;
         components.epa_regression = summands.epa_regression;
@@ -918,7 +924,13 @@ fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluat
         let ctx = objective_context(data);
         let response = ctx.peq_spl(clamped);
         let error = &response - &*data.deviation;
-        let physical = physical_residual(&data.freqs, &error, data.min_freq, data.max_freq);
+        let physical = physical_residual_with_target(
+            &data.freqs,
+            &error,
+            data.min_freq,
+            data.max_freq,
+            Some(&data.target),
+        );
         let objective = data
             .objective
             .clone()
@@ -1049,11 +1061,12 @@ pub fn compute_detailed_response_fitness(
             && response.iter().all(|value| value.is_finite())
         {
             let error = *response - &*objective_data.deviation;
-            if let Some(physical) = physical_residual(
+            if let Some(physical) = physical_residual_with_target(
                 &objective_data.freqs,
                 &error,
                 objective_data.min_freq,
                 objective_data.max_freq,
+                Some(&objective_data.target),
             ) {
                 if physical.target_weighted_rms_db > worst_rms {
                     worst_rms = physical.target_weighted_rms_db;

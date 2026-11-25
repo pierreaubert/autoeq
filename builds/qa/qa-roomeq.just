@@ -8,15 +8,37 @@ alias qa-roomeq := qa-roomeq-all
 # in crates/roomeq-qa/src/registry.json; recipes only select cost tier.
 [group('qa-roomeq')]
 qa-roomeq-pr:
+	just qa-roomeq-quickstart
+	just qa-roomeq-research-controls
 	just qa-roomeq-roundtrip
 	just qa-roomeq-audit-20261018
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-coverage --release -- --tier pr
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-synthetic --no-default-features --release -- --pr
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr
+	just qa-roomeq-acoustic-pr
 	python3 -m unittest scripts.test_dsp
 	just qa-roomeq-stage-contracts
 	just qa-roomeq-parameters-pr
 	just qa-roomeq-escaped-defects
+
+# Execute the instructions and files users receive in the portable download.
+[group('qa-roomeq')]
+qa-roomeq-quickstart $backend="":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	{{cargo}} build --profile qa -p roomeq-cli --bin roomeq
+	target_dir=$({{cargo}} metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+	set --
+	if [ -n "$backend" ]; then
+	  backend_path=$(command -v "$backend")
+	  set -- --camilladsp "$backend_path"
+	fi
+	python3 scripts/check_roomeq_quickstart.py --roomeq "$target_dir/qa/roomeq" "$@"
+
+# Numerical placement, bandwidth and field-intake checks use local fixtures.
+[group('qa-roomeq')]
+qa-roomeq-research-controls:
+	PYTHONPATH=scripts:. python3 -m unittest scripts.test_measured_bandwidth_control scripts.test_meshrir_measured_study scripts.test_coupled_rooms_study scripts.test_sub_placement_study scripts.test_roomeq_rescore_frozen scripts.test_roomeq_research_controls scripts.test_roomeq_pilot_inventory scripts.test_roomeq_field_replay scripts.test_fem_cinema_stage_playback scripts.test_large_room_sends
+	python3 -m unittest discover -s data_tests/roomeq/acoustic_corpus/meshrir_s32 -p test_common_reference.py
 
 # Fail-fast ideal+deformation round-trips: each case starts from a known-perfect
 # response, deforms it with a few parametric peaks plus light noise, runs the
@@ -104,7 +126,7 @@ qa-roomeq-nightly:
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-quality --release
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-synthetic --no-default-features --release -- --full-matrix
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-features --no-default-features --release
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly
+	just qa-roomeq-acoustic-nightly
 	{{cargo}} run -p roomeq-qa --bin roomeq-fuzzer --release -- -n 200 --seed 42 --skip-kautz-modal
 	just qa-roomeq-audit-mutants
 	just qa-roomeq-audit-resources 1
@@ -121,7 +143,7 @@ qa-roomeq-weekly jobs="2":
         {{cargo}} test --release -p roomeq-qa --test roomeq_generated_data_test -- --ignored --test-threads=1
         {{cargo}} run -p roomeq-qa --bin roomeq-qa-synthetic --no-default-features --release -- --full-matrix
         {{cargo}} run -p roomeq-qa --bin roomeq-qa-features --no-default-features --release
-        {{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly
+        just qa-roomeq-acoustic-nightly
         {{cargo}} run -p roomeq-qa --bin roomeq-fuzzer --release -- -n 1000 --seed 42 --skip-kautz-modal
         just qa-roomeq-audit-mutants
         just qa-roomeq-audit-resources
@@ -406,32 +428,32 @@ qa-audibility-pr:
 	{{cargo}} nextest run --release -p roomeq-quality --lib --no-tests fail -E 'test(/acceptance::tests::correction_acceptance/)'
 	{{cargo}} nextest run --release -p roomeq-workflow --lib --no-tests fail -E 'test(/final_safety_gate/)'
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-synthetic --no-default-features --release -- --pr
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr
+	just qa-roomeq-acoustic-pr
 
 # Repository-backed real/FEM corpus with calibrated blocking quality gates.
 [group('qa-roomeq')]
 qa-roomeq-acoustic-pr:
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr
+	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr --output target/qa/roomeq-acoustic-pr.json --graph-dir target/qa/roomeq-acoustic-graphs
 
 [group('qa-roomeq')]
 qa-roomeq-acoustic-nightly:
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly
+	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly --output target/qa/roomeq-acoustic-nightly.json --graph-dir target/qa/roomeq-acoustic-graphs
 
 # Human + machine report, trend history, and explicit PR resource budgets.
 [group('qa-roomeq')]
-qa-roomeq-acoustic-report baseline="":
+qa-roomeq-acoustic-report $baseline="":
 	#!/usr/bin/env bash
 	set -euo pipefail
-	baseline_args=()
-	if [ -n "{{baseline}}" ]; then
-	  baseline_args+=(--baseline "{{baseline}}")
+	set --
+	if [ -n "$baseline" ]; then
+	  set -- --baseline "$baseline"
 	fi
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr "${baseline_args[@]}" --output target/qa/roomeq-acoustic.json --markdown-output target/qa/roomeq-acoustic.md --history target/qa/roomeq-acoustic-history.ndjson --max-runtime-ms 900000 --max-peak-rss-kib 4194304
+	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr "$@" --output target/qa/roomeq-acoustic.json --graph-dir target/qa/roomeq-acoustic-graphs --markdown-output target/qa/roomeq-acoustic.md --history target/qa/roomeq-acoustic-history.ndjson --max-runtime-ms 900000 --max-peak-rss-kib 4194304
 
 # Deterministically replace paired snapshots after an intentional quality change.
 [group('qa-roomeq')]
 qa-roomeq-acoustic-recalibrate:
-	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly --recalibrate-baseline
+	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly --recalibrate-baseline --output target/qa/roomeq-acoustic-recalibration.json --graph-dir target/qa/roomeq-acoustic-graphs
 
 # Per-subsystem coverage floors, stricter around the acoustic acceptance layer.
 [group('qa-roomeq')]
@@ -473,6 +495,8 @@ qa-audibility-nightly:
 # Require actual PCM backend execution; missing CamillaDSP is a failure.
 qa-roomeq-camilladsp-backend:
     python3 scripts/run_camilladsp_backend_contracts.py
+    python3 qa/mutants/camilladsp_sub_swap/check.py --pcm
+    python3 qa/mutants/camilladsp_fixed_shelf/check.py --pcm
 
 # Generate the actual selected artifacts, then require every backend replay.
 qa-roomeq-matrix-backend: qa-roomeq-parameters-pr

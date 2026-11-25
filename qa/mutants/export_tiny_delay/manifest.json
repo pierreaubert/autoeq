@@ -1,0 +1,17 @@
+{
+  "id": "export_tiny_delay_discarded",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::public_exports_preserve_sub_microsecond_delay"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/extract.rs",
+    "find": "Ok(if total != 0.0 { Some(total) } else { None })",
+    "replace": "Ok(if total.abs() > 0.001 { Some(total) } else { None })",
+    "expected_failure": "EqualizerApo: # Equalizer APO configuration"
+  }
+}

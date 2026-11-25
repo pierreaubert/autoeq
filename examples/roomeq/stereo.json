@@ -1,0 +1,18 @@
+{
+  "version": "3.0.0",
+  "speakers": {
+    "left": "measurements/left.csv",
+    "right": "measurements/right.csv"
+  },
+  "optimizer": {
+    "algorithm": "autoeq:cobyla",
+    "seed": 42,
+    "num_filters": 3,
+    "max_iter": 120,
+    "min_freq": 35,
+    "max_freq": 300,
+    "min_db": -10,
+    "max_db": 3,
+    "target_response": { "shape": "flat" }
+  }
+}

@@ -78,14 +78,17 @@ pub(super) fn curve_diff_stats(
     freq_lo: f64,
     freq_hi: f64,
 ) -> Option<CurveDiffStats> {
-    if !valid_curve(curve_a) || !valid_curve(curve_b) || !(freq_lo < freq_hi) {
+    if !valid_curve(curve_a)
+        || !valid_curve(curve_b)
+        || freq_lo.partial_cmp(&freq_hi) != Some(std::cmp::Ordering::Less)
+    {
         return None;
     }
     let common_lo = freq_lo.max(curve_a.freq[0]).max(curve_b.freq[0]);
     let common_hi = freq_hi
         .min(curve_a.freq[curve_a.freq.len() - 1])
         .min(curve_b.freq[curve_b.freq.len() - 1]);
-    if !(common_lo <= common_hi) {
+    if common_lo > common_hi {
         return None;
     }
     let mut sum_sq = 0.0;

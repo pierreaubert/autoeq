@@ -346,16 +346,6 @@ fn validate_routed_plugin_stage_ownership(
     Ok(())
 }
 
-/// Extract the failing role from a final routed crossover underfill error.
-fn underfill_error_role(message: &str) -> Option<String> {
-    const PREFIX: &str = "final routed crossover underfill for '";
-    let start = message.find(PREFIX)? + PREFIX.len();
-    let rest = &message[start..];
-    let end = rest.find("' is ")?;
-    let role = &rest[..end];
-    (!role.is_empty() && !role.contains('\'')).then(|| role.to_string())
-}
-
 /// Necessary representative-stage guard; final native-seat replay remains
 /// authoritative for cumulative loss and spatial outcomes.
 fn post_eq_useful_output_loss(
@@ -860,6 +850,7 @@ pub(crate) fn reconstruct_deployed_source_curves_unenforced(
     )
 }
 
+/// Return the assessed splices even when strict reconstruction rejects a role.
 pub(crate) fn reconstruct_deployed_source_curves_with_evidence(
     channels: &HashMap<String, ChannelDspChain>,
     fir_coeffs_by_channel: &HashMap<String, Vec<f64>>,
@@ -867,10 +858,10 @@ pub(crate) fn reconstruct_deployed_source_curves_with_evidence(
     optimization: Option<&engine_home_cinema::BassManagementOptimizationReport>,
     sample_rate: f64,
     sidecar_dir: &std::path::Path,
-) -> Result<(
-    HashMap<String, Curve>,
+) -> (
+    Result<HashMap<String, Curve>>,
     Vec<roomeq_model::CrossoverCancellationEvidence>,
-)> {
+) {
     let mut evidence = Vec::new();
     let curves = reconstruct_deployed_source_curves_impl(
         channels,
@@ -880,9 +871,9 @@ pub(crate) fn reconstruct_deployed_source_curves_with_evidence(
         sample_rate,
         sidecar_dir,
         SpliceSafety::Record(&mut evidence),
-    )?;
+    );
     evidence.sort_by(|a, b| a.source_channel.cmp(&b.source_channel));
-    Ok((curves, evidence))
+    (curves, evidence)
 }
 
 /// Reconstruct deployed routed curves using caller-owned frozen convolution IRs.
@@ -1509,22 +1500,21 @@ fn reconstruct_deployed_source_curves_impl_with_provider<
                     let (crossover_hz, cancellation) = assessed?;
                     let underfill_db = cancellation.final_db;
                     let worst_frequency_hz = cancellation.final_worst_frequency_hz;
-                    if !cancellation.accepted
-
-                    {
-                        return Err(AutoeqError::OptimizationFailed {
-                            message: format!(
+                    let rejection = (!cancellation.accepted).then(|| AutoeqError::OptimizationFailed {
+                        message: format!(
                                 "final routed crossover underfill for '{role}' is \
                                  {underfill_db:.3} dB at {worst_frequency_hz:.1} Hz (crossover {crossover_hz:.1} Hz; limit {:.1} dB; baseline {:?} dB; improvement {:?} dB required >0.05 dB; {})",
                                 cancellation.limit_db, cancellation.baseline_db, cancellation.improvement_db, cancellation.reason
                             ),
-                        });
-                    }
+                    });
                     if cancellation.reason == "improved_residual_cancellation" {
                         log::warn!(target: BASS_MANAGEMENT_LOG_TARGET, "Crossover cancellation for '{role}' accepted as improved residual: baseline={:?} dB, final={underfill_db:.3} dB, limit={:.3} dB", cancellation.baseline_db, cancellation.limit_db);
                     }
                     if let SpliceSafety::Record(evidence) = &mut splice_safety {
                         evidence.push(cancellation);
+                    }
+                    if let Some(error) = rejection {
+                        return Err(error);
                     }
                 }
             if let Some(crossover_hz) = crossover_lookup
@@ -3053,7 +3043,8 @@ pub(crate) fn reconstruct_deployed_snapshot_best_effort(
         optimization,
         sample_rate,
         sidecar_dir,
-    )?;
+    );
+    let curves = curves?;
     degraded.extend(
         evidence
             .iter()
@@ -3097,15 +3088,13 @@ pub(crate) fn replay_until_splice_safe(
         );
     }
     loop {
-        let mut cancellation_evidence = Vec::new();
-        let replay = reconstruct_deployed_source_curves_impl(
+        let (replay, cancellation_evidence) = reconstruct_deployed_source_curves_with_evidence(
             channel_chains,
             fir_coeffs_by_channel,
             graph,
             optimization,
             sample_rate,
             sidecar_dir,
-            SpliceSafety::Record(&mut cancellation_evidence),
         );
         let error = match replay {
             Ok(curves) => {
@@ -3120,9 +3109,13 @@ pub(crate) fn replay_until_splice_safe(
             }
             Err(error) => error,
         };
-        let Some(role) = underfill_error_role(&error.to_string()) else {
+        let Some(rejected) = cancellation_evidence
+            .into_iter()
+            .find(|splice| !splice.accepted)
+        else {
             return Err(error);
         };
+        let role = rejected.source_channel;
         let Some(chain) = channel_chains.get_mut(&role) else {
             return Err(error);
         };
@@ -5871,8 +5864,6 @@ fn optimize_home_cinema_with_sub(
     let max_freq = config.optimizer.max_freq;
     let sub_min_score = config.optimizer.min_freq.max(20.0);
     let mut channel_results = HashMap::new();
-    let mut pre_scores = Vec::new();
-    let mut post_scores = Vec::new();
 
     for role in main_roles {
         let intermediate = &main_post_curves[role];
@@ -5896,8 +5887,6 @@ fn optimize_home_cinema_with_sub(
         };
         let post_score = compute_flat_loss(&final_curve_obj, role_xover_freq, max_freq);
 
-        pre_scores.push(pre_score);
-        post_scores.push(post_score);
         channel_results.insert(
             role.clone(),
             ChannelOptimizationResult {
@@ -5925,8 +5914,6 @@ fn optimize_home_cinema_with_sub(
             bass_route_upper_hz,
         );
         let post_score = compute_flat_loss(&final_sub_curve, sub_min_score, bass_route_upper_hz);
-        pre_scores.push(pre_score);
-        post_scores.push(post_score);
         channel_results.insert(
             sub_role.clone(),
             ChannelOptimizationResult {
@@ -5989,32 +5976,36 @@ fn optimize_home_cinema_with_sub(
     if let Some(graph) = bass_routing_graph.as_ref() {
         // Without calibrated main/sub timing there is no coherent verdict to
         // defer: reconstruct unenforced directly.
-        let first_replay = if crossover_timing_refused(Some(&bass_management_optimization)) {
-            reconstruct_deployed_source_curves_unenforced(
-                &channel_chains,
-                &pre_eq_fir_coeffs,
-                graph,
-                Some(&bass_management_optimization),
-                sample_rate,
-                output_dir,
-            )
-        } else {
-            reconstruct_deployed_source_curves(
-                &channel_chains,
-                &pre_eq_fir_coeffs,
-                graph,
-                Some(&bass_management_optimization),
-                sample_rate,
-                output_dir,
-            )
-        }
-        .or_else(|error| {
+        let (first_replay, splices) =
+            if crossover_timing_refused(Some(&bass_management_optimization)) {
+                (
+                    reconstruct_deployed_source_curves_unenforced(
+                        &channel_chains,
+                        &pre_eq_fir_coeffs,
+                        graph,
+                        Some(&bass_management_optimization),
+                        sample_rate,
+                        output_dir,
+                    ),
+                    Vec::new(),
+                )
+            } else {
+                reconstruct_deployed_source_curves_with_evidence(
+                    &channel_chains,
+                    &pre_eq_fir_coeffs,
+                    graph,
+                    Some(&bass_management_optimization),
+                    sample_rate,
+                    output_dir,
+                )
+            };
+        let first_replay = first_replay.or_else(|error| {
             // This executor assembles an internal correction candidate. Keep a
             // crossover-rejected candidate available to cumulative refinement;
             // the public pipeline must still pass strict final routed replay.
             // Missing measurements and other reconstruction errors are not
             // repairable by changing correction strength.
-            if underfill_error_role(&error.to_string()).is_none() {
+            if !splices.iter().any(|splice| !splice.accepted) {
                 return Err(error);
             }
             log::warn!(target: BASS_MANAGEMENT_LOG_TARGET,
@@ -6162,13 +6153,7 @@ fn optimize_home_cinema_with_sub(
             }
         };
     }
-    post_scores = channel_results
-        .values()
-        .map(|result| result.post_score)
-        .collect();
-
-    let avg_pre = pre_scores.iter().sum::<f64>() / pre_scores.len() as f64;
-    let avg_post = post_scores.iter().sum::<f64>() / post_scores.len() as f64;
+    let (avg_pre, avg_post) = crate::room_optimization::mean_channel_scores(&channel_results);
 
     info!(target: BASS_MANAGEMENT_LOG_TARGET,
         "Average pre-score: {:.4}, post-score: {:.4}",
@@ -8262,7 +8247,7 @@ mod post_dsp_level_tests {
                 ("L".into(), chain("L", main_with_deficit(deficit), None)),
                 ("LFE".into(), chain("LFE", raw_sub.clone(), None)),
             ]);
-            let result = super::reconstruct_deployed_source_curves_with_evidence(
+            let (curves, evidence) = super::reconstruct_deployed_source_curves_with_evidence(
                 &channels,
                 &HashMap::new(),
                 &graph,
@@ -8270,14 +8255,20 @@ mod post_dsp_level_tests {
                 48000.0,
                 std::path::Path::new("."),
             );
-            if deficit == 4.0 {
-                let (_, evidence) = result.unwrap();
-                assert_eq!(evidence.len(), 1);
-                assert!((evidence[0].baseline_db.unwrap() - 10.0).abs() < 1e-6);
-                assert!((evidence[0].final_db - 4.0).abs() < 1e-6);
-                assert_eq!(evidence[0].reason, "improved_residual_cancellation");
-            } else {
-                assert!(result.is_err());
+            assert_eq!(evidence.len(), 1);
+            let assessed = &evidence[0];
+            assert_eq!(assessed.source_channel, "L");
+            assert!((assessed.baseline_db.unwrap() - 10.0).abs() < 1e-6);
+            assert!((assessed.final_db - deficit).abs() < 1e-6);
+            assert_eq!(assessed.limit_db, 3.0);
+            assert!(
+                (assessed.comparison_band_hz[0]..=assessed.comparison_band_hz[1])
+                    .contains(&assessed.final_worst_frequency_hz)
+            );
+            assert_eq!(curves.is_ok(), deficit == 4.0);
+            assert_eq!(assessed.accepted, curves.is_ok());
+            if assessed.accepted {
+                assert_eq!(assessed.reason, "improved_residual_cancellation");
             }
         }
     }
@@ -8630,9 +8621,10 @@ mod post_dsp_level_tests {
             &mut degraded,
         )
         .expect_err("the accepted L residual must not exempt unaccepted R");
-        assert_eq!(
-            super::underfill_error_role(&error.to_string()).as_deref(),
-            Some("R")
+        assert!(
+            error
+                .to_string()
+                .contains("final routed crossover underfill for 'R'")
         );
         assert!(
             degraded.is_empty(),
@@ -8661,9 +8653,10 @@ mod post_dsp_level_tests {
             16_000.0,
         )
         .expect_err("the accepted L residual must not skip R's replay");
-        assert_eq!(
-            super::underfill_error_role(&error.to_string()).as_deref(),
-            Some("R")
+        assert!(
+            error
+                .to_string()
+                .contains("final routed crossover underfill for 'R'")
         );
         assert!(
             reverted.is_empty(),
@@ -11392,9 +11385,7 @@ mod tests {
 
 #[cfg(test)]
 mod splice_revert_tests {
-    use super::{
-        is_splice_breaking_correction_eq, strip_next_splice_breaking_stage, underfill_error_role,
-    };
+    use super::{is_splice_breaking_correction_eq, strip_next_splice_breaking_stage};
     use roomeq_model::{ChannelDspChain, PluginConfigWrapper};
 
     fn staged_plugin(
@@ -11453,17 +11444,6 @@ mod splice_revert_tests {
             early_late_curves: None,
             target_curve: None,
         }
-    }
-
-    #[test]
-    fn underfill_role_parses_routed_error() {
-        let message = "optimization failed: final routed crossover underfill for 'R' is 9.062 dB at 80.0 Hz (limit 3.0 dB)";
-        assert_eq!(underfill_error_role(message).as_deref(), Some("R"));
-        assert_eq!(underfill_error_role("unrelated failure"), None);
-        assert_eq!(
-            underfill_error_role("final routed crossover underfill for '' is "),
-            None
-        );
     }
 
     #[test]

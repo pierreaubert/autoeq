@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Command help now directs users setting up mains, subs or several listening seats to the RoomEQ stereo and 2.1 examples.
+
 ## 0.5.5
 
 - Speaker benchmark stages share one root evaluation allowance

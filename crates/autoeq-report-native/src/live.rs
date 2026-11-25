@@ -110,7 +110,7 @@ fn entry_exists(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn report_provenance(result: &Value) -> Value {
+pub(super) fn report_provenance(result: &Value) -> Value {
     let versions: Vec<_> = result["version"].as_str().into_iter().collect();
     let timestamps: Vec<_> = result["metadata"]["timestamp"]
         .as_str()
@@ -119,7 +119,7 @@ fn report_provenance(result: &Value) -> Value {
     json!({"versions":versions,"timestamps":timestamps})
 }
 
-fn target_snapshot(result: &Value) -> Value {
+pub(super) fn target_snapshot(result: &Value) -> Value {
     let target = &result["metadata"]["target_curve"];
     if target["freq"].is_array() && target["spl"].is_array() {
         return json!({

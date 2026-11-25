@@ -15,6 +15,9 @@
 //! The analytic anchors (LR −6.02 dB at fc, all-pass unity magnitude) are
 //! checked independently of backend availability.
 
+#[path = "realized_transfer_conformance/sidecar_contract.rs"]
+mod sidecar_contract;
+
 use sha2::{Digest, Sha256};
 use std::io::Write as _;
 use std::path::Path;
@@ -1235,15 +1238,35 @@ fn parse_filters(lines: &[String]) -> HashMap<String, RealizedFilter> {
                 "samples" => RealizedFilter::DelaySamples(parse_number(&params["delay"])),
                 unit => panic!("unsupported delay unit {unit}"),
             },
-            "Biquad" => RealizedFilter::Biquad {
-                filter_type: camilladsp_biquad_type(&params["type"]),
-                freq: parse_number(&params["freq"]),
-                q: parse_number(&params["q"]),
-                gain_db: params
-                    .get("gain")
-                    .map(|value| parse_number(value))
-                    .unwrap_or(0.0),
-            },
+            "Biquad" => {
+                let filter_type = camilladsp_biquad_type(&params["type"]);
+                let q = if matches!(
+                    filter_type,
+                    BiquadFilterType::Lowshelf | BiquadFilterType::Highshelf
+                ) {
+                    assert!(
+                        !params.contains_key("q"),
+                        "CamillaDSP fixed shelf received a variable Q"
+                    );
+                    assert_eq!(
+                        parse_number(&params["slope"]),
+                        12.0,
+                        "CamillaDSP fixed shelf slope"
+                    );
+                    std::f64::consts::FRAC_1_SQRT_2
+                } else {
+                    parse_number(&params["q"])
+                };
+                RealizedFilter::Biquad {
+                    filter_type,
+                    freq: parse_number(&params["freq"]),
+                    q,
+                    gain_db: params
+                        .get("gain")
+                        .map(|value| parse_number(value))
+                        .unwrap_or(0.0),
+                }
+            }
             "BiquadCombo" => {
                 let (lowpass, order) = match params["type"].as_str() {
                     "LinkwitzRileyLowpass" => (true, parse_number(&params["order"]) as usize),

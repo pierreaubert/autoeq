@@ -1453,6 +1453,7 @@ mod backend_tests {
                 score_loss: None,
                 num_filters: 1,
                 converged: true,
+                physical: None,
             },
             ParetoFilter {
                 params: vec![1.0, 2.0, 3.0],
@@ -1460,6 +1461,7 @@ mod backend_tests {
                 score_loss: None,
                 num_filters: 2,
                 converged: true,
+                physical: None,
             },
             ParetoFilter {
                 params: vec![1.0, 2.0, 3.0],
@@ -1467,6 +1469,7 @@ mod backend_tests {
                 score_loss: None,
                 num_filters: 3,
                 converged: false,
+                physical: None,
             },
         ];
         let non_dominated = extract_non_dominated(&filters);
@@ -1488,6 +1491,14 @@ mod backend_tests {
             front.len(),
             2,
             "pareto_optimization should return one entry per filter count"
+        );
+        assert!(
+            front.iter().all(|entry| entry
+                .physical
+                .as_ref()
+                .is_some_and(|physical| physical.target_weighted_rms_db.is_finite()
+                    && physical.target_samples_sha256.is_some())),
+            "every shortlisted entry must carry its physical re-score: {front:?}"
         );
     }
 

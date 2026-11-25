@@ -26,7 +26,7 @@ fn external_exports_reject_routed_bass_management() {
     }
 
     assert!(external_export_supported(&output, ExportFormat::EqualizerApo).is_ok());
-    let error = export_equalizer_apo(&output).unwrap_err();
+    let error = export_equalizer_apo(&output, 48_000.0).unwrap_err();
     assert!(error.to_string().contains("cannot preserve fan-out"));
 }
 

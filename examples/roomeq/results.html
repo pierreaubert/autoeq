@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoomEQ · Mains and subwoofer results</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0 auto; padding: 1.6rem clamp(.85rem, 4vw, 2.5rem); max-width: 52rem; color: #202a25;
+  background: #fff; font: 1rem/1.45 Inter, system-ui, sans-serif }
+h1, h2 { line-height: 1.15; margin: .5em 0 .35em } h1 { font-size: clamp(1.75rem, 4vw, 2.5rem) }
+h2 { font-size: 1.28rem } p { margin: .55rem 0 } section { border-top: 1px solid #aab6ad; margin-top: 1.1rem; padding-top: .35rem }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin: .7rem 0 }
+th, td { padding: .36em .5em; text-align: right; border-bottom: 1px solid #d7dfd9 }
+th:first-child { text-align: left } thead { background: #ebf2ec }
+caption { text-align: left; padding-bottom: .32em; font-weight: 600 }
+a { color: #125735; text-underline-offset: .12em } a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+footer { margin-top: 1rem; color: #3a4b40; font-size: .82rem } code { overflow-wrap: anywhere }
+@media (max-width: 32rem) { th, td { padding: .35em .18em; font-size: .84rem } }
+@media print { @page { margin: 13mm } body { max-width: none; padding: 0; font: 10pt/1.3 sans-serif }
+  h1 { font-size: 20pt } h2 { font-size: 13pt } section, table { break-inside: avoid } }
+</style></head><body><main>
+<h1>Mains and subwoofer results</h1>
+<p>The example preset was evaluated at one modelled listening position. A new sweep at a reserved seat is the next step on a real system.</p>
+<section aria-labelledby="demo"><h2 id="demo">The 2.1 preset in this download</h2>
+<p>The left and right inputs feed two mains and Sub1 through a 80 Hz LR24 crossover.
+The <a href="2.1.json">configuration</a> requests a Harman target with EQ from 35 to 300 Hz.
+CamillaDSP played the <a href="reference-2.1.yaml">included preset</a> at 48 kHz through its software inputs and outputs.
+Both inputs fed Sub1. Equal inputs added there and opposite inputs cancelled.</p>
+<table><caption>Predicted target error at the fitting position, 24–424 Hz (dB RMS)</caption>
+<thead><tr><th scope="col">Input → outputs</th><th scope="col">Before EQ</th><th scope="col">With EQ</th><th scope="col">Benefit</th>
+<th scope="col">Benefit at<br>200–424 Hz</th></tr></thead><tbody><tr><th scope="row">L → L + Sub1</th><td>8.70</td><td>5.69</td><td>+3.01</td><td>-2.10</td></tr><tr><th scope="row">R → R + Sub1</th><td>8.70</td><td>5.69</td><td>+3.01</td><td>-2.10</td></tr></tbody></table>
+<p>Positive benefit means lower error. The largest upper-band regression was 2.10 dB.
+Both rows use generated responses at the same position. This exercise has zero independently measured seats and no estimate of repeat variation.</p>
+</section><section aria-labelledby="placement"><h2 id="placement">When to keep the starting subwoofer pair</h2>
+<p>A separate study replayed two settings against measured responses from an Aalborg listening room.
+Both kept source 1 and used a flat target. The proposed setting changed its partner from source 2 to source 6.
+These two reserved microphones include each setting’s worst result in the full evaluation.</p>
+<table><caption>Target error at reserved microphones, 30–120 Hz (dB RMS)</caption>
+<thead><tr><th scope="col">Listening-room position</th><th scope="col">Starting pair</th><th scope="col">Proposed pair</th><th scope="col">Benefit</th>
+</tr></thead><tbody><tr><th scope="row">Area 1, position 1, mic 2</th><td>8.81</td><td>7.99</td><td>+0.83</td></tr><tr><th scope="row">Area 2, position 4, mic 10</th><td>7.61</td><td>9.73</td><td>-2.12</td></tr></tbody></table>
+<p><strong id="placement-choice">Keep the starting pair.</strong> The worst error rose from
+<span id="worst-starting-error">8.81</span> to <span id="worst-proposed-error">9.73</span> dB.
+<span id="limiting-microphone">Area 2, position 4, mic 10</span> had the largest proposed error. Repeat the sweep at that position before committing to a move.
+This comparison uses archived room responses. A physical recheck and repeatability estimate are still needed.</p>
+</section></main><footer>
+<p>To check the three software outputs, run <code>python3 check_playback.py</code>. <a href="README.md">Playback and solve instructions</a>.
+Preset SHA-256 <code>d0389cdbf9b8c20d1e3fb5afca900af3f9fb3bc7bbb30c04c45074a160c81bb2</code>.</p>
+<p>Placement results calculated from José Cadavid, Martin Bo Møller, Toon van Waterschoot, Søren Bech and Jan Østergaard,
+<cite>Spatial Sampling versus Acquisition Time of Room Impulse Responses for Low-Frequency Sound Zones</cite> (2024).
+<a href="https://doi.org/10.5281/zenodo.11098543">Measurement dataset</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+</footer></body></html>

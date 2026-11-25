@@ -8,6 +8,64 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+mod equalizer_apo;
+mod mixed_playback;
+mod routed_variations;
+
+#[test]
+fn rew_shelf_sheet_matches_the_generic_equaliser_controls() {
+    for (native_type, rew_type, frequency, gain) in [
+        ("lowshelf", "LS", 240.0, 8.0),
+        ("highshelf", "HS", 4500.0, -9.0),
+    ] {
+        // RoomEQ's shelf slope is fixed even when a saved filter has a different Q.
+        for stored_q in [0.35, 1.7] {
+            let graph = output_with_plugins(vec![PluginConfigWrapper {
+                plugin_type: "eq".into(),
+                parameters: json!({"filters": [{
+                    "filter_type": native_type, "freq": frequency, "q": stored_q, "db_gain": gain,
+                }]}),
+            }]);
+            let sheet = render_dsp_chain(&graph, ExportFormat::Rew, 48_000.0).unwrap();
+            let expected =
+                format!("Filter  1: ON {rew_type} Fc {frequency:.9} Hz Gain {gain:+.9} dB");
+            assert_eq!(
+                sheet.lines().last(),
+                Some(expected.as_str()),
+                "REW cannot enter the native shelf from this row"
+            );
+        }
+    }
+}
+
+#[test]
+fn equalizer_apo_shelves_preserve_center_frequency_and_fixed_slope() {
+    for (source, apo, hz, gain) in [
+        ("lowshelf", "LSC", 240.0, 8.0),
+        ("highshelf", "HSC", 4500.0, -9.0),
+    ] {
+        for stored_q in [0.35, 1.7] {
+            let graph = output_with_plugins(vec![PluginConfigWrapper {
+                plugin_type: "eq".into(),
+                parameters: json!({"filters": [{
+                    "filter_type":source, "freq":hz, "q":stored_q, "db_gain":gain,
+                }]}),
+            }]);
+            let preset = render_dsp_chain(&graph, ExportFormat::EqualizerApo, 48_000.0).unwrap();
+            let expected = format!("Filter  1: ON {apo} 12 dB Fc {hz:.9} Hz Gain {gain:+.9} dB");
+            let filters: Vec<_> = preset
+                .lines()
+                .filter(|line| line.starts_with("Filter"))
+                .collect();
+            assert_eq!(
+                filters,
+                [expected],
+                "APO shelf slope differs from the fixed native shelf"
+            );
+        }
+    }
+}
+
 fn channel(name: &str, plugins: Vec<PluginConfigWrapper>) -> ChannelDspChain {
     ChannelDspChain {
         physical_correction_target: None,
@@ -257,11 +315,140 @@ fn tool_contract_pipewire_routed_playback() {
     check_routed_playback(ExportFormat::PipeWire);
 }
 
+#[test]
+fn pipewire_sub_position_aliases_and_collisions() {
+    for name in ["Sub1", "SUB1"] {
+        let mut graph = output_with_plugins(vec![]);
+        graph.channels.insert(name.into(), channel(name, vec![]));
+        let config = render_dsp_chain(&graph, ExportFormat::PipeWire, 48_000.0)
+            .expect("mixed-case PipeWire position must export");
+        assert!(config.contains("\"LFE\""), "{name} must resolve to LFE");
+        graph.channels.insert("LFE".into(), channel("LFE", vec![]));
+        let error = render_dsp_chain(&graph, ExportFormat::PipeWire, 48_000.0).unwrap_err();
+        assert!(error.to_string().contains("duplicate audio position 'LFE'"));
+    }
+    let mut graph = output_with_plugins(vec![]);
+    graph
+        .channels
+        .insert("unknown_sub".into(), channel("unknown_sub", vec![]));
+    let error = render_dsp_chain(&graph, ExportFormat::PipeWire, 48_000.0).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("cannot represent channel 'unknown_sub'")
+    );
+}
+
+#[test]
+fn pipewire_explicit_spa_positions_and_aux_are_preserved() {
+    for name in ["MONO", "TFL", "TFR", "RC", "AUX0", "AUX63"] {
+        let mut graph = output_with_plugins(vec![]);
+        graph.channels.clear();
+        graph.channels.insert(name.into(), channel(name, vec![]));
+        let config = render_dsp_chain(&graph, ExportFormat::PipeWire, 48_000.0).unwrap();
+        assert!(config.contains(&format!("\"{name}\"")), "missing {name}");
+    }
+    let mut graph = output_with_plugins(vec![]);
+    graph
+        .channels
+        .insert("AUX0".into(), channel("AUX0", vec![]));
+    graph
+        .channels
+        .insert("aux0".into(), channel("aux0", vec![]));
+    assert!(
+        render_dsp_chain(&graph, ExportFormat::PipeWire, 48_000.0)
+            .unwrap_err()
+            .to_string()
+            .contains("duplicate audio position 'AUX0'")
+    );
+    for name in ["AUX64", "AUX00", "AUX-1", "unknown_sub"] {
+        let mut graph = output_with_plugins(vec![]);
+        graph.channels.insert(name.into(), channel(name, vec![]));
+        assert!(
+            render_dsp_chain(&graph, ExportFormat::PipeWire, 48_000.0)
+                .unwrap_err()
+                .to_string()
+                .contains("cannot represent channel"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn pipewire_mixed_aux_map_is_refused_before_delivery() {
+    let mut graph = output_with_plugins(vec![]);
+    graph
+        .channels
+        .insert("aux63".into(), channel("aux63", vec![]));
+    let capability =
+        crate::query_export_capability_at_sample_rate(&graph, ExportFormat::PipeWire, 48000.0);
+    assert!(
+        !capability.supported && !capability.ready_to_export,
+        "the mixed PipeWire serial layout was offered for playback"
+    );
+    assert!(capability.reasons.iter().any(|r| {
+        r.message
+            .contains("serial channel map mixes speaker and AUX")
+    }));
+    let error = render_dsp_chain(&graph, ExportFormat::PipeWire, 48000.0).unwrap_err();
+    assert!(error.to_string().contains("Use CamillaDSP"));
+    render_dsp_chain(&graph, ExportFormat::CamillaDsp, 48000.0).unwrap();
+
+    let mut routed = make_routed_bass_output();
+    let report = routed
+        .metadata
+        .as_mut()
+        .unwrap()
+        .bass_management
+        .as_mut()
+        .unwrap();
+    let routing = report.routing_graph.as_mut().unwrap();
+    routing.output_channels[2] = "AUX0".into();
+    routing.physical_sub_output = "AUX0".into();
+    report.physical_sub_outputs = vec!["AUX0".into()];
+    let mut sub = routed.channels.remove("LFE").unwrap();
+    sub.channel = "AUX0".into();
+    routed.channels.insert(sub.channel.clone(), sub);
+    for route in &mut routing.routes {
+        if route.destination_index == 2 {
+            route.destination = "AUX0".into();
+            route.pre_chain_channel = Some("AUX0".into());
+            route.post_chain_channel = Some("AUX0".into());
+        }
+    }
+    render_dsp_chain(&routed, ExportFormat::CamillaDsp, 48000.0).unwrap();
+    let error = render_dsp_chain(&routed, ExportFormat::PipeWire, 48000.0).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("output channel map mixes speaker and AUX")
+    );
+}
+
 fn check_routed_playback(format: ExportFormat) {
-    for (layout, mains, subs) in [
-        ("2.1", &["L", "R"][..], &["LFE"][..]),
-        ("2.2", &["L", "R"][..], &["LFE", "SUB2"][..]),
-        ("5.1", &["L", "R", "C", "SL", "SR"][..], &["LFE"][..]),
+    for (layout, mains, subs, lfe_input) in [
+        ("stereo_2.1", &["L", "R"][..], &["Sub1"][..], false),
+        ("2.1", &["L", "R"][..], &["LFE"][..], true),
+        ("2.2", &["L", "R"][..], &["LFE", "SUB2"][..], true),
+        ("5.1", &["L", "R", "C", "SL", "SR"][..], &["LFE"][..], true),
+        (
+            "height_surround",
+            &["L", "R", "TFL", "TFR", "SL", "SR"][..],
+            &["Sub1"][..],
+            false,
+        ),
+        (
+            "all_aux",
+            &["AUX10", "AUX11", "AUX12", "AUX13", "AUX0", "AUX63"][..],
+            &["AUX14"][..],
+            false,
+        ),
+        (
+            "height_aux",
+            &["L", "R", "TFL", "TFR", "AUX0", "AUX63"][..],
+            &["Sub1"][..],
+            false,
+        ),
     ] {
         let mut output = make_routed_bass_output();
         let report = output
@@ -275,7 +462,7 @@ fn check_routed_playback(format: ExportFormat) {
         let template = graph.routes.clone();
         graph.input_channels = mains
             .iter()
-            .chain([&"LFE"])
+            .chain(lfe_input.then_some(&"LFE"))
             .map(|s| s.to_string())
             .collect();
         graph.output_channels = mains.iter().chain(subs).map(|s| s.to_string()).collect();
@@ -319,7 +506,17 @@ fn check_routed_playback(format: ExportFormat) {
                 graph.routes.push(route);
             }
         }
-        let config = render_dsp_chain(&output, format, 48000.0).unwrap();
+        let rendered = render_dsp_chain(&output, format, 48000.0);
+        if layout == "height_aux" && format == ExportFormat::PipeWire {
+            assert!(
+                rendered
+                    .unwrap_err()
+                    .to_string()
+                    .contains("input channel map mixes speaker and AUX")
+            );
+            continue;
+        }
+        let config = rendered.unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("routing.conf");
         std::fs::write(&path, config).unwrap();
@@ -429,90 +626,6 @@ fn rms(samples: &[i32]) -> f64 {
 }
 
 #[test]
-fn tool_contract_equalizer_apo_benchmark_processes_real_pcm() {
-    let command = match std::env::var("ROOMEQ_EQUALIZER_APO_PCM_CMD") {
-        Ok(command) if !command.trim().is_empty() => command,
-        _ => {
-            eprintln!("skipping Equalizer APO PCM contract; set ROOMEQ_EQUALIZER_APO_PCM_CMD");
-            return;
-        }
-    };
-    let output = output_with_plugins(vec![
-        PluginConfigWrapper {
-            plugin_type: "gain".to_string(),
-            parameters: json!({"gain_db": -3.0}),
-        },
-        PluginConfigWrapper {
-            plugin_type: "eq".to_string(),
-            parameters: json!({"filters": [{
-                "filter_type": "peak", "freq": 1000.0, "q": 1.0, "db_gain": 6.0
-            }]}),
-        },
-    ]);
-    let config = render_dsp_chain(&output, ExportFormat::EqualizerApo, 48_000.0).unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let config_path = dir.path().join("config.txt");
-    let input_path = dir.path().join("input.wav");
-    let output_path = dir.path().join("output.wav");
-    std::fs::write(&config_path, config).unwrap();
-
-    let spec = hound::WavSpec {
-        channels: 2,
-        sample_rate: 48_000,
-        bits_per_sample: 32,
-        sample_format: hound::SampleFormat::Float,
-    };
-    let mut writer = hound::WavWriter::create(&input_path, spec).unwrap();
-    let amplitude = 0.05_f32;
-    for index in 0..16_384 {
-        let phase = std::f32::consts::TAU * 1000.0 * index as f32 / 48_000.0;
-        writer.write_sample(amplitude * phase.sin()).unwrap();
-        writer.write_sample(0.0_f32).unwrap();
-    }
-    writer.finalize().unwrap();
-
-    let config_string = config_path.to_string_lossy();
-    let input_string = input_path.to_string_lossy();
-    let output_string = output_path.to_string_lossy();
-    let expanded = command
-        .replace("{config}", &config_string)
-        .replace("{input}", &input_string)
-        .replace("{output}", &output_string);
-    #[cfg(windows)]
-    let result = Command::new("cmd")
-        .args(["/C", &expanded])
-        .output()
-        .unwrap();
-    #[cfg(not(windows))]
-    let result = Command::new("sh").args(["-c", &expanded]).output().unwrap();
-    assert!(
-        result.status.success(),
-        "Equalizer APO PCM command failed\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&result.stdout),
-        String::from_utf8_lossy(&result.stderr)
-    );
-
-    let mut reader = hound::WavReader::open(output_path).unwrap();
-    let samples: Vec<i16> = reader.samples::<i16>().map(Result::unwrap).collect();
-    let left: Vec<f64> = samples
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .skip(4096)
-        .map(|frame| frame[0] as f64 / i16::MAX as f64)
-        .collect();
-    let measured_rms =
-        (left.iter().map(|sample| sample * sample).sum::<f64>() / left.len() as f64).sqrt();
-    let input_rms = amplitude as f64 / std::f64::consts::SQRT_2;
-    let expected_gain = 10.0_f64.powf(3.0 / 20.0);
-    let measured_gain = measured_rms / input_rms;
-    assert!(
-        (measured_gain - expected_gain).abs() < 0.003,
-        "real Equalizer APO gain {measured_gain}, expected {expected_gain}"
-    );
-}
-
-#[test]
 #[ignore = "requires ROOMEQ_CAMILLADSP_BIN; run scripts/run_camilladsp_backend_contracts.py"]
 fn tool_contract_camilladsp_pcm_processes_convolution_sidecar() {
     std::env::var("ROOMEQ_CAMILLADSP_BIN").expect("CamillaDSP backend is required");
@@ -599,7 +712,7 @@ fn every_external_export_rejects_unknown_plugins_instead_of_dropping_them() {
 }
 
 #[test]
-fn systemwide_exports_reject_time_domain_processing_and_channel_collapse() {
+fn desktop_eq_and_wavelet_refuse_convolution_and_only_wavelet_requires_common_stereo() {
     let convolution = output_with_plugins(vec![PluginConfigWrapper {
         plugin_type: "convolution".to_string(),
         parameters: json!({"ir_file": "room.wav"}),
@@ -625,12 +738,13 @@ fn systemwide_exports_reject_time_domain_processing_and_channel_collapse() {
             }],
         ),
     );
-    for format in [ExportFormat::EasyEffects, ExportFormat::Wavelet] {
-        let error = render_dsp_chain(&different_channels, format, 48_000.0)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("cannot preserve different per-channel DSP chains"));
-    }
+    assert!(render_dsp_chain(&different_channels, ExportFormat::EasyEffects, 48_000.0).is_ok());
+    let error = render_dsp_chain(&different_channels, ExportFormat::Wavelet, 48_000.0).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("cannot preserve different per-channel DSP chains")
+    );
 }
 
 #[test]
@@ -978,6 +1092,31 @@ fn hierarchical_physical_sub_output() -> DspGraph {
 }
 
 #[test]
+fn camilladsp_two_sub_outputs_keep_distinct_route_sums() {
+    let graph = hierarchical_physical_sub_output();
+    let yaml = render_dsp_chain(&graph, ExportFormat::CamillaDsp, 48_000.0).unwrap();
+    let sum = yaml.split_once("  roomeq_route_sum:\n").unwrap().1;
+    let mut mapping = std::collections::BTreeMap::<usize, Vec<usize>>::new();
+    let mut dest = None;
+    for line in sum.lines() {
+        if let Some(value) = line.strip_prefix("    - dest: ") {
+            let index = value.parse::<usize>().unwrap();
+            mapping.insert(index, Vec::new());
+            dest = Some(index);
+        } else if let Some(value) = line.strip_prefix("      - channel: ") {
+            mapping
+                .get_mut(&dest.unwrap())
+                .unwrap()
+                .push(value.parse().unwrap());
+        } else if line.starts_with("pipeline:") {
+            break;
+        }
+    }
+    assert_eq!(mapping.get(&2), Some(&vec![1, 3, 4]), "LFE route sum");
+    assert_eq!(mapping.get(&3), Some(&vec![5, 6, 7]), "SUB2 route sum");
+}
+
+#[test]
 fn camilladsp_routed_export_realizes_hierarchical_physical_sub_delay() {
     let output = hierarchical_physical_sub_output();
 
@@ -1043,29 +1182,45 @@ fn tool_contract_camilladsp_pcm_realizes_hierarchical_sub_controls() {
         } else {
             0.0
         };
+        // Distinguish the two route sums before the physical sub trims and delays.
+        if route.source_channel == "R" && route.destination == "SUB2" {
+            route.gain_db = -11.0;
+            route.gain_linear = 10.0_f64.powf(route.gain_db / 20.0);
+            route.matrix_gain = route.gain_linear;
+        }
     }
 
     let config = render_dsp_chain(&output, ExportFormat::CamillaDsp, 48_000.0).unwrap();
     let frame_count = 8192;
     let channel_count = 4;
-    let impulse_frame = 128;
     let amplitude = 1 << 26;
     let mut input = vec![0_i32; frame_count * 3];
-    input[impulse_frame * 3] = amplitude;
+    for (source, frame) in [(0, 128), (1, 512), (2, 1024)] {
+        input[frame * 3 + source] = amplitude;
+    }
     let rendered =
         run_optional_pcm_backend_contract("ROOMEQ_CAMILLADSP_BIN", "yaml", &config, &input, |_| {})
             .expect("the required CamillaDSP backend did not run");
-    let delayed_frame = impulse_frame + 36;
-    let lfe = rendered[impulse_frame * channel_count + 2];
-    let sub2 = rendered[delayed_frame * channel_count + 3];
-    let expected_lfe = f64::from(amplitude) * 10.0_f64.powf(-6.0 / 20.0);
-    let expected_sub2 = -expected_lfe * 10.0_f64.powf(1.0 / 20.0);
-    assert!((f64::from(lfe) - expected_lfe).abs() < 16.0, "LFE: {lfe}");
-    assert!(
-        (f64::from(sub2) - expected_sub2).abs() < 16.0,
-        "SUB2: {sub2}"
-    );
-    assert!(rendered[impulse_frame * channel_count + 3].abs() < 16);
+    for (source, frame, polarity, lfe_db, sub2_db) in [
+        ("L", 128, 1.0, -6.0, -5.0),
+        ("R", 512, -1.0, -6.0, -11.0),
+        ("LFE", 1024, 1.0, -3.0, -2.0),
+    ] {
+        let lfe = rendered[frame * channel_count + 2];
+        let sub2 = rendered[(frame + 36) * channel_count + 3];
+        let expected_lfe = polarity * f64::from(amplitude) * 10.0_f64.powf(lfe_db / 20.0);
+        let expected_sub2 = -polarity * f64::from(amplitude) * 10.0_f64.powf(sub2_db / 20.0);
+        assert!(
+            (f64::from(lfe) - expected_lfe).abs() < 16.0,
+            "{source} -> LFE: {lfe} (expected {expected_lfe})"
+        );
+        assert!(
+            (f64::from(sub2) - expected_sub2).abs() < 16.0,
+            "{source} -> SUB2: {sub2} (expected {expected_sub2})"
+        );
+        assert!(rendered[frame * channel_count + 3].abs() < 16);
+        assert!(rendered[(frame + 36) * channel_count + 2].abs() < 16);
+    }
 }
 
 #[test]

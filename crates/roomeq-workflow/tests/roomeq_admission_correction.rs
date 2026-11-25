@@ -1220,7 +1220,15 @@ fn assert_python_report(output: &roomeq_model::DspChainOutput, script: &str) {
         }
         "python3".into()
     });
-    let mut child = Command::new(python)
+    let mut command = Command::new(&python);
+    if std::env::var_os("AUTOEQ_REPORT_PRODUCER").is_none_or(|path| path.is_empty()) {
+        // Standalone and affected-package runs also need a stable producer for both reports.
+        command
+            .arg(root.join("scripts/run_with_report_producer.py"))
+            .args(["--profile", "dev", "--"])
+            .arg(&python);
+    }
+    let mut child = command
         .arg("-c")
         .arg(script)
         .env("PYTHONDONTWRITEBYTECODE", "1")

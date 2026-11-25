@@ -1,0 +1,9 @@
+FROM ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    wine64 wine xvfb xauth p7zip-full && rm -rf /var/lib/apt/lists/*
+
+# Extract only the benchmark and its runtime libraries from the stock x64 release.
+RUN --mount=type=bind,source=EqualizerAPO-x64-1.4.2.exe,target=/tmp/apo.exe \
+    echo '7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa  /tmp/apo.exe' | sha256sum -c - \
+    && 7z x -o/opt/equalizer-apo /tmp/apo.exe Benchmark.exe sndfile.dll fftw3f.dll 'msvcp140*.dll' 'vcruntime140*.dll' \
+    && test -s /opt/equalizer-apo/Benchmark.exe

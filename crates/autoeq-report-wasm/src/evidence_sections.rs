@@ -260,9 +260,7 @@ fn waveform_status(data: &Value, label: &str) -> Option<ReportTable> {
     }
     // The legacy Python renderer treats an absent field as an old report with
     // no waveform-view stage. An explicit null remains malformed evidence.
-    let Some(outcomes) = metadata.get("stage_outcomes") else {
-        return None;
-    };
+    let outcomes = metadata.get("stage_outcomes")?;
     if !outcomes.is_array()
         || outcomes
             .as_array()

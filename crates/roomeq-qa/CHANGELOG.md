@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `roomeq-qa-acoustic verify-identities REPORT.json` checks all retained preset bytes and DSP hashes and prints their current-version equivalents. New reports record version 2. Archived receipts without a version use version 1 during replay and baseline recalibration.
+- The small simulated 2.2 and large 2.1 acoustic cases declare the shared fitting positions used by their simulator. Corpus tests check the seat IDs against each source's CSVs.
+- Acoustic JSON and Markdown identify the largest gross and target-relative losses by source, position and frequency band. Direct channels and routed Main/subwoofer sums use their own published targets. Retained presets support an independent replay of the results for both current and candidate graphs.
+
+- Matched corpus candidates now report the effect of switching the two frozen presets at a common source level. Separate training and combined checks expose changed output level, upper-band error and tail regressions, and contribute to candidate recommendations.
+
+- Freeze the selected native preset before evaluating corpus holdouts. The acoustic report records the DSP and bundle digests and can retain the bundle for replay. Reserved files duplicating fitting inputs are refused even when renamed.
+- Save bundled graph paths relative to the report so a downloaded run can be replayed. Baseline recalibration records the executable, inputs, selected seed, verified preset and per-partition evidence for each changed scenario.
+- Acoustic QA can freeze a preset without supplying `--graph-dir`. Its temporary bundle now lives outside the optimizer's source assets. The FEM research replay reports both marginal EQ benefit and the fixed-level change between two frozen presets at the reserved positions.
+
 ## 0.5.71
 
 - Public-workflow registry fixtures use one complete DE search unit

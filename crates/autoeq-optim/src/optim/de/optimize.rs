@@ -682,23 +682,6 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     process_de_results(x, result, "AutoDE")
 }
 
-fn choose_best_initial_guess(
-    explicit_candidate: Option<&[f64]>,
-    smart_guesses: &[Vec<f64>],
-    halton_samples: &[Vec<f64>],
-    current: &[f64],
-) -> Array1<f64> {
-    if let Some(candidate) = explicit_candidate {
-        Array1::from(candidate.to_vec())
-    } else if let Some(candidate) = smart_guesses.first() {
-        Array1::from(candidate.clone())
-    } else if let Some(candidate) = halton_samples.first() {
-        Array1::from(candidate.clone())
-    } else {
-        Array1::from(current.to_vec())
-    }
-}
-
 /// Select up to `quota` seed candidates: the explicit warm start first
 /// (when present), then greedy max-min diversification over the smart
 /// and Halton pools in bound-normalized parameter space. Exact
@@ -725,11 +708,11 @@ fn select_diverse_seeds(
         push_unique(&mut pool, candidate);
     }
     let mut rest: Vec<&Vec<f64>> = smart_guesses.iter().chain(halton_samples).collect();
-    if pool.is_empty() {
-        if let Some(first) = rest.first() {
-            pool.push((*first).clone());
-            rest.remove(0);
-        }
+    if pool.is_empty()
+        && let Some(first) = rest.first()
+    {
+        pool.push((*first).clone());
+        rest.remove(0);
     }
     let spans: Vec<f64> = bounds
         .iter()
@@ -868,23 +851,7 @@ pub(crate) fn run_autoeq_de_with_epa_callback(
 
 #[cfg(test)]
 mod warm_start_initialization_tests {
-    use super::{choose_best_initial_guess, select_diverse_seeds};
-
-    #[test]
-    fn explicit_candidate_is_the_de_initial_vector() {
-        let saved = [0.25, 1.75, -2.0];
-        let smart_guesses = vec![vec![0.5, 0.9, 1.0]];
-        let sobol_samples = vec![vec![0.7, 0.8, 1.5]];
-
-        let selected = choose_best_initial_guess(
-            Some(&saved),
-            &smart_guesses,
-            &sobol_samples,
-            &[0.9, 0.6, 0.0],
-        );
-
-        assert_eq!(selected.to_vec(), saved);
-    }
+    use super::select_diverse_seeds;
 
     #[test]
     fn diverse_seed_selection_precedence_dedup_and_quota() {

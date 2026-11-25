@@ -7,6 +7,7 @@
 //! | `timing::coverage_gap_fixture` | F05 input | Disjoint gap stays NaN/unsupported, never interpolated | rate-independent curves |
 //! | `timing::spatial_magnitude_only_sample` | F07 input | Magnitude only: no phase, coherence or sensitivity | rate-independent curves |
 //! | `timing::calibration_unknown_sample` | F15 input | Relative spectrum, calibration stays unknown | rate-independent curves |
+//! | `timing::mic_swap_fixture` | S1 mic-swap | 2 mics × 2 seats; planted mic bias follows the mic, planted position change follows the seat, at similar effect RMS | rate-independent curves |
 //! | `spatial::shared_bass_fixture` | F03 | Equal coherent sum +6.020599913 dB; opposite polarity cancels (no finite score) | analytic (no rate) |
 //! | `spatial::common_eq_seat_pair` | F04 | Common EQ preserves the seat-to-seat ratio | 48 000 Hz biquad rendering |
 //! | `spatial::worse_seat_counterexample` | F08 | Better seat mean with a regressed held-out seat | analytic (no rate) |
@@ -69,6 +70,12 @@ pub fn fixture_catalog() -> Vec<FixtureRecord> {
             constructor: "roomeq_synthetic::timing::spatial_magnitude_only_sample",
             fixture_id: "F07 input",
             behavior: "spatial magnitude capture with no stationary phase, coherence or sensitivity attached",
+            sample_rate_hz: curves,
+        },
+        FixtureRecord {
+            constructor: "roomeq_synthetic::timing::mic_swap_fixture",
+            fixture_id: "S1 mic-swap",
+            behavior: "2x2 mic/seat swap: frequency-dependent mic bias follows the microphone, small position change follows the seat; swap effects separate the causes",
             sample_rate_hz: curves,
         },
         FixtureRecord {

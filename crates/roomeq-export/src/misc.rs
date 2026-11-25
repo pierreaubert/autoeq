@@ -30,24 +30,58 @@ pub(super) fn apo_filter_type(ft: &str) -> &str {
     }
 }
 
-/// Map filter type string to EasyEffects type
-pub(super) fn easyeffects_filter_type(ft: &str) -> &str {
-    match ft {
-        "peak" => "Bell",
-        "lowshelf" => "Lo Shelf",
-        "highshelf" => "Hi Shelf",
-        "lowpass" => "Lo-pass",
-        "highpass" | "highpassvariableq" => "Hi-pass",
-        "notch" => "Notch",
-        "bandpass" => "Bandpass",
-        "allpass" => "Allpass",
-        other => other,
-    }
+/// Encode one LSP APO direct-form band, including the mandatory gain-only slot.
+pub(super) fn easyeffects_band(
+    filter: Option<&super::types::BiquadExport>,
+    max_hz: f64,
+) -> anyhow::Result<serde_json::Value> {
+    let (kind, frequency, q, gain) = if let Some(f) = filter {
+        let shelf_q = std::f64::consts::FRAC_1_SQRT_2;
+        let (kind, q, gain) = match f.filter_type.as_str() {
+            "peak" => ("Bell", f.q, f.gain_db),
+            "lowshelf" => ("Lo-shelf", shelf_q, f.gain_db),
+            "highshelf" => ("Hi-shelf", shelf_q, f.gain_db),
+            "lowpass" => ("Lo-pass", f.q, 0.0),
+            "highpass" | "highpassvariableq" => ("Hi-pass", f.q, 0.0),
+            "notch" => ("Notch", f.q, 0.0),
+            "bandpass" => ("Bandpass", f.q, 0.0),
+            "allpass" => ("Allpass", f.q, 0.0),
+            other => anyhow::bail!("EasyEffects does not support filter type '{other}'"),
+        };
+        anyhow::ensure!(
+            (10.0..=max_hz).contains(&f.freq),
+            "EasyEffects {kind} frequency {} Hz is outside 10 to {max_hz} Hz at this playback rate",
+            f.freq
+        );
+        anyhow::ensure!(
+            (0.1..=100.0).contains(&q),
+            "EasyEffects {kind} Q {q} is outside 0.1 to 100"
+        );
+        anyhow::ensure!(
+            (-36.0..=36.0).contains(&gain),
+            "EasyEffects {kind} gain {gain} dB is outside -36 to +36 dB"
+        );
+        (kind, f.freq, q, gain)
+    } else {
+        ("Off", 1000.0, 1.0, 0.0)
+    };
+    Ok(serde_json::json!({
+        "type": kind, "mode": "APO (DR)", "slope": "x1", "frequency": frequency,
+        "q": q, "gain": gain, "width": 4.0, "mute": false, "solo": false,
+    }))
 }
 
-/// Fixed graphic EQ band center frequencies for Wavelet
-pub(super) const WAVELET_BANDS: [f64; 11] = [
-    20.0, 32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 20_000.0,
+/// Integer centers required by Wavelet's AutoEq profile importer.
+/// See <https://pittvandewitt.github.io/Wavelet/Import/>.
+pub(super) const WAVELET_BANDS: [u16; 127] = [
+    20, 21, 22, 23, 24, 26, 27, 29, 30, 32, 34, 36, 38, 40, 43, 45, 48, 50, 53, 56, 59, 63, 66, 70,
+    74, 78, 83, 87, 92, 97, 103, 109, 115, 121, 128, 136, 143, 151, 160, 169, 178, 188, 199, 210,
+    222, 235, 248, 262, 277, 292, 309, 326, 345, 364, 385, 406, 429, 453, 479, 506, 534, 565, 596,
+    630, 665, 703, 743, 784, 829, 875, 924, 977, 1_032, 1_090, 1_151, 1_216, 1_284, 1_357, 1_433,
+    1_514, 1_599, 1_689, 1_784, 1_885, 1_991, 2_103, 2_221, 2_347, 2_479, 2_618, 2_766, 2_921,
+    3_086, 3_260, 3_443, 3_637, 3_842, 4_058, 4_287, 4_528, 4_783, 5_052, 5_337, 5_637, 5_955,
+    6_290, 6_644, 7_018, 7_414, 7_831, 8_272, 8_738, 9_230, 9_749, 10_298, 10_878, 11_490, 12_137,
+    12_821, 13_543, 14_305, 15_110, 15_961, 16_860, 17_809, 18_812, 19_871,
 ];
 
 /// Parse filter type string to BiquadFilterType enum

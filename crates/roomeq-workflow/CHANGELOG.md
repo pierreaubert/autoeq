@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Added opt-in protected preset scoring (`finalization.protected_preset_scoring`): accepted candidates are re-ranked as fixed-level preset switches against the frozen structural incumbent by worst protected seat, with per-candidate checks recorded. The FEM gain study records old/new scorer ranks plus identity and cut-removed controls, and the 5.1 trace gained a verified stage-transition table plus a `protected` variant.
+
+- A frozen output bundle can reproduce the DSP hash recorded by an older caller with `dsp_sha256_for_version`. The default `dsp_sha256` uses version 2. The FEM gain study records the version alongside its selection and trial comparisons.
+- Parallel workflow report tests prepare a private copy of the report producer before rendering HTML. A deleted Cargo executable path no longer interrupts the prepared run.
+- Routed crossover rejections retain the measured cancellation, frequency, configured reference and both acceptance limits, including when final channel alignment rolls back the preset. Rejected trials retain individual correlated-bass seat losses. The workflow uses the measured source identity to decide which correction to retry.
+- Stored playback opens the saved graph with its verified FIRs. Legacy inputs resolve each declared filter in the sibling assets directory or beside the JSON, including nested references.
+- The CLI and acoustic QA now use the same decision-ledger reconciliation when publishing a native preset. Frozen bundle readers can identify its executable DSP and FIR resources for later comparisons.
+- Sum channel scores in channel-name order during routed assembly, safety rollback and final reporting. This removes a floating-point ordering dependency that changed the selected QA seed, subwoofer polarity and delays in a 5.1 fixture.
+- Rejected final correction trials retain each physical output that exceeded its sampled electrical ceiling, with its input set, frequency, peak and limit.
+- Added an opt-in multiseat FEM study that ranks parametric EQ gains after electrical attenuation and channel alignment, and freezes the selected preset before reserved-seat replay.
+
+- Preserved the selected measured IR take when hydrating a repeated capture. Listening stimulus identity now includes the programme, presentation and level match for each condition. Exposed the shared pre-solve export advice to product callers.
+
 ## 0.5.38
 
 - Finalization enumerates each exact trial parameter set once

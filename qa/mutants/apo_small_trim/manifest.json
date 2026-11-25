@@ -1,0 +1,17 @@
+{
+  "id": "apo_small_trim",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance/equalizer_apo.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::equalizer_apo::equalizer_apo_preserves_small_channel_trims"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/lib.rs",
+    "find": "if gain != 0.0 {\n        writeln!(out, \"Preamp: {gain:+} dB\")?;",
+    "replace": "if gain.abs() > 0.01 {\n        writeln!(out, \"Preamp: {gain:+.9} dB\")?;",
+    "expected_failure": "APO channel trim 0.01 dB"
+  }
+}

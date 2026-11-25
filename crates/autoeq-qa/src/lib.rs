@@ -29,6 +29,10 @@ use serde::Serialize;
 /// Fixed AutoEQ optimizer budget/quality matrix and its command-line support.
 pub mod optimizer_benchmark;
 
+/// Immutable analytic known-answer references (delay sign, time origin,
+/// quantization) shared by the AutoEQ and RoomEQ test lanes.
+pub mod known_answers;
+
 pub(crate) mod optimizer_benchmark_sources;
 
 /// Relative error `|a − b| / |b|` with deterministic zero handling: 0 when

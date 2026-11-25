@@ -201,6 +201,34 @@ pub(super) fn validate_pipewire_input(
     }
     let routed = graph.as_ref().is_some_and(|graph| !graph.routes.is_empty());
 
+    let endpoints = if let Some(graph) = graph.as_ref().filter(|_| routed) {
+        let (inputs, outputs) = routed_channel_names(output, graph);
+        vec![("input", inputs), ("output", outputs)]
+    } else {
+        vec![("serial", output.channels.keys().cloned().collect())]
+    };
+    for (endpoint, channels) in endpoints {
+        let mut positions = std::collections::HashSet::new();
+        for channel in channels {
+            let position = super::pipewire_channel_position(&channel).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "PipeWire export cannot represent channel '{channel}' as a known audio position"
+                )
+            })?;
+            anyhow::ensure!(
+                positions.insert(position.clone()),
+                "PipeWire export has duplicate audio position '{position}' (channel '{channel}')"
+            );
+        }
+        // Both tested SPA adapters silence auxiliary signals when speaker positions
+        // share the stream. Homogeneous input and output groups can differ.
+        let auxiliary = positions.iter().filter(|p| p.starts_with("AUX")).count();
+        anyhow::ensure!(
+            auxiliary == 0 || auxiliary == positions.len(),
+            "PipeWire {endpoint} channel map mixes speaker and AUX positions; PipeWire 1.0.5 and 1.4.2 silence the auxiliary signals. Use CamillaDSP to preserve this layout, or explicitly wire a homogeneous channel map on each PipeWire endpoint."
+        );
+    }
+
     // The bass-management matrix global plugin is a metadata carrier
     // for the routing graph, not a rendered stage (same rule as the
     // CamillaDSP routed export).
@@ -374,6 +402,11 @@ pub(super) fn validate_serial_external_input(
                 plugin.plugin_type
             );
             if !allowed.contains(&plugin.plugin_type.as_str()) {
+                if matches!(format, ExportFormat::EasyEffects) && plugin.plugin_type == "delay" {
+                    anyhow::bail!(
+                        "EasyEffects export does not support {context}. For fractional timing, check CamillaDSP compatibility and its reported common latency at the playback rate."
+                    );
+                }
                 anyhow::bail!("{format:?} export does not support {context}");
             }
             let parameters = plugin.parameters.as_object().ok_or_else(|| {
@@ -436,9 +469,11 @@ pub(super) fn validate_serial_external_input(
                                 "{format:?} export does not support filter type '{filter_type}' on {filter_context}"
                             );
                         }
-                        if matches!(format, ExportFormat::RoonDsp) && filter_type == "allpass" {
+                        if matches!(format, ExportFormat::RoonDsp | ExportFormat::Wavelet)
+                            && filter_type == "allpass"
+                        {
                             anyhow::bail!(
-                                "RoonDsp export cannot represent all-pass filter on {filter_context}"
+                                "{format:?} export cannot represent all-pass filter on {filter_context}"
                             );
                         }
                         if matches!(format, ExportFormat::Rew) && filter_type == "bandpass" {
@@ -446,16 +481,7 @@ pub(super) fn validate_serial_external_input(
                                 "Rew export cannot represent band-pass filter on {filter_context}"
                             );
                         }
-                        if matches!(format, ExportFormat::Rew | ExportFormat::BiquadCoefficients)
-                            && filter
-                                .get("topology")
-                                .and_then(|value| value.as_str())
-                                .is_some_and(|topology| topology != "biquad")
-                        {
-                            anyhow::bail!(
-                                "{format:?} export cannot represent non-biquad topology on {filter_context}"
-                            );
-                        }
+                        super::extract::validate_biquad_topology(filter, &filter_context)?;
                         let frequency = required_f64(filter, "freq", &filter_context)?;
                         let q = required_f64(filter, "q", &filter_context)?;
                         if frequency <= 0.0 || q <= 0.0 {
@@ -492,6 +518,17 @@ pub(super) fn validate_serial_external_input(
                 _ => unreachable!(),
             }
         }
+        if matches!(format, ExportFormat::EasyEffects) {
+            anyhow::ensure!(
+                eq_filter_count <= 32,
+                "EasyEffects supports at most 32 EQ bands per channel, but '{channel_name}' has {eq_filter_count}"
+            );
+            let gain = super::extract_gain_db(&chain.plugins)?;
+            anyhow::ensure!(
+                (-36.0..=36.0).contains(&gain),
+                "EasyEffects input gain {gain} dB on '{channel_name}' is outside -36 to +36 dB"
+            );
+        }
         if matches!(format, ExportFormat::RoonDsp) && eq_filter_count > 20 {
             anyhow::bail!(
                 "RoonDsp export supports at most 20 PEQ filters per channel; '{channel_name}' has {eq_filter_count}"
@@ -504,7 +541,10 @@ pub(super) fn validate_serial_external_input(
         }
     }
 
-    if matches!(format, ExportFormat::EasyEffects | ExportFormat::Wavelet) && channels.len() > 1 {
+    if matches!(format, ExportFormat::EasyEffects) {
+        super::easyeffects::channel_pair(output)?;
+    }
+    if matches!(format, ExportFormat::Wavelet) && channels.len() > 1 {
         let canonical = serde_json::to_value(&channels[0].1.plugins)?;
         if channels.iter().skip(1).any(|(_, chain)| {
             serde_json::to_value(&chain.plugins).ok().as_ref() != Some(&canonical)
@@ -800,13 +840,24 @@ pub(super) fn camilladsp_physical_routing(
     for route in &mut adjusted.routes {
         if let Some(control) = controls.get(route.destination.as_str()) {
             route.gain_db -= control.gain_db;
-            route.delay_ms -= control.delay_ms;
+            let remaining_delay_ms = route.delay_ms - control.delay_ms;
             route.polarity_inverted ^= control.polarity_inverted;
             anyhow::ensure!(
-                route.gain_db.is_finite() && route.delay_ms.is_finite() && route.delay_ms >= -1e-9,
-                "CamillaDsp routed output controls are not present in every incoming route"
+                route.gain_db.is_finite() && remaining_delay_ms.is_finite(),
+                "factoring the physical sub controls produced a nonfinite gain or delay on route '{}' to '{}'",
+                route.source_channel,
+                route.destination,
             );
-            route.delay_ms = route.delay_ms.max(0.0);
+            anyhow::ensure!(
+                remaining_delay_ms >= -1e-9,
+                "route '{}' to '{}' has {:.6} ms total delay and requires {:.6} ms for the shared sub output ({:.9} ms short)",
+                route.source_channel,
+                route.destination,
+                route.delay_ms,
+                control.delay_ms,
+                -remaining_delay_ms,
+            );
+            route.delay_ms = remaining_delay_ms.max(0.0);
             route.gain_linear = 10.0_f64.powf(route.gain_db / 20.0);
             route.matrix_gain = route.gain_linear;
         }

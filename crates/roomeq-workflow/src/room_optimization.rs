@@ -1811,6 +1811,22 @@ fn apply_final_channel_level_alignment(
     sample_rate: f64,
     sidecar_dir: &Path,
 ) -> Result<StageOutcome> {
+    apply_final_channel_level_alignment_with_evidence(
+        result,
+        config,
+        sample_rate,
+        sidecar_dir,
+        &mut Vec::new(),
+    )
+}
+
+fn apply_final_channel_level_alignment_with_evidence(
+    result: &mut RoomOptimizationResult,
+    config: &RoomConfig,
+    sample_rate: f64,
+    sidecar_dir: &Path,
+    refused_splices: &mut Vec<roomeq_model::CrossoverCancellationEvidence>,
+) -> Result<StageOutcome> {
     // Generic groups do not populate deployed_source_curves. Recheck the final
     // reported group response against its explicit shared target after ICD and
     // safety replay, which can change the upper-band level after initial alignment.
@@ -2060,14 +2076,20 @@ fn apply_final_channel_level_alignment(
                 sidecar_dir,
             )
         } else {
-            crate::topology::reconstruct_deployed_source_curves(
-                &result.channels,
-                &fir_coeffs,
-                graph,
-                report.optimization.as_ref(),
-                sample_rate,
-                sidecar_dir,
-            )
+            let (curves, splices) =
+                crate::topology::reconstruct_deployed_source_curves_with_evidence(
+                    &result.channels,
+                    &fir_coeffs,
+                    graph,
+                    report.optimization.as_ref(),
+                    sample_rate,
+                    sidecar_dir,
+                );
+            if curves.is_err() {
+                // Preserve observations on the trial before restoring its previous graph.
+                refused_splices.extend(splices.into_iter().filter(|splice| !splice.accepted));
+            }
+            curves
         }
     } else {
         Ok(result

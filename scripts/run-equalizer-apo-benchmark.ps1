@@ -21,6 +21,7 @@ if (Test-Path $registryPath) {
 
 try {
     Set-ItemProperty -Path $registryPath -Name ConfigPath -Value $configDirectory
+    Write-Output ("Equalizer APO Benchmark file version: " + (Get-Item -LiteralPath $Benchmark).VersionInfo.FileVersion)
     & $Benchmark --nopause --verbose --input $InputFile --output $OutputFile
     if ($LASTEXITCODE -ne 0) {
         throw "Equalizer APO Benchmark exited with $LASTEXITCODE"

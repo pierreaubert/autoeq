@@ -416,8 +416,10 @@ mod resolved_budget_tests {
 
     #[test]
     fn zero_maxeval_resolves_to_no_budget() {
-        let mut config = OptimizationConfig::default();
-        config.maxeval = 0;
+        let config = OptimizationConfig {
+            maxeval: 0,
+            ..Default::default()
+        };
         assert!(
             config
                 .resolved_search_budget(SearchBudgetScope::Pass)

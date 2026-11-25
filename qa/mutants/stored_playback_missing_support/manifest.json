@@ -1,0 +1,17 @@
+{
+  "id": "stored_playback_missing_support",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-workflow/src/output_bundle/playback.rs",
+  "regression_test": {
+    "package": "roomeq-workflow",
+    "target": "roomeq_workflow",
+    "name": "output_bundle::playback::tests::stored_playback_requires_the_published_support_directory"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-workflow/src/output_bundle/playback.rs",
+    "find": "    let parent = graph_path.parent()",
+    "replace": "    if !assets_dir_for(graph_path).is_dir() { return Ok((serde_json::from_slice(&std::fs::read(graph_path)?)?, Vec::new())); }\n    let parent = graph_path.parent()",
+    "expected_failure": "managed preset was accepted without its support directory"
+  }
+}

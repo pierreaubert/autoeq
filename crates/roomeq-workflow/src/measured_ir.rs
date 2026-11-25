@@ -570,6 +570,17 @@ pub fn attach_measured_acoustics(
     let mut warnings = Vec::new();
     for (channel, source) in declared {
         let output_channel = source.output_channel.as_deref().unwrap_or(channel);
+        let multiple = declared
+            .iter()
+            .filter(|(key, other)| {
+                other.output_channel.as_deref().unwrap_or(key) == output_channel
+                    && other.driver == source.driver
+            })
+            .count()
+            > 1;
+        if multiple && !source.report_primary {
+            continue;
+        }
         let chain = output.channels.get_mut(output_channel).ok_or_else(|| {
             format!("channel '{channel}' declares a measured IR but has no output chain")
         })?;
@@ -1012,6 +1023,10 @@ mod tests {
             path,
             sample_rate_hz: None,
             timing_reference_id: None,
+            session_id: None,
+            seat_id: None,
+            repeat_id: None,
+            report_primary: false,
         }
     }
 
@@ -1322,6 +1337,34 @@ mod tests {
         let mut output = DspGraph::new("1");
         output.add_channel("L", Vec::new());
         assert!(attach_measured_acoustics(&mut output, &declared, dir.path()).is_err());
+    }
+
+    #[test]
+    fn attach_uses_the_selected_repeat_without_overwriting_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = source_for(write_ir(dir.path(), "first.csv", 48_000.0, 0.5));
+        first.output_channel = Some("L".into());
+        first.session_id = Some("visit".into());
+        first.seat_id = Some("seat".into());
+        first.repeat_id = Some("a".into());
+        first.report_primary = true;
+        let mut second = first.clone();
+        second.path = write_ir(dir.path(), "second.csv", 48_000.0, 1.0);
+        second.repeat_id = Some("b".into());
+        second.report_primary = false;
+        let declared = BTreeMap::from([("a".into(), first), ("b".into(), second)]);
+        let mut output = DspGraph::new("repeat-selection");
+        output.add_channel("L", Vec::new());
+        attach_measured_acoustics(&mut output, &declared, dir.path()).unwrap();
+        assert_eq!(
+            output.channels["L"]
+                .pre_ir
+                .as_ref()
+                .unwrap()
+                .amplitude
+                .len(),
+            24_000
+        );
     }
 
     #[test]

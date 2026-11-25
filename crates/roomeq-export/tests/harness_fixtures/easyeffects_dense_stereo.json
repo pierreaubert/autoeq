@@ -1,0 +1,92 @@
+{
+  "version": "3.0.0",
+  "channels": {
+    "left": {
+      "channel": "left",
+      "plugins": [
+        {
+          "parameters": {
+            "filters": [
+              {
+                "db_gain": 3.6871076177546733,
+                "filter_type": "peak",
+                "freq": 29.897194808094294,
+                "q": 0.5
+              },
+              {
+                "db_gain": -1.52535426605857,
+                "filter_type": "peak",
+                "freq": 1163.2521773998637,
+                "q": 0.5
+              },
+              {
+                "db_gain": 4.187892382245327,
+                "filter_type": "peak",
+                "freq": 17748.016125087404,
+                "q": 0.5000000000000001
+              }
+            ],
+            "label": "room_eq_correction"
+          },
+          "plugin_type": "eq"
+        },
+        {
+          "parameters": {
+            "gain_db": -0.5003433227539062,
+            "label": "final_channel_level_alignment"
+          },
+          "plugin_type": "gain"
+        },
+        {
+          "parameters": {
+            "gain_db": -3.680874709479312,
+            "label": "final_electrical_headroom",
+            "room_eq_correction_gain": true,
+            "room_eq_safety_gain": true
+          },
+          "plugin_type": "gain"
+        }
+      ]
+    },
+    "right": {
+      "channel": "right",
+      "plugins": [
+        {
+          "parameters": {
+            "filters": [
+              {
+                "db_gain": 3.6889439355721687,
+                "filter_type": "peak",
+                "freq": 29.86119386025452,
+                "q": 0.5
+              },
+              {
+                "db_gain": -1.5253135184779802,
+                "filter_type": "peak",
+                "freq": 1163.483577625936,
+                "q": 0.5
+              },
+              {
+                "db_gain": 4.186056064427831,
+                "filter_type": "peak",
+                "freq": 17747.504545283697,
+                "q": 0.5
+              }
+            ],
+            "label": "room_eq_correction"
+          },
+          "plugin_type": "eq"
+        },
+        {
+          "parameters": {
+            "gain_db": -4.179377919603039,
+            "label": "final_electrical_headroom",
+            "room_eq_correction_gain": true,
+            "room_eq_safety_gain": true
+          },
+          "plugin_type": "gain"
+        }
+      ]
+    }
+  }
+}

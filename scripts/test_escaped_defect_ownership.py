@@ -10,10 +10,18 @@ import unittest
 from unittest.mock import patch
 
 from scripts import escaped_defect_ownership as owner
-from scripts.escaped_defect_mutation import require_caught, require_single_mutant, require_regression_log, prepare_scope_diff
+from scripts.escaped_defect_mutation import (
+    mutation_outcomes, prepare_scope_diff, require_caught, require_regression_log, require_single_mutant,
+)
 
 
 class OwnershipChecks(unittest.TestCase):
+    def test_runner_startup_failure_keeps_its_diagnostic(self):
+        result = subprocess.CompletedProcess(["cargo", "mutants"], 1, stderr="Cannot create temp dir")
+        with self.assertRaisesRegex(ValueError, "exited 1 without producing outcomes\nCannot create temp dir"):
+            mutation_outcomes(self.root, result)
+        self.assertEqual((self.root / "runner.stderr").read_text(), result.stderr)
+
     def test_scope_follows_exact_expression_after_unrelated_insertions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -36,6 +44,7 @@ class OwnershipChecks(unittest.TestCase):
         fixture = self.root / "fixture"
         fixture.mkdir()
         (fixture / "check.py").write_text("# discovery fixture only; not mutation proof\n")
+        (self.root / "source.rs").write_text("apply_gain();\n")
         self.item = {
             "id": "defect", "stage": "replay", "invariant": "gain once",
             "regression_test": {"package": "pkg", "target": "pkg", "name": "tests::gain_once"},
@@ -44,6 +53,8 @@ class OwnershipChecks(unittest.TestCase):
         (fixture / "manifest.json").write_text(json.dumps({
             "runner": "check.py", "id": self.item["id"],
             "regression_test": self.item["regression_test"],
+            "mutation": {"kind": "source_replacement", "file": "source.rs",
+                         "find": "apply_gain();", "replace": ""},
         }))
         self.tests = {("pkg", "pkg", "tests::gain_once")}
         self.recipes = {"regressions": {}}
@@ -51,6 +62,29 @@ class OwnershipChecks(unittest.TestCase):
     def errors(self, item=None, reachable=None):
         return owner.validate([item or self.item], self.tests, self.recipes,
                               {"regressions"} if reachable is None else reachable, self.root)
+
+    def test_ownership_rejects_stale_ambiguous_or_unchanged_replacements(self):
+        source = self.root / "source.rs"
+        for body in ["old_name();", "apply_gain();\napply_gain();"]:
+            source.write_text(body)
+            self.assertTrue(any("exactly one expression" in e for e in self.errors()))
+        path = self.root / "fixture/manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["mutation"]["replace"] = manifest["mutation"]["find"]
+        source.write_text("apply_gain();")
+        path.write_text(json.dumps(manifest))
+        self.assertTrue(any("must change" in e for e in self.errors()))
+
+    def test_ownership_checks_scoped_expression_before_running_its_test(self):
+        path = self.root / "fixture/manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["mutation"] = {"file": "source.rs", "scope_diff": "fixture/scope.diff"}
+        path.write_text(json.dumps(manifest))
+        (self.root / "fixture/scope.diff").write_text(
+            "--- a/source.rs\n+++ b/source.rs\n@@ -1 +1 @@\n-omit_gain();\n+apply_gain();\n")
+        self.assertEqual(self.errors(), [])
+        (self.root / "source.rs").write_text("gain_moved();\n")
+        self.assertTrue(any("exactly one current source line" in e for e in self.errors()))
 
     def test_exact_resolved_identity_is_accepted_as_ownership_only(self):
         self.assertEqual(self.errors(), [])

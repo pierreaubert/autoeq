@@ -1,0 +1,84 @@
+{
+  "dataset": "MeshRIR S32-M441 version 1.2",
+  "source_doi": "https://doi.org/10.5281/zenodo.10852693",
+  "license": "CC BY 4.0",
+  "source_index": 2,
+  "source_coordinate_m": [
+    0.3,
+    -1.0,
+    0.1
+  ],
+  "sample_rate_hz": 48000,
+  "fft_samples": 32768,
+  "band_hz": [
+    250,
+    1000
+  ],
+  "transform": "20*log10(max(abs(rfft(ir)), 1e-15)); common reference 1; no per-position normalization or phase",
+  "training_microphones": [
+    20,
+    108,
+    12
+  ],
+  "held_out_microphones": [
+    394,
+    258
+  ],
+  "source_member_sha256": {
+    "ir_20.npy": "37a7ba4db2582f1be8d64337a1eb68035927538d9447e4198aec08de3910b306",
+    "ir_108.npy": "249473efcf9dd5470c3b1a6bb72e6985b53755cb890c94594a1540f8cf62a018",
+    "ir_12.npy": "88dd8d5c9b7a1f5a6c5fea1681d38a35d08836baaba786598712bbe46f24643c",
+    "ir_394.npy": "16aa6737738ec419edb3fdcf2bd8b2805354a05848e5f13ca49aa32f03bb31d3",
+    "ir_258.npy": "0a84dc7ab55dbbc42e50675ac26fa8d4142d63fd50a4d709abd0c5ba5aa2e2b5",
+    "pos_mic.npy": "ac01cfb59d4595ff9d65451b2f732e6147d29a2667b09a8ffb8933a1010754bc",
+    "pos_src.npy": "ccdd967027eae1057374b9ab66dfc5ef12880db0eee9f92634c758faae245c49",
+    "data.json": "95a0de51232b20b064f082ccf4df7ab40954a412364c3aa0633fcbd90c7220fc"
+  },
+  "derivatives": {
+    "20": {
+      "coordinate_m": [
+        -0.4,
+        -0.4,
+        0.0
+      ],
+      "csv_sha256": "e6532dcbc567a35cda9782ffd08b7f606301b10327385e0940a2d6fe08c3d2c2",
+      "source_member_sha256": "37a7ba4db2582f1be8d64337a1eb68035927538d9447e4198aec08de3910b306"
+    },
+    "108": {
+      "coordinate_m": [
+        -0.4,
+        0.4,
+        0.0
+      ],
+      "csv_sha256": "ddd4deb77095887e5e11431c166a177fdca76db45c5ae0158579a4724049cc58",
+      "source_member_sha256": "249473efcf9dd5470c3b1a6bb72e6985b53755cb890c94594a1540f8cf62a018"
+    },
+    "12": {
+      "coordinate_m": [
+        0.4,
+        -0.4,
+        0.0
+      ],
+      "csv_sha256": "04f365123c317a1d61bb85eb2b86dffe6b718f49b61f5daa8e974cb457c971a9",
+      "source_member_sha256": "88dd8d5c9b7a1f5a6c5fea1681d38a35d08836baaba786598712bbe46f24643c"
+    },
+    "394": {
+      "coordinate_m": [
+        -0.15,
+        0.1,
+        0.0
+      ],
+      "csv_sha256": "b77fe3d1f4985f5b2bca4e2016e9020ca30c3b0a494e485904655508353f0487",
+      "source_member_sha256": "16aa6737738ec419edb3fdcf2bd8b2805354a05848e5f13ca49aa32f03bb31d3"
+    },
+    "258": {
+      "coordinate_m": [
+        0.1,
+        -0.15,
+        0.0
+      ],
+      "csv_sha256": "c547251591ef3b473952e717a9543c0fbcf0b29a0224d36fcc8d585b298ee764",
+      "source_member_sha256": "0a84dc7ab55dbbc42e50675ac26fa8d4142d63fd50a4d709abd0c5ba5aa2e2b5"
+    }
+  }
+}

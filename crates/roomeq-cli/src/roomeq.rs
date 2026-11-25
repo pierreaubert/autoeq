@@ -18,6 +18,7 @@
 use anyhow::{Context, Result, anyhow};
 use clap::Parser;
 use log::{info, warn};
+use roomeq_workflow::final_ledger::finalize_native_output;
 use schemars::schema_for;
 use std::io::Read;
 use std::path::PathBuf;
@@ -30,8 +31,8 @@ use roomeq_export::external_export_supported;
 use roomeq_model::{DspChainOutput, MeasurementRef, MeasurementSource, RoomConfig, SpeakerConfig};
 use roomeq_workflow::{
     ChannelOptimizationResult, DEFAULT_FREQUENCY_SAMPLES, ExportFormat, RoomOptimizationResult,
-    RoomPipeline, RoomPipelineRequest, export_dsp_chain_with_convolution_sidecars,
-    load_config_with_frequency_samples, load_merged_config_strict,
+    RoomPipeline, RoomPipelineRequest, load_config_with_frequency_samples,
+    load_merged_config_strict,
     output_bundle::{self as bundle, FsArtifactStore},
 };
 
@@ -285,35 +286,6 @@ fn manifest_path_for(output_path: &std::path::Path) -> PathBuf {
 /// Run-log path for a pipeline output, e.g. `dsp.json` -> `dsp_files/roomeq.log`.
 fn run_log_path_for(output_path: &std::path::Path) -> PathBuf {
     bundle::run_log_path_for(output_path)
-}
-
-/// Directory holding convolution sidecars for an input/output graph: the
-/// sibling `<stem>_files` directory when it exists, else the file's parent.
-/// New runs always write sidecars into the sibling directory; this keeps
-/// legacy graphs (sidecars next to the JSON) readable.
-fn source_dir_for_graph(graph_path: &std::path::Path) -> PathBuf {
-    let candidates = bundle::candidate_asset_dirs(graph_path);
-    // Prefer the directory that actually holds a convolution sidecar,
-    // checking the sibling assets directory (new layout) before the parent
-    // (legacy layout); else prefer the assets directory when it exists.
-    for dir in candidates.iter().rev() {
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten() {
-                if entry.path().extension().is_some_and(|ext| ext == "wav") {
-                    return dir.clone();
-                }
-            }
-        }
-    }
-    for dir in &candidates {
-        if dir.is_dir() && dir != &candidates[0] {
-            return dir.clone();
-        }
-    }
-    candidates
-        .into_iter()
-        .next()
-        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// Every file the run owns: the slim JSON plus all files in the sibling
@@ -679,16 +651,16 @@ fn strict_input_schema() -> serde_json::Value {
 #[command(
     author,
     version,
-    about = "Automatic equalization for speakers, headphones and rooms!",
-    long_about = None
+    about = "Automatic equalization for speakers and subwoofers in a room",
+    after_help = "Start with the stereo or 2.1 case in examples/roomeq/README.md. For an individual speaker or headphone curve, use autoeq --curve."
 )]
 struct Args {
     /// Path to room configuration JSON file
-    #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph"])]
+    #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph", "verification_session", "verification_convert_ir"])]
     config: Option<PathBuf>,
 
     /// Output DSP chain JSON file
-    #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph"])]
+    #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph", "verification_session", "verification_convert_ir"])]
     output: Option<PathBuf>,
 
     /// Sample rate for filter design (default: 48000 Hz)
@@ -806,6 +778,44 @@ struct Args {
     #[arg(long, value_name = "PATH")]
     verification_report: Option<PathBuf>,
 
+    /// Create or reopen a relocatable commissioning session. Use --coverage-plan
+    /// to select a candidate, --verify-captures to import takes, and
+    /// --verification-report to compare complete evidence.
+    #[arg(long, value_name = "JSON", conflicts_with_all = ["config", "output", "convert", "schema", "verification_graph", "verification_bundle", "expected_graph", "expected_stimulus", "dry_run", "export_format", "recovery_dir"])]
+    verification_session: Option<PathBuf>,
+
+    /// Convert a declared calibrated time/amplitude CSV into a WAV handoff.
+    #[arg(long, value_name = "JSON", conflicts_with_all = ["config", "output", "convert", "schema", "verification_graph", "verification_bundle", "verification_session", "verify_captures"])]
+    verification_convert_ir: Option<PathBuf>,
+
+    /// Native candidate graph bound to a new session or candidate revision.
+    #[arg(long, value_name = "JSON", requires = "verification_session")]
+    verification_session_graph: Option<PathBuf>,
+
+    /// Import pre-fit baseline captures and their declared acquisition identities.
+    #[arg(long, value_name = "JSON", requires = "verification_session")]
+    verification_baseline: Option<PathBuf>,
+
+    /// Select a baseline repeat when several compatible repeats exist.
+    #[arg(long, value_name = "ID", requires = "verification_session")]
+    verification_baseline_repeat: Option<String>,
+
+    /// Record a deployment declaration or attach an uninterpreted readback.
+    #[arg(long, value_name = "JSON", requires = "verification_session")]
+    verification_deployment: Option<PathBuf>,
+
+    /// Freeze a source protocol before capture or select its previously frozen report protocol.
+    #[arg(long, value_name = "JSON", requires = "verification_session")]
+    verification_field_protocol: Option<PathBuf>,
+
+    /// Operator capture-handoff evidence used by the measured field decision.
+    #[arg(long, value_name = "JSON", requires = "verification_session")]
+    verification_field_evidence: Option<PathBuf>,
+
+    /// Write a field decision report from the frozen session and protocol.
+    #[arg(long, value_name = "JSON", requires = "verification_session")]
+    verification_field_report: Option<PathBuf>,
+
     /// Expected graph fingerprint for --verify-captures (without it only
     /// manifest self-consistency is checked; stale graphs then pass
     /// validation but stay unapproved).
@@ -868,32 +878,75 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
             .export_format
             .ok_or_else(|| anyhow!("--export-format is required with --convert"))?;
 
-        let json_str = std::fs::read_to_string(convert_path)
-            .with_context(|| format!("Failed to read DSP chain from {:?}", convert_path))?;
-        let dsp_output: DspChainOutput = serde_json::from_str(&json_str)
-            .with_context(|| format!("Failed to parse DSP chain from {:?}", convert_path))?;
-
+        let (dsp_output, resources) = bundle::load_playback_graph(convert_path)?;
         require_output_playback_approval(&dsp_output)?;
 
-        let export_path = args
+        let requested = args
             .export_path
-            .unwrap_or_else(|| convert_path.with_extension(format.default_extension()));
-        let source_dir = source_dir_for_graph(convert_path);
-
+            .unwrap_or_else(|| format.default_conversion_path(convert_path));
+        let native_path = std::fs::canonicalize(convert_path)
+            .with_context(|| format!("Failed to resolve native graph {convert_path:?}"))?;
+        let export_path = resolve_external_destination(&native_path, &requested)?;
         info!("Converting {:?} to {:?} format", convert_path, format);
-        export_dsp_chain_with_convolution_sidecars(
+        roomeq_workflow::export::export_dsp_chain_with_resources(
             &dsp_output,
             format,
             &export_path,
             args.sample_rate,
-            &source_dir,
+            &resources,
         )?;
+        if format == ExportFormat::Wavelet {
+            warn!("{WAVELET_IMPORT_NOTICE}");
+        }
         info!("Exported to {:?}", export_path);
         return Ok(());
     }
 
     // Standalone capture verification: no optimization runs. Rejections
     // exit 2; validated-but-unapproved imports exit 1 with their report.
+    if let Some(spec) = &args.verification_convert_ir {
+        match crate::verification::convert_ir::convert(spec) {
+            Ok(path) => println!("Wrote calibrated IR handoff {}", path.display()),
+            Err(error) => {
+                eprintln!("IR conversion rejected: {error:#}");
+                std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
+            }
+        }
+        return Ok(());
+    }
+    if let Some(session) = &args.verification_session {
+        use crate::verification::session::{SessionInputs, run_session};
+        let inputs = SessionInputs {
+            plan: args.coverage_plan.as_deref(),
+            graph: args.verification_session_graph.as_deref(),
+            baseline_input: args.verification_baseline.as_deref(),
+            baseline_repeat: args.verification_baseline_repeat.as_deref(),
+            deployment_input: args.verification_deployment.as_deref(),
+            field_protocol: args.verification_field_protocol.as_deref(),
+            field_evidence: args.verification_field_evidence.as_deref(),
+            field_report: args.verification_field_report.as_deref(),
+            manifest: args.verify_captures.as_deref(),
+            report: args.verification_report.as_deref(),
+        };
+        let (actions, exit_code) = match run_session(session, &inputs) {
+            Ok(result) => result,
+            Err(error) => {
+                eprintln!("Commissioning session rejected: {error:#}");
+                std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
+            }
+        };
+        if actions.is_empty() {
+            println!("Capture coverage complete; use --verification-report to compare.");
+        } else {
+            for action in actions {
+                println!("{action}");
+            }
+        }
+        if exit_code != 0 {
+            std::process::exit(exit_code);
+        }
+        return Ok(());
+    }
     if let Some(manifest) = &args.verify_captures {
         let report = args.verification_report.clone().ok_or_else(|| {
             anyhow!("--verification-report <PATH> is required with --verify-captures")
@@ -932,8 +985,8 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
 
     if let Some(graph_path) = &args.verification_graph {
         let result = (|| -> Result<PathBuf> {
-            let graph: DspChainOutput = serde_json::from_slice(&std::fs::read(graph_path)?)?;
-            crate::verification::generate_verification_bundle(
+            let (graph, resources) = bundle::load_playback_graph(graph_path)?;
+            crate::verification::generate_verification_bundle_with_resources(
                 &graph,
                 &crate::verification::BundleRequest {
                     prediction_manifest: args.verification_prediction_inputs.clone(),
@@ -949,7 +1002,7 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
                         .collect(),
                     sample_rate_hz: args.sample_rate,
                 },
-                &source_dir_for_graph(graph_path),
+                &resources,
                 args.verification_bundle
                     .as_deref()
                     .ok_or_else(|| anyhow!("Missing verification bundle directory"))?,
@@ -1406,44 +1459,6 @@ fn run_verify_captures(
     }
 }
 
-/// Bind the native output after all CLI metadata changes.
-fn finalize_native_output(
-    output: &mut DspChainOutput,
-    provisional: &[roomeq_model::decision_ledger::DecisionRecord],
-    events: &roomeq_workflow::final_ledger::ReconciliationEvents,
-    effective_config: Option<&RoomConfig>,
-) -> Result<()> {
-    if let Some(config) = effective_config {
-        let metadata = output
-            .metadata
-            .as_mut()
-            .ok_or_else(|| anyhow!("RoomEQ output is missing optimization metadata"))?;
-        metadata.effective_config = Some(Box::new(config.clone()));
-    }
-    // Requested-vs-realized audit labeling: the conversion stamped the
-    // realized family from shipped plugins; the requested mode only
-    // becomes known here, so name any divergence before binding.
-    let requested = output
-        .metadata
-        .as_ref()
-        .and_then(|metadata| metadata.effective_config.as_ref())
-        .map(|config| config.optimizer.processing_mode.clone());
-    if let Some(report) = output
-        .metadata
-        .as_mut()
-        .and_then(|metadata| metadata.correction_acceptance.as_mut())
-        && let Some(realized) = report.realized_processing
-    {
-        report.processing_fallback = roomeq_model::report_contracts::processing_fallback_reason(
-            requested.as_ref(),
-            &realized,
-        );
-    }
-    roomeq_workflow::final_ledger::finalize_output_ledger(output, provisional, events)
-        .map_err(|reason| anyhow!("final decision ledger refused delivered output: {reason}"))?;
-    Ok(())
-}
-
 fn publish_attempt_output_bundle(
     attempt_path: &std::path::Path,
     output_path: &std::path::Path,
@@ -1507,7 +1522,7 @@ fn paths_alias(left: &std::path::Path, right: &std::path::Path) -> bool {
     {
         return true;
     }
-    if cfg!(any(target_os = "macos", target_os = "windows"))
+    cfg!(any(target_os = "macos", target_os = "windows"))
         && left.parent() == right.parent()
         && left.file_name().is_some_and(|left_name| {
             right.file_name().is_some_and(|right_name| {
@@ -1516,10 +1531,6 @@ fn paths_alias(left: &std::path::Path, right: &std::path::Path) -> bool {
                     .eq_ignore_ascii_case(&right_name.to_string_lossy())
             })
         })
-    {
-        return true;
-    }
-    false
 }
 
 fn destination_is_within(path: &std::path::Path, directory: &std::path::Path) -> bool {
@@ -1554,22 +1565,28 @@ fn resolve_optimization_destinations(
             let requested = export_path
                 .map(std::path::Path::to_path_buf)
                 .unwrap_or_else(|| format.default_export_path(&output_path));
-            normalize_destination_file(&requested)
+            resolve_external_destination(&output_path, &requested)
         })
         .transpose()?;
-    if let Some(export_path) = &export_path {
-        anyhow::ensure!(
-            !paths_alias(export_path, &output_path),
-            "external export path must differ from the native output path"
-        );
-        let assets_dir = bundle::assets_dir_for(&output_path);
-        let assets_dir = std::fs::canonicalize(&assets_dir).unwrap_or(assets_dir);
-        anyhow::ensure!(
-            !destination_is_within(export_path, &assets_dir),
-            "external export path cannot be inside the native bundle assets directory"
-        );
-    }
     Ok((output_path, export_path))
+}
+
+fn resolve_external_destination(
+    native_path: &std::path::Path,
+    requested: &std::path::Path,
+) -> Result<PathBuf> {
+    let destination = normalize_destination_file(requested)?;
+    anyhow::ensure!(
+        !paths_alias(&destination, native_path),
+        "external export path must differ from the native output path"
+    );
+    let assets_dir = bundle::assets_dir_for(native_path);
+    let assets_dir = std::fs::canonicalize(&assets_dir).unwrap_or(assets_dir);
+    anyhow::ensure!(
+        !destination_is_within(&destination, &assets_dir),
+        "external export path cannot be inside the native bundle assets directory"
+    );
+    Ok(destination)
 }
 
 fn read_run_manifest_text(path: &std::path::Path) -> std::io::Result<String> {
@@ -1865,6 +1882,11 @@ fn execute_optimization_candidate(
         override_config_path.as_deref(),
         freq_samples,
     )?;
+    if let Some(format) = export_format {
+        for message in export_preflight_warnings(&room_config, format) {
+            eprintln!("Export preflight: {message}");
+        }
+    }
     if let Some(session) = recovery.as_ref() {
         session
             .verify_configuration(&room_config, sample_rate, freq_samples)
@@ -2540,38 +2562,31 @@ fn enabled_phase_controls(opt: &roomeq_model::OptimizerConfig) -> Vec<&'static s
     controls
 }
 
-/// Speaker topologies whose routing restricts external exporters.
-fn speaker_uses_routing(config: &SpeakerConfig) -> bool {
-    matches!(
-        config,
-        SpeakerConfig::MultiSub(_)
-            | SpeakerConfig::Dba(_)
-            | SpeakerConfig::Cardioid(_)
-            | SpeakerConfig::Topology(_)
-    )
-}
+const WAVELET_IMPORT_NOTICE: &str = "Wavelet normalizes imported profiles. Use this file for relative EQ and set playback level on the device.";
 
 /// Dry-run export pre-flight. Full support is decided from the realized DSP
 /// graph after optimization (including support lost in measurement
 /// alignment, which the exporter cannot recover), so this only surfaces what
 /// is already knowable from configuration.
 fn export_preflight_warnings(config: &RoomConfig, format: ExportFormat) -> Vec<String> {
-    let mut warnings = Vec::new();
-    if config.speakers.values().any(speaker_uses_routing) {
-        warnings.push(format!(
-            "configuration uses channel routing (multi-sub/DBA/cardioid/topology); \
-external export support is decided from the realized DSP graph after optimization, \
-and {format:?} exports cannot represent every routed graph"
-        ));
-    }
-    if matches!(format, ExportFormat::CamillaDsp) {
-        warnings.push(
-            "CamillaDSP exports require a serial graph: routed bass management or \
-global plugins in the realized graph are rejected at export time"
-                .to_string(),
-        );
-    }
-    warnings
+    use roomeq_export::ExportConfigAdviceCode;
+    roomeq_export::query_config_export_advice(config, format)
+        .into_iter()
+        .map(|advice| match advice.code {
+            ExportConfigAdviceCode::RoutedBassManagement => format!(
+                "{format:?} can represent standard bass-management routing when the realized stages are compatible."
+            ),
+            ExportConfigAdviceCode::RoutedBassManagementUnsupported => format!(
+                "{format:?} cannot represent routed bass-management graphs; use native playback or a compatible target."
+            ),
+            ExportConfigAdviceCode::MandatoryRuntimeLimiter => format!(
+                "Subwoofer protection is enabled. If finalization installs the mandatory runtime sub-output limiter, {format:?} cannot preserve it; use native playback with protection."
+            ),
+            ExportConfigAdviceCode::NormalizedMagnitudeProfile => WAVELET_IMPORT_NOTICE.to_owned(),
+            ExportConfigAdviceCode::FinalGraphRequired =>
+                "Final export support depends on the realized graph, operating rate, and convolution resources; these must be checked after optimization.".to_string(),
+        })
+        .collect()
 }
 
 /// Validate configuration and check measurement files exist without running optimization
@@ -2764,16 +2779,8 @@ phase stages will have nothing to align (missing phase)"
 
     if let Some(format) = export_format {
         println!("\n=== Export Pre-flight ({format:?}) ===\n");
-        let preflight = export_preflight_warnings(&room_config, format);
-        if preflight.is_empty() {
-            println!("  No configuration-level export limitations detected.");
-            println!("  Full support is still decided from the realized DSP graph");
-            println!("  after optimization.");
-        } else {
-            for warning in &preflight {
-                println!("  - {warning}");
-            }
-            warnings.extend(preflight);
+        for message in export_preflight_warnings(&room_config, format) {
+            println!("  - {message}");
         }
     }
 
@@ -3520,23 +3527,6 @@ mod tests {
     }
 
     #[test]
-    fn source_dir_prefers_assets_dir_with_sidecars() {
-        let dir = tempfile::TempDir::new().expect("temp dir");
-        let output = dir.path().join("dsp.json");
-        // Legacy layout: sidecar next to the JSON.
-        std::fs::write(output.parent().unwrap().join("left.wav"), b"legacy").unwrap();
-        assert_eq!(
-            super::source_dir_for_graph(&output),
-            output.parent().unwrap().to_path_buf()
-        );
-        // New layout: sidecar in the sibling assets directory wins.
-        let assets = roomeq_workflow::assets_dir_for(&output);
-        std::fs::create_dir_all(&assets).unwrap();
-        std::fs::write(assets.join("left.wav"), b"bundle").unwrap();
-        assert_eq!(super::source_dir_for_graph(&output), assets);
-    }
-
-    #[test]
     fn partial_diagnostic_names_valid_graph_and_untrusted_export() {
         let error = anyhow::anyhow!("disk full");
         let text = partial_export_diagnostic(
@@ -3891,39 +3881,39 @@ mod tests {
     }
 
     #[test]
-    fn multisub_export_preflight_flags_routing_limitation() {
-        use roomeq_model::{MeasurementSource, SpeakerConfig, config::MultiSubGroup};
-        let sub = || {
-            MeasurementSource::Single(roomeq_model::MeasurementSingle {
-                measurement: roomeq_model::MeasurementRef::Inline(
-                    roomeq_model::InlineMeasurement {
-                        frequencies: vec![20.0, 200.0],
-                        magnitude_db: vec![80.0, 81.0],
-                        phase_deg: None,
-                        name: None,
-                        wav_path: None,
-                        csv_path: None,
-                    },
-                ),
-                speaker_name: None,
-                provenance: Default::default(),
-            })
-        };
-        let mut config = roomeq_model::RoomConfig::default();
-        config.speakers.insert(
-            "subs".to_string(),
-            SpeakerConfig::MultiSub(MultiSubGroup {
-                name: "subs".to_string(),
-                speaker_name: None,
-                subwoofers: vec![sub(), sub()],
-                allpass_optimization: false,
-                joint_optimization: false,
-            }),
+    fn export_preflight_explains_conditional_capabilities() {
+        use super::ExportFormat;
+        let mut config: roomeq_model::RoomConfig =
+            serde_json::from_str(include_str!("../schemas/test_config_2_1.json")).unwrap();
+        let warnings = export_preflight_warnings(&config, ExportFormat::CamillaDsp);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("can represent standard bass-management routing"))
         );
-        let warnings =
-            export_preflight_warnings(&config, roomeq_workflow::ExportFormat::CamillaDsp);
-        assert!(!warnings.is_empty(), "routed exports must warn");
-        assert!(warnings.iter().any(|warning| warning.contains("routing")));
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("after optimization"))
+        );
+        assert!(
+            !warnings
+                .iter()
+                .any(|warning| warning.contains("requires a serial graph"))
+        );
+        config.optimizer.finalization.subwoofer_limiter = true;
+        let warnings = export_preflight_warnings(&config, ExportFormat::CamillaDsp);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("native playback with protection"))
+        );
+        let warnings = export_preflight_warnings(&config, ExportFormat::Wavelet);
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("cannot represent routed bass-management"))
+        );
     }
 
     #[test]

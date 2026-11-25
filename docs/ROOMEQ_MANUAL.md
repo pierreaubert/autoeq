@@ -555,6 +555,21 @@ the updated RoomEQ adapter. Older AutoEQ dependencies require the obsolete
 The limiter plugin itself is unchanged; no installed playback application is
 automatically upgraded by running the RoomEQ CLI.
 
+### Protected preset scoring (opt-in)
+
+Set `optimizer.finalization.protected_preset_scoring: true` to re-rank
+accepted correction candidates as complete preset switches from the frozen
+structural incumbent. Each shortlisted candidate is replayed protected and
+aligned at the fitting seats and compared with the incumbent at the same
+source level; candidates are ordered by their worst protected seat, and a
+candidate that does not beat the incumbent under that fixed-level comparison
+is not delivered. The default is `false`, which keeps the
+configured-reference ranking unchanged. Per-candidate results are recorded as
+`protected_preset_scoring_candidate_*` checks in the final correction
+selection outcome, including the incumbent playback identity. Enable it when
+electrical protection is expected to consume much of the proposed boost, so
+that cost is priced into ranking instead of discovered at final validation.
+
 ### Subwoofer hardware gain and LFE playback gain
 
 Measurements include the physical subwoofer's fixed gain. Keep that measured
@@ -708,8 +723,8 @@ and 20–2000 Hz. Missing baseline evidence cannot authorize an above-limit resu
 `metadata.bass_management.crossover_cancellation` records per-source baseline and
 final deficits, worst frequencies, evaluated band, configured limit, improvement,
 and acceptance reason. Above-limit acceptance still requires all other acoustic
-and electrical checks. See `crates/roomeq-cli/schemas/INPUT_FORMAT.md` for initialization of
-automatic crossover ranges and structured array baselines.
+and electrical checks. The input schema defines the crossover settings and
+their allowed values. [RoomEQ input schema](../crates/roomeq-cli/schemas/input_schema.json)
 
 ## Final convolution resource integrity
 
@@ -979,17 +994,35 @@ cargo run -p roomeq-cli --bin roomeq -- --config <config.json> --output <output.
 - `--export-path <PATH>`: Override the derived external-export path
 - `--convert <DSP_CHAIN_JSON>`: Convert an existing RoomEQ DSP chain without
   running optimization
+
+For a native `session.json`, the three text targets use `session.txt` for Equalizer APO, `session.wavelet.txt` for Wavelet and `session.rew.txt` for REW. EasyEffects, Roon and normalized coefficients use `session.easyeffects.json`, `session.roon.json` and `session.biquads.json`. A standalone CamillaDSP conversion writes `session.yaml`. Each default preserves the other targets. Choose a separate filename outside the session’s support directory when supplying `--export-path`.
 - `--verbose`: Enable verbose output
 - `--help`: Print help information
 
-`rew` emits single-channel REW Generic EQ reference text for manual entry.
-REW cannot reload this text; it saves and reloads filter settings as binary
-`.req` files. RoomEQ does not produce `.req` files. Check filter type and shelf
-parameter conventions against the resulting response when entering filters.
-`coefficients` emits normalized `a0=1, a1, a2, b0, b1, b2` sections using the
-same canonical biquad implementation as runtime DSP. Both formats reject
-convolution, crossovers, routing, or unknown stages instead of silently
-dropping them.
+`rew` emits a reference sheet for manual entry on one channel. Select the
+Generic equaliser on a measurement at the printed sample rate. For `LS`
+and `HS`, select the fixed shelf and enter its centre frequency and gain.
+REW supplies the shelf slope. Apply the printed preamp separately when
+comparing levels. Use **Save filters** and **Open filters** to keep a binary
+`.req` copy. REW can round frequencies, gains and Q in its filter panel.
+For a precision-sensitive preset, compare the reopened curve with the saved
+RoomEQ coefficients at the same sample rate.
+
+`coefficients` writes a serial chain for each input. Match `source_channel`
+to the native graph key and `channel` to its output label. Process the
+`sections` in their listed order at `sample_rate_hz`. Each section has `a0 = 1`
+and uses the denominator `1 + a1*z^-1 + a2*z^-2`. Subtract both feedback terms
+when computing output samples. Apply the channel’s linear gain
+`10^(preamp_gain_db / 20)` and its total `delay_ms`. Preserve fractional
+milliseconds when passing the preset to a processor that supports them.
+
+Both the REW sheet and the coefficient preset refuse convolution, crossover
+stages, routing and unknown stages. Coefficient conversion also refuses a
+filter or combined channel setting whose value overflows. The previous
+preset remains available after a refused conversion. For a reproducible
+stereo example, run `just qa-export-coefficients`. Its report identifies the
+first nonzero sample on each output and measures absolute and relative
+delay from the phase of the serialized filters.
 
 ### Output bundle layout
 
@@ -1043,6 +1076,15 @@ sibling transaction journal. The Python backend adapter in
 until the native loader has recovered it. New bundles carry an explicit bundle
 schema marker and fail if their integrity manifest is missing or unsupported.
 Legacy bundles keep their existing loading behavior.
+
+Keep the graph JSON and its `<stem>_files` directory together when using
+`--convert` or `--verification-graph`. Both commands validate the saved JSON
+and the listed measurements and filters before using the preset. A refusal
+identifies the missing manifest or changed file. Restore the matching pair
+from the same run and retry. An intact, read-only copy also works. For an
+older graph saved without a manifest, each FIR reference is looked up in the
+sibling assets directory first, then beside the graph. Verification and
+prediction use the filter bytes captured by that lookup.
 
 Native report consumers can use `autoeq_report_native::load_saved_bundle` to
 retain the exact saved graph JSON, hydrated typed graph, measurement index,
@@ -1109,8 +1151,8 @@ to its exact delivered driver, not the summed parent speaker. Independent
 acoustic diagnostics can omit unknown timing IDs; this does not establish a
 shared clock for sums or alignment. Driver IRs and diagnostics are exported
 as acoustic sidecars and shown on their report tabs, with bands above Nyquist
-unavailable. See [measured-case imports](MEASURED_IR_IMPORT.md) and the
-[input format](../crates/roomeq-cli/schemas/INPUT_FORMAT.md) for mappings and details.
+unavailable. The import guide lists the measured cases and the input guide
+describes the channel and driver fields. [Measured-case imports](MEASURED_IR_IMPORT.md) · [Recording configuration](ROOMEQ_INPUT_FORMAT.md#recording-configuration-recording_config)
 
 `ui/display-roomeq room-output.json -o room-report.html` writes a
 self-contained HTML file: the plots render from an embedded versioned JSON
@@ -1164,7 +1206,7 @@ The measured-room-IR report includes full IR-only Speech Transmission Index
 (STI), computed by `math-rir` using the IEC 60268-16:2020 model. Each channel or
 physical driver with a declared native measured IR gets its own STI section,
 with octave columns from 125 Hz to 8 kHz, 14 modulation-frequency rows,
-per-octave MTI and overall STI. See [measured IR input](../crates/roomeq-cli/schemas/INPUT_FORMAT.md#speech-transmission-index).
+per-octave MTI and overall STI. Declare the measured IR for the intended output and driver. [Recording configuration](ROOMEQ_INPUT_FORMAT.md#recording-configuration-recording_config)
 
 Full octave coverage, complete decay and sufficient measurement SNR are required.
 Speech/noise SPL, auditory masking and hearing thresholds are not inferred from
@@ -1287,6 +1329,195 @@ instead of comparing mismatched evidence.
   Plans with `ir_comparisons` additionally run the declared IR comparison
   described below. Synthetic captures stay explicitly synthetic. The binary
   never starts playback or recording.
+
+#### Resume a commissioning session
+
+Keep the session, graph, bundle, captures, calibration file, and reports in
+one directory. Paths saved in the session are relative to that directory. The
+session records rejected imports and their reasons. Concurrent commands for the
+same session take a file lock; interrupted commands release it when they exit.
+The hidden lock file is retained and must not be deleted while a command runs.
+
+To check an interrupted session, run `roomeq --verification-session session.json`.
+If a take is stale, the command names its source and seat. Restore the original
+files or reimport that take with `--verify-captures` and its capture manifest.
+The CLI checks the candidate recording, matched baseline, and any declared
+noise recording and calibration against their saved paths and digests. Other
+complete takes can be reused. Importing an unchanged take again preserves
+the existing take history.
+
+To convert a deconvolved `time_ms,amplitude` CSV, create `conversion.json`:
+
+```json
+{
+  "version": "roomeq.csv-ir-conversion/v1",
+  "source_csv": "baseline.csv",
+  "output_wav": "baseline.wav",
+  "handoff_json": "baseline-handoff.json",
+  "sample_rate_hz": 48000,
+  "sample_units": "linear_transfer",
+  "calibration_id": "mic-calibration-1",
+  "level_reference_id": "fixed-gain-1",
+  "magnitude_offset_db": 20.0,
+  "valid_band_hz": [30, 12000],
+  "timing_reference_id": "loopback-1"
+}
+```
+
+Use the calibrated offset for your measurement, not the example value. The CSV
+must start at zero and have a uniform time grid. Omit `timing_reference_id` if
+the reference is unknown. Conversion does not calibrate the microphone or
+normalize the waveform. It writes a mono float WAV and a handoff containing
+the WAV hash and the declared analysis settings. Existing outputs with different
+bytes are rejected. An interrupted conversion can be retried with the same
+inputs.
+
+```bash
+roomeq --verification-convert-ir conversion.json
+```
+
+Create `baseline-input.json` before fitting. Give each independent take a
+distinct `repeat_id`. Use the hash from each conversion handoff. For field
+decisions, collect a baseline take and a separate repeat at every seat in the
+field protocol. The following example shows one take:
+
+```json
+{
+  "version": "roomeq.baseline-import/v1",
+  "setup": {
+    "baseline_graph": "0123456789abcdef", "stimulus_hash": "STIMULUS_ID",
+    "calibration_id": "mic-calibration-1", "level_reference_id": "fixed-gain-1",
+    "rig_id": "rig-1", "operator_id": "operator-1", "sample_rate_hz": 48000,
+    "source_ids": ["left"], "seat_ids": ["held-out"],
+    "calibration": {"path": "mic-calibration.json", "sha256": "CALIBRATION_SHA256"}
+  },
+  "captures": [{
+    "source": "left", "seat": "held-out", "repeat_id": "a",
+    "path": "baseline.wav", "file_sha256": "BASELINE_WAV_SHA256",
+    "settings": {"method": "full_ir_dtft_v1", "calibration_id": "mic-calibration-1",
+      "timing_reference_id": "loopback-1", "magnitude_offset_db": 20.0},
+    "valid_band_hz": [30, 12000], "synthetic": false
+  }]
+}
+```
+
+```bash
+roomeq --verification-session session.json --verification-baseline baseline-input.json
+# Import another file with the same setup and additional captures.
+roomeq --verification-session session.json --verification-baseline baseline-repeat.json
+```
+
+Freeze the candidate graph and generate a verification bundle as described
+below. Keep the generated bundle and graph inside the session directory. Create
+the field protocol before importing candidate captures. `protocol` is a
+`FieldProtocolV1` object. It names the source, target levels on the frequency
+grid, training and held-out seats, protected-seat limits, and output limit.
+`baseline_repeat_id` names the separate repeat used to assess repeatability.
+The capture used as the baseline for the pair has a different repeat ID.
+
+```json
+{
+  "version": "roomeq.field-session-protocol/v1", "stimulus_hash": "STIMULUS_ID",
+  "sample_rate_hz": 48000, "baseline_repeat_id": "b",
+  "protocol": {
+    "version": "field-decision-v1", "rig_id": "rig-1", "source_id": "left",
+    "calibration_id": "mic-calibration-1", "level_reference_id": "fixed-gain-1",
+    "baseline_graph_id": "0123456789abcdef", "candidate_graph_id": "CANDIDATE_FINGERPRINT",
+    "candidate_frozen_before_held_out": true,
+    "frequencies_hz": [100, 200, 400], "target_db": [80, 80, 80], "band_hz": [100, 400],
+    "training_seat_ids": ["training"],
+    "seats": [{"seat_id": "held-out", "held_out": true, "protected": true, "max_regression_db": 1.0}],
+    "minimum_improvement_db": 0.5, "repeat_multiplier": 1.0,
+    "calibration_uncertainty_db": 0.5, "max_output_dbfs": -3.0,
+    "max_out_of_band_change_db": null
+  }
+}
+```
+
+Choose the grid, target, thresholds, and output limit before inspecting the
+held-out candidate take. The numbers above illustrate the format; they are not
+recommended acceptance limits.
+
+The CLI checks the target band and seat roles when freezing the protocol.
+It identifies a held-out seat that was also declared for training. If enforcing
+an out-of-band limit, include at least two bins in each outside region present
+on the grid. Every frequency must be below half the capture sample rate.
+
+```bash
+roomeq --verification-session session.json --coverage-plan bundle/verification-bundle.json \
+  --verification-session-graph final.json --verification-field-protocol field-protocol.json
+roomeq --verification-session session.json --verify-captures candidate-captures.json \
+  --verification-baseline-repeat a
+roomeq --verification-session session.json --verification-deployment deployment.json
+roomeq --verification-session session.json --verification-field-evidence capture-handoff.json \
+  --verification-field-report field-report.json
+roomeq --verification-session session.json
+```
+
+The candidate manifest uses the existing `--verify-captures` format. Its
+entries name the source, seat, graph, stimulus, WAV, hash, analysis settings,
+band, and whether the take is synthetic. If a compatible baseline take is
+already in the session, the import binds it to the candidate. When several
+repeats match, `--verification-baseline-repeat` selects the paired baseline.
+The protocol's `baseline_repeat_id` selects a different take for repeatability.
+
+For a stereo or multi-source rig, freeze a protocol for each source before
+importing any candidate captures. Select that same file when producing the
+source's report. For example, add `--verification-field-protocol left-protocol.json`
+to the report command and write `left-report.json`. Repeat for the right source
+with its own destination. The CLI asks for a selection when a new report could
+use several protocols. A retry of an existing report uses the protocol recorded
+for that destination.
+
+`deployment.json` names the candidate `graph_id`, `endpoint`, `sample_rate_hz`,
+and `output_assignments` object. Its `evidence` can be
+`{"kind":"operator_declared"}`, an uninterpreted `readback`, or an
+`operator_observed` record with `operator_id`, `path`, and `file_sha256`.
+An observed record has version `roomeq.operator-playback-check/v1` and repeats
+the operator, graph, endpoint, sample rate, and output assignments. It also
+records `playback_and_routing_observed: true` and `observed_output_dbfs`.
+
+The field capture handoff has version `roomeq.field-capture-handoff/v1` and
+declares the same operator, rig, stimulus, calibration, level reference, and
+sample rate. Its `takes` array identifies each baseline, repeat, and candidate
+by `source`, `seat`, `graph_id`, `file_sha256`, and
+`evidence_class: independent_measured`. The session checks these identities and
+file hashes. An operator declaration without an observed playback check, a
+missing take, or a synthetic take leaves the measured outcome insufficient.
+The report includes a separate numerical diagnostic for unverified inputs.
+Operator observations are declarations, not authenticated device readback.
+The binary does not play audio or make recordings.
+
+To repeat the acoustic decision on another workstation, copy the entire
+commissioning directory with its original relative paths. In a RoomEQ checkout
+with NumPy and SciPy installed, run one replay per source.
+
+```bash
+python3 scripts/replay_roomeq_field.py /path/to/rig/field-report.json \
+  --session /path/to/rig/session.json
+```
+
+The command decodes the baseline, candidate and repeat WAVs, applies each
+take’s saved calibration offset, and measures the response at every frequency
+in the frozen protocol. Read the signed change at the worst protected seat
+alongside the reserved seat’s repeatability threshold. Both `accept` and
+`retain_baseline` return success when reproduced. A discrepancy identifies
+the affected take, frequency or registered artifact. A second operator can add
+`--reviewer-id` and save the JSON output with the pilot intake.
+[Independent review procedure](../qa/pilot/README.md#reproduce-a-source-decision-from-the-wavs)
+
+In the SotF native field report, choose **Register acquisition** for the rig,
+source, protected seat, and preset arm you want to repeat. Open the matching
+imported recording first. In its take review, choose the output and microphone
+route, then select **Register this acquisition** on the intended take. Save the
+new registry file. The app selects that one take and asks you to confirm that
+the displayed preset is applied. Select **Start retake** to record it, or
+**Cancel retake** to leave the existing takes intact. You can use **Use
+registry** in the report for a later retake. The app refuses a changed session,
+device, route, report, or selected RoomEQ preset; it cannot independently read
+back every external processor's active preset.
+
+#### Physical-output transfer inputs
 
 To generate numerical `ir_comparisons`, add
 `--verification-prediction-inputs <JSON>` to bundle generation. You can also
@@ -1669,13 +1900,34 @@ RoomEQ feature remains representable.
 |--------|----------|-----------|-----------------------|
 | **RoomEQ JSON / AudioEngine** | Full-fidelity RoomEQ or an AudioEngine-compatible host | Per-channel gain/EQ/delay, multi-driver crossovers, FIR convolution, mixed phase, global matrices, routed bass management, and route metadata | The consumer must implement the RoomEQ output schema, plugin types, channel ordering, sidecar FIR files, and graph routing. |
 | **CamillaDSP (`camilladsp`)** | Multichannel playback with subwoofer/bass-management routing | Routed bass-management graphs, channel mixing, serial filters, and convolution sidecars when the generated paths are available | Requires correct channel numbering, sample rate, sidecar WAV paths, and CamillaDSP configuration. Unsupported RoomEQ plugin features or graph details cannot be carried over automatically. |
-| **Equalizer APO / Peace (`apo`)** | Windows playback with serial filters and representable channel routing | APO-compatible gain/EQ stages and routing that fits APO's channel model | It is not a general RoomEQ graph host. Complex fan-out, unsupported plugins, FIR packaging, or unusual channel layouts may be rejected or simplified; verify the generated channel mapping. |
-| **EasyEffects (`easyeffects`)** | Linux desktop stereo or simple per-channel correction | Serial single-channel-compatible gain and EQ | No full bass-management graph, channel matrix, crossover topology, arbitrary delay, or general FIR/mixed-phase realization. |
-| **Wavelet (`wavelet`)** | Textual magnitude EQ for supported Wavelet workflows | Serial GraphicEQ-style magnitude correction | No routing, delay, crossover, convolution, or phase correction. |
-| **PipeWire (`pipewire`)** | PipeWire filter-chain playback, including suitable FIR sidecars | Serial filter chains and supported convolution sidecars | The exporter is not a complete substitute for the canonical routed graph. Confirm channel routing, sidecar paths, and filter-chain support before using it for home-cinema bass management. |
+| **Equalizer APO / Peace (`apo`)** | Windows playback with serial filters and supported static routing | Channel gain, compatible EQ and the requested delay in milliseconds | Stock Equalizer APO 1.4.2 plays delay in whole samples. The preset marks fractional requests at the selected playback rate. Check channel mapping, FIR assets and crossover support for your layout. |
+| **EasyEffects (`easyeffects`)** | Linux desktop stereo EQ | Up to 32 bands per side and independent channel trims from −36 to +36 dB. A common preset also works for mono or identical channel chains. | Independent corrections require one `left` or `L` channel and one `right` or `R` channel. Routed bass, delay, convolution and required output protection need a different target. Use the intended playback rate at export. |
+| **Wavelet (`wavelet`)** | Import a common relative EQ curve in Android Wavelet | Magnitude sampled at 127 prescribed frequencies from 20 to 19,871 Hz | Wavelet normalizes the profile on import. Set absolute level and headroom on the device. RoomEQ refuses gain-only corrections, all-pass stages, independent channel processing, routing and convolution. |
+| **PipeWire (`pipewire`)** | Linux filter-chain playback with serial filters or supported bass routing | Serial chains, supported convolution sidecars and logical-input-to-physical-output mixing | Each input or output stream must use either named speaker positions or auxiliary positions throughout. For a stream mixing the two, choose CamillaDSP to keep the original layout. |
 | **Roon (`roon`)** | Roon DSP Engine IIR/FIR playback | Serial Roon-supported IIR/FIR stages within Roon's limits | Roon's supported stage set, channel model, latency, and file-handling limits apply; arbitrary RoomEQ matrices, route graphs, or plugin types are not guaranteed. |
-| **REW (`rew`)** | Importing one channel of IIR EQ into REW or another compatible tool | One channel of gain plus supported biquad filters, with an explicit preamp | Exactly one channel. No delay, FIR, crossover, bass routing, matrix, or other graph stage. |
+| **REW (`rew`)** | Entering one channel of IIR filters manually in REW’s Generic equaliser | Ordered peak, shelf, high-pass, low-pass, notch and all-pass settings, with a separate preamp | Use the printed sample rate and filter names. REW 5.40 beta 132 exposes 22 slots. Save the entered settings as a `.req` file. [REW File menu](https://www.roomeqwizard.com/help/help_en-GB/html/file.html) |
 | **Normalized coefficients (`coefficients`)** | Integrating RoomEQ filters into custom DSP | Any number of serial channels, gain, delay, and the 12 canonical RoomEQ biquad types | No FIR, crossover, matrix, bass routing, or plugin graph. The host must apply `preamp_gain_db`, `delay_ms`, section order, and the documented coefficient convention. |
+
+For Ubuntu’s EasyEffects 7.1.6 package, save the exported JSON in `~/.config/easyeffects/output/` and load its basename with `easyeffects --load-preset NAME`. Confirm that Equalizer appears in the output chain. Different filter banks enable **Split Channels**. Unequal trims use the shared input gain and **Balance**. Keep both at their imported values to reproduce the native levels. At 48 kHz the playback check sends a separate signed impulse to each speaker and measures tones at 250 Hz, 1 kHz and 6 kHz. It covers an empty side, the 32nd band and a 0.010 dB stereo trim difference. [Playback test](../scripts/check_easyeffects_playback.py) · [EasyEffects equalizer controls](https://github.com/wwmm/easyeffects/blob/v7.1.6/src/equalizer.cpp)
+
+For a stereo graph that needs fractional-sample timing, select CamillaDSP if its final compatibility check succeeds. Its preset records the common delay added to both channels and the usable frequency band. Stock EasyEffects 7.1.6 applied 31 whole samples for a measured-room request of 31.8428 samples at 48 kHz. The stock APO benchmark applied 32. CamillaDSP 4.1.3 reproduced both phase and level on the 14 frozen stereo presets with fractional timing. [CamillaDSP delay and latency](#camilladsp-delay-realization) · [Equalizer APO configuration reference](https://sourceforge.net/p/equalizerapo/wiki/Configuration%20reference/)
+
+Run `just qa-export-wavelet` to create the candidate files, a neutral import profile and a 48 kHz stereo tone sequence. In Wavelet, open **AutoEq**, import the two profiles, and record the same named output with each one active. The filename identifies the selected profile. Keep device volume and other effects fixed. The repeated 506 Hz tone supplies a common reference and reveals level drift. Compare the relative response at 1,216, 1,250 and 1,284 Hz, then check the higher-frequency cut. `results.json` gives each tone’s timing and the native prediction. Wavelet’s importer normalizes the profile and may smooth narrow corrections between the published bands. [Wavelet import guide](https://pittvandewitt.github.io/Wavelet/Import/) · [Numerical comparison and test signals](../scripts/check_wavelet_profiles.py)
+
+A graph containing a warped biquad or a Kautz modal filter requires native playback. Its warping coefficient or modal sections contribute to the response. The external targets refuse those stages, including the pre-route and post-route EQ in an APO static mix.
+
+### Strongest observation per format
+
+Compatibility says a graph can be rendered; it does not say how the rendered
+artifact was checked. `roomeq_export::format_observations` records the
+strongest independent observation on file for each format, with its exact
+scope and runner. CamillaDSP and PipeWire are verified by decoded PCM from
+the real backends; Equalizer APO and EasyEffects by stock-application
+playback; REW and normalized coefficients by typed independent references;
+Wavelet by serialized values against an independent calculation (stock
+Android playback still pending); Roon by portable parser checks only
+(private-zone playback still pending). Publish claims only inside the
+recorded scope.
 
 ### Query export compatibility
 
@@ -1701,6 +1953,17 @@ retain their separate evidence requirements.
 - For ordinary stereo IIR room correction, APO, EasyEffects, PipeWire, Roon,
   or normalized coefficients can be appropriate, depending on the playback
   host.
+- PipeWire 1.0.5 and 1.4.2 reproduced both 2.1 input layouts, 2.2, 5.1,
+  named height/surround channels, and all-auxiliary channels in 48 kHz software
+  playback. A stream combining `FL`, `FR`, `TFL`, `TFR`, `AUX0` and
+  `AUX63` lost both auxiliary signals on those versions. RoomEQ refuses
+  mixed-position streams. CamillaDSP 4.1.3 reproduced all six inputs, their
+  individual outputs, and the shared sub on that layout. Run
+  `just qa-export-pipewire` for the Linux software playback check.
+- PipeWire 1.0.5 and 1.4.2 played the tested shelves and pass filters at 44.1,
+  48 and 96 kHz. LR24 and LR48 bass routes were checked at 48 kHz. Keep both
+  nodes of each exported pass section connected. Together they preserve its
+  intended width as the graph clock changes. [Filter playback check](../scripts/check_pipewire_filters.py)
 - For FIR or mixed-phase correction, use the canonical JSON or an exporter
   that explicitly supports the generated convolution sidecars. Keep the WAV
   files with the exported configuration and verify sample rate, channel order,
@@ -2892,6 +3155,25 @@ Completed routed refusals retain their final-seat scorecard and numeric gate
 evidence. Incomplete replay still reports insufficient evidence. A new replay
 clears the previous graph's refusal marker before evaluating its own result.
 
+In a rejected trial, a `routed_crossover:L` check identifies cancellation
+between the left main and sub. Its `observed` value is the cancellation in dB
+and its `limit` includes the 0.05 dB comparison tolerance. Open the check's
+JSON diagnostic for the worst frequency, comparison band and configured
+reference. An above-limit splice can still pass when it improves the
+reference by more than 0.05 dB. When a reference exists,
+`baseline_improvement_alternative` gives the observed improvement and the
+margin against that second test.
+
+A check such as `correlated_bass:training:seat_1:L+R` refers to simultaneous
+left and right playback at one seat. The observed loss is integrated across
+the assessed bass band. The diagnostic's `worst_bin_frequency_hz` identifies
+the frequency with the greatest local regression. Read the fitted seat order
+to locate that position, then check timing and polarity on the named feeds.
+For a multi-seat main/sub setup, bind the same physical fitting positions
+across sources with verified fixed captures or declare their known IDs in
+`optimizer.multi_seat.seat_identity.ids`. Use the acquisition records to
+identify the positions shared across loudspeakers.
+
 Ordinary optimizer evidence retains the native typed termination and actual
 search evaluation count. CMA-ES stagnation and COBYLA tolerance stops can report
 convergence; exhausted budgets and progress-callback stops remain distinct.
@@ -2924,8 +3206,10 @@ An HTML rendering failure does not skip the acoustic audit.
 
 The default input assumption is independently phased unit-peak sinusoids on
 every logical input, with a sampled output ceiling of 0 dBFS. The default 12 dB
-attenuation search limit does not grant an acoustic gain allowance. See
-`INPUT_FORMAT.md` for input assumptions and gain policy. The electrical verdict
+attenuation search limit does not grant an acoustic gain allowance. The input
+schema defines `default_input_peak` and per-input limits. [RoomEQ input schema](../crates/roomeq-cli/schemas/input_schema.json)
+
+The electrical verdict
 covers the reported frequency grid; continuous-frequency, transient, true-peak
 and physical-device certification remain separate work.
 
@@ -2942,8 +3226,8 @@ Explicit calibrated `optimizer.upper_band_acoustic_bounds` declarations take
 precedence for their physical output, partition, and seat. Reports retain
 magnitude and phase uncertainty and use a conservative improvement lower bound.
 If neither measured support nor an adequate bound is available, replay retains
-the insufficient-evidence outcome. See `crates/roomeq-cli/schemas/INPUT_FORMAT.md` for the
-configuration and calibration contract.
+the insufficient-evidence outcome. The input schema defines the fields for
+these calibrated bounds. [RoomEQ input schema](../crates/roomeq-cli/schemas/input_schema.json)
 
 `optimizer.correction_band` is an optional explicit active-correction range.
 It can leave a source's natural extension (for example 20–40 Hz) untouched
@@ -3026,9 +3310,9 @@ boolean cannot authorize detailed correction. Short-gate support cannot authoriz
 coherent crossover/joint-sub work below its valid band. Missing facts refuse those
 claims while preserving independently supported magnitude processing; ordinary
 stationary room IR timing does not require a quasi-anechoic declaration. See
-`crates/roomeq-cli/schemas/INPUT_FORMAT.md` for the schema and a synthetic example. Policy
-values are explicit engineering choices, not universal psychoacoustic thresholds;
-consistent declarations are not independently authenticated captures.
+the declared `QuasiAnechoicPolicy` fields in the schema. The policy values are
+engineering choices. Assess the stated limits against the acquisition records.
+[RoomEQ input schema](../crates/roomeq-cli/schemas/input_schema.json)
 
 Successfully realized standalone phase FIRs also produce provisional phase
 decisions carrying target-policy reasons, evidence references, requested band
@@ -3120,6 +3404,34 @@ checked at 1,025 frequencies from 20 Hz through 0.46 times sample rate against
 an independent pure-delay reference and the reported complex response. This
 is sampled-band evidence, not continuous-frequency or Nyquist certification.
 
+For a local CamillaDSP qualification, run `just qa-export-camilladsp`. It runs
+the renderer checks, asks the selected binary to load the routed configuration
+with `--check`, and plays the PCM fixtures. Set `ROOMEQ_CAMILLADSP_BIN` to test
+a particular installation. The receipt in
+`target/qa/camilladsp-backend-contracts.json` gives the version, required
+signal-test count and configuration-check result. The release command
+`just qa-roomeq-camilladsp-backend` also checks the known subwoofer-routing
+and shelf-slope faults against the processor.
+
+For Equalizer APO, run `just qa-export-equalizer-apo-wine` on a Linux or macOS
+machine with Docker. The stock x64 benchmark plays separate left and right
+signals at 44.1, 48 and 96 kHz. At 48 kHz it also plays both branches of
+the LR24 and LR48 crossovers at 93.75 Hz. Each branch should measure
+−6.021 dB there. Two six-channel WAVs exercise a supported static mix
+with one low-pass route from each main to LFE. The benchmark measures the
+signed subwoofer sum, silence on the two consumed mains and the original
+signals on the three other device channels. Use CamillaDSP or the native
+graph when each main must also feed its own high-pass output.
+If an earlier APO subwoofer mix leaves the mains audible or loses the right
+input, re-export the saved native RoomEQ session and reload the preset.
+The run saves both WAVs, the preset, receiver logs and
+per-channel errors under `target/qa/equalizer-apo/`. The polarity control
+reverses the left channel and should keep the same tone level while failing
+the signed comparison. Use `just qa-export-equalizer-apo` for the native
+Windows benchmark. Qualifying a particular sound device also requires
+selecting it in Windows and measuring its output.
+[`roomeq-export` testing instructions](../crates/roomeq-export/README.md)
+
 The machine-readable QA inventory is
 `crates/roomeq-qa/src/registry.json`. Registered
 scenarios declare their configuration, solver, processing modes, execution
@@ -3171,6 +3483,46 @@ perturbation's SPL limit and that derivation is retained in their evidence IDs.
 These software replay checks do not supply missing corpus captures or establish
 unmeasured spatial performance. Existing acoustic baselines are not automatically
 recalibrated when scoring changes.
+
+The acoustic JSON adds `fixed_level_output_loss` to both the current preset and
+its candidate. For each logical input and training or held-out position,
+`gross` measures cuts from correction-disabled playback. `target_relative`
+credits reductions that move playback closer to the channel target saved in
+that preset. `delivered_target_shortfall_rms_db` includes dips already present
+in the original measurement. Both loss estimates use zero permitted trim,
+the supplied response levels, and the same frequency samples. The reported
+band ends at the limits of shared support. Bass requires two samples at or
+below 200 Hz. Each scored target records its observation point. A direct
+channel uses its own curve. For a routed Main, the saved logical-channel
+target describes the combined Main and subwoofer response. The checker
+requires the owning Main reference and matches every replayed destination
+to the frozen route. The physical-main correction target belongs to the
+main-only assessment. Missing targets, disjoint frequency ranges and
+unmatched observation points carry a reason and a gross score. An
+unsupported global playback stage makes the comparison unavailable.
+
+Read `worst_by_partition` or the Markdown table to find the source and seat
+with the largest full-band and bass losses. Coverage gives the number of
+assessed positions. A seat index starts at zero within its source and
+partition. Rankings use each row's sampled band and break ties at one
+nanodecibel by source and seat. Check the coverage and bands before comparing
+rooms. Match `partition`, `logical_input` and `seat_index` in
+`playback_evidence` to read the contributing physical outputs and both curves.
+`frozen_graph.target_files` identifies each published target by channel,
+bundle member and SHA-256. These descriptive scores use the published relative level. Measuring
+available loudspeaker headroom requires a calibrated output reference.
+The existing gross-loss scorecard supplies the release decision.
+Each preset has its own correction-disabled baseline. To compare switching
+between two complete presets at one source level, read the candidate’s
+`fixed_level_comparison`.
+
+Retain the presets with `--graph-dir` and move that directory together with
+the report. This command verifies the stored graph and target digests, then
+independently reproduces the per-seat scores and the named worst positions.
+
+```sh
+python3 scripts/roomeq_rescore_frozen.py target/qa/roomeq-acoustic.json --check-output-loss
+```
 
 Held-out corpus descriptors accept `seat_id`, an explicit shared listening
 position ID, alongside the physical-output `channel` and capture `path`.
@@ -3358,14 +3710,26 @@ or establish programme loudness, roughness, or listener preference. Level-matche
 EPA and pre-ringing evidence must still be inspected on the delivered graph;
 spectral penalty activation alone is not proof of perceptual non-regression.
 
-Final candidate selection separately requires non-regressing EPA spectral target
-error on every configured-baseline physical seat, including held-out seats.
+#### Frozen spectral target error
+
+Final candidate selection requires non-regressing EPA spectral target error on
+every configured-baseline seat supplied to selection. The acoustic corpus runner
+supplies training seats here and replays its reserved seats after freezing the preset.
 `epa_spectral_flatness` uses the optimizer's ERB/band weighting on the same frozen
 grid, target and pre-derived level offset as the configured-reference RMS score.
-It applies no residual deadband, null suppression, or new level fit. Its `1e-9`
-dB tolerance is numerical, not an audibility threshold. Missing evidence or a
-regression rejects the candidate; protected fallback selection remains available.
-The `delivered_epa_non_regression` stage records these checks and numeric margins.
+To score spectral shape it subtracts the full-grid ERB-weighted mean from each
+residual before computing its loss. The separate useful-output check retains
+level changes. Missing evidence or a regression beyond the `1e-9` dB numerical
+tolerance rejects the candidate. The `delivered_epa_non_regression` stage
+records the checks and margins.
+
+On a refusal with ERB weighting and samples both inside and outside the
+correction band, `erb_error_by_correction_band` reports each group's sample
+count, fraction of ERB weight, and before/after RMS error. The frozen-reference
+RMS retains the recorded level reference. The shape RMS uses each response's
+full-grid mean for both groups. With pure ERB weighting the weighted sum of
+the two squared shape RMS values reproduces the squared full-grid score.
+For a mixed ERB/band objective the breakdown describes its ERB component.
 
 Transfer-spectrum composite EPA preference remains diagnostic-only. It is not a
 validated listener-preference model and does not replace the spectral target-error
@@ -3641,9 +4005,8 @@ refinement, all-channel multi-seat, routed single/two-sub playback, and hybrid
 IIR/FIR. These static software checks do not establish continuous-transition
 safety or replace Stage 2 listening validation.
 
-Current refactor verification and unresolved work are tracked in the
-[completion audit](baselines/refactor-20261025/completion-audit.md). The all-channel
-multi-seat export rows pass, including zero-weight seats.
+The pruning QA recipe includes all-channel multi-seat export cases with
+zero-weight seats. [RoomEQ pruning checks](../builds/qa/qa-roomeq.just#L101)
 
 #### Kautz replay and gain limits
 
@@ -3844,10 +4207,9 @@ physical speakers in each independent main/sub group. Shared routed sub outputs
 deploy the common post-route kernel on each physical driver, preserving every
 logical-input transfer. This constrained shared-kernel design is not independent
 multi-input matrix inversion. Pre-route source filters remain on their owner.
-The default, `shared`,
-is unchanged. Phase mode is independent of placement. See
-[the input contract](../crates/roomeq-cli/schemas/INPUT_FORMAT.md#configuration-schema-version)
-for the JSON fragment, supported group types, safeguards and limitations.
+The default placement is `shared`. Phase mode is independent of placement.
+The schema defines the available `FirPlacement` values and the corresponding
+`FirConfig` fields. [RoomEQ input schema](../crates/roomeq-cli/schemas/input_schema.json)
 
 The engine retains crossover, gain, delay and intentional IIR stages, then
 evaluates complete sets of per-driver FIRs against the calibrated acoustic sum.

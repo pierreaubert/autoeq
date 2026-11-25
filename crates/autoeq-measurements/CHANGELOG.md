@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Read REW response exports with starred metadata and named frequency, SPL, and
+  phase columns without interpreting metadata punctuation as data columns.
+
 ## 0.5.6
 
 - CSV loading dispatches by recognized schema: `read_stereo_curves_from_csv`

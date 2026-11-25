@@ -10,7 +10,7 @@
 //! - Room EQ Wizard Generic EQ (text)
 //! - Canonical normalized biquad coefficients (JSON)
 
-use math_audio_iir_fir::Biquad;
+use math_audio_iir_fir::{Biquad, peq_linkwitzriley_q};
 use roomeq_model::{
     BassManagementMatrix, BassManagementRoute, BassManagementRoutingGraph, ChannelDspChain,
     DspGraph, PluginConfigWrapper,
@@ -20,10 +20,13 @@ use std::fmt::Write as FmtWrite;
 use std::path::Path;
 
 pub mod acceptance_views;
+mod apo;
+use apo::export_equalizer_apo;
 mod channel;
 mod collect;
 mod conformance;
 mod delay;
+mod easyeffects;
 mod export_format;
 mod extract;
 mod hash;
@@ -31,6 +34,7 @@ pub mod identity;
 mod misc;
 mod package;
 mod pipewire;
+mod rew;
 mod roon_convolver;
 pub mod roundtrip;
 #[cfg(test)]
@@ -41,9 +45,11 @@ mod write;
 pub use conformance::validate_camilladsp_input;
 pub use delay::CamillaDspDelayRealization;
 pub use export_format::{
-    ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportFormat,
-    external_export_supported, query_export_capabilities, query_export_capabilities_at_sample_rate,
-    query_export_capability, query_export_capability_at_sample_rate,
+    ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportConfigAdvice,
+    ExportConfigAdviceCode, ExportFormat, FormatObservation, ObservationLevel,
+    external_export_supported, format_observations, query_config_export_advice,
+    query_export_capabilities, query_export_capabilities_at_sample_rate, query_export_capability,
+    query_export_capability_at_sample_rate, strongest_observation,
 };
 pub use identity::{
     BoundConvolution, DspIdentity, ExportReadiness, canonical_dsp_identity, export_readiness,
@@ -53,7 +59,7 @@ pub use misc::parse_biquad_filter_type;
 pub use package::{
     ConvolutionResource, ExportPackage, ExportPackageMember,
     checked_convolution_resource_references, convolution_resource_references,
-    package_convolution_sidecars,
+    package_convolution_sidecars, validate_final_convolution_identity,
 };
 
 /// Backend-specific added latency and validity, derived from the same stage
@@ -91,10 +97,9 @@ use extract::extract_eq_filters;
 use extract::extract_gain_db;
 use misc::WAVELET_BANDS;
 use misc::apo_filter_type;
-use misc::easyeffects_filter_type;
 use misc::roon_filter_type;
 use pipewire::pipewire_channel_position;
-use pipewire::pipewire_filter_label;
+use rew::export_rew;
 use write::write_camilladsp_crossover_filter;
 use write::write_camilladsp_pipeline_filter_step;
 
@@ -109,12 +114,12 @@ pub fn render_dsp_graph(
     ensure_external_export_supported(graph, format)?;
     match format {
         ExportFormat::CamillaDsp => export_camilladsp(graph, sample_rate),
-        ExportFormat::EqualizerApo => export_equalizer_apo(graph),
-        ExportFormat::EasyEffects => export_easyeffects(graph),
+        ExportFormat::EqualizerApo => export_equalizer_apo(graph, sample_rate),
+        ExportFormat::EasyEffects => easyeffects::render(graph, sample_rate),
         ExportFormat::Wavelet => export_wavelet(graph, sample_rate),
         ExportFormat::PipeWire => export_pipewire(graph, sample_rate),
         ExportFormat::RoonDsp => export_roon(graph),
-        ExportFormat::Rew => export_rew(graph),
+        ExportFormat::Rew => export_rew(graph, sample_rate),
         ExportFormat::BiquadCoefficients => {
             export_normalized_biquad_coefficients(graph, sample_rate)
         }
@@ -213,46 +218,6 @@ fn export_format_preserves_convolution_paths(format: ExportFormat) -> bool {
     )
 }
 
-/// Render single-channel REW Generic EQ reference text for manual entry.
-///
-/// REW saves and reloads filters as `.req` files; it cannot reload this text.
-fn export_rew(output: &DspGraph) -> anyhow::Result<String> {
-    validate_serial_external_input(output, ExportFormat::Rew)?;
-    let channels = sorted_channels(output);
-    let (channel_name, chain) = channels
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("Rew export requires exactly one channel"))?;
-    let filters = extract_eq_filters(&chain.plugins)?;
-    let mut out = String::new();
-    writeln!(out, "Filter Settings file")?;
-    writeln!(out)?;
-    writeln!(out, "Equaliser: Generic")?;
-    writeln!(out, "Channel: {}", channel_short_name(channel_name))?;
-    writeln!(out, "Preamp: {:.9} dB", extract_gain_db(&chain.plugins))?;
-
-    for (index, filter) in filters.iter().enumerate() {
-        let filter_type = match filter.filter_type.as_str() {
-            "peak" => "PK",
-            "lowshelf" => "LS",
-            "highshelf" => "HS",
-            "lowpass" => "LPQ",
-            "highpass" | "highpassvariableq" => "HPQ",
-            "notch" => "NO",
-            "allpass" => "AP",
-            other => anyhow::bail!("Rew export does not support filter type '{other}'"),
-        };
-        writeln!(
-            out,
-            "Filter {:>2}: ON {filter_type} Fc {:.9} Hz Gain {:+.9} dB Q {:.9}",
-            index + 1,
-            filter.freq,
-            filter.gain_db,
-            filter.q,
-        )?;
-    }
-    Ok(out)
-}
-
 /// Export exact normalized coefficients using RoomEQ's canonical biquad
 /// implementation and denominator sign convention.
 fn export_normalized_biquad_coefficients(
@@ -284,6 +249,11 @@ fn export_normalized_biquad_coefficients(
                 filter.gain_db,
             );
             let (a1, a2, b0, b1, b2) = biquad.constants();
+            anyhow::ensure!(
+                [a1, a2, b0, b1, b2].into_iter().all(f64::is_finite),
+                "BiquadCoefficients channel '{channel_name}' section {section_index} ({}) produced nonfinite coefficients at {sample_rate} Hz",
+                filter.filter_type
+            );
             sections.push(serde_json::json!({
                 "section_index": section_index,
                 "order": 2,
@@ -302,7 +272,7 @@ fn export_normalized_biquad_coefficients(
         channels_json.push(serde_json::json!({
             "channel": channel_short_name(channel_name),
             "source_channel": channel_name,
-            "preamp_gain_db": extract_gain_db(&chain.plugins),
+            "preamp_gain_db": extract_gain_db(&chain.plugins)?,
             "delay_ms": extract_delay_ms(&chain.plugins)?.unwrap_or(0.0),
             "sections": sections,
         }));
@@ -713,7 +683,7 @@ fn write_camilladsp_route_expand_mixer(
         writeln!(out, "      mute: false")?;
         writeln!(out, "      sources:")?;
         writeln!(out, "      - channel: {}", route.source_index)?;
-        writeln!(out, "        gain: {:.6}", route.gain_db)?;
+        writeln!(out, "        gain: {}", route.gain_db)?;
         writeln!(out, "        inverted: {}", route.polarity_inverted)?;
         writeln!(out, "        mute: false")?;
         writeln!(out, "        scale: dB")?;
@@ -762,441 +732,56 @@ fn write_camilladsp_pipeline_mixer_step(
     Ok(())
 }
 
-fn export_equalizer_apo(output: &DspGraph) -> anyhow::Result<String> {
-    if let Some(graph) = camilladsp_routing_graph(output)
-        && !graph.routes.is_empty()
-    {
-        return export_equalizer_apo_routed(output, &graph);
-    }
-    if !output.global_plugins.is_empty() {
-        anyhow::bail!(
-            "Equalizer APO export cannot represent these global DSP plugins. \
-             It supports only the documented static bass-management routing subset; \
-             use CamillaDSP or Apply as Graph for this output."
-        );
-    }
-    validate_serial_external_input(output, ExportFormat::EqualizerApo)?;
-    let mut out = String::new();
-    writeln!(out, "# Equalizer APO configuration")?;
-    writeln!(out, "# Generated by roomeq")?;
-    writeln!(out)?;
-
-    let channels = sorted_channels(output);
-
-    for (ch_name, chain) in &channels {
-        let short = equalizer_apo_channel_name(ch_name);
-        writeln!(out, "Channel: {short}")?;
-
-        // Collect all plugins from channel + drivers
-        let plugins: Vec<PluginConfigWrapper> =
-            collect_all_plugins(chain).into_iter().cloned().collect();
-
-        // Gain (preamp)
-        let gain = extract_gain_db(&plugins);
-        if gain.abs() > 0.01 {
-            writeln!(out, "Preamp: {gain:+.9} dB")?;
-        }
-
-        // Delay
-        if let Some(delay) = extract_delay_ms(&plugins)? {
-            writeln!(out, "Delay: {delay:.9} ms")?;
-        }
-
-        // EQ filters
-        let filters = extract_eq_filters(&plugins)?;
-        for (i, f) in filters.iter().enumerate() {
-            let ft = apo_filter_type(&f.filter_type);
-            match f.filter_type.as_str() {
-                "lowpass" | "highpass" | "highpassvariableq" => {
-                    writeln!(
-                        out,
-                        "Filter {:2}: ON {ft} Fc {:.9} Hz Q {:.9}",
-                        i + 1,
-                        f.freq,
-                        f.q
-                    )?;
-                }
-                _ => {
-                    writeln!(
-                        out,
-                        "Filter {:2}: ON {ft} Fc {:.9} Hz Gain {:+.9} dB Q {:.9}",
-                        i + 1,
-                        f.freq,
-                        f.gain_db,
-                        f.q
-                    )?;
-                }
-            }
-        }
-
-        // Convolution
-        let conv_paths = extract_convolution_paths(&plugins);
-        for path in &conv_paths {
-            writeln!(out, "Convolution: {path}")?;
-        }
-
-        writeln!(out)?;
-    }
-
-    Ok(out)
-}
-
-/// Render the static routing subset that Equalizer APO can express without
-/// hidden intermediate buses: each source feeds one route, routes may sum at
-/// a destination, and no routed destination is reused as a separate source.
-fn export_equalizer_apo_routed(
-    output: &DspGraph,
-    graph: &BassManagementRoutingGraph,
-) -> anyhow::Result<String> {
-    ensure_equalizer_apo_routing_supported(output, graph)?;
-
-    let mut out = String::new();
-    writeln!(out, "# Equalizer APO configuration")?;
-    writeln!(out, "# Generated by roomeq")?;
-    writeln!(out, "# Static RoomEQ routing graph (Channel/Copy)")?;
-    writeln!(out)?;
-
-    let mut filter_index = 1usize;
-    for route in &graph.routes {
-        let chain = output.channels.get(&route.source_channel).ok_or_else(|| {
-            anyhow::anyhow!(
-                "Equalizer APO export is missing the pre-route chain for '{}'",
-                route.source_channel
-            )
-        })?;
-        writeln!(
-            out,
-            "Channel: {}",
-            equalizer_apo_channel_name(&route.source_channel)
-        )?;
-        write_equalizer_apo_plugins(
-            &mut out,
-            &plugins_for_stage(chain, "pre_route"),
-            &mut filter_index,
-        )?;
-        write_equalizer_apo_route_crossover(&mut out, route, &mut filter_index)?;
-        if route.delay_ms.abs() > 0.001 {
-            writeln!(out, "Delay: {:.3} ms", route.delay_ms)?;
-        }
-        writeln!(out)?;
-    }
-
-    writeln!(
-        out,
-        "# Route matrix: each source is filtered above, then summed here"
-    )?;
-    for destination in &graph.output_channels {
-        let terms: Vec<(f64, &str)> = graph
-            .routes
-            .iter()
-            .filter(|route| route.destination == *destination)
-            .map(|route| {
-                let gain = if route.polarity_inverted {
-                    -route.gain_linear
-                } else {
-                    route.gain_linear
-                };
-                (gain, equalizer_apo_channel_name(&route.source_channel))
-            })
-            .collect();
-        let mut expression = String::new();
-        for (index, (gain, source)) in terms.into_iter().enumerate() {
-            if index == 0 {
-                write!(expression, "{gain:.9}*{source}")?;
-            } else if gain.is_sign_negative() {
-                write!(expression, " - {:.9}*{source}", gain.abs())?;
-            } else {
-                write!(expression, " + {gain:.9}*{source}")?;
-            }
-        }
-        writeln!(
-            out,
-            "Copy: {}={expression}",
-            equalizer_apo_channel_name(destination)
-        )?;
-    }
-    writeln!(out)?;
-
-    for destination in &graph.output_channels {
-        let chain = output.channels.get(destination).ok_or_else(|| {
-            anyhow::anyhow!(
-                "Equalizer APO export is missing the post-route chain for '{destination}'"
-            )
-        })?;
-        writeln!(out, "Channel: {}", equalizer_apo_channel_name(destination))?;
-        write_equalizer_apo_plugins(
-            &mut out,
-            &plugins_for_stage(chain, "post_route"),
-            &mut filter_index,
-        )?;
-        writeln!(out)?;
-    }
-    Ok(out)
-}
-
-fn ensure_equalizer_apo_routing_supported(
-    output: &DspGraph,
-    graph: &BassManagementRoutingGraph,
-) -> anyhow::Result<()> {
-    if output.global_plugins.iter().any(|plugin| {
-        plugin.plugin_type != "matrix"
-            || plugin
-                .parameters
-                .get("label")
-                .and_then(|value| value.as_str())
-                != Some("home_cinema_bass_management")
-    }) {
-        anyhow::bail!(
-            "Equalizer APO export cannot represent non-routing global DSP plugins; \
-             use CamillaDSP or Apply as Graph."
-        );
-    }
-    let mut source_count = std::collections::HashMap::<&str, usize>::new();
-    for route in &graph.routes {
-        *source_count.entry(&route.source_channel).or_default() += 1;
-        if !output.channels.contains_key(&route.source_channel)
-            || !output.channels.contains_key(&route.destination)
-        {
-            anyhow::bail!(
-                "Equalizer APO export cannot route '{}' to '{}': the graph references a missing channel.",
-                route.source_channel,
-                route.destination
-            );
-        }
-        if route.high_pass_hz.is_some() == route.low_pass_hz.is_some() {
-            anyhow::bail!(
-                "Equalizer APO export requires each routed branch to have exactly one high-pass or low-pass crossover; route '{}' -> '{}' is not representable.",
-                route.source_channel,
-                route.destination
-            );
-        }
-        if !matches!(route.crossover_type.as_str(), "LR24" | "LR48") {
-            anyhow::bail!(
-                "Equalizer APO export supports LR24 and LR48 routed crossovers; route '{}' -> '{}' requests '{}'.",
-                route.source_channel,
-                route.destination,
-                route.crossover_type
-            );
-        }
-    }
-    if let Some((source, _)) = source_count.into_iter().find(|(_, count)| *count > 1) {
-        anyhow::bail!(
-            "Equalizer APO export cannot preserve fan-out from '{source}': route-specific filters need an intermediate bus. Use CamillaDSP or Apply as Graph."
-        );
-    }
-    let source_channels = graph
-        .routes
-        .iter()
-        .map(|route| route.source_channel.as_str())
-        .collect::<std::collections::HashSet<_>>();
-    if let Some(route) = graph.routes.iter().find(|route| {
-        route.destination != route.source_channel
-            && source_channels.contains(route.destination.as_str())
-    }) {
-        anyhow::bail!(
-            "Equalizer APO export cannot preserve routed destination '{}' because it is also used as a source and would require an intermediate bus. Use CamillaDSP or Apply as Graph.",
-            route.destination
-        );
-    }
-    Ok(())
-}
-
-fn write_equalizer_apo_route_crossover(
-    out: &mut String,
-    route: &BassManagementRoute,
-    filter_index: &mut usize,
-) -> anyhow::Result<()> {
-    let (kind, frequency) = match (route.high_pass_hz, route.low_pass_hz) {
-        (Some(frequency), None) => ("HPQ", frequency),
-        (None, Some(frequency)) => ("LPQ", frequency),
-        _ => anyhow::bail!("invalid Equalizer APO routed crossover"),
-    };
-    if !frequency.is_finite() || frequency <= 0.0 {
-        anyhow::bail!("invalid Equalizer APO crossover frequency {frequency}");
-    }
-    let sections = if route.crossover_type == "LR24" { 2 } else { 4 };
-    for _ in 0..sections {
-        writeln!(
-            out,
-            "Filter {:2}: ON {kind} Fc {frequency:.0} Hz Q 0.7071",
-            *filter_index
-        )?;
-        *filter_index += 1;
-    }
-    Ok(())
-}
-
-fn write_equalizer_apo_plugins(
-    out: &mut String,
-    plugins: &[PluginConfigWrapper],
-    filter_index: &mut usize,
-) -> anyhow::Result<()> {
-    if plugins.iter().any(|plugin| {
-        plugin.plugin_type == "gain"
-            && plugin
-                .parameters
-                .get("invert")
-                .and_then(|value| value.as_bool())
-                == Some(true)
-    }) {
-        anyhow::bail!("Equalizer APO routed export cannot represent gain-plugin inversion");
-    }
-    let gain = extract_gain_db(plugins);
-    if gain.abs() > 0.01 {
-        writeln!(out, "Preamp: {gain:+.9} dB")?;
-    }
-    if let Some(delay) = extract_delay_ms(plugins)? {
-        writeln!(out, "Delay: {delay:.9} ms")?;
-    }
-    for filter in extract_eq_filters(plugins)? {
-        let kind = apo_filter_type(&filter.filter_type);
-        if !matches!(
-            filter.filter_type.as_str(),
-            "peak"
-                | "lowshelf"
-                | "highshelf"
-                | "lowpass"
-                | "highpass"
-                | "highpassvariableq"
-                | "notch"
-                | "bandpass"
-                | "allpass"
-        ) {
-            anyhow::bail!(
-                "Equalizer APO does not support '{}' filters",
-                filter.filter_type
-            );
-        }
-        if matches!(
-            filter.filter_type.as_str(),
-            "lowpass" | "highpass" | "highpassvariableq"
-        ) {
-            writeln!(
-                out,
-                "Filter {:2}: ON {kind} Fc {:.9} Hz Q {:.9}",
-                *filter_index, filter.freq, filter.q
-            )?;
-        } else {
-            writeln!(
-                out,
-                "Filter {:2}: ON {kind} Fc {:.9} Hz Gain {:+.9} dB Q {:.9}",
-                *filter_index, filter.freq, filter.gain_db, filter.q
-            )?;
-        }
-        *filter_index += 1;
-    }
-    for path in extract_convolution_paths(plugins) {
-        writeln!(out, "Convolution: {path}")?;
-    }
-    Ok(())
-}
-
-fn export_easyeffects(output: &DspGraph) -> anyhow::Result<String> {
-    validate_serial_external_input(output, ExportFormat::EasyEffects)?;
-    let channels = sorted_channels(output);
-
-    // Conformance requires every channel to have the same chain because this
-    // preset is system-wide. Render that common chain exactly once.
-    let mut all_filters = Vec::new();
-    let mut input_gain = 0.0f64;
-
-    for (_, chain) in channels.iter().take(1) {
-        let plugins: Vec<PluginConfigWrapper> =
-            collect_all_plugins(chain).into_iter().cloned().collect();
-        let filters = extract_eq_filters(&plugins)?;
-        let gain = extract_gain_db(&plugins);
-        input_gain = gain;
-
-        all_filters.extend(filters);
-    }
-
-    if all_filters.len() > 30 {
-        anyhow::bail!(
-            "EasyEffects supports at most 30 EQ bands, but this export has {}",
-            all_filters.len()
-        );
-    }
-
-    // Build JSON preset
-    let mut bands = serde_json::Map::new();
-    for (i, f) in all_filters.iter().enumerate() {
-        let band_key = format!("band{i}");
-        let mut band = serde_json::Map::new();
-        band.insert("frequency".to_string(), serde_json::json!(f.freq));
-        band.insert("gain".to_string(), serde_json::json!(f.gain_db));
-        band.insert("q".to_string(), serde_json::json!(f.q));
-        band.insert(
-            "type".to_string(),
-            serde_json::json!(easyeffects_filter_type(&f.filter_type)),
-        );
-        band.insert("mode".to_string(), serde_json::json!("APO (DR)"));
-        band.insert("slope".to_string(), serde_json::json!("x1"));
-        band.insert("solo".to_string(), serde_json::json!(false));
-        band.insert("mute".to_string(), serde_json::json!(false));
-        bands.insert(band_key, serde_json::Value::Object(band));
-    }
-
-    let preset = serde_json::json!({
-        "output": {
-            "equalizer#0": {
-                "input-gain": input_gain,
-                "output-gain": 0.0,
-                "num-bands": all_filters.len().min(30),
-                "split-channels": false,
-                "left": bands,
-                "right": bands,
-            }
-        }
-    });
-
-    Ok(serde_json::to_string_pretty(&preset)?)
-}
-
 fn export_wavelet(output: &DspGraph, sample_rate: f64) -> anyhow::Result<String> {
     validate_serial_external_input(output, ExportFormat::Wavelet)?;
-    let channels = sorted_channels(output);
-
-    // Conformance requires identical channel chains, so render the canonical
-    // first channel once rather than pretending to average duplicates.
-    let mut band_gains = [0.0f64; WAVELET_BANDS.len()];
-
-    for (_, chain) in channels.iter().take(1) {
-        let plugins: Vec<PluginConfigWrapper> =
-            collect_all_plugins(chain).into_iter().cloned().collect();
-        let filters = extract_eq_filters(&plugins)?;
-        let gain = extract_gain_db(&plugins);
-
-        // Build Biquad chain and evaluate at each band frequency
-        let biquads: Vec<Biquad> = filters
-            .iter()
-            .map(|f| {
-                let ft = parse_biquad_filter_type(&f.filter_type)?;
-                Ok(Biquad::new(ft, f.freq, sample_rate, f.q, f.gain_db))
-            })
-            .collect::<anyhow::Result<_>>()?;
-
-        for (i, &freq) in WAVELET_BANDS.iter().enumerate() {
-            let mut db = gain;
-            for bq in &biquads {
-                db += bq.log_result(freq);
-            }
-            band_gains[i] += db;
-        }
+    let highest_hz = WAVELET_BANDS[WAVELET_BANDS.len() - 1];
+    let nyquist = sample_rate / 2.0;
+    anyhow::ensure!(
+        sample_rate.is_finite() && nyquist > f64::from(highest_hz),
+        "Wavelet requires a finite playback sample rate with Nyquist above {highest_hz} Hz"
+    );
+    // The serial validator requires at least one channel and identical chains.
+    let (_, chain) = sorted_channels(output)[0];
+    let trim = extract_gain_db(&chain.plugins)?;
+    let filters = extract_eq_filters(&chain.plugins)?;
+    let flat_eq = filters.iter().all(|f| {
+        matches!(f.filter_type.as_str(), "peak" | "lowshelf" | "highshelf") && f.gain_db == 0.0
+    });
+    anyhow::ensure!(
+        trim == 0.0 || !flat_eq,
+        "Wavelet normalizes imported profiles and cannot preserve a gain-only correction of {trim} dB"
+    );
+    let mut sections = Vec::with_capacity(filters.len());
+    for filter in &filters {
+        anyhow::ensure!(
+            filter.freq < nyquist,
+            "Wavelet filter frequency {} Hz must be below Nyquist at {sample_rate} Hz",
+            filter.freq
+        );
+        let kind = parse_biquad_filter_type(&filter.filter_type)?;
+        sections.push(Biquad::new(
+            kind,
+            filter.freq,
+            sample_rate,
+            filter.q,
+            filter.gain_db,
+        ));
     }
-
-    // Format output
-    let mut out = String::new();
-    writeln!(out, "# Wavelet GraphicEQ")?;
-    writeln!(out, "# Generated by roomeq")?;
-    write!(out, "GraphicEQ:")?;
-    for (i, (&freq, &gain)) in WAVELET_BANDS.iter().zip(band_gains.iter()).enumerate() {
+    let mut out = String::from("GraphicEQ:");
+    for (i, hz) in WAVELET_BANDS.into_iter().enumerate() {
+        let gain = sections
+            .iter()
+            .fold(trim, |sum, section| sum + section.log_result(f64::from(hz)));
+        anyhow::ensure!(
+            gain.is_finite(),
+            "Wavelet correction at {hz} Hz must be finite"
+        );
         if i > 0 {
             write!(out, ";")?;
         }
-        write!(out, " {:.0} {:.1}", freq, gain)?;
+        write!(out, " {hz} {gain:.1}")?;
     }
     writeln!(out)?;
-
     Ok(out)
 }
 
@@ -1246,57 +831,21 @@ fn write_pipewire_plugin_nodes(
                     .iter()
                     .enumerate()
                 {
-                    let label = pipewire_filter_label(&filter.filter_type)?;
                     let node_name = format!("{ch_prefix}_plugin_{plugin_index}_eq_{filter_index}");
-                    if matches!(
-                        filter.filter_type.as_str(),
-                        "lowpass" | "highpass" | "highpassvariableq"
-                    ) {
-                        writeln!(
-                            out,
-                            "          {{ type = builtin  name = \"{node_name}\"  label = {label}  control = {{ \"Freq\" = {:.9}  \"Q\" = {:.9} }} }}",
-                            filter.freq, filter.q
-                        )?;
-                    } else {
-                        writeln!(
-                            out,
-                            "          {{ type = builtin  name = \"{node_name}\"  label = {label}  control = {{ \"Freq\" = {:.9}  \"Q\" = {:.9}  \"Gain\" = {:.9} }} }}",
-                            filter.freq, filter.q, filter.gain_db
-                        )?;
-                    }
-                    node_names.push((node_name, "In", "Out"));
+                    pipewire::write_eq_nodes(out, node_name, filter, &mut node_names)?;
                 }
             }
             "crossover" => {
                 let crossover_type = plugin.parameters["type"].as_str().unwrap();
                 let output = plugin.parameters["output"].as_str().unwrap();
                 let frequency = plugin.parameters["frequency"].as_f64().unwrap();
-                let label = if output == "low" {
-                    "bq_lowpass"
-                } else {
-                    "bq_highpass"
-                };
-                let q_values: &[f64] = match crossover_type.to_ascii_lowercase().as_str() {
-                    "lr24" | "linkwitzriley4" | "linkwitz-riley-4" => {
-                        &[std::f64::consts::FRAC_1_SQRT_2; 2]
-                    }
-                    "lr48" | "linkwitzriley8" | "linkwitz-riley-8" => &[
-                        0.541_196_100_146,
-                        1.306_562_964_876,
-                        0.541_196_100_146,
-                        1.306_562_964_876,
-                    ],
-                    _ => unreachable!("validated PipeWire crossover type"),
-                };
-                for (section, q) in q_values.iter().enumerate() {
-                    let node_name =
-                        format!("{ch_prefix}_plugin_{plugin_index}_crossover_{section}");
-                    writeln!(
-                        out,
-                        "          {{ type = builtin  name = \"{node_name}\"  label = {label}  control = {{ \"Freq\" = {frequency:.9}  \"Q\" = {q:.12} }} }}"
-                    )?;
-                    node_names.push((node_name, "In", "Out"));
-                }
+                node_names.extend(pipewire::write_crossover_nodes(
+                    out,
+                    &format!("{ch_prefix}_plugin_{plugin_index}_crossover"),
+                    crossover_type,
+                    output == "high",
+                    frequency,
+                )?);
             }
             "convolution" => {
                 let ir_file = plugin.parameters["ir_file"].as_str().unwrap();
@@ -1340,7 +889,12 @@ fn export_pipewire(output: &DspGraph, sample_rate: f64) -> anyhow::Result<String
         .collect();
     let positions_str = positions
         .iter()
-        .map(|p| format!("\"{}\"", pipewire_channel_position(p)))
+        .map(|p| {
+            format!(
+                "\"{}\"",
+                pipewire_channel_position(p).expect("validated PipeWire position")
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ");
 
@@ -1522,33 +1076,13 @@ fn export_pipewire_routed(
         );
         let mut nodes: Vec<(String, &'static str, &'static str)> = Vec::new();
         if let Some(freq) = route.high_pass_hz.or(route.low_pass_hz) {
-            let label = if route.high_pass_hz.is_some() {
-                "bq_highpass"
-            } else {
-                "bq_lowpass"
-            };
-            let q_values: &[f64] = match route.crossover_type.to_ascii_lowercase().as_str() {
-                "lr24" | "linkwitzriley4" | "linkwitz-riley-4" => {
-                    &[std::f64::consts::FRAC_1_SQRT_2; 2]
-                }
-                "lr48" | "linkwitzriley8" | "linkwitz-riley-8" => &[
-                    0.541_196_100_146,
-                    1.306_562_964_876,
-                    0.541_196_100_146,
-                    1.306_562_964_876,
-                ],
-                other => {
-                    anyhow::bail!("PipeWire export does not support crossover type '{other}'")
-                }
-            };
-            for (section, q) in q_values.iter().enumerate() {
-                let node_name = format!("{prefix}_xo_{section}");
-                writeln!(
-                    out,
-                    "          {{ type = builtin  name = \"{node_name}\"  label = {label}  control = {{ \"Freq\" = {freq:.9}  \"Q\" = {q:.12} }} }}"
-                )?;
-                nodes.push((node_name, "In", "Out"));
-            }
+            nodes = pipewire::write_crossover_nodes(
+                &mut out,
+                &format!("{prefix}_xo"),
+                &route.crossover_type,
+                route.high_pass_hz.is_some(),
+                freq,
+            )?;
         }
         let route_delay_seconds = route.delay_ms / 1000.0 + route_padding as f64 / sample_rate;
         if route_delay_seconds > 0.0 {
@@ -1713,6 +1247,7 @@ fn export_pipewire_routed(
             format!(
                 "\"{}\"",
                 pipewire_channel_position(channel_short_name(name))
+                    .expect("validated PipeWire position")
             )
         })
         .collect();
@@ -1722,6 +1257,7 @@ fn export_pipewire_routed(
             format!(
                 "\"{}\"",
                 pipewire_channel_position(channel_short_name(name))
+                    .expect("validated PipeWire position")
             )
         })
         .collect();
@@ -1821,7 +1357,7 @@ fn export_roon_manifest(
         let mut operations = Vec::new();
 
         // Headroom / preamp gain
-        let gain = extract_gain_db(&all_plugins);
+        let gain = extract_gain_db(&all_plugins)?;
         if gain.abs() > 0.01 {
             ch.insert("headroom_gain_db".to_string(), serde_json::json!(gain));
             operations.push(serde_json::json!({

@@ -30,8 +30,14 @@ fn camilladsp_package_retains_typed_backend_latency_contract() {
             }
         }
     }
-    let plugin = output.channels.get_mut("left").unwrap().plugins.iter_mut()
-        .find(|plugin| plugin.plugin_type == "delay").unwrap();
+    let plugin = output
+        .channels
+        .get_mut("left")
+        .unwrap()
+        .plugins
+        .iter_mut()
+        .find(|plugin| plugin.plugin_type == "delay")
+        .unwrap();
     plugin.parameters["delay_ms"] = json!(1.23456);
     let report = crate::camilladsp_delay_realization(&output, 48_000.0).unwrap();
     assert_eq!(report.serial_padding_samples, 5);
@@ -39,13 +45,21 @@ fn camilladsp_package_retains_typed_backend_latency_contract() {
     assert_eq!(report.additional_latency_ms, 5.0 / 48.0);
     assert!(report.fractional_delay_present);
     assert_eq!(report.usable_band_upper_hz, 22_080.0);
-    let package = crate::build_export_package(&output, ExportFormat::CamillaDsp,
-        std::path::Path::new("room.yaml"), 48_000.0, &[],
-        &std::collections::BTreeSet::new(), &std::collections::HashMap::new()).unwrap();
+    let package = crate::build_export_package(
+        &output,
+        ExportFormat::CamillaDsp,
+        std::path::Path::new("room.yaml"),
+        48_000.0,
+        &[],
+        &std::collections::BTreeSet::new(),
+        &std::collections::HashMap::new(),
+    )
+    .unwrap();
     let packaged = package.camilladsp_delay_realization().unwrap().unwrap();
     assert!((packaged.additional_latency_ms - report.additional_latency_ms).abs() < 1e-12);
     let normalized = crate::CamillaDspDelayRealization {
-        additional_latency_ms: report.additional_latency_ms, ..packaged
+        additional_latency_ms: report.additional_latency_ms,
+        ..packaged
     };
     assert_eq!(normalized, report);
     assert!(crate::camilladsp_delay_realization(&output, 48_000.5).is_err());
@@ -70,7 +84,7 @@ fn test_export_camilladsp_routed_bass_management_graph() {
     assert!(result.contains("type: LinkwitzRileyLowpass"));
     assert!(result.contains("route_1_L_to_LFE_delay:"));
     assert!(result.contains("delay: 120\n      unit: samples"));
-    assert!(result.contains("gain: -6.000000"));
+    assert!(super::camilladsp_section_gains(&result, "  roomeq_route_matrix:").contains(&-6.0));
     assert!(result.contains("inverted: true"));
     assert!(result.contains("post_LFE_peq_0:"));
     assert!(result.contains("  - post_LFE_peq_0"));
@@ -91,7 +105,30 @@ fn tool_contract_camilladsp_routed_export_can_be_validated_locally() {
     assert!(result.contains("channels:\n      in: 3\n      out: 5"));
     assert!(result.contains("channels:\n      in: 5\n      out: 3"));
 
-    run_optional_export_validator("ROOMEQ_CAMILLADSP_VALIDATE_CMD", "yaml", &result);
+    let binary = std::env::var_os("ROOMEQ_CAMILLADSP_BIN");
+    if let Some(binary) = &binary {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("routed.yaml");
+        std::fs::write(&path, &result).unwrap();
+        let checked = Command::new(binary)
+            .arg("--check")
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(
+            checked.status.success(),
+            "CamillaDSP rejected the routed configuration: {} {}",
+            String::from_utf8_lossy(&checked.stdout),
+            String::from_utf8_lossy(&checked.stderr)
+        );
+        println!("CamillaDSP accepted the exported routed configuration via --check");
+    }
+    if binary.is_none()
+        || std::env::var("ROOMEQ_CAMILLADSP_VALIDATE_CMD")
+            .is_ok_and(|value| !value.trim().is_empty())
+    {
+        run_optional_export_validator("ROOMEQ_CAMILLADSP_VALIDATE_CMD", "yaml", &result);
+    }
 }
 
 #[test]

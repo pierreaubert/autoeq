@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Wavelet target advice and standalone conversion explain that the Android importer normalizes the profile. Absolute playback level is set on the device.
+- Repeated default conversion retains the previous targets’ files, including APO, Wavelet and REW text presets. The executable regression reopens all eight outputs.
+- Standalone `--convert` preserves the native graph when the target also uses JSON. The CLI rejects export destinations that name the graph or lie in its support directory.
+- `--convert` and `--verification-graph` validate managed presets, including read-only copies. Verification and prediction use the same FIR bytes. A changed graph, missing manifest or mismatched measurement stops the operation before publication.
+- Added resumable baseline capture, candidate freeze, calibrated IR CSV conversion, deployment evidence and paired field decisions. Reopening a session identifies stale dependencies and missing source/seat takes. Pre-solve advice uses the shared export capability rules.
+- A multi-source session binds each report to the selected source’s frozen protocol. Reopening a report preserves its original source.
+
 ## 0.5.12
 
 - Run-log appends are checked: destination and assets-directory

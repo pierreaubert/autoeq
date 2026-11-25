@@ -354,6 +354,7 @@ pub fn repeatability_to_evidence_bands(reports: &[BandRepeatability]) -> Vec<Evi
                 kind: UncertaintyKind::Bound,
                 magnitude_db: spread_db,
             }),
+            common_bias: None,
             timing_uncertainty_s: None,
             reasons: report.reason.clone().into_iter().collect(),
             references: report.evidence_refs.clone(),

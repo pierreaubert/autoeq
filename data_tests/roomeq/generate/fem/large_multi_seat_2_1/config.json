@@ -92,6 +92,11 @@
     }
   },
   "optimizer": {
+    "multi_seat": {
+      "seat_identity": {
+        "ids": ["lp0", "lp1", "lp2"]
+      }
+    },
     "processing_mode": "low_latency",
     "loss_type": "flat",
     "algorithm": "autoeq:de",

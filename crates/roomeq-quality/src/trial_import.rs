@@ -59,6 +59,9 @@ pub struct TrialImport {
     pub claimed_intent: Option<ComparisonIntent>,
     /// Chain/stimulus identities the trials ran under.
     pub binding: ChainStimulusBinding,
+    /// Per-condition stimulus bindings from the frozen setup.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub condition_bindings: std::collections::BTreeMap<String, ChainStimulusBinding>,
     /// True for synthetic code-path tables. Synthetic tables never
     /// support a listening claim.
     #[serde(default)]
@@ -123,6 +126,9 @@ pub fn validate_trial_import(
         ));
     }
     expected_binding.verify_unchanged(&import.binding)?;
+    if !import.synthetic {
+        expected_binding.validate_real_evidence()?;
+    }
     if import.rows.is_empty() {
         return Err(String::from("trial import has no rows"));
     }
@@ -271,6 +277,48 @@ pub fn validate_trial_import_with_setup(
         ));
     }
     if !import.synthetic {
+        if !setup.condition_bindings.is_empty()
+            && setup.condition_bindings.len() != setup.conditions.len()
+        {
+            return Err("listening setup requires a binding for each condition".into());
+        }
+        if import.condition_bindings.len() != setup.condition_bindings.len() {
+            return Err("trial import condition bindings do not match the frozen setup".into());
+        }
+        for condition in &setup.conditions {
+            let binding = if setup.condition_bindings.is_empty() {
+                &setup.binding
+            } else {
+                let id = condition.condition_id();
+                let bound = setup
+                    .condition_bindings
+                    .get(&id)
+                    .ok_or_else(|| format!("missing stimulus binding for condition {id}"))?;
+                let actual = import.condition_bindings.get(&id).ok_or_else(|| {
+                    format!("missing imported stimulus binding for condition {id}")
+                })?;
+                bound.verify_unchanged(actual)?;
+                let mut shared = bound.clone();
+                shared
+                    .stimulus_hash
+                    .clone_from(&setup.binding.stimulus_hash);
+                shared
+                    .stimulus_protocol
+                    .clone_from(&setup.binding.stimulus_protocol);
+                setup.binding.verify_unchanged(&shared)?;
+                bound
+            };
+            binding.validate_real_evidence()?;
+            let stimulus = binding.stimulus_protocol.as_ref().unwrap();
+            if setup.level_matching_method != stimulus.matching_method
+                || setup.maximum_level_mismatch_db != stimulus.matched_within_db
+                || setup.absolute_playback_level_db_spl != stimulus.absolute_level_db_spl
+                || condition.programme_id != stimulus.programme_id
+                || condition.presentation != stimulus.presentation
+            {
+                return Err("frozen listening condition differs from its stimulus protocol".into());
+            }
+        }
         for row in &import.rows {
             let allocation = setup
                 .trial_participants
@@ -623,8 +671,8 @@ mod trial_import_tests {
             },
             ListeningCondition {
                 arm: ListeningArm::PrunedVsFull,
-                presentation: SourcePresentation::Spatial,
-                programme_id: String::from("transient-drums-02"),
+                presentation: SourcePresentation::SingleSpeakerMono,
+                programme_id: String::from("resonance-strings-01"),
                 seat_id: String::from("seat-2"),
             },
         ]
@@ -669,6 +717,15 @@ mod trial_import_tests {
             sample_rate_hz: 48_000.0,
             calibration_id: String::from("spl-cal-94db"),
             processing_state: String::from("final-delivered"),
+            stimulus_protocol: Some(crate::StimulusProtocol {
+                version: 1,
+                programme_id: "resonance-strings-01".into(),
+                programme_wav_hash: "source-wav".into(),
+                presentation: SourcePresentation::SingleSpeakerMono,
+                matching_method: "calibrated programme-integrated level".into(),
+                matched_within_db: 0.2,
+                absolute_level_db_spl: 75.0,
+            }),
         }
     }
 
@@ -694,6 +751,7 @@ mod trial_import_tests {
             conditions: conditions(),
             holdout_programmes: vec![String::from("heldout-piano-09")],
             binding: binding(),
+            condition_bindings: Default::default(),
             model_id: String::from("paired-auditory-model"),
             model_version: String::from("fixture-v1"),
             listener_population: String::from("trained adult listeners"),
@@ -706,7 +764,7 @@ mod trial_import_tests {
             level_matching_method: String::from("calibrated programme-integrated level"),
             maximum_level_mismatch_db: 0.2,
             sustained_programmes: vec![String::from("resonance-strings-01")],
-            transient_programmes: vec![String::from("transient-drums-02")],
+            transient_programmes: vec![String::from("resonance-strings-01")],
             representative_programmes: vec![String::from("resonance-strings-01")],
             setup_hash: String::new(),
         }
@@ -751,6 +809,7 @@ mod trial_import_tests {
             comparison: protocol.comparison.name.clone(),
             claimed_intent: Some(ComparisonIntent::Detectability),
             binding: binding(),
+            condition_bindings: Default::default(),
             synthetic,
             rows,
         }
@@ -957,6 +1016,27 @@ mod trial_import_tests {
         let verdicts = summarize_claims(&validated, &real_protocol).unwrap();
         assert!(verdicts.iter().all(|v| !v.synthetic));
         assert!(qualifies_for_listening_claim(&verdicts).is_ok());
+        let mut legacy = real_import.clone();
+        legacy.binding.stimulus_protocol = None;
+        let mut legacy_binding = binding();
+        legacy_binding.stimulus_protocol = None;
+        assert!(
+            validate_trial_import(&legacy, &real_protocol, &legacy_binding)
+                .unwrap_err()
+                .contains("legacy stimulus binding")
+        );
+        let mut mismatched = setup.clone();
+        mismatched
+            .binding
+            .stimulus_protocol
+            .as_mut()
+            .unwrap()
+            .presentation = SourcePresentation::Spatial;
+        let mismatched = mismatched.freeze().unwrap();
+        let mut mismatched_import = real_import.clone();
+        mismatched_import.binding = mismatched.binding.clone();
+        mismatched_import.setup_hash = Some(mismatched.setup_hash.clone());
+        assert!(validate_trial_import_with_setup(&mismatched_import, &mismatched).is_err());
         real_import.setup_hash = Some(String::from("wrong-setup"));
         assert!(validate_trial_import_with_setup(&real_import, &setup).is_err());
         // A real inconclusive table does not qualify either.

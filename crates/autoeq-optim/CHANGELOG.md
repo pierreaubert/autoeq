@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pareto filter-count entries carry a physical re-score against the recorded target, and physical RMS (same target identity only) participates in non-dominated extraction. Removed the superseded single-guess warm-start helper in favor of diverse seed selection.
+
 ## 0.5.67
 
 - DE seed pool is injected into the solver's initial population via

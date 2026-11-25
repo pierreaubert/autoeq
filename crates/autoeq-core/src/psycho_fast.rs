@@ -27,6 +27,7 @@ fn band(id: &str, low_hz: f64, high_hz: f64) -> EvidenceBand {
         snr_db: None,
         coherence: None,
         spread: None,
+        common_bias: None,
         timing_uncertainty_s: None,
         reasons: Vec::new(),
         references: Vec::new(),

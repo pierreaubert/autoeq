@@ -59,15 +59,31 @@ class RequiredBackendTests(unittest.TestCase):
             self.assertEqual(record["status"], "passed" if output == self.success and not (missing or error or returncode) else "failed")
             return record
 
-    success = "".join(f"test {name} ... ok\n" for name in sorted(launcher.REQUIRED_TESTS)) + "test result: ok. 6 passed; 0 failed; 0 ignored; 100 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 600 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 50 filtered out\ntest result: ok. 1 passed; 0 failed; 0 ignored; 1 filtered out\n"
+    success = "".join(f"test {name} ... ok\n" for name in sorted(launcher.REQUIRED_TESTS))
+    success += "".join(
+        f"test result: ok. {count} passed; 0 failed; 0 ignored; 1 filtered out\n"
+        for count in (len(launcher.REQUIRED_TESTS) - 3, 1, 1, 1)
+    )
+    success += "CamillaDSP accepted the exported routed configuration via --check\n"
 
     def test_success(self):
         record = self.run_launcher(self.success)
-        self.assertEqual(record["tests_passed"], 9)
+        self.assertEqual(record["tests_passed"], len(launcher.REQUIRED_TESTS))
+        self.assertEqual(record["required_pcm_contracts_passed"], len(launcher.REQUIRED_TESTS) - 1)
+        self.assertTrue(record["routed_configuration_checked"])
         self.assertIn("roomeq-workflow", record["command"])
         self.assertIn("--include-ignored", record["command"])
         self.assertNotIn("--nocapture", record["command"])
         self.assertIn("--show-output", record["command"])
+
+    def test_passing_rust_test_cannot_hide_a_skipped_configuration_check(self):
+        self.run_launcher(self.success.replace(
+            "CamillaDSP accepted the exported routed configuration via --check",
+            "skipping optional export validator; set ROOMEQ_CAMILLADSP_VALIDATE_CMD to enable it",
+        ))
+
+    def test_passing_rust_test_needs_a_configuration_readback(self):
+        self.run_launcher(self.success.replace("CamillaDSP accepted the exported routed configuration via --check\n", ""))
 
     def test_missing_workflow_owner(self):
         owner = "room_optimization::gd::tests::tool_contract_camilladsp_fractional_gd_matches_exported_response"
@@ -109,6 +125,26 @@ class RequiredBackendTests(unittest.TestCase):
     def test_missing_physical_sub_contract(self):
         physical = "tool_contract_camilladsp_multisub_coherent_peak_at_all_rates"
         self.run_launcher(self.success.replace(f"test {physical} ... ok\n", "test unrelated ... ok\n"))
+
+    def test_missing_mixed_filter_contract(self):
+        mixed = "tests::conformance::mixed_playback::tool_contract_camilladsp_mixed_fir_iir_gain"
+        self.run_launcher(self.success.replace(f"test {mixed} ... ok\n", "test unrelated ... ok\n"))
+
+    def test_missing_fixed_shelf_contract(self):
+        shelf = "tests::conformance::mixed_playback::tool_contract_camilladsp_fixed_shelves_match_native_pcm"
+        self.run_launcher(self.success.replace(f"test {shelf} ... ok\n", "test unrelated ... ok\n"))
+
+    def test_missing_relocated_sidecar_contract(self):
+        sidecar = "sidecar_contract::tool_contract_camilladsp_relocated_colliding_sidecars"
+        self.run_launcher(self.success.replace(f"test {sidecar} ... ok\n", "test unrelated ... ok\n"))
+
+    def test_missing_routed_variations_contract(self):
+        variations = "tests::conformance::routed_variations::tool_contract_camilladsp_fixed_seed_routed_variations"
+        self.run_launcher(self.success.replace(f"test {variations} ... ok\n", "test unrelated ... ok\n"))
+
+    def test_missing_shared_sub_branches_contract(self):
+        branches = "tests::conformance::routed_variations::tool_contract_camilladsp_filtered_delayed_shared_sub_branches"
+        self.run_launcher(self.success.replace(f"test {branches} ... ok\n", "test unrelated ... ok\n"))
 
     def test_timeout(self):
         self.run_launcher(error=subprocess.TimeoutExpired("cargo", 180, output="partial backend output\n"))

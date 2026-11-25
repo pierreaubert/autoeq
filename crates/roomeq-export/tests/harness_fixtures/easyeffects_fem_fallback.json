@@ -1,0 +1,28 @@
+{
+  "version": "3.0.0",
+  "channels": {
+    "L": {
+      "channel": "L",
+      "plugins": []
+    },
+    "R": {
+      "channel": "R",
+      "plugins": [
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -0.14554595947265625,
+            "label": "automatic_input_level_alignment"
+          }
+        },
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -1.0784846623444224,
+            "label": "final_channel_level_alignment"
+          }
+        }
+      ]
+    }
+  }
+}

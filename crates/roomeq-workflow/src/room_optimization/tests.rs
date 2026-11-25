@@ -53,7 +53,10 @@ fn mixed_phase_missing_fir_is_scoped_degradation() {
             record_missing_fir_reversions(&mut result, ProcessingMode::MixedPhase, false);
             let report = result.metadata.correction_acceptance.as_ref().unwrap();
             let missing = taps.as_ref().is_none_or(Vec::is_empty);
-            assert_eq!(report.accepted, !missing);
+            assert_eq!(
+                report.accepted, !missing,
+                "mixed-phase acceptance must reflect whether a FIR was delivered"
+            );
             if missing {
                 assert_eq!(
                     report.decision,

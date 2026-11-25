@@ -839,9 +839,10 @@ When convolution is present, the exporter also creates a deterministic Roon
 Convolver ZIP with relative mono WAVs, explicit channel routing, and a canonical
 WAVE speaker mask; see `docs/roon_export_validation.md` for portable and
 licensed macOS validation.
-EasyEffects and Wavelet accept only gain/EQ chains that are identical on every
-channel, because their exported presets are system-wide rather than independent
-per-channel graphs.
+EasyEffects and Wavelet share one EQ across channels. EasyEffects can apply the
+common preamp. Wavelet imports a relative magnitude profile on 127 fixed
+frequencies and normalizes it. Set playback level on the device and check narrow
+corrections with a fresh sweep. [Wavelet import instructions](https://pittvandewitt.github.io/Wavelet/Import/)
 
 Equalizer APO also has a Windows engine test. The
 `qa-export-equalizer-apo` recipe runs the official `Benchmark.exe`, which loads
@@ -855,6 +856,13 @@ The VM needs the UTM Windows guest tools and Equalizer APO installed. Set
 `ROOMEQ_EQUALIZER_APO_BENCHMARK` when Equalizer APO is installed outside its
 standard guest path. The benchmark helper temporarily updates Equalizer APO's
 `ConfigPath` registry value and restores it afterward.
+On Linux or macOS with Docker, `just qa-export-equalizer-apo-wine` runs the
+stock x64 benchmark in an offline container. Both recipes compare signed stereo
+samples at 44.1, 48 and 96 kHz and check both branches of a routed crossover
+at 48 kHz. A deliberately reversed left channel should keep its arrival time
+and 1 kHz level while changing the sign of its impulse. Each run retains its
+preset, input and output WAVs, benchmark logs and measurements under
+`target/qa/equalizer-apo/`. [Receiver setup](../crates/roomeq-export/README.md)
 
 The PipeWire exporter preserves the per-channel plugin order and has native
 coverage for signed gain/polarity, delay, all RoomEQ biquad variants, LR24 and

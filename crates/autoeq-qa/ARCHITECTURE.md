@@ -4,6 +4,11 @@
 comparison helpers, result records, and optimizer benchmark support. Production
 libraries must not depend on it.
 
+The benchmark records the search budget using the same `SearchBudgetPolicy` and
+`ResolvedSearchBudget` types as the optimizer. It imports their public owner,
+`autoeq-optim-types`, directly so a benchmark result retains the units and
+scope of the production configuration.
+
 [`validation-manifest.toml`](validation-manifest.toml) maps 124 logical cases:
 118 Rust cases and six separately executed Python cases. Six explicit oracle
 targets group the Rust cases by core, optimization, engine, analysis/quality,

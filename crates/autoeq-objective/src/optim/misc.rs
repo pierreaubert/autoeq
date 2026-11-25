@@ -145,10 +145,108 @@ pub fn compromise_distance(
         .sqrt()
 }
 
+/// Runner-up margin and weight-flip radius for a normalized-compromise
+/// selection over `objectives` (one vector per candidate).
+///
+/// The flip radius probes relative per-objective weight perturbations
+/// `w_i * (1 ± eps)` on a fixed geometric ladder up to 100% and reports
+/// the smallest probed `eps` that changes the winner; `None` means no
+/// probed axis perturbation flipped it, not that none exists. Returns
+/// `None` when fewer than two finite candidates compete.
+pub fn selection_sensitivity(
+    objectives: &[Vec<f64>],
+    ideal: &[f64],
+    nadir: &[f64],
+    weights: &[f64],
+    selected: usize,
+) -> Option<(usize, f64, Option<f64>)> {
+    if objectives.len() < 2 || selected >= objectives.len() {
+        return None;
+    }
+    let distances = |weights: &[f64]| -> Vec<f64> {
+        objectives
+            .iter()
+            .map(|values| compromise_distance(values, ideal, nadir, weights))
+            .collect()
+    };
+    let base = distances(weights);
+    if base.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    let (runner_up, margin) = base
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index != selected)
+        .min_by(|a, b| a.1.total_cmp(b.1))
+        .map(|(index, distance)| (index, distance - base[selected]))?;
+    if margin < 0.0 {
+        return None;
+    }
+    let winner = |weights: &[f64]| -> usize {
+        distances(weights)
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1.total_cmp(b.1))
+            .map_or(selected, |(index, _)| index)
+    };
+    let mut flip_radius = None;
+    'ladder: for step in 0..=20u32 {
+        let eps = 1e-3 * 10f64.powf(f64::from(step) * 3.0 / 20.0);
+        for axis in 0..weights.len() {
+            for sign in [1.0, -1.0] {
+                let mut perturbed = weights.to_vec();
+                perturbed[axis] *= 1.0 + sign * eps;
+                if perturbed[axis] < 0.0 {
+                    continue;
+                }
+                if winner(&perturbed) != selected {
+                    flip_radius = Some(eps);
+                    break 'ladder;
+                }
+            }
+        }
+    }
+    Some((runner_up, margin, flip_radius))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use ndarray::Array1;
+
+    #[test]
+    fn sensitivity_reports_margin_and_flip_radius() {
+        // Winner is better on objective 0, runner-up on objective 1:
+        // a modest weight shift toward objective 1 must flip the winner.
+        let objectives = vec![vec![0.0, 10.0], vec![4.0, 4.0], vec![10.0, 0.0]];
+        let ideal = [0.0, 0.0];
+        let nadir = [10.0, 10.0];
+        let weights = [0.6, 0.4];
+        let distances: Vec<f64> = objectives
+            .iter()
+            .map(|o| compromise_distance(o, &ideal, &nadir, &weights))
+            .collect();
+        let selected = distances
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(i, _)| i)
+            .unwrap();
+        let (runner_up, margin, flip) =
+            selection_sensitivity(&objectives, &ideal, &nadir, &weights, selected)
+                .expect("three competing candidates");
+        assert_ne!(runner_up, selected);
+        assert!(margin >= 0.0 && margin.is_finite());
+        let flip = flip.expect("a probed weight shift flips this front");
+        assert!((0.0..=1.0).contains(&flip));
+
+        // A strictly dominating winner never flips within the ladder.
+        let objectives = vec![vec![0.0, 0.0], vec![5.0, 5.0], vec![9.0, 9.0]];
+        let (_, _, flip) = selection_sensitivity(&objectives, &ideal, &nadir, &weights, 0)
+            .expect("dominating winner still reports sensitivity");
+        assert_eq!(flip, None);
+        assert!(selection_sensitivity(&objectives[..1], &ideal, &nadir, &weights, 0).is_none());
+    }
 
     #[test]
     fn interpolate_boost_envelope_empty() {

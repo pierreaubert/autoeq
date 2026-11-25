@@ -1,0 +1,17 @@
+{
+  "id": "wavelet_import_grid",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/make/formats.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::make::wavelet_uses_published_grid_and_precomputed_peak_gains"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/misc.rs",
+    "find": "14_305,",
+    "replace": "14_306,",
+    "expected_failure": "Wavelet requires the published frequency at each position"
+  }
+}

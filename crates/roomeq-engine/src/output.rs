@@ -13,7 +13,9 @@ mod tests;
 pub use build::*;
 pub use compute::*;
 #[doc(inline)]
-pub use epa_flatness::compute_epa_spectral_flatness;
+pub use epa_flatness::{
+    compute_epa_spectral_flatness, compute_epa_spectral_flatness_with_correction_band,
+};
 pub use misc::*;
 pub use mixed_phase_transport::{create_mixed_phase_convolution_plugin, take_mixed_phase_reports};
 pub use roomeq_dsp::output::create::*;

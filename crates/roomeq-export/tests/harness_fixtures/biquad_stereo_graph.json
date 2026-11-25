@@ -1,0 +1,43 @@
+{
+  "version": "1",
+  "channels": {
+    "right": {
+      "channel": "right",
+      "plugins": [
+        {"plugin_type": "gain", "parameters": {"gain_db": -3.25}},
+        {"plugin_type": "eq", "parameters": {"filters": [
+          {"filter_type": "highpass", "freq": 375, "q": 0.82, "db_gain": 0},
+          {"filter_type": "allpass", "freq": 2300, "q": 1.1, "db_gain": 0}
+        ]}}
+      ]
+    },
+    "left": {
+      "channel": "left",
+      "plugins": [
+        {"plugin_type": "delay", "parameters": {"delay_ms": 4}},
+        {"plugin_type": "gain", "parameters": {"gain_db": -2.5}},
+        {"plugin_type": "eq", "parameters": {"filters": [
+          {"filter_type": "peak", "freq": 735, "q": 1.6, "db_gain": -6.25}
+        ]}},
+        {"plugin_type": "gain", "parameters": {"gain_db": 0.75}},
+        {"plugin_type": "eq", "parameters": {"filters": [
+          {"filter_type": "lowpass", "freq": 3300, "q": 0.8, "db_gain": 0}
+        ]}},
+        {"plugin_type": "delay", "parameters": {"delay_ms": 6}}
+      ]
+    }
+  },
+  "metadata": {
+    "pre_score": 1, "post_score": 1, "algorithm": "synthetic-coefficient-stereo",
+    "iterations": 0, "timestamp": "fixture",
+    "correction_acceptance": {
+      "policy": "runtime_safety", "decision": "accepted", "accepted": true, "outcome": "accepted",
+      "metrics": {
+        "auditory_frequency_measure": "erb_rate", "pre_target_weighted_rms_db": 1,
+        "post_target_weighted_rms_db": 1, "improvement_db": 0, "improvement_ratio": 0,
+        "post_p95_abs_residual_db": 1, "post_worst_abs_residual_db": 1,
+        "correction_rms_db": 0, "max_abs_correction_db": 0
+      }
+    }
+  }
+}

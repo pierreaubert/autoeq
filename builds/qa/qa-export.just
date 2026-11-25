@@ -21,12 +21,19 @@ export-test-systems-help:
 	@echo "RoomEQ external-export validator setup"
 	@echo "======================================"
 	@echo
-	@echo "Structural checks, no external tools required:"
+	@echo "Portable export checks:"
 	@echo "  cargo test --release -p roomeq-export"
-	@echo "  just qa-export-camilladsp  # requires the real CamillaDSP binary"
+	@echo "  just qa-export-portable    # portable filter and preset checks"
+	@echo "  just qa-export-coefficients # play serialized stereo biquads at three rates"
+	@echo
+	@echo "Consumer checks:"
+	@echo "  just qa-export-camilladsp  # routed configuration and actual PCM playback"
+	@echo "  just qa-export-camilladsp-stereo-delays <nightly.json>  # replay frozen stereo timing"
 	@echo "  just qa-export-pipewire    # runs PipeWire validation in Docker"
-	@echo "  just qa-export-portable    # semantic APO/EasyEffects/Wavelet/Roon checks"
-	@echo "  just qa-export-all         # portable + CamillaDSP + PipeWire matrix"
+	@echo "  just qa-export-easyeffects # import presets and capture stereo audio on Ubuntu 24.04"
+	@echo "  just qa-export-rew         # compare emitted sheets with an isolated REW Generic equaliser"
+	@echo "  just qa-export-equalizer-apo-wine # stock x64 APO benchmark in an offline playback container"
+	@echo "  just qa-export-all         # portable and platform-specific consumer checks"
 	@echo "  just qa-export-equalizer-apo  # native Windows, or a Windows UTM VM on macOS"
 	@echo "  just qa-export-roon-setup  # one-time private macOS Roon/BlackHole setup"
 	@echo "  just qa-export-roon-app    # licensed interactive macOS Roon smoke test"
@@ -38,6 +45,7 @@ export-test-systems-help:
 	@echo "  ROOMEQ_CAMILLADSP_VALIDATE_CMD"
 	@echo "  ROOMEQ_EQUALIZER_APO_VALIDATE_CMD"
 	@echo "  ROOMEQ_EQUALIZER_APO_UTM_VM"
+	@echo "  ROOMEQ_REW_QA_URL  # dedicated, empty loopback instance"
 	@echo "  ROOMEQ_EASYEFFECTS_VALIDATE_CMD"
 	@echo "  ROOMEQ_WAVELET_VALIDATE_CMD"
 	@echo "  ROOMEQ_PIPEWIRE_VALIDATE_CMD"
@@ -47,14 +55,14 @@ export-test-systems-help:
 	@echo "If no placeholder is present, the path is appended as the final argument."
 	@echo
 	@echo "Examples:"
-	@echo "  ROOMEQ_CAMILLADSP_VALIDATE_CMD='camilladsp --check {config}' cargo test --release -p roomeq-export tool_contract_camilladsp"
+	@echo "  ROOMEQ_CAMILLADSP_BIN=camilladsp just qa-export-camilladsp"
 	@echo "  ROOMEQ_PIPEWIRE_VALIDATE_CMD='path/to/validate-pipewire {config}' cargo test --release -p roomeq-export tool_contract_pipewire"
 	@echo "  ROOMEQ_EASYEFFECTS_VALIDATE_CMD='path/to/validate-easyeffects {config}' cargo test --release -p roomeq-export tool_contract_easyeffects"
 	@echo
 	@echo "Manual/application-backed validators:"
 	@echo "  Equalizer APO: install in Windows; macOS defaults to the UTM VM named 'Win11 ARM AutoEQ'."
 	@echo "  Set ROOMEQ_EQUALIZER_APO_UTM_VM when the VM has another complete name or UUID."
-	@echo "  Wavelet: Android app; keep structural tests unless you provide a custom validator script."
+	@echo "  Wavelet: just qa-export-wavelet writes three import profiles and a numerical comparison for Android playback checks."
 	@echo "  Roon: normally manual import/configuration; keep structural JSON tests unless you provide a custom validator script."
 
 [group('setup')]
@@ -118,18 +126,76 @@ qa-export-camilladsp:
 		echo "Run 'just install-export-test-systems' or set ROOMEQ_CAMILLADSP_BIN." >&2
 		exit 1
 	fi
-	ROOMEQ_CAMILLADSP_VALIDATE_CMD="$validator --check {config}" \
-		{{cargo}} nextest run --release -p roomeq-export --lib --no-tests fail -E 'test(/camilladsp/)'
+	export ROOMEQ_CAMILLADSP_BIN="$validator"
+	{{cargo}} nextest run --release -p roomeq-export --lib --no-tests fail -E 'test(/camilladsp/)'
+	python3 scripts/run_camilladsp_backend_contracts.py
 
 [group('qa-export')]
-qa-export-portable:
+qa-export-camilladsp-stereo-delays $report="target/qa/roomeq-acoustic-nightly.json":
 	#!/usr/bin/env bash
 	set -euo pipefail
-	# Roon and Wavelet have no supported headless importer. These tests parse each
-	# generated artifact independently and reconstruct its frequency response;
-	# optional application validators remain available through ROOMEQ_*_VALIDATE_CMD.
-	{{cargo}} nextest run --release -p roomeq-export --lib --no-tests fail \
-		-E 'test(/equalizer_apo|easyeffects|wavelet|roon/)'
+	{{cargo}} build --locked --release -p roomeq-cli --bin roomeq
+	target_dir=$({{cargo}} metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+	binary="$target_dir/release/roomeq"
+	[[ -f "$binary" ]] || binary="$binary.exe"
+	python3 scripts/check_camilladsp_stereo_delays.py "$report" --roomeq "$binary" --camilladsp "${ROOMEQ_CAMILLADSP_BIN:-camilladsp}"
+
+[group('qa-export')]
+qa-export-portable: qa-export-coefficients
+	# Backend playback and manual fixture dumps opt in with #[ignore].
+	{{cargo}} nextest run --release -p roomeq-export --lib --tests --no-tests fail
+
+[group('qa-export')]
+qa-export-coefficients:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	{{cargo}} build --locked --profile qa -p roomeq-cli --bin roomeq
+	target_dir=$({{cargo}} metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+	binary="$target_dir/qa/roomeq"
+	[[ -f "$binary" ]] || binary="$binary.exe"
+	python3 scripts/check_biquad_stereo.py --roomeq "$binary" --output "${ROOMEQ_BIQUAD_QA_ROOT:-target/qa/biquad-stereo}"
+
+[group('qa-export')]
+qa-export-wavelet:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	root="${ROOMEQ_WAVELET_QA_ROOT:-$PWD/target/qa/wavelet}"
+	mkdir -p "$root"
+	run=$(mktemp -d "$root/run-XXXXXXXX")
+	for rate in 44100 48000 96000; do
+	    {{cargo}} run --quiet --profile qa -p roomeq-cli --bin roomeq -- \
+	        --convert crates/roomeq-export/tests/harness_fixtures/wavelet_reference_graph.json \
+	        --export-format wavelet --sample-rate "$rate" --export-path "$run/profile-$rate.txt"
+	done
+	python3 scripts/check_wavelet_profiles.py "$run"
+
+[group('qa-export')]
+qa-export-easyeffects:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	mkdir -p target/qa/easyeffects
+	run=$(mktemp -d "$PWD/target/qa/easyeffects/run-XXXXXXXX")
+	ROOMEQ_EXPORT_FIXTURE_DIR="$run" {{cargo}} test --profile qa -p roomeq-export --test harness_fixtures emit_easyeffects_playback_presets -- --exact
+	test -s "$run/easyeffects.json"
+	mkdir "$run/receiver"
+	image=$(docker build --quiet - < builds/qa/Dockerfile.easyeffects)
+	echo "EasyEffects receiver evidence in $run/receiver"
+	docker run --rm --network none --cap-drop=ALL --security-opt=no-new-privileges \
+	    --mount "type=bind,source=$run/easyeffects.json,target=/fixtures.json,readonly" \
+	    --mount "type=bind,source=$PWD/scripts/check_easyeffects_playback.py,target=/qa/check_easyeffects_playback.py,readonly" \
+	    --mount "type=bind,source=$PWD/scripts/src/biquad_reference.py,target=/qa/src/biquad_reference.py,readonly" \
+	    "$image" bash -c 'status=0; python3 /qa/check_easyeffects_playback.py /fixtures.json /tmp/receiver >&2 || status=$?; tar -C /tmp/receiver -cf - .; exit "$status"' \
+	    | tar -C "$run/receiver" -xf -
+
+[group('qa-export')]
+qa-export-rew:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	: "${ROOMEQ_REW_QA_URL:?Start a dedicated empty REW instance with -api and set ROOMEQ_REW_QA_URL to its loopback URL}"
+	mkdir -p target/qa/rew
+	output=$(mktemp -d "$PWD/target/qa/rew/run-XXXXXXXX")
+	ROOMEQ_EXPORT_FIXTURE_DIR="$output" {{cargo}} test --profile qa -p roomeq-export --test harness_fixtures rew::emit_rew_generic_filter_sheets -- --exact
+	python3 scripts/check_rew_filter_sheets.py "$output/rew-generic.json" --url "$ROOMEQ_REW_QA_URL" --evidence "$output/results.json"
 
 [group('qa-export')]
 qa-export-roon-setup:
@@ -144,23 +210,52 @@ qa-export-roon-app:
 	scripts/roon-qa/run-app-qa.sh
 
 [group('qa-export')]
-qa-export-all: qa-export-portable qa-export-camilladsp qa-export-pipewire
+qa-export-all: qa-export-portable qa-export-wavelet qa-export-camilladsp qa-export-pipewire qa-export-easyeffects
 	#!/usr/bin/env bash
 	set -euo pipefail
 	case "$(uname -s)" in
 		Darwin|MINGW*|MSYS*|CYGWIN*) just qa-export-equalizer-apo ;;
-		*) echo "Equalizer APO engine QA requires Windows; portable APO semantics passed." ;;
+		Linux) just qa-export-equalizer-apo-wine ;;
 	esac
+
+[group('qa-export')]
+qa-export-equalizer-apo-wine:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	root="${ROOMEQ_EQUALIZER_APO_QA_ROOT:-$PWD/target/qa/equalizer-apo}"
+	mkdir -p "$root"
+	export ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR
+	ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR=$(mktemp -d "$(cd "$root" && pwd)/wine-XXXXXXXX")
+	echo "Isolated Equalizer APO playback evidence: $ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR"
+	context=$(mktemp -d)
+	trap 'rm -rf "$context"' EXIT
+	archive=EqualizerAPO-x64-1.4.2.exe
+	if [[ -n "${ROOMEQ_EQUALIZER_APO_INSTALLER:-}" ]]; then
+	    cp "$ROOMEQ_EQUALIZER_APO_INSTALLER" "$context/$archive"
+	else
+	    curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 \
+	        "https://downloads.sourceforge.net/project/equalizerapo/1.4.2/$archive" --output "$context/$archive"
+	fi
+	export ROOMEQ_EQUALIZER_APO_WINE_IMAGE
+	ROOMEQ_EQUALIZER_APO_WINE_IMAGE=$(docker build --quiet --platform linux/amd64 -f builds/qa/Dockerfile.equalizer-apo "$context")
+	echo "$ROOMEQ_EQUALIZER_APO_WINE_IMAGE" > "$ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR/receiver-image.txt"
+	export ROOMEQ_EQUALIZER_APO_WINE_RUNNER="$PWD/scripts/run-equalizer-apo-wine.sh"
+	export ROOMEQ_EQUALIZER_APO_PCM_CMD='bash "$ROOMEQ_EQUALIZER_APO_WINE_RUNNER" "{config}" "{input}" "{output}"'
+	{{cargo}} nextest run --release -p roomeq-export --lib --run-ignored only --no-tests fail -E 'test(/equalizer_apo_benchmark_processes_real_pcm/)'
 
 [group('qa-export')]
 qa-export-equalizer-apo:
 	#!/usr/bin/env bash
 	set -euo pipefail
+	mkdir -p target/qa/equalizer-apo
+	export ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR
+	ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR=$(mktemp -d "$PWD/target/qa/equalizer-apo/run-XXXXXXXX")
+	echo "Equalizer APO playback evidence: $ROOMEQ_EQUALIZER_APO_EVIDENCE_DIR"
 	case "$(uname -s)" in
 		Darwin)
 			runner="$(pwd)/scripts/run-equalizer-apo-utm.sh"
 			ROOMEQ_EQUALIZER_APO_PCM_CMD="bash '$runner' '{config}' '{input}' '{output}'" \
-				{{cargo}} nextest run --release -p roomeq-export --lib --no-tests fail -E 'test(/equalizer_apo/)'
+				{{cargo}} nextest run --release -p roomeq-export --lib --run-ignored only --no-tests fail -E 'test(/equalizer_apo_benchmark_processes_real_pcm/)'
 			;;
 		MINGW*|MSYS*|CYGWIN*)
 			benchmark="${ROOMEQ_EQUALIZER_APO_BENCHMARK:-C:\\Program Files\\EqualizerAPO\\Benchmark.exe}"
@@ -169,8 +264,9 @@ qa-export-equalizer-apo:
 				echo "Install Equalizer APO on Windows or set ROOMEQ_EQUALIZER_APO_BENCHMARK." >&2
 				exit 1
 			fi
-			ROOMEQ_EQUALIZER_APO_PCM_CMD="powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run-equalizer-apo-benchmark.ps1 -Benchmark '$benchmark' -Config '{config}' -InputFile '{input}' -OutputFile '{output}'" \
-				{{cargo}} nextest run --release -p roomeq-export --lib --no-tests fail -E 'test(/equalizer_apo/)'
+			runner=$(cygpath -aw scripts/run-equalizer-apo-benchmark.ps1)
+			ROOMEQ_EQUALIZER_APO_PCM_CMD="powershell -NoProfile -ExecutionPolicy Bypass -File \"$runner\" -Benchmark \"$benchmark\" -Config \"{config}\" -InputFile \"{input}\" -OutputFile \"{output}\"" \
+				{{cargo}} nextest run --release -p roomeq-export --lib --run-ignored only --no-tests fail -E 'test(/equalizer_apo_benchmark_processes_real_pcm/)'
 			;;
 		*)
 			echo "Equalizer APO engine QA requires Windows or macOS with a Windows UTM VM." >&2

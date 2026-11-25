@@ -104,6 +104,7 @@ mod tests {
                 kind: UncertaintyKind::ConfidenceInterval,
                 magnitude_db: 0.5,
             }),
+            common_bias: None,
             timing_uncertainty_s: None,
             reasons: Vec::new(),
             references: Vec::new(),

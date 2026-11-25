@@ -1,0 +1,17 @@
+{
+  "id": "routed_identity_advisory",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/identity.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::identity::routed_identity_ignores_search_notes_and_binds_the_rendered_routes"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/identity.rs",
+    "find": "metadata.remove(\"advisories\");",
+    "replace": "let _ = metadata.get(\"advisories\");",
+    "expected_failure": "routing search notes changed the current DSP identity"
+  }
+}

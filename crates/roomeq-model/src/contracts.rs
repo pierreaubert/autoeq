@@ -5,6 +5,44 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+/// Version of the canonical document used to hash a delivered DSP graph.
+///
+/// Receipts written before version tags use V1. New receipts use [`Self::CURRENT`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "u32", into = "u32")]
+#[schemars(with = "u32", extend("enum" = [1, 2]))]
+#[repr(u32)]
+pub enum DspIdentityVersion {
+    /// Includes the complete parameter object of each global plugin.
+    #[default]
+    V1 = 1,
+    /// Excludes advisories and search evidence from RoomEQ's global bass matrix.
+    V2 = 2,
+}
+
+impl DspIdentityVersion {
+    /// Version written when publishing new presets and acoustic reports.
+    pub const CURRENT: Self = Self::V2;
+}
+
+impl From<DspIdentityVersion> for u32 {
+    fn from(value: DspIdentityVersion) -> Self {
+        value as u32
+    }
+}
+
+impl TryFrom<u32> for DspIdentityVersion {
+    type Error = String;
+
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            1 => Ok(Self::V1),
+            2 => Ok(Self::V2),
+            _ => Err(format!("unsupported DSP identity version {value}")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Plugin {
     pub kind: String,

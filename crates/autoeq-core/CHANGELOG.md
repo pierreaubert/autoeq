@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Evidence envelopes can be combined across repeated sweeps: declared common calibration bias is preserved whole while the independent RMS remainder shrinks with repeat count; phase survives only under a shared stated timing reference. Envelopes record `calibration_id`, and bands record `common_bias`.
+
+- Exposed the typed JSON payload digest for saved graphs and reports in the portable core. The model retains its existing import path.
+
 ## 0.5.14
 
 - Add `erb_rate_weighted_percentile`, the ERB-rate weighted quantile

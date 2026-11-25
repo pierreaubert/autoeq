@@ -36,8 +36,10 @@ flowchart LR
         art[autoeq-artifacts]
         oracle[autoeq-qa]
         renderer[autoeq-report-wasm]
+        native_report[autoeq-report-native]
         shell[autoeq-report-wasm-shell]
         viewer[autoeq-report-gpui]
+        native_report --> renderer
         meas --> core
         neutral --> core
         cli --> neutral
@@ -90,13 +92,14 @@ flowchart LR
         qa --> quality
         qa --> synth
         rcli --> rworkflow
+        rcli --> quality
         rworkflow --> export
     end
     engine -.- core
     rworkflow -.- meas
 ```
 
-The map includes all 24 workspace packages and selected dependency edges.
+The map includes all 25 workspace packages and selected dependency edges.
 Local GPUI demos are excluded from this workspace (see below).
 
 Legend: solid arrows point from a crate to its dependencies (opposite to
@@ -127,6 +130,7 @@ finalized DSP chains — runtime data flow is §2, where export is step 11.
 | `roomeq-cli` | `roomeq` CLI surface | [link](../crates/roomeq-cli/ARCHITECTURE.md) |
 | `autoeq-qa` | Numerical oracles, negative controls, and optimizer benchmarks | [link](../crates/autoeq-qa/ARCHITECTURE.md) |
 | `autoeq-report-wasm` | Shared payload schema, report assembly, and drawing geometry | [link](../crates/autoeq-report-wasm/ARCHITECTURE.md) |
+| `autoeq-report-native` | Load a frozen graph, its sidecars and a saved commissioning comparison | [link](../crates/autoeq-report-native/README.md) |
 | `autoeq-report-wasm-shell` | Terminal WASM/Canvas export shell | [link](../crates/autoeq-report-wasm-shell/ARCHITECTURE.md) |
 | `autoeq-report-gpui` | Host explorer model and optional wasm32 GPUI viewer | [link](../crates/autoeq-report-gpui/ARCHITECTURE.md) |
 

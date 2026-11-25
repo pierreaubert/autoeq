@@ -75,6 +75,14 @@ pub(crate) fn build_global_document_sections(
     let mut status_sections = Vec::new();
 
     let binding = crate::report_dataset::binding_evidence(prepared, options)?;
+    if let Some(field) = &options.field_verification {
+        let (summary, figures, availability) = crate::field_verification::sections(field, prepared);
+        status_sections.push(summary);
+        for figure in figures {
+            push_figure(&mut groups, "overview", figure);
+        }
+        preparation_status.push(availability);
+    }
     let playback = crate::evidence_sections::playback_notices(&json!({
         "metadata": graph.get("metadata").unwrap_or(&Value::Null),
         "binding_verified": binding["verified"],
@@ -214,7 +222,7 @@ pub(crate) fn build_global_document_sections(
             &mut groups,
             "time_domain",
             crate::report_document::caption_section(
-                &format!("Room T60 contributing speakers by octave: {counts}"),
+                format!("Room T60 contributing speakers by octave: {counts}"),
                 false,
             ),
         );

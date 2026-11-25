@@ -1,0 +1,30 @@
+{
+  "version": "3.0.0",
+  "speakers": {
+    "L": {
+      "measurements": [
+        {"path": "mic_20.csv", "name": "mic_20"},
+        {"path": "mic_108.csv", "name": "mic_108"},
+        {"path": "mic_12.csv", "name": "mic_12"}
+      ]
+    }
+  },
+  "optimizer": {
+    "processing_mode": "low_latency",
+    "loss_type": "flat",
+    "algorithm": "autoeq:cmaes",
+    "num_filters": 4,
+    "min_q": 0.5,
+    "max_q": 3.0,
+    "min_db": -6.0,
+    "max_db": 3.0,
+    "min_freq": 250.0,
+    "max_freq": 1000.0,
+    "max_iter": 5000,
+    "population": 16,
+    "peq_model": "pk",
+    "seed": 424242,
+    "refine": false,
+    "multi_measurement": {"strategy": "minimax", "variance_lambda": 1.0}
+  }
+}

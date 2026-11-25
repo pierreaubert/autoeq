@@ -1,0 +1,17 @@
+{
+  "id": "pipewire_fixed_shelf",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/make/formats.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::make::pipewire_shelves_preserve_the_fixed_slope_at_both_gain_signs"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/pipewire.rs",
+    "find": "std::f64::consts::FRAC_1_SQRT_2",
+    "replace": "filter.q",
+    "expected_failure": "PipeWire fixed shelf slope differs from native"
+  }
+}

@@ -44,6 +44,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+math-optimisation = { workspace = true }
 roomeq-synthetic = { workspace = true }
 criterion = { workspace = true }
 stats_alloc = "0.1.10"

@@ -15,6 +15,7 @@ Thin adapter over `roomeq-workflow` + `roomeq-engine` + `roomeq-export` (+
 |---|---|
 | `roomeq` | `roomeq` subcommands, config/override plumbing, run invocation |
 | `convert_recording` | `convert-recording` (measurement format conversion) |
+| `verification::session` | Resumable capture, deployment and report handoffs. The CLI calls the field evaluator owned by `roomeq-quality`. Its binary tests reopen the emitted report with `autoeq-report-native` and the HTML viewer. |
 
 ## Core abstractions
 

@@ -14,7 +14,11 @@ use roomeq_workflow::{FrozenBundleResource, FrozenOutputBundle, load_output_bund
 use serde_json::Value;
 
 mod dsp_replay;
+mod field;
 mod live;
+pub mod retake;
+#[doc(inline)]
+pub use field::load_field_report;
 pub use live::{LiveReportInput, hydrate_live_report, prepare_live_report};
 
 #[doc(inline)]

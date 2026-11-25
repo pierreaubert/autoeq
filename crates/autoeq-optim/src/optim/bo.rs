@@ -617,6 +617,26 @@ fn bo_dispatch_report(
         .get(selected_candidate_index)
         .ok_or_else(|| "BO selected Pareto candidate index is out of range".to_string())?;
     let selected_source_index = selected.source_index;
+    let sensitivity = super::misc::selection_sensitivity(
+        &candidates
+            .iter()
+            .map(|candidate| candidate.validated_objectives.clone())
+            .collect::<Vec<_>>(),
+        ideal,
+        nadir,
+        weights,
+        selected_candidate_index,
+    )
+    .and_then(|(runner_up, margin, flip)| {
+        candidates
+            .get(runner_up)
+            .map(|candidate| autoeq_optim_types::SelectionSensitivity {
+                runner_up_candidate_index: runner_up,
+                runner_up_source_index: candidate.source_index,
+                margin,
+                weight_flip_radius: flip,
+            })
+    });
     Ok(autoeq_optim_types::ParetoDispatchReport {
         schema: "roomeq.pareto_dispatch/v1".to_string(),
         backend: backend.to_string(),
@@ -633,6 +653,8 @@ fn bo_dispatch_report(
             scalar_baseline_rule: None,
             scalar_best_source_index: None,
             scalar_best_loss: None,
+            objective_units: Vec::new(),
+            sensitivity,
         },
         returned_parameters: returned_parameters.to_vec(),
         search_evaluations: Some(search_evaluations),

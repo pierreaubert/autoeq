@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Adaptive EQ search records per-pass observation checkpoints (cumulative evaluations, elapsed time, retained-best fingerprint, binding constraint with distance, distinct candidates) and exposes a would-stop counterfactual replay; live stopping is unchanged. Delay-removed phase interpolation is available as a compared alternative to shortest-arc (exact on pure delays, ambiguity-flagged on wide gaps); the production default is unchanged. The next-microphone-position selector ranks candidates by band uncertainty plus a declared exploration slope per unit travel.
+
+- On a frozen spectral-error refusal, report the target error inside and outside the correction band on the same frequency grid and level reference.
+- Added independent delay and crossover controls for sparse seat measurements, including an experiment that compares interpolation against a dense time-referenced response.
+
 ## 0.5.86
 
 - The per-filter loudness proxy is labelled as a level-matched shape

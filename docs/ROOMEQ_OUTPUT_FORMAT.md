@@ -656,7 +656,7 @@ Information about the optimization process.
 | `supporting_source` | object or null | Per-channel supporting-source room-compensation reports. Present when at least one `SupportingSourceGroup` was processed. |
 | `correction_acceptance` | object or null | Versioned final runtime decision. Includes enforced spectral/spatial/boost/headroom/temporal/realization limits, violations, and correction stages reverted before output. Mixed-phase output is exempt from the pre-ringing budget: its unity-magnitude excess-phase FIR carries the phase correction in its precursor by design (budget enforced at design time via `pre_ringing_threshold_db`). |
 | `epa_provenance` | object | Declares the EPA numbers a configured model prediction, not measured audibility. See [EPA Provenance](#epa-provenance). |
-| `playback_summary` | object | Claim-level projection of the acceptance report: outcome, seat counts, worst seat, latency/headroom echoes, limits in force, and templated headlines. See [Playback Summary](#playback-summary). |
+| `playback_summary` | object | Summarizes the acceptance outcome, training checks by input and position, worst input/position, latency, headroom and applied limits. See [Playback Summary](#playback-summary). |
 | `optimizer_evidence` | object or null | Versioned room-level optimizer confidence plus every per-channel backend run. Each run records termination, convergence/best-effort status, objective, evaluation count/limit, seed, bound violation, restart history, and whether it supplied the emitted parameters. Selected `unusable` evidence cannot pass production acceptance. |
 | `stage_outcomes` | array | Machine-readable applied/skipped/degraded/failed outcomes for optional processing and safety stages. Each outcome may include additive `checks` entries (`id`, `kind`, `passed`, optional `observed`/`limit`, and diagnostic). |
 | `t60_flatness_tolerance_s` | number or null | Declared ±tolerance in seconds for the report Results summary T60 flatness share, carried from the input `reporting` policy. When absent the viewer applies the ITU-R BS.1116-2 §8.2.3.1 Fig. 1 midband default of ±0.05 s and labels the cell accordingly; it changes no acceptance math. |
@@ -726,8 +726,8 @@ shipped outcome, the training-seat counts behind it, and the cost echoes.
 |-------|------|-------------|
 | `outcome` | string | Shipped outcome (`accepted`, `unchanged`, `rejected`, `insufficient_evidence`). |
 | `improvement_db` | number | Aggregate shape improvement in dB (echoes the acceptance metrics). |
-| `training_seats_improved` | integer | Training seats whose uncertainty-adjusted improvement clears zero. |
-| `training_seats_total` | integer | Training seats evaluated. |
+| `training_seats_improved` | integer | Training input/position checks with an uncertainty-adjusted improvement above zero. |
+| `training_seats_total` | integer | Number of training input/position checks. Left and right evaluated at one position contribute two checks. The accepted headline gives the counts for each logical input. Earlier files called these checks “training seats.” A distinct physical seat count requires a shared seat identity across inputs. |
 | `worst_seat` | string or null | Lowest-benefit training seat as `input:index`, when evaluated. Report it next to the average: a good mean with a regressed worst seat is a different claim than uniform benefit. |
 | `total_latency_ms` | number or null | Modeled total playback latency in ms, when assessed; absent stays absent. |
 | `available_headroom_db` | number or null | Available headroom in dB, when assessed; the output margin next to the average benefit. |
@@ -806,6 +806,39 @@ emitted only when `optimizer.allow_delay` permits delay insertion.
 
 ---
 
+## Saved commissioning comparison
+
+The CLI writes a separate JSON document when a commissioning session receives
+`--verification-field-report field-report.json`. Keep it beside the session
+file. Its `version` is `roomeq.field-session-report/v1`. The `payload_binding`
+records the candidate identity, digest algorithm and digest of the payload.
+Moving the entire session preserves the relative file references. [Capture and deployment procedure](ROOMEQ_MANUAL.md#resume-a-commissioning-session)
+
+| Payload field | How to interpret it |
+|---|---|
+| `baseline_graph`, `candidate_graph`, `native_graph`, `graph_sha256` | Identifies the two presets and the frozen native candidate. The digest refers to the saved graph bytes. |
+| `protocol`, `protocol_sha256` | Records the target SPL, frequency grid, decision band, reserved and protected seats, repeatability rule and output limits for this comparison. |
+| `source_id`, `rig_id`, `stimulus_hash`, `provenance` | Identifies the source, rig and stimulus. Deployment evidence can include the operator who observed routing, the endpoint, output map, sample rate and observed output level. |
+| `seat_inputs` | Holds the baseline, candidate and independent baseline repeat when available, with level reference, calibration, file digest and evidence class for each take. |
+| `measured_decision` | One of `accept`, `retain_baseline` and `insufficient_evidence` in the `decision` field. Each seat keeps the two errors, signed change, repeat difference, required benefit and worst residual when the evidence supports calculation. Positive change means the target error fell. |
+| `unverified_numerical_diagnostic` | Computes what the supplied traces would imply under the independent-measurement assumption. Synthetic and unattested inputs can produce numerical improvements here. Only `measured_decision` determines the field verdict. |
+| `dependencies` | Lists session-relative paths and SHA-256 digests for the inputs used. Reopening a report checks the files again. |
+
+To render a saved comparison with the repository HTML viewer, run the following
+command in the report environment. Supply `--field-report` with the path to the
+report beside its session files. The viewer locates the saved graph by digest.
+
+```bash
+python3 scripts/display-roomeq.py --field-report /path/to/session/field-report.json -o comparison.html
+```
+
+You can also pass a saved native graph as the positional argument. A different
+preset with the same speaker names produces an unavailable comparison. A changed
+capture or missing dependency names the affected file. For a per-seat sweep,
+the diagnostic identifies the source, seat and arm to repeat. A generated HTML
+file is a snapshot of the checks performed when it was built. Reopen the
+original session and regenerate it to check the files currently on disk.
+
 ## External Exports
 
 `roomeq --export-format <FORMAT>` can render the DSP chain for an external
@@ -818,20 +851,32 @@ survived the translation (see the per-format rows below).
 |-----------|----------|-----------------------|
 | `camilladsp` | CamillaDSP YAML | Supports the routed bass-management graph and convolution sidecars. |
 | `apo` | Equalizer APO / Peace text | Supports representable APO channel routing and serial filters. |
-| `easyeffects` | EasyEffects JSON | Serial single-channel-compatible gain/EQ only. |
-| `wavelet` | Wavelet GraphicEQ text | Serial single-channel-compatible magnitude EQ only. |
-| `pipewire` | PipeWire filter-chain configuration | Serial chains and supported convolution sidecars. |
+| `easyeffects` | EasyEffects output preset | Independent EQ and trim for a named stereo pair, or a common chain on both banks. Up to 32 bands per bank. The shorter bank is padded with disabled bands, and a gain-only preset uses one disabled band. |
+| `wavelet` | Single-row Wavelet GraphicEQ text | One common magnitude curve on Wavelet’s fixed 127-frequency grid. The file includes native gain at each band centre, rounded to 0.1 dB. Wavelet normalizes it on import, so absolute gain and headroom must be set on the device. [Import format](https://pittvandewitt.github.io/Wavelet/Import/) |
+| `pipewire` | PipeWire filter-chain configuration | Serial EQ, supported convolution sidecars and supported bass-routing graphs. A pass or crossover section uses two connected built-in biquads to preserve Q across the tested daemon versions. |
 | `roon` | Roon DSP Engine JSON | Serial Roon-supported IIR/FIR stages, with Roon limits enforced. |
 | `rew` | REW Generic EQ reference text for manual entry | Exactly one channel; gain plus supported biquads; no delay, FIR, crossover, or routing. REW cannot reload this text. |
 | `coefficients` | Normalized biquad JSON | Any number of serial channels; gain, delay, and all 12 canonical RoomEQ biquad types; no FIR, crossover, or routing. Alias: `biquad-coefficients`. |
 
+For standard low and high shelves, RoomEQ fixes the shelf slope. CamillaDSP
+receives `slope: 12` and Equalizer APO receives `LSC 12 dB` or `HSC 12 dB` at the
+centre frequency. The saved filter’s Q does not change the native shelf shape.
+[Equalizer APO filter definitions](https://sourceforge.net/p/equalizerapo/wiki/Configuration%20reference/) · [CamillaDSP biquads](https://github.com/HEnquist/camilladsp#iir)
+
 ### REW Generic EQ
 
-The REW export provides a reference for manual filter entry, with an explicit
-preamp followed by ordered filter rows. REW saves and reloads filter settings
-using its binary `.req` format; its Generic EQ text cannot be reloaded. RoomEQ
-does not produce `.req` files. Check the resulting response when entering filters
-into REW, including its filter type and shelf parameter conventions.
+Select REW’s Generic equaliser on a measurement at the rate printed on the
+sheet. Enter the rows in order. The fixed `LS` and `HS` shelves use centre
+frequency and gain. `LP Q`, `HP Q`, `Notch Q`, and `All pass` use frequency and Q.
+The separate preamp applies to the channel as a whole. Use REW’s **Save
+filters** and **Open filters** commands for a binary `.req` copy of the entered
+settings. The Generic equaliser in REW 5.40 beta 132 accepts up to 22 filters.
+
+The stock REW panel preserved a 48 kHz peak and two fixed shelves across a
+save and reopen. It rounded values for a five-peak preset from the CLI. The
+largest difference for those five filters was 0.077 dB near 71.3 Hz over the
+240 frequencies checked. Check the reopened response for your own preset.
+[Recorded settings and impulse comparison](../crates/roomeq-export/tests/harness_fixtures/rew_generic_48k.json)
 
 Export capability fields `supported` and `ready_to_export` describe RoomEQ
 rendering and resource availability. They do not verify external application
@@ -844,8 +889,10 @@ Filter Settings file
 
 Equaliser: Generic
 Channel: L
+Sample rate: 48000 Hz
 Preamp: -3.000000000 dB
 Filter  1: ON PK Fc 82.000000000 Hz Gain -4.500000000 dB Q 3.200000000
+Filter  2: ON HS Fc 4500.000000000 Hz Gain -9.000000000 dB
 ```
 
 ### Normalized Biquad Coefficients

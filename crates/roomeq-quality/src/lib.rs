@@ -21,6 +21,7 @@ mod capture;
 mod chain_constraints;
 mod corpus;
 mod correlated_bass;
+pub mod field_decision;
 mod final_check;
 mod fixtures;
 mod inversion_support;
@@ -74,7 +75,8 @@ pub use chain_constraints::{
     TemporalGateBasis, evaluate_chain_constraints,
 };
 pub use corpus::{
-    AcousticBaselinePlatform, AcousticCorpusBaseline, AcousticCorpusBaselineEntry,
+    AcousticBaselineInput, AcousticBaselinePlatform, AcousticBaselineRecalibration,
+    AcousticBaselineReplayPartition, AcousticCorpusBaseline, AcousticCorpusBaselineEntry,
     AcousticCorpusManifest, AcousticCorpusScenario, CandidateRecommendationStatus,
     CorpusProvenance, CorpusRobustnessConfig, HeadPositionPerturbationConfig, HeldOutEvidenceClass,
     HeldOutEvidenceStatus, HeldOutMeasurement, QualityGateMode,
@@ -102,7 +104,7 @@ pub use joint_sub_scorecard::{
 };
 pub use listening::{
     ChainStimulusBinding, ListeningArm, ListeningCondition, ListeningSetup, SourcePresentation,
-    TrialParticipantAssignment, check_claim_matches_intent,
+    StimulusProtocol, TrialParticipantAssignment, check_claim_matches_intent,
 };
 pub use metrics::{
     AcceptanceReport, AcceptanceThresholds, AcceptanceViolation, AcousticMetrics, AggregationOrder,
@@ -122,15 +124,20 @@ pub use protocol::{
     binomial_lower_tail, plan_abx_trials, score_abx_condition, score_abx_condition_under_protocol,
     score_abx_condition_with_alpha, write_results_sidecar, write_results_sidecar_under_protocol,
 };
+mod preset_switch;
+pub use preset_switch::{
+    PresetSwitchRanking, compare_preset_switch_rankings, evaluate_training_preset_switch,
+    preset_switch_ranking, sorted_switch_order,
+};
 pub use quality::{
-    AcousticQualityScorecard, AssessedScorecardSupport, CoherentTimingEvidence,
-    FrozenResidualSamples, NO_FIR_PRE_RINGING_FLOOR_DB, QualityBaselineComparison,
+    AcousticQualityScorecard, AssessedScorecardSupport, CoherentTimingEvidence, FrozenOutputLoss,
+    FrozenResidualSamples, NO_FIR_PRE_RINGING_FLOOR_DB, OutputLossRms, QualityBaselineComparison,
     QualityBaselineMetrics, QualityBaselinePartition, QualityEvaluationConfig, QualityGatePolicy,
     QualityGateReport, QualityPartitionMetrics, QualityRegressionPolicy, TemporalChannelEvidence,
     TemporalQualityEvidence, compare_quality_to_baseline, derive_temporal_quality_evidence,
     describe_assessed_support, evaluate_acoustic_quality,
-    evaluate_acoustic_quality_with_permitted_gain, evaluate_quality_gate,
-    frozen_grid_residual_samples,
+    evaluate_acoustic_quality_with_permitted_gain, evaluate_frozen_output_loss,
+    evaluate_quality_gate, frozen_grid_residual_samples,
 };
 pub use scenario::{
     AcousticEnvironment, CandidateKind, GridProfile, MeasurementNoise, OptimizerBudget,

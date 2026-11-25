@@ -345,6 +345,13 @@ def prepare_dataset_input(
         "driver_eq_curves": None if replay is not None else _legacy_driver_eq_curves(data),
         "legacy_source_curves": source_curves,
     }
+    if getattr(data, "field_verification", None) is not None:
+        options["field_verification"] = data.field_verification
+        from .payload_binding import _slim_payload, payload_digest
+        prepared["provenance"] = {
+            **(prepared["provenance"] or {}),
+            "field_graph_sha256": payload_digest(_slim_payload(data), "field-report-native-graph/v1"),
+        }
     return _json_safe(prepared), _json_safe(options), target
 
 

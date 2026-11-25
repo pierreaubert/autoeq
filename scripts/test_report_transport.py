@@ -1,8 +1,13 @@
-"""Tests for scoped report-producer transport without a subprocess."""
+"""Tests for scoped and subprocess-backed report production."""
 
 import json
 import math
 import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -11,6 +16,33 @@ from scripts.src import native_report
 
 
 class ReportTransportTests(unittest.TestCase):
+    def test_prepared_producer_survives_removal_of_cargos_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            artifact = scratch / "report-producer.exe"
+            artifact.write_bytes(b"prepared producer")
+            event = {"reason": "compiler-artifact", "target": {"name": "report-producer"},
+                     "executable": str(artifact)}
+            cargo = scratch / "emit_artifact.py"
+            cargo.write_text(f"print({json.dumps(event)!r})\n", encoding="utf-8")
+            consumer = """
+import os, sys
+from pathlib import Path
+prepared = Path(os.environ["AUTOEQ_REPORT_PRODUCER"])
+Path(sys.argv[1]).unlink()
+assert prepared.read_bytes() == b"prepared producer"
+assert sys.stdin.read() == "report input"
+print(prepared)
+"""
+            wrapper = Path(__file__).with_name("run_with_report_producer.py")
+            result = subprocess.run(
+                [sys.executable, str(wrapper), "--cargo", shlex.join([sys.executable, str(cargo)]),
+                 "--", sys.executable, "-c", consumer, str(artifact)],
+                input="report input", text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse(Path(result.stdout.strip()).exists())
+
     def test_callback_receives_strict_json_request_and_returns_native_stdout(self):
         callback = Mock(return_value='{"ok":true}\n')
         request = {"label": "room Ω", "data": {"measurement": [1.0, None]}}
@@ -56,6 +88,17 @@ class ReportTransportTests(unittest.TestCase):
              patch.object(native_report.subprocess, "run", return_value=run_result) as run:
             self.assertEqual(native_report.produce({"request": 2}), "fallback")
         self.assertEqual(run.call_args.kwargs["input"], '{"request": 2}')
+
+    def test_failed_process_reports_its_exit_status_or_signal_alongside_stderr(self):
+        for code, stderr, expected in [
+            (19, "", "Shared AutoEQ report producer failed (report-producer, exit status 19)."),
+            (-9, "workspace warning\n", "Shared AutoEQ report producer failed (report-producer, signal 9).\nworkspace warning"),
+        ]:
+            result = SimpleNamespace(returncode=code, stdout="", stderr=stderr)
+            with self.subTest(code=code), patch.dict(os.environ, {"AUTOEQ_REPORT_PRODUCER": "report-producer"}), \
+                 patch.object(native_report.subprocess, "run", return_value=result), self.assertRaises(RuntimeError) as error:
+                native_report.produce({"request": True})
+            self.assertEqual(str(error.exception), expected)
 
     def test_invalid_json_never_reaches_callback(self):
         callback = Mock(return_value="ignored")

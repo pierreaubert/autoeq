@@ -22,20 +22,14 @@ mod common;
 
 use common::binary_runner::{BinaryRunner, ProcessBinaryRunner, run_roomeq};
 
-#[test]
-fn convert_refuses_graph_over_output_safety_budget_without_touching_export() {
-    let directory = tempfile::TempDir::new().expect("temporary export directory");
-    let graph_path = directory.path().join("rejected-diagnostic.json");
-    let export_path = directory.path().join("room.yml");
-    let prior_export = b"prior external preset";
-
+fn accepted_conversion_graph() -> roomeq_model::DspGraph {
     let mut graph = roomeq_model::DspGraph::new("1");
     graph.add_channel("left", Vec::new());
     graph.metadata = Some(
         serde_json::from_value(serde_json::json!({
             "pre_score": 1.0,
             "post_score": 1.0,
-            "algorithm": "synthetic-budget-refusal",
+            "algorithm": "synthetic-conversion",
             "iterations": 0,
             "timestamp": "fixture",
             "correction_acceptance": {
@@ -54,21 +48,126 @@ fn convert_refuses_graph_over_output_safety_budget_without_touching_export() {
                     "correction_rms_db": 0.0,
                     "max_abs_correction_db": 0.0
                 }
-            },
-            "stage_outcomes": [{
-                "stage": "final_output_safety_attenuation_budget",
-                "status": "degraded",
-                "checks": [{
-                    "id": "max_output_safety_attenuation_db:[\"channel\",\"left\"]",
-                    "kind": "safety",
-                    "passed": false,
-                    "observed": 7.0,
-                    "limit": 6.0
-                }]
-            }]
+            }
         }))
         .expect("fixture metadata satisfies the serialized output contract"),
     );
+    graph
+}
+
+#[test]
+fn default_conversion_preserves_the_native_session_and_every_previous_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let graph = dir.path().join("session.v2.json");
+    let mut session = accepted_conversion_graph();
+    session
+        .channels
+        .get_mut("left")
+        .unwrap()
+        .plugins
+        .push(roomeq_model::PluginConfigWrapper {
+            plugin_type: "eq".into(),
+            parameters: serde_json::json!({"filters": [
+                {"filter_type": "peak", "freq": 1000, "q": 2, "db_gain": -3}
+            ]}),
+        });
+    let bytes = serde_json::to_vec_pretty(&session).unwrap();
+    std::fs::write(&graph, &bytes).unwrap();
+    let mut saved = Vec::new();
+    for (format, filename) in [
+        ("easyeffects", "session.v2.easyeffects.json"),
+        ("roon", "session.v2.roon.json"),
+        ("coefficients", "session.v2.biquads.json"),
+        ("camilladsp", "session.v2.yaml"),
+        ("apo", "session.v2.txt"),
+        ("wavelet", "session.v2.wavelet.txt"),
+        ("rew", "session.v2.rew.txt"),
+        ("pipewire", "session.v2.conf"),
+    ] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_roomeq"))
+            .arg("--convert")
+            .arg(&graph)
+            .args(["--export-format", format])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{format}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(
+            std::fs::read(&graph).unwrap() == bytes,
+            "{format} replaced the native session"
+        );
+        let preset = std::fs::read(dir.path().join(filename)).unwrap();
+        assert!(!preset.is_empty());
+        if format == "wavelet" {
+            assert!(preset.starts_with(b"GraphicEQ: "));
+            assert!(String::from_utf8_lossy(&result.stderr).contains("Wavelet normalizes"));
+        }
+        if format == "easyeffects" {
+            let json: serde_json::Value = serde_json::from_slice(&preset).unwrap();
+            assert_eq!(
+                json["output"]["plugins_order"],
+                serde_json::json!(["equalizer#0"])
+            );
+        }
+        saved.push((filename, preset));
+    }
+    for (filename, expected) in saved {
+        assert!(
+            std::fs::read(dir.path().join(filename)).unwrap() == expected,
+            "a later export replaced {filename}"
+        );
+    }
+    let nested = dir.path().join("other");
+    std::fs::create_dir(&nested).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_roomeq"))
+        .arg("--convert")
+        .arg(&graph)
+        .args(["--export-format", "easyeffects", "--export-path"])
+        .arg(nested.join("..").join("session.v2.json"))
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("must differ"));
+    assert!(std::fs::read(&graph).unwrap() == bytes);
+    let assets = dir.path().join("session.v2_files");
+    std::fs::create_dir_all(&assets).unwrap();
+    let asset = assets.join("operator-notes.json");
+    std::fs::write(&asset, b"previous session asset").unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_roomeq"))
+        .arg("--convert")
+        .arg(&graph)
+        .args(["--export-format", "easyeffects", "--export-path"])
+        .arg(&asset)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("inside the native bundle assets"));
+    assert_eq!(std::fs::read(&asset).unwrap(), b"previous session asset");
+}
+
+#[test]
+fn convert_refuses_graph_over_output_safety_budget_without_touching_export() {
+    let directory = tempfile::TempDir::new().expect("temporary export directory");
+    let graph_path = directory.path().join("rejected-diagnostic.json");
+    let export_path = directory.path().join("room.yml");
+    let prior_export = b"prior external preset";
+
+    let mut graph = accepted_conversion_graph();
+    graph.metadata.as_mut().unwrap().stage_outcomes = serde_json::from_value(serde_json::json!([{
+        "stage": "final_output_safety_attenuation_budget",
+        "status": "degraded",
+        "checks": [{
+            "id": "max_output_safety_attenuation_db:[\"channel\",\"left\"]",
+            "kind": "safety",
+            "passed": false,
+            "observed": 7.0,
+            "limit": 6.0
+        }]
+    }]))
+    .unwrap();
     std::fs::write(&graph_path, serde_json::to_vec_pretty(&graph).unwrap())
         .expect("write diagnostic graph");
     std::fs::write(&export_path, prior_export).expect("write prior preset");
@@ -1182,6 +1281,60 @@ fn test_roomeq_stereo_config() {
     assert!(pre.is_finite() && post.is_finite());
     assert!(post <= pre, "stereo RoomEQ score worsened: {pre} -> {post}");
 
+    let converted = runner
+        .run(
+            "roomeq",
+            &[
+                "--convert",
+                output_path.to_str().unwrap(),
+                "--sample-rate",
+                "48000",
+                "--export-format",
+                "easyeffects",
+            ],
+        )
+        .unwrap();
+    assert!(
+        converted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&converted.stderr)
+    );
+    let preset: serde_json::Value =
+        serde_json::from_slice(&fs::read(temp_dir.path().join("output.easyeffects.json")).unwrap())
+            .unwrap();
+    let equalizer = &preset["output"]["equalizer#0"];
+    assert_eq!(equalizer["split-channels"], true);
+    let input_db = equalizer["input-gain"].as_f64().unwrap();
+    let balance = equalizer["balance"].as_f64().unwrap() / 100.0;
+    for (side, multiplier) in [("left", 1.0 - balance), ("right", 1.0 + balance)] {
+        let plugins = &bundle.channels[side].plugins;
+        let native_gain: f64 = plugins
+            .iter()
+            .filter(|p| p.plugin_type == "gain")
+            .map(|p| p.parameters["gain_db"].as_f64().unwrap())
+            .sum();
+        assert!(
+            (input_db + 20.0 * multiplier.log10() - native_gain).abs() < 1e-9,
+            "{side} trim"
+        );
+        let filters: Vec<_> = plugins
+            .iter()
+            .filter(|p| p.plugin_type == "eq")
+            .flat_map(|p| p.parameters["filters"].as_array().unwrap())
+            .collect();
+        assert_eq!(equalizer[side].as_object().unwrap().len(), filters.len());
+        for (i, filter) in filters.iter().enumerate() {
+            let band = &equalizer[side][format!("band{i}")];
+            assert_eq!(band["type"], "Bell");
+            for (export_key, native_key) in [("frequency", "freq"), ("gain", "db_gain"), ("q", "q")]
+            {
+                let difference =
+                    band[export_key].as_f64().unwrap() - filter[native_key].as_f64().unwrap();
+                assert!(difference.abs() < 1e-9, "{side} band {i} {export_key}");
+            }
+        }
+    }
+
     for channel_name in ["left", "right"] {
         let channel = &channels[channel_name];
         let initial = &channel["initial_curve"];
@@ -1516,6 +1669,8 @@ fn test_roomeq_help() {
         stdout.contains("Automatic equalization"),
         "Help text should contain description"
     );
+    assert!(stdout.contains("examples/roomeq/README.md"));
+    assert!(stdout.contains("autoeq --curve"));
     assert!(
         stdout.contains("--config"),
         "Help text should mention --config"

@@ -1,0 +1,17 @@
+{
+  "id": "conversion_replaces_previous_target",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::default_exports_preserve_each_other_for_every_native_extension"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/export_format.rs",
+    "find": "Self::Wavelet => \"wavelet.txt\",",
+    "replace": "Self::Wavelet => \"txt\",",
+    "expected_failure": "each target needs its own destination"
+  }
+}

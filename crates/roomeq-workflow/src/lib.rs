@@ -87,8 +87,9 @@ pub use room_optimization::{
 };
 pub use room_recovery::{RoomRecoveryOpen, RoomRecoverySession, RoomRecoveryStatus};
 pub use roomeq_export::{
-    ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportFormat,
-    query_export_capabilities, query_export_capabilities_at_sample_rate, query_export_capability,
+    ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportConfigAdvice,
+    ExportConfigAdviceCode, ExportFormat, query_config_export_advice, query_export_capabilities,
+    query_export_capabilities_at_sample_rate, query_export_capability,
     query_export_capability_at_sample_rate,
 };
 pub use sidecar::{

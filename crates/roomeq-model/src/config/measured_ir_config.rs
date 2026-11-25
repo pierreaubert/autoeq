@@ -36,6 +36,18 @@ pub struct MeasuredIrSource {
     /// eligibility for coherent sums or cross-channel timing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timing_reference_id: Option<String>,
+    /// Session identity for a named capture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Seat identity for a named capture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat_id: Option<String>,
+    /// Repeat identity within a session and seat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_id: Option<String>,
+    /// Select this take for the single-take acoustic report.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub report_primary: bool,
 }
 
 impl MeasuredIrSource {
@@ -66,6 +78,20 @@ impl MeasuredIrSource {
                 return Err("measured IR output channel and driver must not be blank".into());
             }
         }
+        let identities = [&self.session_id, &self.seat_id, &self.repeat_id];
+        let count = identities.iter().filter(|value| value.is_some()).count();
+        if count != 0 && count != identities.len() {
+            return Err(
+                "measured IR session_id, seat_id and repeat_id must be supplied together".into(),
+            );
+        }
+        if identities
+            .into_iter()
+            .flatten()
+            .any(|value| value.trim().is_empty())
+        {
+            return Err("measured IR session, seat and repeat identities must not be blank".into());
+        }
         Ok(())
     }
 }
@@ -83,13 +109,31 @@ pub fn validate_measured_ir_map(map: &BTreeMap<String, MeasuredIrSource>) -> Res
             .map_err(|reason| format!("channel '{channel}': {reason}"))?;
     }
     let mut targets = std::collections::BTreeSet::new();
+    let mut groups = std::collections::BTreeMap::<(&str, Option<&str>), (usize, usize)>::new();
     for (key, source) in map {
-        let target = (
+        let group = (
             source.output_channel.as_deref().unwrap_or(key),
             source.driver.as_deref(),
         );
+        let count = groups.entry(group).or_default();
+        count.0 += 1;
+        count.1 += usize::from(source.report_primary);
+        let target = (
+            source.output_channel.as_deref().unwrap_or(key),
+            source.driver.as_deref(),
+            source.session_id.as_deref(),
+            source.seat_id.as_deref(),
+            source.repeat_id.as_deref(),
+        );
         if !targets.insert(target) {
             return Err(format!("duplicate measured IR target for '{key}'"));
+        }
+    }
+    for ((output, driver), (count, selected)) in groups {
+        if count > 1 && selected != 1 {
+            return Err(format!(
+                "measured IR output '{output}' driver {driver:?} has {count} takes; select exactly one report_primary"
+            ));
         }
     }
     Ok(())
@@ -106,6 +150,10 @@ mod tests {
             path: PathBuf::from("left__ir.csv"),
             sample_rate_hz: rate,
             timing_reference_id: timing.map(str::to_string),
+            session_id: None,
+            seat_id: None,
+            repeat_id: None,
+            report_primary: false,
         }
     }
 
@@ -162,5 +210,28 @@ mod tests {
             ("R".to_string(), source(None, Some("clk-2"))),
         ]);
         assert!(validate_measured_ir_map(&map).is_ok());
+    }
+
+    #[test]
+    fn repeats_require_distinct_identities_and_one_report_selection() {
+        let mut first = source(Some(48_000.0), None);
+        first.output_channel = Some("L".into());
+        first.session_id = Some("visit-1".into());
+        first.seat_id = Some("seat-a".into());
+        first.repeat_id = Some("one".into());
+        first.report_primary = true;
+        let mut second = first.clone();
+        second.repeat_id = Some("two".into());
+        second.report_primary = false;
+        let mut map = BTreeMap::from([("first".into(), first), ("second".into(), second)]);
+        assert!(validate_measured_ir_map(&map).is_ok());
+        map.get_mut("second").unwrap().repeat_id = Some("one".into());
+        assert!(validate_measured_ir_map(&map).is_err());
+        map.get_mut("second").unwrap().repeat_id = Some("two".into());
+        map.get_mut("first").unwrap().report_primary = false;
+        assert!(validate_measured_ir_map(&map).is_err());
+        let legacy: MeasuredIrSource = serde_json::from_str(r#"{"path":"legacy.csv"}"#).unwrap();
+        assert!(legacy.validate().is_ok());
+        assert_eq!(legacy.timing_reference_id, None);
     }
 }

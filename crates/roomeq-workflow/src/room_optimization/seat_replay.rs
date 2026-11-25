@@ -64,6 +64,23 @@ pub fn training_seat_label(
         .cloned()
 }
 
+/// Every (logical input, seat index) pair covered by the training captures,
+/// deduplicated in capture order. Grouped-driver captures of one logical
+/// input contribute that input's seats once; branch resolution stays inside
+/// physical replay.
+pub fn training_logical_seats(captures: &[Capture]) -> Vec<(String, usize)> {
+    let mut seats = Vec::new();
+    for capture in captures {
+        for seat in 0..capture.curves.len() {
+            let pair = (capture.channel.clone(), seat);
+            if !seats.contains(&pair) {
+                seats.push(pair);
+            }
+        }
+    }
+    seats
+}
+
 /// Validate raw quality evidence before crossover optimization or seat replay.
 /// Unknown quality is reported separately from explicitly unreliable evidence.
 pub(crate) fn crossover_phase_advisories(

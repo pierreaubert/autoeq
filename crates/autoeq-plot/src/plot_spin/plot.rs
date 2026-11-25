@@ -10,7 +10,6 @@ use crate::trend_lines::{
     calculate_tonal_balance, create_regression_trace, generate_regression_line,
 };
 use autoeq_report_wasm::{AxisSpec, Figure, XScale};
-use ndarray::Array1;
 use std::collections::HashMap;
 
 fn log_freq_axis() -> AxisSpec {

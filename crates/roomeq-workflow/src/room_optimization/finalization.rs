@@ -5,10 +5,15 @@
 use super::*;
 use roomeq_model::PluginConfigWrapper;
 mod attenuation_budget;
+#[cfg(test)]
+mod delivered_peq_study;
 mod epa;
 mod joint_drive;
 mod kautz;
 mod physical_drive;
+mod protected_scoring;
+#[cfg(test)]
+mod routed_timing_study;
 mod sub_output_limiter;
 
 pub(super) fn assess_delivered_epa(
@@ -86,7 +91,20 @@ struct PreparedCandidate {
     physical: std::collections::BTreeMap<String, physical_drive::Requirement>,
 }
 
-/// Preserve current gate evidence even when a trial exits before seat replay.
+fn failed_stage_checks(result: &RoomOptimizationResult) -> impl Iterator<Item = &StageCheck> {
+    result.metadata.stage_outcomes.iter().flat_map(|stage| {
+        stage.checks.iter().filter(move |check| {
+            !check.passed
+                && (stage.status == StageStatus::Failed
+                    || matches!(
+                        check.kind,
+                        StageCheckKind::Safety | StageCheckKind::Structural
+                    ))
+        })
+    })
+}
+
+/// Preserve the current trial's gate evidence, including a failed seat comparison.
 fn retain_failed_candidate_checks(
     checks: &mut Vec<StageCheck>,
     candidate: &RoomOptimizationResult,
@@ -106,19 +124,8 @@ fn retain_failed_candidate_checks(
         })
         .map(roomeq_engine::quality::runtime_acceptance_failure_checks)
         .unwrap_or_default();
-    let stages = candidate
-        .metadata
-        .stage_outcomes
-        .iter()
-        .flat_map(|stage| &stage.checks)
-        .filter(|check| {
-            !check.passed
-                && matches!(
-                    check.kind,
-                    StageCheckKind::Safety | StageCheckKind::Structural
-                )
-                && !initial_stage_checks.contains(check)
-        })
+    let stages = failed_stage_checks(candidate)
+        .filter(|check| !initial_stage_checks.contains(check))
         .cloned();
     for check in runtime.into_iter().chain(stages) {
         // Retain distinct observations with the same identifier, but avoid
@@ -1074,7 +1081,6 @@ fn training_seats_show_benefit(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 /// Stable exact-duplicate removal for enumerated trial parameters:
 /// first occurrence wins (trial tie-breaking uses the lowest index).
 fn dedup_trial_parameters<P: PartialEq>(parameters: Vec<P>) -> Vec<P> {
@@ -1087,6 +1093,7 @@ fn dedup_trial_parameters<P: PartialEq>(parameters: Vec<P>) -> Vec<P> {
     kept
 }
 
+#[allow(clippy::too_many_arguments)]
 fn select_inner(
     result: &mut RoomOptimizationResult,
     captures: &[seat_replay::Capture],
@@ -1242,6 +1249,9 @@ fn select_inner(
         return Err(error);
     }
     let mut best: Option<(f64, RoomOptimizationResult)> = None;
+    // Accepted candidates retained for the opt-in protected preset scorer,
+    // best configured-reference score first. Empty while the flag is off.
+    let mut shortlist: Vec<(f64, RoomOptimizationResult)> = Vec::new();
     let mut trials = Vec::new();
     // The original and identity endpoints remain explicit. Intermediate trials
     // preserve structural routing, crossover, polarity and alignment controls.
@@ -1392,6 +1402,17 @@ fn select_inner(
     }
     let configured_comparison =
         seat_replay::ConfiguredComparison::new(&original, captures, held_out, config, fs, dir);
+    if let Some(capture) = diagnostics.as_deref_mut() {
+        let reference = configured_comparison
+            .fallback_graph()
+            .and_then(|graph| diagnostic_result_value(&graph));
+        let mut event = serde_json::json!({"schema_version": 1, "event": "configured-reference"});
+        match reference {
+            Ok(value) => event["result"] = value,
+            Err(error) => event["unavailable"] = serde_json::json!(error.to_string()),
+        }
+        capture.write("configured-reference", event);
+    }
     let evaluation_context = TrialEvaluationContext {
         configured_comparison: &configured_comparison,
         original: &original,
@@ -1476,6 +1497,12 @@ fn select_inner(
                 realized_chain_duplicates += 1;
             }
         }
+        if policy.protected_preset_scoring
+            && let Some(score) = attempt.as_ref().ok().copied()
+            && let Some(candidate_ref) = &candidate
+        {
+            protected_scoring::push_shortlist(&mut shortlist, score, candidate_ref.clone());
+        }
         if let Ok(score) = attempt
             && let Some(mut candidate) = candidate
             && best
@@ -1537,6 +1564,16 @@ fn select_inner(
                             format!("{}_route_delay_{:+.2}ms", evaluation.check.id, offset_ms);
                         let attempt = evaluation.attempt;
                         trials.push(evaluation.check);
+                        if policy.protected_preset_scoring
+                            && let Some(score) = attempt.as_ref().ok().copied()
+                            && let Some(candidate_ref) = &evaluation.candidate
+                        {
+                            protected_scoring::push_shortlist(
+                                &mut shortlist,
+                                score,
+                                candidate_ref.clone(),
+                            );
+                        }
                         if let Ok(score) = attempt
                             && let Some(mut candidate) = evaluation.candidate
                             && best
@@ -1560,6 +1597,15 @@ fn select_inner(
                 }
             }
         }
+    }
+    if policy.protected_preset_scoring && !shortlist.is_empty() {
+        protected_scoring::apply(
+            &evaluation_context,
+            &original,
+            &mut best,
+            std::mem::take(&mut shortlist),
+            &mut trials,
+        );
     }
     let Some((_, mut selected)) = best else {
         // A structural fallback can itself exceed the electrical limit. Keep
@@ -1672,6 +1718,9 @@ fn select_inner(
             policy.min_primary_improvement_db
         ),
     ];
+    if policy.protected_preset_scoring {
+        selection_advisories.push("selection_score_basis=protected_preset_switch_v1".into());
+    }
     if crate::topology::crossover_timing_refused(
         selected
             .metadata
@@ -1975,6 +2024,36 @@ fn evaluate_trial_schedule(
     Ok(evaluations)
 }
 
+fn record_rejected_crossover_checks(
+    failure_checks: &mut Vec<StageCheck>,
+    cancellation: &[roomeq_model::CrossoverCancellationEvidence],
+) {
+    for splice in cancellation.iter().filter(|splice| !splice.accepted) {
+        let tolerance = roomeq_model::CROSSOVER_CANCELLATION_TOLERANCE_DB;
+        let absolute_limit = splice.limit_db + tolerance;
+        failure_checks.push(StageCheck {
+            id: format!("routed_crossover:{}", splice.source_channel),
+            kind: StageCheckKind::Quality,
+            passed: false,
+            observed: Some(splice.final_db),
+            limit: Some(absolute_limit),
+            diagnostic: Some(serde_json::json!({
+                "comparison": "at_most",
+                "unit": "dB",
+                "numeric_evidence_available": true,
+                "signed_violation_margin": splice.final_db - absolute_limit,
+                "cancellation": splice,
+                "baseline_improvement_alternative": splice.improvement_db.map(|improvement| serde_json::json!({
+                    "observed": improvement,
+                    "limit": tolerance,
+                    "comparison": "greater_than",
+                    "signed_violation_margin": tolerance - improvement,
+                })),
+            }).to_string()),
+        });
+    }
+}
+
 /// Validate one delivered candidate without changing selection state.
 fn evaluate_prepared_trial(
     context: &TrialEvaluationContext<'_>,
@@ -2079,20 +2158,7 @@ fn evaluate_prepared_trial(
     let mut failure_checks = Vec::new();
     // Gate refresh may replace or remove stage entries, so a positional
     // boundary would skip new checks after the vector shrinks.
-    let initial_stage_checks: Vec<_> = candidate
-        .metadata
-        .stage_outcomes
-        .iter()
-        .flat_map(|stage| &stage.checks)
-        .filter(|check| {
-            !check.passed
-                && matches!(
-                    check.kind,
-                    StageCheckKind::Safety | StageCheckKind::Structural
-                )
-        })
-        .cloned()
-        .collect();
+    let initial_stage_checks: Vec<_> = failed_stage_checks(&candidate).cloned().collect();
     let attempt = (|| -> Result<f64> {
         let policy = &config.optimizer.finalization;
         let before = &prepared
@@ -2172,7 +2238,16 @@ fn evaluate_prepared_trial(
         // Strength and output attenuation can change role-pair levels.
         // Reapply the configured alignment to this complete candidate,
         // then verify electrical limits again with those gains included.
-        let alignment = apply_final_channel_level_alignment(&mut candidate, config, fs, dir)?;
+        let mut alignment_splices = Vec::new();
+        let alignment = apply_final_channel_level_alignment_with_evidence(
+            &mut candidate,
+            config,
+            fs,
+            dir,
+            &mut alignment_splices,
+        );
+        record_rejected_crossover_checks(&mut failure_checks, &alignment_splices);
+        let alignment = alignment?;
         if alignment.checks.iter().any(|check| !check.passed) {
             return Err(failed("final candidate channel-level alignment failed"));
         }
@@ -2207,7 +2282,7 @@ fn evaluate_prepared_trial(
                         bass.optimization.as_ref(),
                         fs,
                         dir,
-                    )?,
+                    ),
                     Vec::new(),
                 )
             } else {
@@ -2218,9 +2293,10 @@ fn evaluate_prepared_trial(
                     bass.optimization.as_ref(),
                     fs,
                     dir,
-                )?
+                )
             };
-            candidate.deployed_source_curves = curves;
+            record_rejected_crossover_checks(&mut failure_checks, &cancellation);
+            candidate.deployed_source_curves = curves?;
             candidate
                 .metadata
                 .bass_management
@@ -2235,15 +2311,10 @@ fn evaluate_prepared_trial(
             policy,
         )?;
         let protected = sub_output_limiter::protected_outputs(&candidate, policy)?;
-        if outputs
-            .iter()
-            .filter(|output| !protected.contains(&output.output))
-            .any(|output| {
-                output
-                    .peak_dbfs
-                    .is_some_and(|peak| peak > policy.output_ceiling_dbfs + 1e-6)
-            })
-        {
+        let electrical_failures =
+            rejected_electrical_outputs(&outputs, &protected, policy.output_ceiling_dbfs);
+        if !electrical_failures.is_empty() {
+            failure_checks.extend(electrical_failures);
             return Err(failed(
                 "final electrical replay exceeds configured output ceiling",
             ));
@@ -3489,6 +3560,39 @@ fn publish_baseline_with_alignment(
     Ok(baseline_replay_passed)
 }
 
+fn sampled_physical_output_check(
+    output: &roomeq_engine::quality::electrical_headroom::SampledElectricalOutputPeak,
+    ceiling_dbfs: f64,
+) -> StageCheck {
+    StageCheck {
+        id: format!("sampled_physical_output:{}", output.output),
+        kind: StageCheckKind::Safety,
+        passed: output
+            .peak_dbfs
+            .is_none_or(|peak| peak <= ceiling_dbfs + 1e-6),
+        observed: Some(output.peak_amplitude),
+        limit: Some(10.0_f64.powf(ceiling_dbfs / 20.0)),
+        diagnostic: Some(serde_json::to_string(output).expect("finite electrical evidence")),
+    }
+}
+
+fn rejected_electrical_outputs(
+    outputs: &[roomeq_engine::quality::electrical_headroom::SampledElectricalOutputPeak],
+    protected: &std::collections::BTreeSet<String>,
+    ceiling_dbfs: f64,
+) -> Vec<StageCheck> {
+    outputs
+        .iter()
+        .filter(|output| !protected.contains(&output.output))
+        .filter(|output| {
+            output
+                .peak_dbfs
+                .is_some_and(|peak| peak > ceiling_dbfs + 1e-6)
+        })
+        .map(|output| sampled_physical_output_check(output, ceiling_dbfs))
+        .collect()
+}
+
 fn record_final_electrical_stage(
     result: &mut RoomOptimizationResult,
     outputs: &[roomeq_engine::quality::electrical_headroom::SampledElectricalOutputPeak],
@@ -3528,18 +3632,7 @@ fn record_final_electrical_stage(
                         "acoustic_response": "small_signal_only"
                     }).to_string()),
                 }
-            } else { StageCheck {
-                id: format!("sampled_physical_output:{}", output.output),
-                kind: StageCheckKind::Safety,
-                passed: output
-                    .peak_dbfs
-                    .is_none_or(|peak| peak <= policy.output_ceiling_dbfs + 1e-6),
-                observed: Some(output.peak_amplitude),
-                limit: Some(10.0_f64.powf(policy.output_ceiling_dbfs / 20.0)),
-                diagnostic: Some(
-                    serde_json::to_string(output).expect("finite electrical evidence"),
-                ),
-            } })
+            } else { sampled_physical_output_check(output, policy.output_ceiling_dbfs) })
             .collect(),
     });
     Ok(())
@@ -5520,8 +5613,8 @@ mod tests {
         assert!(error.to_string().contains("prepared candidate"));
         assert_eq!(
             *sink.0.lock().unwrap(),
-            vec!["optimized-pre-finalization"],
-            "the guard should retain only the real event that ran"
+            vec!["optimized-pre-finalization", "configured-reference"],
+            "the guard should retain only the real events that ran"
         );
         assert_eq!(diagnostic_result_value(&result).unwrap(), before);
     }
@@ -5957,6 +6050,136 @@ mod tests {
         (result, config)
     }
 
+    fn protected_scoring_checks(result: &RoomOptimizationResult) -> Vec<&StageCheck> {
+        result
+            .metadata
+            .stage_outcomes
+            .iter()
+            .flat_map(|outcome| &outcome.checks)
+            .filter(|check| check.id.starts_with("protected_preset_scoring"))
+            .collect()
+    }
+
+    fn run_selection(result: &mut RoomOptimizationResult, config: &RoomConfig) {
+        let captures = seat_replay::capture_training(config).unwrap();
+        let held_out = HashMap::new();
+        let store = autoeq_artifacts::MemoryArtifactStore::new();
+        let dir = tempfile::tempdir().unwrap();
+        select(
+            result,
+            &captures,
+            &held_out,
+            config,
+            48_000.0,
+            dir.path(),
+            &store,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn protected_scoring_rejects_a_harmful_switch_from_the_incumbent() {
+        let (mut result, mut config) = fixture();
+        config.optimizer.finalization.protected_preset_scoring = true;
+        let correction = math_audio_iir_fir::Biquad::new(
+            math_audio_iir_fir::BiquadFilterType::Peak,
+            100.0,
+            48_000.0,
+            1.0,
+            6.0,
+        );
+        result.channels.get_mut("L").unwrap().plugins =
+            vec![roomeq_engine::output::create_eq_plugin(
+                std::slice::from_ref(&correction),
+            )];
+        result.channel_results.get_mut("L").unwrap().biquads = vec![correction];
+        run_selection(&mut result, &config);
+        let checks = protected_scoring_checks(&result);
+        assert!(
+            checks
+                .iter()
+                .any(|check| check.id.starts_with("protected_preset_scoring_candidate_")),
+            "scorer must record per-candidate checks, got {checks:?}"
+        );
+        assert!(
+            checks.iter().all(|check| !check.passed
+                || check
+                    .diagnostic
+                    .as_deref()
+                    .is_some_and(|d| d.contains("\"worst_seat_improvement_db\":0.0")
+                        || d.contains("\"selected\":false"))),
+            "no harmful switch may be selected: {checks:?}"
+        );
+        let delivered_peak = result.channel_results["L"]
+            .biquads
+            .iter()
+            .map(|filter| filter.db_gain.abs())
+            .fold(0.0, f64::max);
+        assert!(
+            delivered_peak < 5.0,
+            "harmful +6 dB peak must not be delivered, got {delivered_peak}"
+        );
+    }
+
+    #[test]
+    fn protected_scoring_delivers_a_useful_switch_from_the_incumbent() {
+        let (mut result, mut config) = fixture();
+        config.optimizer.finalization.protected_preset_scoring = true;
+        // Measurement carries a +6 dB bump at 1 kHz (above the bass band, so
+        // removing it is not useful-output loss); the proposed correction is
+        // the matching cut, so the switch improves every fitting seat.
+        let bump = math_audio_iir_fir::Biquad::new(
+            math_audio_iir_fir::BiquadFilterType::Peak,
+            1000.0,
+            48_000.0,
+            1.0,
+            6.0,
+        );
+        let mut measured = result.channel_results["L"].initial_curve.clone();
+        for (freq, spl) in measured.freq.iter().zip(measured.spl.iter_mut()) {
+            *spl += 20.0 * bump.complex_response(*freq).norm().log10();
+        }
+        let channel = result.channel_results.get_mut("L").unwrap();
+        channel.initial_curve = measured.clone();
+        channel.final_curve = measured.clone();
+        let chain = result.channels.get_mut("L").unwrap();
+        chain.initial_curve = Some((&measured).into());
+        chain.final_curve = Some((&measured).into());
+        config.speakers.insert(
+            "L".into(),
+            SpeakerConfig::Single(MeasurementSource::InMemory(measured)),
+        );
+        let correction = math_audio_iir_fir::Biquad::new(
+            math_audio_iir_fir::BiquadFilterType::Peak,
+            1000.0,
+            48_000.0,
+            1.0,
+            -6.0,
+        );
+        result.channels.get_mut("L").unwrap().plugins =
+            vec![roomeq_engine::output::create_eq_plugin(
+                std::slice::from_ref(&correction),
+            )];
+        result.channel_results.get_mut("L").unwrap().biquads = vec![correction];
+        run_selection(&mut result, &config);
+        let checks = protected_scoring_checks(&result);
+        assert!(
+            checks.iter().any(|check| check.passed
+                && check
+                    .diagnostic
+                    .as_deref()
+                    .is_some_and(|d| d.contains("\"selected\":true"))),
+            "useful switch must be scored feasible and selected: {checks:?}"
+        );
+        assert!(
+            result.channel_results["L"]
+                .biquads
+                .iter()
+                .any(|filter| filter.db_gain < -1.0),
+            "the useful cut must be delivered"
+        );
+    }
+
     #[test]
     fn pending_native_acceptance_requires_measured_channels() {
         let (mut result, config) = fixture();
@@ -6056,6 +6279,40 @@ mod tests {
         assert_eq!(
             captured, once,
             "the same gate receipt must not be duplicated"
+        );
+    }
+
+    #[test]
+    fn rejected_trial_keeps_new_failed_seats_separate_from_earlier_trials() {
+        let mut result = crate::test_fixtures::single_channel_room_result("L");
+        let loss = |seat: usize, observed: f64| StageCheck {
+            id: format!("correlated_bass:training:seat_{seat}:L+R"),
+            kind: StageCheckKind::Quality,
+            passed: observed <= 3.0,
+            observed: Some(observed),
+            limit: Some(3.0),
+            diagnostic: Some("worst_hz=20.000000".into()),
+        };
+        let earlier = loss(0, 4.5);
+        let new_failure = loss(1, 3.75);
+        result.metadata.stage_outcomes.push(StageOutcome {
+            stage: "final_correlated_bass_acceptance".into(),
+            status: StageStatus::Failed,
+            checks: vec![earlier.clone()],
+            advisories: Vec::new(),
+        });
+        let initial: Vec<_> = failed_stage_checks(&result).cloned().collect();
+        result.metadata.stage_outcomes.last_mut().unwrap().checks =
+            vec![earlier, new_failure.clone(), loss(2, 2.0)];
+
+        let mut captured = Vec::new();
+        retain_failed_candidate_checks(&mut captured, &result, &initial);
+        assert_eq!(
+            captured
+                .iter()
+                .filter(|c| c.id.starts_with("correlated_bass:"))
+                .collect::<Vec<_>>(),
+            [&new_failure]
         );
     }
 
@@ -6255,6 +6512,87 @@ mod tests {
         assert!(result.metadata.bass_management.is_some());
         assert!(!result.channels.contains_key("LFE"));
         (result, config)
+    }
+
+    #[test]
+    fn refused_alignment_restores_graph_and_retains_measured_crossover() {
+        let (mut result, mut config) = implicit_lfe_fixture();
+        config
+            .system
+            .as_mut()
+            .unwrap()
+            .speakers
+            .insert("R".into(), "R".into());
+        config
+            .speakers
+            .insert("R".into(), config.speakers["L"].clone());
+        let mut right = result.channels["L"].clone();
+        right.channel = "R".into();
+        result.channels.insert("R".into(), right);
+        let mut right_result = result.channel_results["L"].clone();
+        right_result.name = "R".into();
+        right_result.initial_curve.spl -= 2.0;
+        right_result.final_curve = right_result.initial_curve.clone();
+        result.channel_results.insert("R".into(), right_result);
+        result.metadata.bass_management =
+            roomeq_engine::home_cinema::bass_management_report(&config, None, false);
+        for role in ["L", "R"] {
+            result.deployed_source_curves.insert(
+                role.into(),
+                result.channel_results[role].initial_curve.clone(),
+            );
+        }
+        // The louder left input requires alignment. At the crossover its sub
+        // contribution is nearly opposite in phase to its main output.
+        let sub = result
+            .channels
+            .get_mut("Sub1")
+            .unwrap()
+            .initial_curve
+            .as_mut()
+            .unwrap();
+        sub.spl.fill(86.0);
+        sub.phase.as_mut().unwrap().fill(170.0);
+        let before = serde_json::to_value(result.to_dsp_chain_output()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut splices = Vec::new();
+        let error = apply_final_channel_level_alignment_with_evidence(
+            &mut result,
+            &config,
+            48_000.0,
+            dir.path(),
+            &mut splices,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("crossover underfill"), "{error}");
+        assert_eq!(
+            serde_json::to_value(result.to_dsp_chain_output()).unwrap(),
+            before
+        );
+        let mut checks = Vec::new();
+        record_rejected_crossover_checks(&mut checks, &splices);
+        let [check] = checks.as_slice() else {
+            panic!("expected one rejected splice: {checks:?}")
+        };
+        assert_eq!(check.id, "routed_crossover:L");
+        assert!(!check.passed);
+        assert_eq!(check.limit, Some(3.05));
+        let observed = check.observed.unwrap();
+        assert!(observed.is_finite() && observed > 3.05);
+        let diagnostic: serde_json::Value =
+            serde_json::from_str(check.diagnostic.as_ref().unwrap()).unwrap();
+        assert_eq!(diagnostic["cancellation"]["final_db"], observed);
+        assert!(
+            (40.0..=160.0).contains(
+                &diagnostic["cancellation"]["final_worst_frequency_hz"]
+                    .as_f64()
+                    .unwrap()
+            )
+        );
+        assert!(
+            (diagnostic["signed_violation_margin"].as_f64().unwrap() - (observed - 3.05)).abs()
+                < 1e-10
+        );
     }
 
     #[test]
@@ -6475,11 +6813,32 @@ mod tests {
             .unwrap()
         };
         let before = assess(&result);
+        let refusals = rejected_electrical_outputs(&before, &Default::default(), 0.0);
+        let [refusal] = refusals.as_slice() else {
+            panic!("expected only the subwoofer to exceed its ceiling: {refusals:?}");
+        };
+        assert_eq!(refusal.id, "sampled_physical_output:Sub1");
+        assert!(!refusal.passed);
+        assert_eq!(refusal.limit, Some(1.0));
+        let peak = before
+            .iter()
+            .find(|output| output.output == "Sub1")
+            .unwrap();
+        assert!(peak.peak_amplitude > 1.0);
+        assert_eq!(refusal.observed, Some(peak.peak_amplitude));
+        let evidence: serde_json::Value =
+            serde_json::from_str(refusal.diagnostic.as_ref().unwrap()).unwrap();
+        assert_eq!(evidence["output"], "Sub1");
         assert!(
-            before
-                .iter()
-                .any(|output| output.output == "Sub1" && output.peak_amplitude > 1.0)
+            (evidence["peak_frequency_hz"].as_f64().unwrap() - peak.peak_frequency_hz).abs() < 1e-9
         );
+        assert!(
+            (evidence["peak_dbfs"].as_f64().unwrap() - 20.0 * peak.peak_amplitude.log10()).abs()
+                < 1e-9
+        );
+        assert_eq!(evidence["inputs"], serde_json::json!(peak.inputs));
+        let protected_sub = std::collections::BTreeSet::from([String::from("Sub1")]);
+        assert!(rejected_electrical_outputs(&before, &protected_sub, 0.0).is_empty());
         let main_plugins = result.channels["L"].plugins.clone();
         install_output_attenuation(&mut result, &before, 0.0).unwrap();
         assert_eq!(
@@ -6488,6 +6847,7 @@ mod tests {
         );
         let after = assess(&result);
         // A unity main route can exceed 1 by a few floating-point ulps.
+        assert!(rejected_electrical_outputs(&after, &Default::default(), 0.0).is_empty());
         assert!(
             after
                 .iter()

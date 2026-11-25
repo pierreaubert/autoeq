@@ -1,0 +1,17 @@
+{
+  "id": "pipewire_sub_position_case",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::pipewire_sub_position_aliases_and_collisions"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/pipewire.rs",
+    "find": "match short.to_ascii_uppercase().as_str() {",
+    "replace": "match short {",
+    "expected_failure": "mixed-case PipeWire position must export"
+  }
+}

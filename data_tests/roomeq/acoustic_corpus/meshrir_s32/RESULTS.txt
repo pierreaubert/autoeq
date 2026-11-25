@@ -1,0 +1,78 @@
+MeshRIR S32 source-2 physical-position corpus result
+===================================================
+
+This report-only case retained an unfiltered preset. Its median improvement
+at the reserved positions was 0 dB.
+
+The configured base seed is 424242. The production workflow evaluated its
+five training-only seed variants 424242, 424259, 424283, 424315, and 424351.
+All five returned identity_fallback with no_candidate_with_meaningful_improvement.
+The selected seed was 424283. The final chain contains zero plugins. Both
+independent corpus runs produced the same executable DSP SHA-256:
+
+c1d0b95822e98bba8a12976c138093eac6c2bd4aa65c435638ef8e611399079b
+
+The two JSON bundle hashes differ because the serialized reports contain
+run-specific metadata. The DSP hash and every saved playback curve match.
+Every input curve also matches its source CSV exactly. This case exercises
+the corpus runner’s selection, publication and replay of an unfiltered graph.
+
+Using one training-derived scalar of 26.75769605042107 dB for all positions,
+log-frequency weighted RMS over 250–1000 Hz is:
+
+Position    Use        Before dB    After dB    Improvement dB
+mic_20      training     4.779738     4.779738       0
+mic_108     training     5.579695     5.579695       0
+mic_12      training     4.912505     4.912505       0
+mic_258     held out     4.374064     4.374064       0
+mic_394     held out     5.419705     5.419705       0
+
+The scalar is the equally weighted mean across the three training positions
+of each position's log-frequency weighted mean. It is computed once from
+training and applied unchanged to all baseline and delivered responses.
+common_reference.py computes these scores from the saved replay data. The
+production corpus scorecard uses its own per-position level centering. Its
+held-out median baseline and delivered RMS are both 4.704298 dB under that
+per-position convention.
+The report-only gate records held_out_improvement_below_threshold and the
+corpus_baseline_missing advisory. The report-only policy lets the runner
+finish and retain these findings.
+
+The QA runner freezes the training-only graph before loading the two reserved
+measurements. The source responses were acquired at physically separate
+microphone positions before this RoomEQ run. A commissioning claim requires
+new bypass and candidate sweeps on a deployed system, with its level
+reference and output limits recorded. These magnitude-only CSVs share one
+FFT reference. Timing requires the original impulse responses.
+
+The case is in the main corpus manifest and QA registry. Reproduce it with
+the production entry point from the workspace root.
+
+  cargo run --release -p roomeq-qa --bin roomeq-qa-acoustic -- --tier nightly \
+    --scenario meshrir_s32_source2_reserved_positions \
+    --graph-dir target/qa/roomeq-acoustic-graphs --output target/qa/meshrir-s32.json
+
+The first two runs used the same production runner built in an isolated
+directory and a temporary full manifest with absolute paths. Their input
+inventory SHA-256 was 37b1510ea961fab9329a2aa9e82ceb539a40476a3972bf7f2044dc970fce2856.
+Their reports and graphs are under target/pilot-acoustic/meshrir/.
+
+A run through the main manifest wrote the graph under the report directory.
+After moving both into a new directory the independent rescorer verified the
+recorded JSON SHA-256, the same DSP identity and the same two reserved scores.
+The receipt recorded native/meshrir_s32_source2_reserved_positions-current-tobaOL/graph.json
+relative to the report. The JSON digest for that run was
+6942d5bbfd938bd43b017401da47d51569c8cf08a2e971ee81ad8b5ede15c8ba.
+
+Regenerate the licensed CSVs and metadata with:
+
+  target/research/meshrir/venv/bin/python \
+    data_tests/roomeq/acoustic_corpus/meshrir_s32/generate.py \
+    target/research/meshrir/s32 data_tests/roomeq/acoustic_corpus/meshrir_s32
+
+The same generation was repeated to an independent directory and all five
+CSVs and derivatives.json were byte-identical. The generator verifies each
+upstream archive-member hash. Check the common-reference scorer with:
+
+  python3 -m unittest discover -s data_tests/roomeq/acoustic_corpus/meshrir_s32 \
+    -p test_common_reference.py -v

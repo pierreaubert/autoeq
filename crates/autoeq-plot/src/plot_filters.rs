@@ -49,7 +49,9 @@ fn series(name: String, x: Vec<f64>, y: Vec<f64>, color: &str, width: f32) -> Se
     Series {
         name,
         x,
-        y: y.into_iter().map(Some).collect(),
+        // Non-finite samples are missing data: emit a gap so the line
+        // breaks there instead of connecting across the hole.
+        y: y.into_iter().map(|v| v.is_finite().then_some(v)).collect(),
         color: Some(color.to_string()),
         width,
         dash: DashOption::Solid,

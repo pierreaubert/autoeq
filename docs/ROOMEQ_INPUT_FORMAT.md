@@ -65,7 +65,7 @@ evidence; raw IR and analysis summaries do not become verified captures.
 | `speakers` | object | **Yes** | - | Map of channel names to speaker configurations |
 | `crossovers` | object | No | - | Crossover configurations referenced by multi-driver speakers |
 | `target_curve` | string | No | - | Target frequency response curve |
-| `optimizer` | object | No | defaults | Optimization parameters |
+| `optimizer` | object | No | defaults | Optimization parameters. `optimizer.finalization.protected_preset_scoring` (default `false`) opts into fixed-level preset-switch re-ranking against the frozen structural incumbent; see the RoomEQ manual. |
 | `recording_config` | object | No | - | Recording configuration (device settings, signal parameters used during capture) |
 | `measured_impulse_responses` | object | No | - | Native measured room IRs backing independent channel or driver acoustic reports |
 | `ctc` | object | No | - | Cross-talk cancellation / binaural-aware correction using measured two-ear IRs or HRTF/SOFA data |
@@ -87,7 +87,12 @@ supported with unavailable high-frequency bands. A driver capture is never
 substituted for a measured whole-speaker response. Independent acoustic reports
 can omit unknown timing IDs; coherent sums and relative timing still require
 separate, explicit shared-clock evidence. See the measured-IR section in
-[`INPUT_FORMAT.md`](../crates/roomeq-cli/schemas/INPUT_FORMAT.md) for details.
+the [RoomEQ manual](ROOMEQ_MANUAL.md#resume-a-commissioning-session) for the
+calibrated commissioning handoff. For multiple takes targeting the same output
+and driver, give each take `session_id`, `seat_id`, and `repeat_id`, and set
+`report_primary: true` on exactly one take for the single-take acoustic report.
+The other takes remain distinct in the input; they are not substituted into that
+report. Omit all three identities for an older single-take declaration.
 
 ```json
 {

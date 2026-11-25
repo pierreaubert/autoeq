@@ -1,5 +1,48 @@
 # Unreleased
 
+- Added opt-in `optimizer.finalization.protected_preset_scoring`: accepted candidates are re-ranked as fixed-level preset switches against the frozen structural incumbent, ordered by worst protected seat, with per-candidate checks recorded in the selection outcome. The FEM 5.1 trace (seed 424283) shows output protection is the first stage that loses the apparent improvement (LFE +2.90 dB after the required Sub1 attenuation), and all 20 medium-room proposals now carry old/new scorer ranks; the scorers agree on rejection there, so the flag stays off by default.
+- Completed the independent main-to-sub send study on the large 2.1 simulation: all five eligible redistributions were rejected by native finalization on per-seat regression budgets, with swapped-send and common-bus mutations detected in receiver playback. Existing per-source trims are retained; no constant-sum parameter was added.
+- Adaptive EQ search now records per-pass observation checkpoints (cumulative evaluations, elapsed time, best-candidate fingerprint, binding constraint with distance, distinct candidates) and a would-stop counterfactual replay that reports missed late winners before any live stopping rule is enabled.
+- Field retake decisions (seat, arm, reason) are now computed once by the quality owner and saved in the commissioning report; report clients present them without re-deriving. Commissioning headers name checked seats, worst-seat uncertainty and the exact next sweep.
+- Repeated measurement evidence can be combined without shrinking declared common calibration bias; physical residuals record their target digest and weighting; Pareto entries carry physical re-scores with selection sensitivity (runner-up margin and weight-flip radius); export formats record their strongest independent observation level.
+
+- Equalizer APO static subwoofer mixes now send both main inputs to the physical LFE output and silence consumed source channels. Six-channel benchmark playback caught the previous missing right feed and audible mains.
+- RoomEQ acoustic QA can reopen saved presets and verify the exact native file and the DSP hash recorded by the original run. New receipts use version 2 so a change in bass-routing advice keeps the same playback identity.
+- Rejected RoomEQ correction trials report the source, frequency and baseline of a failed main/sub crossover, and the loss and limit for each failing seat during correlated bass playback. Two simulated routed-room fixtures now identify their common fitting seats.
+- RoomEQ exports independent left and right EasyEffects filters and trims for stereo EQ graphs. Isolated Linux playback tests cover a normal two-speaker solve, an empty filter bank and unequal gains.
+- Equalizer APO presets identify delays that fall between whole samples at the selected playback rate. An EasyEffects delay refusal now points to CamillaDSP’s fractional-delay support and reported latency.
+- RoomEQ refuses coefficient presets whose calculated filter coefficients, total trim or total delay overflow. Round-trip verification now honors bass routes stored in the graph metadata. Portable QA plays independent left and right presets at 44.1, 48 and 96 kHz.
+- RoomEQ acoustic QA reports gross cuts and loss relative to each preset’s published channel target. It identifies the worst training and held-out positions and records which seats have usable target evidence.
+
+- Fixed Equalizer APO bass routes that played roughly 6 dB too quietly at an LR48 crossover. The exporter also preserves fractional crossover frequencies and channel trims at or below 0.01 dB. A new isolated playback check exercises the stock processor and detects reversed channel polarity.
+- The pilot inventory now recalculates the acoustic decision for each seat. A reviewing operator can replay a registered comparison directly from its WAVs and record an independently reproduced improvement or decision to retain the baseline.
+- The stereo and 2.1 download now includes an offline results page, the 2.1 CamillaDSP preset and a command to check all three software outputs. Acceptance headlines report improved training responses per input and position, with separate counts for left and right.
+- Reopening a RoomEQ commissioning session now identifies a take whose saved file references are incomplete. Reimporting the affected source and seat restores coverage. Reordering a take’s file references preserves its field comparison and its history on reimport.
+- RoomEQ now writes Wavelet’s required 127-band import profile. Three-rate QA checks the actual CLI files against an independent curve and reports the loss between bands on a narrow peak.
+- Exporting the same session to APO, Wavelet and REW preserves all three presets. Wavelet and REW now use `.wavelet.txt` and `.rew.txt` default destinations.
+- Equalizer APO and Roon now refuse warped and Kautz filters whose additional coefficients their exports previously discarded.
+- Converting a saved RoomEQ graph to EasyEffects, Roon or biquad JSON now writes a separate, target-named file. An explicitly conflicting destination is refused before publication.
+- Fixed EasyEffects output presets that left the effects chain empty. Ubuntu playback QA now imports the actual export and checks stereo impulses and tone gains through the active equalizer.
+- CamillaDSP exports preserve the programmed gain for channel trims and bass routes. Playback QA checks two-sub settings against measured responses from two rooms.
+- RoomEQ acoustic QA compares both delivered presets at the same source level when evaluating an alternative. It reports fitting-seat and reserved-seat effects alongside the EQ-only improvement.
+
+- RoomEQ now shows whether a refused correction increased spectral error within its fitting band, outside it, or both.
+- RoomEQ PipeWire exports preserve fixed shelf slopes and the requested low-pass and high-pass Q on PipeWire 1.0.5 and 1.4.2. Release QA plays the emitted filters and bass crossovers, including presets reopened at a different graph clock.
+- REW filter sheets now specify the sample rate, the fixed shelf controls and the Generic equaliser’s names for pass and notch filters. The exporter refuses filters at or above Nyquist and sheets longer than its 22 tested slots.
+- RoomEQ’s Equalizer APO export preserves the native shelf slope and keeps the same delay precision on bass routes and serial channels. The Windows playback check requires actual audio from Benchmark.exe.
+- CamillaDSP export now reproduces RoomEQ’s fixed low and high shelves and keeps the frequency, gain and Q precision of individual biquads. Real playback covers boosts, cuts and off-grid parameters at 44.1, 48 and 96 kHz.
+- RoomEQ identifies a PipeWire endpoint that would silence auxiliary channels alongside named speakers and directs the operator to CamillaDSP. Six supported layouts passed the 48 kHz playback checks on PipeWire 1.0.5 and 1.4.2.
+- Converting a saved RoomEQ preset or generating its verification plan validates the native graph and support files together. An incomplete handoff preserves the existing external preset. Legacy FIRs can be split between their original and sibling asset directories.
+- Acoustic corpus QA freezes the selected native preset before scoring reserved sweeps. Reports and bundled graphs can move together. Explicit baseline recalibration retains the executable, input and replay identities. A report-only MeshRIR case adds two separately acquired microphone positions.
+- RoomEQ combines channel scores in a consistent order during finalization. The old hash-map order could change the 5.1 preset selected in equivalent five-seed runs.
+- Final correction reports identify the output, frequency and peak of each sampled electrical overload that rejected a candidate after channel alignment.
+- The required CamillaDSP suite plays signed stereo-to-sub routing, mixed filters and unequal branch delays at 48 and 96 kHz. Its sample checks detect a gain or delay incorrectly moved onto a shared subwoofer bus.
+
+- Added downloadable stereo and 2.1 RoomEQ sessions. A release check solves both, moves the saved results and reopens the exported presets. Pre-solve target advice now accounts for routing and required protection. The exporter exercises true stereo input feeding a subwoofer and includes regressions for a lost Equalizer APO delay and swapped CamillaDSP sub destinations.
+- Fixed silent PipeWire subwoofer output for the published `Sub1` channel spelling. Linux CI now plays independent channel impulses through the exported preset and retains the backend versions and results.
+- RoomEQ can resume a commissioning session, import independently identified takes and calibrated IR CSV data, record playback observations and compare a frozen candidate with bypass at reserved and protected seats. The field report rechecks its source files and shows each seat’s change on the saved level reference.
+- Spatial coverage uses the measured geometry and reports missing repeatability evidence for a single take. Acoustic quality inventories pair clean and noisy cases, and listening-study records bind programme, presentation and level matching per condition.
+
 # 0.5.85
 
 - DE seeded-population injection is wired end to end: the diverse

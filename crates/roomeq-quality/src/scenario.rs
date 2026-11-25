@@ -323,27 +323,27 @@ pub fn scenario_matrix(tier: QaTier) -> Vec<ScenarioSpec> {
             for &grid in &grids {
                 for &seat_count in &seats {
                     for &seed in seeds {
-                        let noise = if seed.is_multiple_of(2) {
-                            MeasurementNoise::Clean
-                        } else {
-                            MeasurementNoise::Noisy { rms_db: 0.75 }
-                        };
-                        scenarios.push(scenario(
-                            &format!(
-                                "{:?}_{:?}_{:?}_{}seat_seed{}",
-                                topology, phase, grid, seat_count, seed
-                            )
-                            .to_lowercase(),
-                            topology,
-                            seat_count,
-                            grid,
-                            phase,
-                            phase == PhaseAvailability::Complete,
-                            noise,
-                            seed,
-                            budget,
-                            (seat_count / 2).max(1),
-                        ));
+                        for (noise_name, noise) in [
+                            ("clean", MeasurementNoise::Clean),
+                            ("noisy", MeasurementNoise::Noisy { rms_db: 0.75 }),
+                        ] {
+                            scenarios.push(scenario(
+                                &format!(
+                                    "{:?}_{:?}_{:?}_{}seat_seed{}_{}",
+                                    topology, phase, grid, seat_count, seed, noise_name
+                                )
+                                .to_lowercase(),
+                                topology,
+                                seat_count,
+                                grid,
+                                phase,
+                                phase == PhaseAvailability::Complete,
+                                noise,
+                                seed,
+                                budget,
+                                (seat_count / 2).max(1),
+                            ));
+                        }
                     }
                 }
             }
@@ -457,6 +457,50 @@ mod tests {
                 "coherence mismatch for {}",
                 scenario.name
             );
+        }
+    }
+
+    #[test]
+    fn expanded_tiers_execute_matched_clean_and_noisy_measurements() {
+        for (tier, expected) in [
+            (QaTier::Nightly, 756),
+            (QaTier::Weekly, 1512),
+            (QaTier::Release, 1890),
+        ] {
+            let cases = scenario_matrix(tier);
+            assert_eq!(cases.len(), expected);
+            assert_eq!(cases, scenario_matrix(tier));
+            assert_eq!(
+                cases
+                    .iter()
+                    .map(|case| &case.name)
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+                cases.len()
+            );
+            let (pairs, unpaired) = cases.as_chunks::<2>();
+            assert!(unpaired.is_empty());
+            for [clean, noisy] in pairs {
+                assert_eq!(clean.noise, MeasurementNoise::Clean);
+                assert_eq!(noisy.noise, MeasurementNoise::Noisy { rms_db: 0.75 });
+                let mut normalized = noisy.clone();
+                normalized.name = clean.name.clone();
+                normalized.noise = clean.noise;
+                assert_eq!(*clean, normalized);
+                let transfer = oracle_for_scenario(clean).expected_transfer.to_vec();
+                assert_eq!(
+                    perturb_transfer(&transfer, clean.noise, clean.seed),
+                    transfer
+                );
+                assert_ne!(
+                    perturb_transfer(&transfer, noisy.noise, noisy.seed),
+                    transfer
+                );
+                assert_eq!(
+                    perturb_transfer(&transfer, noisy.noise, noisy.seed),
+                    perturb_transfer(&transfer, noisy.noise, noisy.seed)
+                );
+            }
         }
     }
 }

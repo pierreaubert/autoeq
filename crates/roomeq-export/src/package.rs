@@ -19,7 +19,13 @@ impl ConvolutionResource {
     }
 }
 
-pub(crate) fn validate_final_convolution_identity(
+/// Check workflow-bound filter bytes against the graph's final FIR inventory.
+///
+/// Legacy graphs may omit the inventory.
+///
+/// # Errors
+/// Rejects missing, unbound, extra, or changed references in a final inventory.
+pub fn validate_final_convolution_identity(
     graph: &DspGraph,
     resources: &[ConvolutionResource],
 ) -> anyhow::Result<()> {

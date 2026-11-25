@@ -1,0 +1,153 @@
+{
+  "application": "5.40 Beta 132 API 0.9.6",
+  "date": "2026-11-22",
+  "equaliser": "Generic",
+  "rate_hz": 48000,
+  "procedure": "Enter the printed peak and fixed shelves in the EQ Filters panel on a Dirac measurement. Save filters as .req, clear every filter, open the saved file and read back the filter impulse. The RoomEQ sheet specifies its channel preamp separately. This check compares the filter sections.",
+  "sample_format": "big-endian float32",
+  "impulse_length": 8192,
+  "input_sheet": "Filter Settings file\n\nEqualiser: Generic\nChannel: L\nSample rate: 48000 Hz\nPreamp: -3.500000000 dB\nFilter  1: ON PK Fc 1000.000000000 Hz Gain +6.000000000 dB Q 2.000000000\nFilter  2: ON LS Fc 240.000000000 Hz Gain +8.000000000 dB\nFilter  3: ON HS Fc 4500.000000000 Hz Gain -9.000000000 dB\n",
+  "restored": [
+    {
+      "type": "PK",
+      "frequency": 1000.0,
+      "gaindB": 6.0,
+      "q": 2.0
+    },
+    {
+      "type": "LS",
+      "frequency": 240.0,
+      "gaindB": 8.0
+    },
+    {
+      "type": "HS",
+      "frequency": 4500.0,
+      "gaindB": -9.0
+    }
+  ],
+  "req_sha256": "a6a7ec7e16b7f13d589fe447b916dc19ff531dd1aa2753526ca9ec95f68dd717",
+  "impulse_sha256_before": "0a94dbf66d1a53bd7991b5e3ed86de54fde43696b1d8fe7099c7dbf735acdfa9",
+  "impulse_sha256_after": "0a94dbf66d1a53bd7991b5e3ed86de54fde43696b1d8fe7099c7dbf735acdfa9",
+  "first_eight_float32": [
+    0.4523535370826721,
+    0.19835788011550903,
+    0.19211524724960327,
+    0.16763551533222198,
+    0.13694530725479126,
+    0.10724431276321411,
+    0.08208606392145157,
+    0.0625714659690857
+  ],
+  "maximum_absolute_sample_error": 1.2481911448869454e-08,
+  "frequency_grid": {
+    "start_hz": 20,
+    "step_octaves": "1/24",
+    "points": 240,
+    "last_hz": 19896.974154825857
+  },
+  "adjustable_shelf_control": {
+    "entry": "Generic adjustable shelves set from the API with the filter panel open, then saved, cleared and reopened",
+    "requested_q": 0.707106781,
+    "restored": [
+      {
+        "type": "PK",
+        "frequency": 1000.0,
+        "gaindB": 6.0,
+        "q": 2.0
+      },
+      {
+        "type": "LS Q",
+        "frequency": 240.0,
+        "gaindB": 8.0,
+        "q": 0.7100000000000001
+      },
+      {
+        "type": "HS Q",
+        "frequency": 4500.0,
+        "gaindB": -9.0,
+        "q": 0.7100000000000001
+      }
+    ],
+    "maximum_grid_error_db": 0.0169787350617042
+  },
+  "solved_five_peak_control": {
+    "entry": "Export a solved mono graph using the CLI, set the sheet values through the API with the filter panel open, then save, clear and reopen.",
+    "input_sheet": "Filter Settings file\n\nEqualiser: Generic\nChannel: L\nSample rate: 48000 Hz\nPreamp: -0.000000000 dB\nFilter  1: ON PK Fc 64.453125000 Hz Gain -0.055749530 dB Q 0.700000000\nFilter  2: ON PK Fc 49.804687500 Hz Gain -2.300749268 dB Q 0.700000000\nFilter  3: ON PK Fc 47.545965336 Hz Gain +2.091212002 dB Q 0.922776394\nFilter  4: ON PK Fc 72.365973828 Hz Gain +1.136016458 dB Q 1.591483011\nFilter  5: ON PK Fc 148.746070914 Hz Gain -7.500000000 dB Q 2.014174670\n",
+    "restored": [
+      {
+        "type": "PK",
+        "frequency": 64.5,
+        "gaindB": -0.1,
+        "q": 0.7000000000000001
+      },
+      {
+        "type": "PK",
+        "frequency": 49.800000000000004,
+        "gaindB": -2.3000000000000003,
+        "q": 0.7000000000000001
+      },
+      {
+        "type": "PK",
+        "frequency": 47.550000000000004,
+        "gaindB": 2.1,
+        "q": 0.923
+      },
+      {
+        "type": "PK",
+        "frequency": 72.4,
+        "gaindB": 1.1,
+        "q": 1.591
+      },
+      {
+        "type": "PK",
+        "frequency": 148.5,
+        "gaindB": -7.5,
+        "q": 2.0140000000000002
+      }
+    ],
+    "maximum_grid_error_db": 0.07667963557164575,
+    "worst_hz": 71.27189745122715
+  },
+  "typed_filter_suite": {
+    "cases": 39,
+    "sample_rates_hz": [
+      44100,
+      48000,
+      96000
+    ],
+    "samples_per_case": 8192,
+    "largest_absolute_sample_error": 1.168076861901568e-07,
+    "controls": [
+      {
+        "shelf": "low-shelf",
+        "control": "three-decimal-q",
+        "largest_landmark_error_db": 0.0005528107380612715
+      },
+      {
+        "shelf": "low-shelf",
+        "control": "reopened-adjustable-q",
+        "largest_landmark_error_db": 0.014983263158909868
+      },
+      {
+        "shelf": "low-shelf",
+        "control": "wrong-stored-q",
+        "largest_landmark_error_db": 2.0313237894767044
+      },
+      {
+        "shelf": "high-shelf",
+        "control": "three-decimal-q",
+        "largest_landmark_error_db": 0.0006204099118726146
+      },
+      {
+        "shelf": "high-shelf",
+        "control": "reopened-adjustable-q",
+        "largest_landmark_error_db": 0.016798866420112798
+      },
+      {
+        "shelf": "high-shelf",
+        "control": "wrong-stored-q",
+        "largest_landmark_error_db": 4.641369864854023
+      }
+    ]
+  }
+}

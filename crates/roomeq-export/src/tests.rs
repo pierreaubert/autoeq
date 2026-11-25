@@ -1,6 +1,5 @@
 use super::channel::{equalizer_apo_channel_name, sorted_channels};
 use super::export_camilladsp;
-use super::export_easyeffects;
 use super::export_equalizer_apo;
 use super::export_format::ExportFormat;
 use super::extract::extract_delay_ms;
@@ -8,10 +7,10 @@ use super::extract::extract_eq_filters;
 use super::extract::extract_gain_db;
 use super::misc::apo_filter_type;
 use super::misc::camilladsp_filter_type;
-use super::misc::easyeffects_filter_type;
 use super::misc::parse_biquad_filter_type;
 use super::misc::roon_filter_type;
 use super::pipewire::pipewire_filter_label;
+use super::render_dsp_graph;
 use math_audio_iir_fir::BiquadFilterType;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +23,80 @@ mod evidence;
 mod identity;
 mod make;
 mod roundtrip;
+
+fn camilladsp_section_gains(yaml: &str, marker: &str) -> Vec<f64> {
+    let mut lines = yaml.lines();
+    assert!(
+        lines.any(|line| line == marker),
+        "missing YAML node {marker}"
+    );
+    lines
+        .take_while(|line| line.is_empty() || line.starts_with("    "))
+        .filter_map(|line| line.trim().strip_prefix("gain: "))
+        .map(|value| value.parse().expect("numeric CamillaDSP gain"))
+        .collect()
+}
+
+#[test]
+fn config_advice_matches_routed_rendering_and_limiter_refusal() {
+    use super::{
+        ExportConfigAdviceCode as Code, query_config_export_advice,
+        query_export_capability_at_sample_rate,
+    };
+    let mut config: RoomConfig = serde_json::from_str(include_str!(
+        "../../roomeq-cli/schemas/test_config_2_1.json"
+    ))
+    .unwrap();
+    let codes = |config: &RoomConfig, format| {
+        query_config_export_advice(config, format)
+            .into_iter()
+            .map(|item| item.code)
+            .collect::<Vec<_>>()
+    };
+    let advice = codes(&config, ExportFormat::CamillaDsp);
+    assert!(advice.contains(&Code::RoutedBassManagement));
+    assert!(advice.contains(&Code::FinalGraphRequired));
+    assert!(!advice.contains(&Code::MandatoryRuntimeLimiter));
+    assert_eq!(
+        codes(&RoomConfig::default(), ExportFormat::CamillaDsp),
+        vec![Code::FinalGraphRequired]
+    );
+    let mut graph = make::make_routed_bass_output();
+    assert!(
+        query_export_capability_at_sample_rate(&graph, ExportFormat::CamillaDsp, 48_000.0)
+            .supported
+    );
+    assert!(codes(&config, ExportFormat::Wavelet).contains(&Code::RoutedBassManagementUnsupported));
+    assert!(
+        !query_export_capability_at_sample_rate(&graph, ExportFormat::Wavelet, 48_000.0).supported
+    );
+    config.optimizer.finalization.subwoofer_limiter = true;
+    assert!(codes(&config, ExportFormat::CamillaDsp).contains(&Code::MandatoryRuntimeLimiter));
+    graph
+        .channels
+        .values_mut()
+        .next()
+        .unwrap()
+        .plugins
+        .push(autoeq_core::runtime_limiter::plugin(0.0));
+    let capability =
+        query_export_capability_at_sample_rate(&graph, ExportFormat::CamillaDsp, 48_000.0);
+    assert!(!capability.supported);
+    assert!(
+        capability
+            .reasons
+            .iter()
+            .any(|reason| reason.code == super::ExportCapabilityCode::MandatoryRuntimeLimiter)
+    );
+    assert_eq!(
+        serde_json::to_value(query_config_export_advice(
+            &config,
+            ExportFormat::CamillaDsp
+        ))
+        .unwrap()[1]["code"],
+        "mandatory_runtime_limiter"
+    );
+}
 
 #[test]
 fn test_extract_eq_filters() {
@@ -66,7 +139,7 @@ fn test_extract_gain_db() {
             parameters: json!({"gain_db": 1.0}),
         },
     ];
-    let gain = extract_gain_db(&plugins);
+    let gain = extract_gain_db(&plugins).unwrap();
     assert!((gain - (-1.5)).abs() < 0.01);
 }
 
@@ -132,6 +205,79 @@ fn test_export_format_extensions() {
         ExportFormat::EqualizerApo.default_export_path(Path::new("out/room_eq.json")),
         PathBuf::from("out/room_eq.txt")
     );
+    assert_eq!(
+        ExportFormat::PipeWire.default_export_path(Path::new("out/room_eq.json")),
+        PathBuf::from("out/room_eq.conf")
+    );
+}
+
+#[test]
+fn default_json_exports_have_names_distinct_from_the_native_graph() {
+    assert_eq!(
+        ExportFormat::EasyEffects.default_file_name(),
+        "room_eq.easyeffects.json"
+    );
+    assert_eq!(
+        ExportFormat::RoonDsp.default_file_name(),
+        "room_eq.roon.json"
+    );
+    for native in ["room.v2.json", "room.v2.JSON"] {
+        let graph = Path::new(native);
+        for (format, filename) in [
+            (ExportFormat::EasyEffects, "room.v2.easyeffects.json"),
+            (ExportFormat::RoonDsp, "room.v2.roon.json"),
+            (ExportFormat::BiquadCoefficients, "room.v2.biquads.json"),
+        ] {
+            assert_eq!(
+                format.default_conversion_path(graph),
+                Path::new(filename),
+                "the default conversion destination must preserve the native graph"
+            );
+            assert_eq!(format.default_export_path(graph), Path::new(filename));
+        }
+    }
+    assert_eq!(
+        ExportFormat::CamillaDsp.default_conversion_path(Path::new("room.json")),
+        Path::new("room.yaml")
+    );
+}
+
+#[test]
+fn default_exports_preserve_each_other_for_every_native_extension() {
+    use std::collections::HashSet;
+
+    let formats = super::query_export_capabilities(&DspGraph::new("1"))
+        .into_iter()
+        .map(|capability| capability.format)
+        .collect::<Vec<_>>();
+    for native in [
+        "session.v2.json",
+        "SESSION.JSON",
+        "session",
+        "session.input",
+        "session.TXT",
+        "session.yaml",
+        "session.conf",
+    ] {
+        let graph = Path::new(native);
+        let mut conversion = HashSet::from([native.to_ascii_lowercase()]);
+        let mut optimization = conversion.clone();
+        for format in &formats {
+            for (path, seen) in [
+                (format.default_conversion_path(graph), &mut conversion),
+                (format.default_export_path(graph), &mut optimization),
+            ] {
+                assert!(
+                    seen.insert(path.to_str().unwrap().to_ascii_lowercase()),
+                    "each target needs its own destination: {format:?}, {native}, {path:?}"
+                );
+            }
+        }
+    }
+    let mut suggested = HashSet::new();
+    for format in formats {
+        assert!(suggested.insert(format.default_file_name()), "{format:?}");
+    }
 }
 
 #[test]
@@ -251,76 +397,32 @@ fn test_camilladsp_no_duplicate_yaml_keys() {
 }
 
 #[test]
-fn test_easyeffects_rejects_different_channel_gains() {
-    // Bug: was using largest absolute gain which could pick positive gain
-    let mut channels = HashMap::new();
-    channels.insert(
-        "left".to_string(),
-        ChannelDspChain {
-            physical_correction_target: None,
-            channel: "left".to_string(),
-            plugins: vec![PluginConfigWrapper {
-                plugin_type: "gain".to_string(),
-                parameters: json!({"gain_db": -5.0}),
-            }],
-            drivers: None,
-            initial_curve: None,
-            final_curve: None,
-            eq_response: None,
-            target_curve: None,
-            pre_ir: None,
-            post_ir: None,
-            fir_temporal_masking: None,
-            direct_early_late_correction: None,
-            joint_sub: None,
-            early_reflections: None,
-            t60_octaves: None,
-            speech_transmission: None,
-            waterfall: None,
-            resonance_decays: None,
-            wavelet: None,
-            early_late_curves: None,
-        },
-    );
-    channels.insert(
-        "right".to_string(),
-        ChannelDspChain {
-            physical_correction_target: None,
-            channel: "right".to_string(),
-            plugins: vec![PluginConfigWrapper {
-                plugin_type: "gain".to_string(),
-                parameters: json!({"gain_db": 3.0}),
-            }],
-            drivers: None,
-            initial_curve: None,
-            final_curve: None,
-            eq_response: None,
-            target_curve: None,
-            pre_ir: None,
-            post_ir: None,
-            fir_temporal_masking: None,
-            direct_early_late_correction: None,
-            joint_sub: None,
-            early_reflections: None,
-            t60_octaves: None,
-            speech_transmission: None,
-            waterfall: None,
-            resonance_decays: None,
-            wavelet: None,
-            early_late_curves: None,
-        },
-    );
-    let output = DspGraph {
-        deployed_source_curves: Default::default(),
-        version: "1.3.0".to_string(),
-        artifact_bundle_schema_version: None,
-        global_plugins: Vec::new(),
-        channels,
-        metadata: None,
-        correction_decisions: None,
-    };
-    let error = export_easyeffects(&output).unwrap_err().to_string();
-    assert!(error.contains("cannot preserve different per-channel DSP chains"));
+fn easyeffects_preserves_both_channel_gains() {
+    let graph: DspGraph = serde_json::from_value(json!({
+        "version": "1.3.0",
+        "channels": {
+            "right": {"channel": "right", "plugins": [
+                {"plugin_type":"gain", "parameters":{"gain_db":3.0}},
+            ]},
+            "left": {"channel": "left", "plugins": [
+                {"plugin_type":"gain", "parameters":{"gain_db":-5.0}},
+            ]},
+        }
+    }))
+    .unwrap();
+    let preset: serde_json::Value = serde_json::from_str(
+        &render_dsp_graph(&graph, ExportFormat::EasyEffects, 48_000.0).unwrap(),
+    )
+    .unwrap();
+    let eq = &preset["output"]["equalizer#0"];
+    let common = 10.0_f64.powf(eq["input-gain"].as_f64().unwrap() / 20.0);
+    let balance = eq["balance"].as_f64().unwrap() / 100.0;
+    for (gain, expected_db) in [
+        (common * (1.0 - balance), -5.0),
+        (common * (1.0 + balance), 3.0),
+    ] {
+        assert!((20.0 * gain.log10() - expected_db).abs() < 1e-10);
+    }
 }
 
 #[test]
@@ -427,7 +529,6 @@ fn test_highpassvariableq_mapped_correctly() {
     );
     assert_eq!(camilladsp_filter_type("highpassvariableq"), "Highpass");
     assert_eq!(apo_filter_type("highpassvariableq"), "HPQ");
-    assert_eq!(easyeffects_filter_type("highpassvariableq"), "Hi-pass");
     assert_eq!(
         pipewire_filter_label("highpassvariableq").unwrap(),
         "bq_highpass"
@@ -537,7 +638,7 @@ fn test_export_with_drivers() {
     );
 
     // APO must reject the same parallel topology instead of serializing it.
-    let error = export_equalizer_apo(&output).unwrap_err();
+    let error = export_equalizer_apo(&output, 48_000.0).unwrap_err();
     assert!(
         error
             .to_string()

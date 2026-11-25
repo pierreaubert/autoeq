@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open a saved graph and commissioning comparison together. The loader rechecks the graph identity and local session files before presenting measured results.
+
 ## 0.5.82
 
 - Routed-graph DSP replay now carries the stable

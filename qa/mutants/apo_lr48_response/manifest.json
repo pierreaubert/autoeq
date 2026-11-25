@@ -1,0 +1,17 @@
+{
+  "id": "apo_lr48_response",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance/equalizer_apo/crossover.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::equalizer_apo::crossover::apo_routed_crossovers_have_half_gain_at_the_requested_frequency"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/lib.rs",
+    "find": "for q in peq_linkwitzriley_q(order) {",
+    "replace": "for q in vec![0.7071; order / 2] {",
+    "expected_failure": "APO LR48 LPQ crossover gain"
+  }
+}

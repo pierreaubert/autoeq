@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Classify spatial support using the measured convex hull and identify missing resampling evidence for singleton measurements.
+
 ## 0.5.11
 
 - `observe_combined_sources` classifies phase-backed coherent sums by

@@ -4,6 +4,9 @@ use sha2::{Digest, Sha256};
 
 use super::metrics::{percentile, rms, weighted_mean, weighted_rms};
 use autoeq_core::Curve;
+mod frozen_output_loss;
+pub use frozen_output_loss::{FrozenOutputLoss, OutputLossRms, evaluate_frozen_output_loss};
+use frozen_output_loss::{bass_bins, loss_rms, output_losses, target_shortfall_rms};
 mod frozen_residual_samples;
 #[doc(inline)]
 pub use frozen_residual_samples::{FrozenResidualSamples, frozen_grid_residual_samples};
@@ -350,37 +353,11 @@ pub fn evaluate_acoustic_quality_with_permitted_gain(
             let samples = aligned_samples(pre, post, target, config)?;
             let frequencies: Vec<_> = samples.iter().map(|s| s.frequency).collect();
             let changes: Vec<_> = samples.iter().map(|s| s.post - s.pre).collect();
-            let losses: Vec<_> = samples
-                .iter()
-                .map(|s| {
-                    // Removing an excess above the calibrated target is correction,
-                    // not lost useful output. Never require filling a baseline null.
-                    let reference = target.map_or(s.pre, |_| s.pre.min(s.target));
-                    let loss = (reference + permitted_gain_db - s.post).max(0.0);
-                    // A cut that lands closer to the target than the baseline
-                    // is still correction even when it stops short of it; only
-                    // overshoot past the baseline's own distance from target
-                    // counts as lost output. The remaining shortfall is tracked
-                    // separately and stays advisory.
-                    if loss > 0.0
-                        && target.is_some()
-                        && (s.post - s.target).abs() <= (s.pre - s.target).abs()
-                    {
-                        0.0
-                    } else {
-                        loss
-                    }
-                })
-                .collect();
-            let deficits: Vec<_> = samples
-                .iter()
-                .map(|s| (s.target - s.post).max(0.0))
-                .collect();
-            let bass_count = frequencies.iter().take_while(|f| **f <= 200.0).count();
+            let losses = output_losses(&samples, target.is_some(), permitted_gain_db);
+            let bass_count = bass_bins(&frequencies);
+            let rms_loss = loss_rms(&frequencies, &losses, bass_count);
             let bass_band =
                 (bass_count >= 2).then(|| [frequencies[0], frequencies[bass_count - 1]]);
-            let bass_loss = (bass_count >= 2)
-                .then(|| weighted_rms(&frequencies[..bass_count], &losses[..bass_count]));
             let worst = losses
                 .iter()
                 .enumerate()
@@ -412,14 +389,15 @@ pub fn evaluate_acoustic_quality_with_permitted_gain(
                 permitted_gain_db,
                 evaluated_band_hz: [frequencies[0], *frequencies.last().unwrap()],
                 mean_level_change_db: weighted_mean(&frequencies, &changes),
-                unexplained_loss_rms_db: weighted_rms(&frequencies, &losses),
+                unexplained_loss_rms_db: rms_loss.full_band_db,
                 worst_unexplained_loss_db: Some(losses[worst]),
                 worst_loss_frequency_hz: (losses[worst] > 0.0).then_some(frequencies[worst]),
                 loss_band_threshold_db: Some(3.0),
                 loss_bands: sampled_loss_bands(&frequencies, &losses, 3.0),
                 bass_evaluated_band_hz: bass_band,
-                bass_unexplained_loss_rms_db: bass_loss,
-                target_shortfall_rms_db: target.map(|_| weighted_rms(&frequencies, &deficits)),
+                bass_unexplained_loss_rms_db: rms_loss.bass_db,
+                target_shortfall_rms_db: target
+                    .map(|_| target_shortfall_rms(&samples, &frequencies)),
                 extension_band_hz: extension_band,
                 extension_loss_db: extension_loss,
                 peak_demand_change_db: (peak_pre.is_finite() && peak_post.is_finite())

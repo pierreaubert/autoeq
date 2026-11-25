@@ -12,9 +12,15 @@ use roomeq_export::{
     ConvolutionResource, ExportFormat, build_export_package, canonical_dsp_identity,
     package_fingerprint, render_dsp_graph,
 };
-use serde_json::json;
+use roomeq_model::DspGraph;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+
+#[path = "harness_fixtures/pipewire.rs"]
+mod pipewire;
+#[path = "harness_fixtures/rew.rs"]
+mod rew;
 
 fn fixture_dir() -> (PathBuf, Option<tempfile::TempDir>) {
     if let Ok(dir) = std::env::var("ROOMEQ_EXPORT_FIXTURE_DIR") {
@@ -25,6 +31,61 @@ fn fixture_dir() -> (PathBuf, Option<tempfile::TempDir>) {
         let temp = tempfile::tempdir().unwrap();
         (temp.path().to_path_buf(), Some(temp))
     }
+}
+
+fn serial_filter_graph(filters: &[Value], gain: f64) -> DspGraph {
+    serde_json::from_value(json!({
+        "version": "1.3.0",
+        "channels": {"left": {"channel": "left", "plugins": [
+            {"plugin_type": "gain", "parameters": {"gain_db": gain}},
+            {"plugin_type": "eq", "parameters": {"filters": filters}}
+        ]}}
+    }))
+    .unwrap()
+}
+
+fn stereo_filter_graph(left: (&str, &[Value], f64), right: (&str, &[Value], f64)) -> DspGraph {
+    let mut graph = serial_filter_graph(&[], 0.0);
+    graph.channels.clear();
+    for (name, filters, gain) in [right, left] {
+        let mut channel = serial_filter_graph(filters, gain)
+            .channels
+            .remove("left")
+            .unwrap();
+        channel.channel = name.into();
+        graph.channels.insert(name.into(), channel);
+    }
+    graph
+}
+
+fn serial_filter_cases() -> Vec<(&'static str, DspGraph)> {
+    let mut cases = Vec::new();
+    let mut combined = Vec::new();
+    for (id, kind, freq, gain, q) in [
+        ("peak", "peak", 1000.0, 6.0, 2.0),
+        ("low-shelf", "lowshelf", 240.0, 8.0, 0.35),
+        ("high-shelf", "highshelf", 4500.0, -9.0, 1.7),
+        ("low-shelf-other-q", "lowshelf", 240.0, 8.0, 1.7),
+        ("high-shelf-other-q", "highshelf", 4500.0, -9.0, 0.35),
+        ("low-shelf-cut", "lowshelf", 240.0, -8.0, 0.35),
+        ("high-shelf-boost", "highshelf", 4500.0, 9.0, 1.7),
+        ("low-pass", "lowpass", 1800.0, 0.0, 1.4),
+        ("high-pass", "highpass", 160.0, 0.0, 0.9),
+        ("variable-high-pass", "highpassvariableq", 160.0, 0.0, 1.2),
+        ("notch", "notch", 830.0, 0.0, 1.2),
+        ("all-pass", "allpass", 320.0, 0.0, 0.8),
+    ] {
+        let filter = json!({"filter_type": kind, "freq": freq, "db_gain": gain, "q": q});
+        if matches!(id, "peak" | "low-shelf" | "high-shelf") {
+            combined.push(filter.clone());
+        }
+        cases.push((id, serial_filter_graph(&[filter], 0.0)));
+    }
+    cases.push((
+        "three-filters-and-preamp",
+        serial_filter_graph(&combined, -3.5),
+    ));
+    cases
 }
 
 fn two_tap_wav(frames: usize) -> Vec<u8> {
@@ -49,6 +110,131 @@ fn two_tap_wav(frames: usize) -> Vec<u8> {
         writer.finalize().unwrap();
     }
     cursor.into_inner()
+}
+
+#[test]
+fn emit_easyeffects_playback_presets() {
+    let (dir, _temp) = fixture_dir();
+    let rate = 48_000.0;
+    let mut cases = serial_filter_cases();
+    let bandpass = json!({"filter_type":"bandpass", "freq":750.0, "db_gain":8.0, "q":1.6});
+    let neutral = json!({"filter_type":"peak", "freq":1000.0, "db_gain":0.0, "q":1.0});
+    let mut full = vec![neutral; 31];
+    full.push(json!({"filter_type":"peak", "freq":1000.0, "db_gain":-9.0, "q":1.4}));
+    cases.extend([
+        ("band-pass", serial_filter_graph(&[bandpass], 0.0)),
+        ("identity", serial_filter_graph(&[], 0.0)),
+        ("gain-only", serial_filter_graph(&[], -6.0)),
+        ("last-slot", serial_filter_graph(&full, 2.0)),
+    ]);
+    for (_, graph) in &mut cases {
+        let mut right = graph.channels["left"].clone();
+        right.channel = "right".into();
+        graph.channels.insert("right".into(), right);
+    }
+    let low = json!({"filter_type":"lowshelf", "freq":240.0, "db_gain":8.0, "q":1.0});
+    let peak = json!({"filter_type":"peak", "freq":1000.0, "db_gain":-9.0, "q":1.4});
+    let high = json!({"filter_type":"highshelf", "freq":4500.0, "db_gain":-6.0, "q":1.0});
+    cases.extend([
+        (
+            "split-banks",
+            stereo_filter_graph(("left", &[low, high], 0.0), ("right", &[peak], 0.0)),
+        ),
+        (
+            "split-left-empty",
+            stereo_filter_graph(("L", &[], -6.0), ("right", &full, 3.0)),
+        ),
+        (
+            "split-right-empty",
+            stereo_filter_graph(("left", &full, 3.0), ("R", &[], -6.0)),
+        ),
+        (
+            "split-trims",
+            stereo_filter_graph(("left", &[], 3.0), ("right", &[], -6.0)),
+        ),
+        (
+            "split-small-trim",
+            stereo_filter_graph(("L", &[], -0.005), ("R", &[], 0.005)),
+        ),
+        // Processing fields from a public CLI solve of tests/data/roomeq/test_config_stereo.json.
+        (
+            "dense-stereo-solve",
+            serde_json::from_str(include_str!(
+                "harness_fixtures/easyeffects_dense_stereo.json"
+            ))
+            .unwrap(),
+        ),
+        // Both frozen fem_medium_multiseat_20 runs delivered this gain-only fallback.
+        (
+            "fem-multiseat-fallback",
+            serde_json::from_str(include_str!(
+                "harness_fixtures/easyeffects_fem_fallback.json"
+            ))
+            .unwrap(),
+        ),
+    ]);
+    let mut presets = Vec::new();
+    for (id, graph) in cases {
+        let preset = render_dsp_graph(&graph, ExportFormat::EasyEffects, rate).unwrap();
+        let reference = render_dsp_graph(&graph, ExportFormat::BiquadCoefficients, rate).unwrap();
+        presets.push(json!({
+            "id": id, "preset": preset,
+            "reference": serde_json::from_str::<Value>(&reference).unwrap(),
+        }));
+    }
+    let mut limiter = serial_filter_graph(&[], 0.0);
+    limiter
+        .global_plugins
+        .push(autoeq_core::runtime_limiter::plugin(0.0));
+    let mut refusals = BTreeMap::new();
+    for (id, graph, reason) in [
+        ("routed", routed_graph(), "routed"),
+        ("limiter", limiter, "mandatory runtime"),
+        (
+            "delay",
+            serial_graph(),
+            "For fractional timing, check CamillaDSP",
+        ),
+        (
+            "ambiguous",
+            stereo_filter_graph(("left", &[], 0.0), ("L", &[], 4.0)),
+            "exactly one left",
+        ),
+        (
+            "multichannel",
+            {
+                let mut graph = stereo_filter_graph(("left", &[], -3.0), ("right", &[], -2.0));
+                let mut center = graph.channels["left"].clone();
+                center.channel = "center".into();
+                graph.channels.insert("center".into(), center);
+                graph
+            },
+            "exactly one left",
+        ),
+        (
+            "trim-out-of-range",
+            stereo_filter_graph(("left", &[], 0.0), ("right", &[], 60.0)),
+            "input gain",
+        ),
+    ] {
+        assert!(
+            roomeq_export::external_export_supported(&graph, ExportFormat::EasyEffects)
+                .unwrap_err()
+                .to_string()
+                .contains(reason)
+        );
+        let refusal = render_dsp_graph(&graph, ExportFormat::EasyEffects, rate)
+            .unwrap_err()
+            .to_string();
+        assert!(refusal.contains(reason), "{id}: {refusal}");
+        refusals.insert(id, refusal);
+    }
+    let fixture = json!({"presets":presets, "refusals":refusals});
+    std::fs::write(
+        dir.join("easyeffects.json"),
+        serde_json::to_vec_pretty(&fixture).unwrap(),
+    )
+    .unwrap();
 }
 
 fn serial_graph() -> roomeq_model::DspGraph {
@@ -199,6 +385,7 @@ fn emit_fixtures(dir: &Path) {
             name,
             json!({
                 "kind": "serial_iir", "sample_rate_hz": rate,
+                "dsp_identity_version": identity.version,
                 "dsp_identity": identity.dsp_identity,
             }),
         );
@@ -209,6 +396,7 @@ fn emit_fixtures(dir: &Path) {
             name,
             json!({
                 "kind": "serial_iir_camilladsp", "sample_rate_hz": rate,
+                "dsp_identity_version": identity.version,
                 "dsp_identity": identity.dsp_identity,
             }),
         );
@@ -239,6 +427,7 @@ fn emit_fixtures(dir: &Path) {
             json!({
                 "kind": "hybrid_package_member",
                 "sha256": member.sha256,
+                "dsp_identity_version": identity.version,
                 "dsp_identity": identity.dsp_identity,
                 "package_fingerprint": fingerprint,
             }),
@@ -254,6 +443,7 @@ fn emit_fixtures(dir: &Path) {
         "routed_shared_bass_48000.yaml".to_string(),
         json!({
             "kind": "routed_shared_bass", "sample_rate_hz": 48_000.0,
+            "dsp_identity_version": identity.version,
             "dsp_identity": identity.dsp_identity,
         }),
     );
@@ -270,7 +460,9 @@ fn emit_fixtures(dir: &Path) {
     for (name, entry) in &back {
         assert!(dir.join(name).exists(), "missing fixture file {name}");
         assert!(
-            entry.get("dsp_identity").is_some(),
+            entry.get("dsp_identity").is_some()
+                && entry["dsp_identity_version"]
+                    == u32::from(roomeq_model::DspIdentityVersion::CURRENT),
             "missing DSP identity for {name}"
         );
     }
@@ -310,8 +502,10 @@ fn tool_contract_camilladsp_hybrid_package() {
         assert_eq!(result.stdout.len(), input.len() * 4);
         result
             .stdout
-            .chunks_exact(4)
-            .map(|s| i32::from_le_bytes(s.try_into().unwrap()) as f64)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| f64::from(i32::from_le_bytes(*bytes)))
             .collect::<Vec<_>>()
     };
     let serial = replay("serial_iir_48000.yaml");

@@ -23,6 +23,7 @@ fn entry(loss: f64, num_filters: usize, converged: bool) -> ParetoFilter {
         score_loss: None,
         num_filters,
         converged,
+        physical: None,
     }
 }
 

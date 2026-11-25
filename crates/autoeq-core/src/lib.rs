@@ -22,6 +22,7 @@ pub mod fir_response;
 pub mod measurement_contracts;
 pub mod measurement_quality;
 pub mod param_utils;
+pub mod payload_binding;
 pub mod peq_model;
 pub mod phase_utils;
 pub mod resolution;
@@ -62,7 +63,7 @@ pub use curve_transforms::{
 pub use error::{AutoeqError, Result};
 pub use evidence::{
     CalibrationStatus, CaptureKind, CommonReferenceScope, EVIDENCE_ENVELOPE_VERSION, EvidenceBand,
-    EvidenceEnvelope, Uncertainty, UncertaintyKind,
+    EvidenceEnvelope, Uncertainty, UncertaintyKind, combine_repeats,
 };
 pub use measurement_contracts::{
     ESTIMATED_POSITION_MAX_RMS_M, ESTIMATED_POSITION_MAX_SIGMA_M, EstimatedPosition,

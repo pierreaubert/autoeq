@@ -52,6 +52,7 @@ pub(crate) fn run_post_eq(
             optimizer_evidence: Vec::new(),
             audibility_veto: Vec::new(),
             veto_adjudication: None,
+            search_checkpoints: Vec::new(),
         });
     }
 
@@ -115,6 +116,7 @@ pub(crate) fn run_routed_training_post_eq(
             optimizer_evidence: Vec::new(),
             audibility_veto: Vec::new(),
             veto_adjudication: None,
+            search_checkpoints: Vec::new(),
         });
     }
 

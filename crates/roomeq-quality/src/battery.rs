@@ -582,7 +582,9 @@ mod battery_tests {
                 sample_rate_hz: 48_000.0,
                 calibration_id: String::from("spl-cal-94db"),
                 processing_state: String::from("final-delivered"),
+                stimulus_protocol: None,
             },
+            condition_bindings: Default::default(),
             model_id: String::from("fixture-model"),
             model_version: String::from("fixture-v1"),
             listener_population: String::from("adult listeners"),
@@ -659,6 +661,23 @@ mod battery_tests {
     #[test]
     fn battery_scores_only_complete_setup_bound_trial_imports() {
         let (mut battery, mut setup) = bound_battery();
+        for condition in &setup.conditions {
+            let mut binding = setup.binding.clone();
+            binding.stimulus_hash = format!("rendered-{}", condition.condition_id());
+            binding.stimulus_protocol = Some(crate::StimulusProtocol {
+                version: 1,
+                programme_id: condition.programme_id.clone(),
+                programme_wav_hash: format!("source-{}", condition.programme_id),
+                presentation: condition.presentation,
+                matching_method: setup.level_matching_method.clone(),
+                matched_within_db: setup.maximum_level_mismatch_db,
+                absolute_level_db_spl: setup.absolute_playback_level_db_spl,
+            });
+            setup
+                .condition_bindings
+                .insert(condition.condition_id(), binding);
+        }
+        setup.binding = setup.condition_bindings.values().next().unwrap().clone();
         let assignments = setup.protocol.abx_assignment_template().unwrap();
         setup.protocol = setup.protocol.with_trial_assignments(assignments).unwrap();
         setup.participant_ids = (0..30)
@@ -674,6 +693,8 @@ mod battery_tests {
             })
             .collect();
         setup = setup.freeze().unwrap();
+        setup = serde_json::from_slice(&serde_json::to_vec(&setup).unwrap()).unwrap();
+        assert!(setup.validate().is_ok());
         for cell in &mut battery.cells {
             cell.protocol_hash = setup.protocol.prereg_hash.clone();
             cell.setup_hash = setup.setup_hash.clone();
@@ -706,6 +727,7 @@ mod battery_tests {
             comparison: setup.protocol.comparison.name.clone(),
             claimed_intent: Some(ComparisonIntent::Detectability),
             binding: setup.binding.clone(),
+            condition_bindings: setup.condition_bindings.clone(),
             synthetic: false,
             rows,
         };
@@ -716,6 +738,17 @@ mod battery_tests {
         )
         .unwrap();
         assert!(scored.all_success);
+        let mut missing = import.clone();
+        missing.condition_bindings.pop_first();
+        assert!(score_battery_imports(&battery, std::slice::from_ref(&setup), &[missing]).is_err());
+        let mut stale = import.clone();
+        stale
+            .condition_bindings
+            .values_mut()
+            .next()
+            .unwrap()
+            .stimulus_hash = "stale".into();
+        assert!(score_battery_imports(&battery, std::slice::from_ref(&setup), &[stale]).is_err());
         assert_eq!(scored.cells.len(), battery.cells.len());
         assert_eq!(scored.import_sha256.len(), 1);
         assert!(scored.import_sha256[0].starts_with(&setup.setup_hash));

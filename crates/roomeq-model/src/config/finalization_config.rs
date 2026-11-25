@@ -65,6 +65,16 @@ pub struct FinalizationConfig {
     /// not a perceptual threshold: raising it needs repeat-capture and
     /// listening evidence (WP7), never a guess.
     pub min_improvement_lower_bound_db: f64,
+    /// Opt-in fitting-time preset-switch scoring.
+    ///
+    /// When enabled, accepted candidates are re-ranked as complete preset
+    /// switches against the frozen structural incumbent at fixed source
+    /// level on the fitting seats (protected, aligned graphs), ordered by
+    /// worst protected seat. A candidate that does not beat the incumbent
+    /// under that fixed-level comparison is not delivered. Disabled by
+    /// default; the configured-reference ranking is unchanged while off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub protected_preset_scoring: bool,
 }
 
 impl Default for FinalizationConfig {
@@ -82,6 +92,7 @@ impl Default for FinalizationConfig {
             subwoofer_limiter: false,
             min_primary_improvement_db: 0.25,
             min_improvement_lower_bound_db: 0.0,
+            protected_preset_scoring: false,
         }
     }
 }
@@ -159,6 +170,26 @@ impl FinalizationConfig {
 #[cfg(test)]
 mod tests {
     use super::FinalizationConfig;
+
+    #[test]
+    fn protected_preset_scoring_defaults_off_and_stays_out_of_serialized_form() {
+        let config: FinalizationConfig = serde_json::from_str("{}").unwrap();
+        assert!(!config.protected_preset_scoring);
+        let serialized = serde_json::to_string(&config).unwrap();
+        assert!(
+            !serialized.contains("protected_preset_scoring"),
+            "flag-off form must stay byte-identical: {serialized}"
+        );
+        let enabled: FinalizationConfig =
+            serde_json::from_str(r#"{"protected_preset_scoring": true}"#).unwrap();
+        assert!(enabled.protected_preset_scoring);
+        assert!(enabled.validate().is_ok());
+        assert!(
+            serde_json::to_string(&enabled)
+                .unwrap()
+                .contains("\"protected_preset_scoring\":true")
+        );
+    }
 
     #[test]
     fn primary_improvement_floor_has_a_meaningful_default_and_validates() {

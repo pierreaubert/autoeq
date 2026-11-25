@@ -500,6 +500,183 @@ impl<const D: usize> ListeningArea<D> {
     }
 }
 
+impl ListeningArea<2> {
+    /// Check whether a point lies in the convex hull of measured positions.
+    ///
+    /// This geometric check does not establish interpolation accuracy. The
+    /// existing bounding-box interpolation policy remains unchanged.
+    pub fn contains_measured_hull(&self, point: [f64; 2]) -> bool {
+        contains_2d_calibration_hull(&self.positions, point)
+    }
+}
+
+/// Check two-dimensional support using measured coordinates alone.
+///
+/// Returns false for non-finite coordinates or an empty calibration set.
+/// Membership does not imply a bound on interpolation error.
+pub fn contains_2d_calibration_hull(positions: &[[f64; 2]], point: [f64; 2]) -> bool {
+    if point.iter().any(|x| !x.is_finite()) || positions.iter().flatten().any(|x| !x.is_finite()) {
+        return false;
+    }
+    let cross = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| {
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    };
+    // A convex-hull point in two dimensions belongs to a segment or a
+    // triangle of input positions. Use scale-relative roundoff tolerance.
+    for (i, &a) in positions.iter().enumerate() {
+        for (j, &b) in positions.iter().enumerate().skip(i + 1) {
+            let scale = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).max(1.0);
+            let eps = 1e-12 * scale * scale;
+            if cross(a, b, point).abs() <= eps
+                && (point[0] - a[0]) * (point[0] - b[0]) + (point[1] - a[1]) * (point[1] - b[1])
+                    <= eps
+            {
+                return true;
+            }
+            for &c in positions.iter().skip(j + 1) {
+                let area = cross(a, b, c);
+                if area.abs() <= eps {
+                    continue;
+                }
+                let values = [cross(a, b, point), cross(b, c, point), cross(c, a, point)];
+                if values.iter().all(|v| *v >= -eps) || values.iter().all(|v| *v <= eps) {
+                    return true;
+                }
+            }
+        }
+    }
+    positions.contains(&point)
+}
+
+/// Advisory ranking entry for where to measure next.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NextPositionSuggestion<const D: usize> {
+    pub position: [f64; D],
+    /// Estimated interpolation uncertainty at this position before
+    /// measuring it (band SPL spread plus phase ambiguity, in dB-ish
+    /// units; larger means a sweep here resolves more).
+    pub uncertainty: f64,
+    /// Straight-line travel from the operator's current position.
+    pub travel: f64,
+    /// `uncertainty / (1 + travel_weight * travel)`.
+    pub score: f64,
+}
+
+impl<const D: usize> ListeningArea<D> {
+    /// Band-limited interpolation uncertainty at `p`: IDW-weighted SPL
+    /// spread across calibration positions plus the ambiguous-bin
+    /// fraction scaled by the same spread, plus an exploration term
+    /// `exploration_slope_db_per_unit * distance to nearest measured
+    /// position`. The exploration term is what sends the operator into
+    /// regions where measured variation is locally flat but nothing has
+    /// actually been measured; without it an unmeasured feature stays
+    /// invisible to the selector. `None` outside support.
+    fn band_uncertainty(
+        &self,
+        p: [f64; D],
+        band_hz: [f64; 2],
+        exploration_slope_db_per_unit: f64,
+    ) -> Option<f64> {
+        let evidence = self.interpolate_with_evidence(p).ok()?;
+        let reference = &self.measurements[0][0].freq;
+        let bins: Vec<usize> = (0..reference.len())
+            .filter(|&i| reference[i] >= band_hz[0] && reference[i] <= band_hz[1])
+            .collect();
+        if bins.is_empty() {
+            return None;
+        }
+        let mut total = 0.0;
+        for sub in 0..self.num_subs {
+            for &bin in &bins {
+                let mean = evidence.curves[sub].spl[bin];
+                let variance: f64 = evidence
+                    .weights
+                    .iter()
+                    .enumerate()
+                    .map(|(k, w)| w * (self.measurements[sub][k].spl[bin] - mean).powi(2))
+                    .sum();
+                let ambiguous = f64::from(u8::from(evidence.phase_ambiguous[sub][bin]));
+                total += variance.sqrt() * (1.0 + ambiguous);
+            }
+        }
+        let nearest = self
+            .positions
+            .iter()
+            .map(|position| {
+                position
+                    .iter()
+                    .zip(&p)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    .sqrt()
+            })
+            .fold(f64::INFINITY, f64::min);
+        Some(
+            total / (self.num_subs * bins.len()) as f64
+                + exploration_slope_db_per_unit.max(0.0) * nearest,
+        )
+    }
+
+    /// Rank candidate next-microphone positions by expected uncertainty
+    /// resolved per unit travel. Advisory only: the suggestion follows
+    /// estimated interpolation uncertainty inside measured support, and
+    /// candidates outside support are skipped rather than extrapolated.
+    /// `travel_weight` trades sweep effort against travel (0 = ignore
+    /// travel; larger values prefer nearer positions).
+    /// `exploration_slope_db_per_unit` is the declared prior spatial
+    /// variation (dB per position unit) used to price unmeasured space.
+    pub fn rank_next_positions(
+        &self,
+        candidates: &[[f64; D]],
+        current: [f64; D],
+        band_hz: [f64; 2],
+        travel_weight: f64,
+        exploration_slope_db_per_unit: f64,
+    ) -> Vec<NextPositionSuggestion<D>> {
+        let mut ranked: Vec<_> = candidates
+            .iter()
+            .filter_map(|&position| {
+                let uncertainty =
+                    self.band_uncertainty(position, band_hz, exploration_slope_db_per_unit)?;
+                let travel = position
+                    .iter()
+                    .zip(&current)
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                Some(NextPositionSuggestion {
+                    position,
+                    uncertainty,
+                    travel,
+                    score: uncertainty / (1.0 + travel_weight.max(0.0) * travel),
+                })
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.score.total_cmp(&a.score));
+        ranked
+    }
+
+    /// The single best next position, if any candidate is in support.
+    pub fn suggest_next_position(
+        &self,
+        candidates: &[[f64; D]],
+        current: [f64; D],
+        band_hz: [f64; 2],
+        travel_weight: f64,
+        exploration_slope_db_per_unit: f64,
+    ) -> Option<NextPositionSuggestion<D>> {
+        self.rank_next_positions(
+            candidates,
+            current,
+            band_hz,
+            travel_weight,
+            exploration_slope_db_per_unit,
+        )
+        .into_iter()
+        .next()
+    }
+}
+
 /// Interpolated response with support/confidence evidence.
 ///
 /// Returned by [`ListeningArea::interpolate_with_evidence`].
@@ -537,6 +714,126 @@ mod tests {
             spl: Array1::from_vec(spl),
             phase: Some(Array1::from_vec(phase)),
             ..Default::default()
+        }
+    }
+
+    // Analytic truth: flat field plus a deep dip localized near (2, 2).
+    fn field_spl(x: f64, y: f64) -> f64 {
+        let d2 = (x - 2.0).powi(2) + (y - 2.0).powi(2);
+        80.0 - 24.0 * (-d2 / 0.32).exp()
+    }
+
+    fn field_curve(x: f64, y: f64) -> Curve {
+        make_curve(
+            vec![40.0, 80.0, 160.0],
+            vec![field_spl(x, y); 3],
+            vec![0.0, 0.0, 0.0],
+        )
+    }
+
+    #[test]
+    fn next_position_selector_finds_the_unmeasured_dip_region() {
+        // Calibration corners/edges away from the dip corner (2, 2):
+        // a contiguous patch around the dip is withheld from fitting.
+        let calibration = [
+            [0.0, 0.0],
+            [2.0, 0.0],
+            [0.0, 2.0],
+            [1.0, 0.0],
+            [0.0, 1.0],
+            [2.0, 1.0],
+            [1.0, 2.0],
+            [1.0, 1.0],
+        ];
+        let build = |extra: &[[f64; 2]]| {
+            let positions: Vec<[f64; 2]> = calibration
+                .iter()
+                .copied()
+                .chain(extra.iter().copied())
+                .collect();
+            let curves = positions.iter().map(|p| field_curve(p[0], p[1])).collect();
+            ListeningArea::new(
+                positions,
+                vec![curves],
+                ListeningAreaInterpolatorConfig::default(),
+            )
+            .unwrap()
+        };
+        let area = build(&[]);
+        let candidates = [[1.5, 0.5], [1.8, 1.8], [0.2, 0.2]];
+        let suggestion = area
+            .suggest_next_position(&candidates, [0.0, 0.0], [40.0, 160.0], 0.0, 6.0)
+            .expect("in-support candidates");
+        assert_eq!(suggestion.position, [1.8, 1.8], "{suggestion:?}");
+
+        // Withheld-patch check with the interpolator held fixed: adding
+        // the suggested sweep cuts the error at a withheld point inside
+        // the patch far more than adding the fixed center sweep does.
+        let withheld = [1.9, 1.9];
+        let truth = field_spl(withheld[0], withheld[1]);
+        let error_after = |extra: [f64; 2]| {
+            let extended = build(&[extra]);
+            (extended.interpolate_at(withheld)[0].spl[1] - truth).abs()
+        };
+        let suggested_error = error_after([1.8, 1.8]);
+        let fixed_error = error_after([1.0, 1.0]);
+        assert!(
+            suggested_error < 0.35 * fixed_error,
+            "suggested {suggested_error:.3} dB vs fixed {fixed_error:.3} dB"
+        );
+
+        // Out-of-support candidates are skipped, never extrapolated to.
+        let ranked = area.rank_next_positions(
+            &[[4.0, 4.0], [1.0, 1.0]],
+            [0.0, 0.0],
+            [40.0, 160.0],
+            0.0,
+            6.0,
+        );
+        assert_eq!(ranked.len(), 1);
+        assert_eq!(ranked[0].position, [1.0, 1.0]);
+    }
+
+    #[test]
+    fn bounding_box_and_measured_hull_report_different_support() {
+        let curve = make_curve(vec![40.0, 80.0], vec![80.0, 80.0], vec![0.0, 0.0]);
+        let area = ListeningArea::new(
+            vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            vec![vec![curve; 3]],
+            ListeningAreaInterpolatorConfig::default(),
+        )
+        .unwrap();
+        assert!(area.contains([0.9, 0.9]));
+        assert!(!area.contains_measured_hull([0.9, 0.9]));
+        assert!(area.contains_measured_hull([0.2, 0.2]));
+        assert!(area.contains_measured_hull([0.5, 0.5]));
+        assert!(!area.contains_measured_hull([f64::NAN, 0.0]));
+        assert!(!contains_2d_calibration_hull(&[], [0.0, 0.0]));
+        assert!(contains_2d_calibration_hull(&[[0.0, 0.0]], [0.0, 0.0]));
+        assert!(!contains_2d_calibration_hull(
+            &[[f64::NAN, 0.0]],
+            [0.0, 0.0]
+        ));
+    }
+
+    #[test]
+    fn held_out_corner_can_be_wrong_despite_full_phase_agreement() {
+        let curve = make_curve(vec![40.0, 80.0], vec![0.0, 0.0], vec![0.0, 0.0]);
+        let area = ListeningArea::new(
+            vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            vec![vec![curve; 3]],
+            ListeningAreaInterpolatorConfig::default(),
+        )
+        .unwrap();
+        // Independent synthetic field: SPL is 10*x*y dB, phase is zero.
+        // The unmeasured corner and nearby patch cannot be checked by the
+        // unit-phasor resultant, which measures phase agreement only.
+        for p in [[1.0, 1.0], [0.9, 0.9], [0.8, 0.9]] {
+            let result = area.interpolate_with_evidence(p).unwrap();
+            let error = (result.curves[0].spl[0] - 10.0 * p[0] * p[1]).abs();
+            assert!(error >= 7.2);
+            assert!((result.confidence[0][0] - 1.0).abs() < 1e-12);
+            assert!(!area.contains_measured_hull(p));
         }
     }
 

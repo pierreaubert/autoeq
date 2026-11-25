@@ -2357,6 +2357,10 @@
           "format": "double",
           "type": "number"
         },
+        "protected_preset_scoring": {
+          "description": "Opt-in fitting-time preset-switch scoring.\n\nWhen enabled, accepted candidates are re-ranked as complete preset\nswitches against the frozen structural incumbent at fixed source\nlevel on the fitting seats (protected, aligned graphs), ordered by\nworst protected seat. A candidate that does not beat the incumbent\nunder that fixed-level comparison is not delivered. Disabled by\ndefault; the configured-reference ranking is unchanged while off.",
+          "type": "boolean"
+        },
         "subwoofer_limiter": {
           "default": false,
           "description": "Protect summed physical sub outputs with a runtime limiter instead of static cuts.\nRequires native playback to preserve the limiter and matching output delays.",
@@ -2816,11 +2820,36 @@
           "description": "IR file path, resolved against the configuration directory.\nCSV with a `time_ms,amplitude` header.",
           "type": "string"
         },
+        "repeat_id": {
+          "description": "Repeat identity within a session and seat.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report_primary": {
+          "description": "Select this take for the single-take acoustic report.",
+          "type": "boolean"
+        },
         "sample_rate_hz": {
           "description": "Declared IR sample rate in Hz. When present it is verified against\nthe file's time grid; a mismatch fails ingestion fail-closed.",
           "format": "double",
           "type": [
             "number",
+            "null"
+          ]
+        },
+        "seat_id": {
+          "description": "Seat identity for a named capture.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "description": "Session identity for a named capture.",
+          "type": [
+            "string",
             "null"
           ]
         },

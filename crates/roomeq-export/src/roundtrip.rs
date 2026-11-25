@@ -39,7 +39,8 @@ pub fn verify_biquad_json_roundtrip(
     if !tolerance.is_finite() || tolerance <= 0.0 {
         anyhow::bail!("round-trip tolerance must be finite and positive");
     }
-    let artifact = super::export_normalized_biquad_coefficients(graph, sample_rate)?;
+    let artifact =
+        super::render_dsp_graph(graph, super::ExportFormat::BiquadCoefficients, sample_rate)?;
     let parsed: serde_json::Value =
         serde_json::from_str(&artifact).context("exported biquads are not valid JSON")?;
     let format = parsed.get("format").and_then(serde_json::Value::as_str);
@@ -92,7 +93,7 @@ pub fn verify_biquad_json_roundtrip(
             rendered_channel == short,
             "channel routing changed in export ({rendered_channel} vs {short})"
         );
-        let expected_gain = super::extract::extract_gain_db(&chain.plugins);
+        let expected_gain = super::extract::extract_gain_db(&chain.plugins)?;
         let rendered_gain = rendered
             .get("preamp_gain_db")
             .and_then(serde_json::Value::as_f64)

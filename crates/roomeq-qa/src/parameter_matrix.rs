@@ -69,10 +69,7 @@ fn applicable(row: ParameterRow) -> bool {
     // FIR duration is irrelevant to IIR, but retaining a canonical value
     // makes the matrix rectangular and keeps pair accounting mechanical.
     // Automatic crossover is only meaningful for redirected/sub topologies.
-    if row.crossover == 1 && row.topology == 0 {
-        return false;
-    }
-    true
+    row.crossover != 1 || row.topology != 0
 }
 
 fn pair_key(a: usize, av: u8, b: usize, bv: u8) -> (usize, u8, usize, u8) {

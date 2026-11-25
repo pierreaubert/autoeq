@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Run every registered semantic mutant; retain incomplete and failed runs."""
 import argparse
+from contextlib import ExitStack
+from functools import cache
 import hashlib
 import json
 from pathlib import Path
 
 if __package__:
     from .escaped_defect_ownership import ROOT, check
-    from .escaped_defect_mutation import run as run_mutant
+    from .escaped_defect_mutation import run as run_mutant, source_replacement_workspace
 else:
     from escaped_defect_ownership import ROOT, check
-    from escaped_defect_mutation import run as run_mutant
+    from escaped_defect_mutation import run as run_mutant, source_replacement_workspace
 
 
 def execute(registry, evidence):
@@ -24,16 +26,21 @@ def execute(registry, evidence):
     try:
         report["registry_sha256"] = hashlib.sha256(registry.read_bytes()).hexdigest()
         count = check(registry)
-        for defect in json.loads(registry.read_text(encoding="utf-8"))["defects"]:
-            report["active_defect"] = defect["id"]
-            persist()
-            artifact = run_mutant(ROOT / defect["mutant_fixture"] / "manifest.json")
-            report["mutants"].append({
-                "defect_id": defect["id"],
-                "evidence": str(artifact.relative_to(ROOT)),
-                "evidence_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
-            })
-            persist()
+        with ExitStack() as stack:
+            @cache
+            def workspace():
+                return stack.enter_context(source_replacement_workspace())
+
+            for defect in json.loads(registry.read_text(encoding="utf-8"))["defects"]:
+                report["active_defect"] = defect["id"]
+                persist()
+                artifact = run_mutant(ROOT / defect["mutant_fixture"] / "manifest.json", workspace_factory=workspace)
+                report["mutants"].append({
+                    "defect_id": defect["id"],
+                    "evidence": str(artifact.relative_to(ROOT)),
+                    "evidence_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                })
+                persist()
         if len(report["mutants"]) != count:
             raise ValueError("mutation execution count differs from validated registry")
         report.pop("active_defect", None)

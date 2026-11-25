@@ -80,6 +80,42 @@ pub struct ListeningCondition {
     pub seat_id: String,
 }
 
+/// Source material and playback conditions bound to a rendered stimulus.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StimulusProtocol {
+    /// Protocol record version; currently 1.
+    pub version: u32,
+    /// Programme identity selected for the render.
+    pub programme_id: String,
+    /// Identity of the original source WAV.
+    pub programme_wav_hash: String,
+    /// Presentation used for playback.
+    pub presentation: SourcePresentation,
+    /// Method used to match playback levels.
+    pub matching_method: String,
+    /// Maximum residual level mismatch in dB.
+    pub matched_within_db: f64,
+    /// Declared absolute playback level in dB SPL.
+    pub absolute_level_db_spl: f64,
+}
+
+impl StimulusProtocol {
+    /// Validate identities and level declarations.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.version != 1
+            || self.programme_id.trim().is_empty()
+            || self.programme_wav_hash.trim().is_empty()
+            || self.matching_method.trim().is_empty()
+            || !self.matched_within_db.is_finite()
+            || self.matched_within_db < 0.0
+            || !self.absolute_level_db_spl.is_finite()
+        {
+            return Err("listening stimulus protocol needs source identities, matching method, and finite levels".into());
+        }
+        Ok(())
+    }
+}
+
 impl ListeningCondition {
     /// Canonical condition identity. The presentation is part of the id,
     /// so a mono condition and an otherwise identical L+R-sum condition
@@ -117,12 +153,20 @@ pub struct ChainStimulusBinding {
     pub calibration_id: String,
     /// Processing state, e.g. `"final-delivered"`.
     pub processing_state: String,
+    /// Missing on legacy records, which cannot support new real-listener claims.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stimulus_protocol: Option<StimulusProtocol>,
 }
 
 impl ChainStimulusBinding {
     /// Fail closed when any bound identity differs from the current
     /// rendering. There is no tolerance on identities.
     pub fn verify_unchanged(&self, current: &Self) -> Result<(), String> {
+        if self.stimulus_protocol != current.stimulus_protocol {
+            return Err(
+                "listening stimulus protocol changed after preregistration: binding invalid".into(),
+            );
+        }
         if self.baseline_graph_id != current.baseline_graph_id {
             return Err(String::from(
                 "baseline chain changed after preregistration: binding invalid",
@@ -165,6 +209,13 @@ impl ChainStimulusBinding {
         }
         Ok(())
     }
+
+    /// Require complete stimulus protocol provenance for real-listener evidence.
+    pub fn validate_real_evidence(&self) -> Result<(), String> {
+        self.stimulus_protocol.as_ref().ok_or_else(||
+            "legacy stimulus binding lacks protocol provenance; real-listener claims require a new binding".to_string()
+        )?.validate()
+    }
 }
 
 /// One participant allocation frozen before a scheduled trial is run.
@@ -189,6 +240,9 @@ pub struct ListeningSetup {
     pub holdout_programmes: Vec<String>,
     /// Immutable chain/stimulus binding.
     pub binding: ChainStimulusBinding,
+    /// Bindings for individual conditions, when more than one stimulus is used.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub condition_bindings: std::collections::BTreeMap<String, ChainStimulusBinding>,
     /// Model and edition/version used to prepare the comparison.
     pub model_id: String,
     pub model_version: String,
@@ -562,6 +616,7 @@ mod listening_tests {
             sample_rate_hz: 48_000.0,
             calibration_id: String::from("spl-cal-94db"),
             processing_state: String::from("final-delivered"),
+            stimulus_protocol: None,
         }
     }
 
@@ -572,6 +627,7 @@ mod listening_tests {
             conditions: staged,
             holdout_programmes: vec![String::from("heldout-piano-09")],
             binding: binding(),
+            condition_bindings: Default::default(),
             model_id: String::from("paired-auditory-model"),
             model_version: String::from("fixture-v1"),
             listener_population: String::from("trained adult listeners"),

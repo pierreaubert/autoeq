@@ -9,7 +9,11 @@ use std::process;
 
 /// Shared CLI arguments for AutoEQ binaries.
 #[derive(Parser, Debug, Clone)]
-#[command(author = "", about = "AutoEQ objectives, constraints, and optimizer backends", long_about = None)]
+#[command(
+    author = "",
+    about = "Fit EQ to an individual loudspeaker or headphone measurement",
+    after_help = "For mains, a subwoofer and multiple listening seats, use roomeq. The stereo and 2.1 quick starts are in examples/roomeq/README.md."
+)]
 pub struct Args {
     /// Print the installed program's package version and exit.
     #[arg(short = 'V', long, default_value_t = false)]

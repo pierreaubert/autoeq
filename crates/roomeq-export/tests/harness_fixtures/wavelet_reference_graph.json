@@ -1,0 +1,59 @@
+{
+  "version": "1",
+  "channels": {
+    "left": {
+      "channel": "left",
+      "plugins": [
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -2.5
+          }
+        },
+        {
+          "plugin_type": "eq",
+          "parameters": {
+            "filters": [
+              {
+                "filter_type": "peak",
+                "freq": 1250,
+                "q": 12,
+                "db_gain": 6
+              },
+              {
+                "filter_type": "peak",
+                "freq": 12345,
+                "q": 2,
+                "db_gain": -5
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "metadata": {
+    "pre_score": 1,
+    "post_score": 1,
+    "algorithm": "synthetic-wavelet-serialization-fixture",
+    "iterations": 0,
+    "timestamp": "fixture",
+    "correction_acceptance": {
+      "policy": "runtime_safety",
+      "decision": "accepted",
+      "accepted": true,
+      "outcome": "accepted",
+      "metrics": {
+        "auditory_frequency_measure": "erb_rate",
+        "pre_target_weighted_rms_db": 1,
+        "post_target_weighted_rms_db": 1,
+        "improvement_db": 0,
+        "improvement_ratio": 0,
+        "post_p95_abs_residual_db": 1,
+        "post_worst_abs_residual_db": 1,
+        "correction_rms_db": 0,
+        "max_abs_correction_db": 0
+      }
+    }
+  }
+}

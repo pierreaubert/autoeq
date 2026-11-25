@@ -11,7 +11,7 @@
 
 // Rust guideline compliant 2026-02-21
 
-use roomeq_quality::{ChainStimulusBinding, SourcePresentation, sha256_hex};
+use roomeq_quality::{ChainStimulusBinding, SourcePresentation, StimulusProtocol, sha256_hex};
 
 /// Level-match record for one rendered listening stimulus.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -152,6 +152,15 @@ pub fn bind_rendered_stimulus(
         sample_rate_hz: spec.sample_rate_hz,
         calibration_id: spec.calibration_id.clone(),
         processing_state: spec.processing_state.clone(),
+        stimulus_protocol: Some(StimulusProtocol {
+            version: 1,
+            programme_id: spec.programme_id.clone(),
+            programme_wav_hash: spec.programme_wav_hash.clone(),
+            presentation: spec.presentation,
+            matching_method: spec.level_match.matching_method.clone(),
+            matched_within_db: spec.level_match.matched_within_db,
+            absolute_level_db_spl: spec.level_match.absolute_level_db_spl,
+        }),
     })
 }
 
@@ -274,5 +283,53 @@ mod listening_stimuli_tests {
         let mut changed = binding.clone();
         changed.sample_rate_hz = 44_100.0;
         assert!(binding.verify_unchanged(&changed).is_err());
+    }
+
+    #[test]
+    fn protocol_changes_invalidate_unchanged_pcm_after_reload() {
+        let original = spec(SourcePresentation::SingleSpeakerMono);
+        let binding = bind_rendered_stimulus(&original, &pcm()).unwrap();
+        let saved = serde_json::to_vec(&binding).unwrap();
+        let restored: ChainStimulusBinding = serde_json::from_slice(&saved).unwrap();
+        assert!(check_binding_current(&original, &restored, &pcm()).is_ok());
+        for changed in [
+            {
+                let mut s = original.clone();
+                s.programme_id = "other".into();
+                s
+            },
+            {
+                let mut s = original.clone();
+                s.programme_wav_hash = "other".into();
+                s
+            },
+            {
+                let mut s = original.clone();
+                s.presentation = SourcePresentation::Spatial;
+                s
+            },
+            {
+                let mut s = original.clone();
+                s.level_match.matching_method = "other".into();
+                s
+            },
+            {
+                let mut s = original.clone();
+                s.level_match.matched_within_db = 0.3;
+                s
+            },
+            {
+                let mut s = original.clone();
+                s.level_match.absolute_level_db_spl = 77.0;
+                s
+            },
+        ] {
+            assert!(check_binding_current(&changed, &restored, &pcm()).is_err());
+        }
+        let mut legacy = serde_json::to_value(&binding).unwrap();
+        legacy.as_object_mut().unwrap().remove("stimulus_protocol");
+        let legacy: ChainStimulusBinding = serde_json::from_value(legacy).unwrap();
+        assert!(legacy.validate_real_evidence().is_err());
+        assert!(check_binding_current(&original, &legacy, &pcm()).is_err());
     }
 }

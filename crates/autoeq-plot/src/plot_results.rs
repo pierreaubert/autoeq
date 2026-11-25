@@ -52,19 +52,19 @@ pub fn plot_compute(
             ..Default::default()
         };
         let eq_response = &eq_response_curve;
-        for fig in plot_spin_details(cea2034_curves.as_ref(), Some(&eq_response)) {
+        for fig in plot_spin_details(cea2034_curves.as_ref(), Some(eq_response)) {
             payload.sections.push(Section::Figure {
                 figure: fig,
                 tab: None,
             });
         }
-        for fig in plot_spin_tonal(cea2034_curves.as_ref(), Some(&eq_response)) {
+        for fig in plot_spin_tonal(cea2034_curves.as_ref(), Some(eq_response)) {
             payload.sections.push(Section::Figure {
                 figure: fig,
                 tab: None,
             });
         }
-        for fig in plot_spin(cea2034_curves.as_ref(), Some(&eq_response)) {
+        for fig in plot_spin(cea2034_curves.as_ref(), Some(eq_response)) {
             payload.sections.push(Section::Figure {
                 figure: fig,
                 tab: None,

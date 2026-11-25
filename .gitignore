@@ -24,6 +24,7 @@ fuzzer_output
 .jekyll-metadata
 _site
 [a-z]*.md
+!/next-20261121.md
 !artifacts.md
 !docs/CRATE_PARTITION_PLAN.md
 !docs/ROOMEQ_INCREMENTAL_PLAN.md
@@ -31,6 +32,16 @@ _site
 !crates/*/ARCHITECTURE.md
 !crates/*/README.md
 !crates/*/CHANGELOG.md
+!examples/roomeq/README.md
+!ui/roomeq-gui/README.md
+!qa/pilot/README.md
+!qa/pilot/acoustic-baseline-diagnosis.md
+!qa/pilot/coupled-rooms-preregistration.md
+!qa/pilot/coupled-rooms-results.md
+!qa/pilot/fem-multiseat-finalization.md
+!qa/pilot/measured-stereo-rescore.md
+!qa/pilot/sub-placement-preregistration.md
+!qa/pilot/sub-placement-results.md
 
 # python
 __pycache__/
@@ -89,6 +100,7 @@ CTAGS
 
 # Reproducible derivatives of tracked measured REW captures.
 /data_tests/roomeq/measured/*/*_csv/
+/data_tests/roomeq/acoustic_corpus/baseline*.json.lock
 
 # Keep the measured-IR provenance and remaining import limitations.
 !/docs/MEASURED_IR_IMPORT.md

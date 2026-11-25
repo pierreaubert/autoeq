@@ -1,0 +1,17 @@
+{
+  "id": "export_drops_eq_topology",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/make/formats.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::make::external_exports_refuse_unrepresented_filter_topologies"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/extract.rs",
+    "find": "filter.get(\"topology\")",
+    "replace": "filter.get(\"ignored_topology\")",
+    "expected_failure": "export must refuse a filter topology it cannot realize"
+  }
+}

@@ -7,8 +7,10 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 
 
 def main() -> int:
@@ -24,7 +26,7 @@ def main() -> int:
     built = subprocess.run([*shlex.split(args.cargo), 'build',
                             '-p', 'autoeq-report-wasm', '--bin', 'report-producer',
                             '--profile', args.profile, '--message-format=json-render-diagnostics'],
-                           cwd=root, stdout=subprocess.PIPE, text=True, check=False)
+                           cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, check=False)
     producers = []
     for line in built.stdout.splitlines():
         try:
@@ -41,8 +43,13 @@ def main() -> int:
         return built.returncode
     if len(producers) != 1 or not Path(producers[0]).is_file():
         raise RuntimeError('Cargo did not identify the native report-producer executable')
-    environment = dict(os.environ, AUTOEQ_REPORT_PRODUCER=producers[0], AUTOEQ_WORKSPACE_ROOT=str(root))
-    return subprocess.run(command, cwd=root, env=environment, check=False).returncode
+    # Cargo can replace its target path while another test process is rendering.
+    artifact = Path(producers[0])
+    with tempfile.TemporaryDirectory(prefix='autoeq-report-producer-') as directory:
+        producer = Path(directory) / artifact.name
+        shutil.copy2(artifact, producer)
+        environment = dict(os.environ, AUTOEQ_REPORT_PRODUCER=str(producer), AUTOEQ_WORKSPACE_ROOT=str(root))
+        return subprocess.run(command, cwd=root, env=environment, check=False).returncode
 
 
 if __name__ == '__main__':

@@ -1,7 +1,9 @@
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 // Repository-backed acoustic corpus support.
 use super::{QaTier, QualityBaselineMetrics};
@@ -71,6 +73,8 @@ pub enum HeldOutEvidenceStatus {
 pub enum CandidateRecommendationStatus {
     CandidateNotNumericallyPreferred,
     CandidateQualityGateFailed,
+    PresetComparisonUnavailable,
+    FixedLevelPresetGateFailed,
     NoHeldOutEvidence,
     UnknownEvidenceNotPromoted,
     MixedEvidenceNotPromoted,
@@ -100,6 +104,8 @@ impl CandidateRecommendationStatus {
         match self {
             Self::CandidateNotNumericallyPreferred => "candidate_not_numerically_preferred",
             Self::CandidateQualityGateFailed => "candidate_quality_gate_failed",
+            Self::PresetComparisonUnavailable => "preset_comparison_unavailable",
+            Self::FixedLevelPresetGateFailed => "fixed_level_preset_gate_failed",
             Self::NoHeldOutEvidence => "no_held_out_evidence",
             Self::UnknownEvidenceNotPromoted => "unknown_evidence_not_promoted",
             Self::MixedEvidenceNotPromoted => "mixed_evidence_not_promoted",
@@ -358,6 +364,7 @@ impl AcousticCorpusScenario {
                 for channel in self.held_out_channels() {
                     let mut seat_ids = std::collections::HashSet::new();
                     let mut response_paths = std::collections::HashSet::new();
+                    let mut response_digests = std::collections::HashSet::new();
                     for measurement in self
                         .held_out
                         .iter()
@@ -381,6 +388,18 @@ impl AcousticCorpusScenario {
                             return Err(format!(
                                 "scenario '{}' reuses an independent held-out response path for channel '{}'; distinct seat IDs need distinct response files",
                                 self.id, channel
+                            ));
+                        }
+                        let digest = response_content_hash(&measurement.path).map_err(|error| {
+                            format!(
+                                "cannot read independent response '{}': {error}",
+                                measurement.path.display()
+                            )
+                        })?;
+                        if !response_digests.insert(digest) {
+                            return Err(format!(
+                                "scenario '{}' repeats independent response content for channel '{}' at seat '{}'",
+                                self.id, channel, seat_id
                             ));
                         }
                     }
@@ -502,15 +521,10 @@ impl AcousticCorpusScenario {
             HeldOutEvidenceClass::FemGenerated => HeldOutEvidenceStatus::FemGeneratedModelSpaceOnly,
             HeldOutEvidenceClass::SyntheticControl => HeldOutEvidenceStatus::SyntheticControlOnly,
             HeldOutEvidenceClass::IndependentRealMeasurement => {
-                if self.validate().is_err() || self.provenance != CorpusProvenance::RealMeasurement
-                {
+                if self.validate().is_err() {
                     HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
                 } else if self.gate_mode == QualityGateMode::Enforce {
-                    if self.has_independent_measured_seat_coverage() {
-                        HeldOutEvidenceStatus::IndependentMeasuredSeatsEnforced
-                    } else {
-                        HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
-                    }
+                    HeldOutEvidenceStatus::IndependentMeasuredSeatsEnforced
                 } else {
                     HeldOutEvidenceStatus::IndependentMeasuredSeatsReportOnly
                 }
@@ -528,39 +542,6 @@ impl AcousticCorpusScenario {
                     .map(|measurement| measurement.channel.as_str()),
             )
             .collect()
-    }
-
-    fn has_independent_measured_seat_coverage(&self) -> bool {
-        let channels = self.held_out_channels();
-        !channels.is_empty()
-            && channels.into_iter().all(|channel| {
-                let mut seat_ids = std::collections::HashSet::new();
-                let mut response_paths = std::collections::HashSet::new();
-                let mut count = 0;
-                for measurement in self
-                    .held_out
-                    .iter()
-                    .filter(|measurement| measurement.channel == channel)
-                {
-                    count += 1;
-                    let Some(seat_id) = measurement.seat_id.as_deref() else {
-                        return false;
-                    };
-                    if seat_id.trim().is_empty()
-                        || seat_id.trim() != seat_id
-                        || !seat_ids.insert(seat_id)
-                    {
-                        return false;
-                    }
-                    let Ok(response_path) = measurement.path.canonicalize() else {
-                        return false;
-                    };
-                    if !response_paths.insert(response_path) {
-                        return false;
-                    }
-                }
-                count >= 2
-            })
     }
 
     fn resolve_paths(&mut self, base: &Path) {
@@ -589,6 +570,47 @@ pub struct AcousticCorpusManifest {
 pub struct AcousticCorpusBaselineEntry {
     pub id: String,
     #[serde(flatten)]
+    pub metrics: QualityBaselineMetrics,
+    /// Evidence recorded when this entry was explicitly recalibrated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recalibration: Option<AcousticBaselineRecalibration>,
+}
+
+/// Versioned provenance for a single recalibrated corpus scenario.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AcousticBaselineRecalibration {
+    pub version: String,
+    pub executable_sha256: String,
+    pub manifest_sha256: String,
+    pub inputs: Vec<AcousticBaselineInput>,
+    pub input_inventory_sha256: String,
+    pub scoring_protocol: String,
+    pub holdout_protocol: String,
+    pub tier: String,
+    pub sample_rate_hz: f64,
+    /// Missing on historical entries that used the original DSP hash.
+    #[serde(default)]
+    pub dsp_identity_version: roomeq_model::DspIdentityVersion,
+    pub graph_dsp_sha256: String,
+    pub graph_bundle_sha256: String,
+    /// Relative to this baseline's directory for a bundled graph, absolute for external storage.
+    pub graph_bundle_path: String,
+    pub selected_seed: u64,
+    pub partitions: Vec<AcousticBaselineReplayPartition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AcousticBaselineInput {
+    pub role: String,
+    pub sha256: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct AcousticBaselineReplayPartition {
+    pub partition: String,
+    pub seat_count: usize,
+    pub replay_sha256: String,
     pub metrics: QualityBaselineMetrics,
 }
 
@@ -724,6 +746,19 @@ impl AcousticCorpusManifest {
         self.scenarios
             .iter()
             .filter(move |scenario| tier.includes(scenario.tier))
+    }
+}
+
+fn response_content_hash(path: &Path) -> io::Result<[u8; 32]> {
+    let mut file = std::fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut buffer = [0; 8192];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            return Ok(hash.finalize().into());
+        }
+        hash.update(&buffer[..count]);
     }
 }
 
@@ -954,6 +989,19 @@ mod tests {
             scenario.held_out_evidence_status(),
             HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete,
             "two labels for one response file are not two independent seats"
+        );
+        let copy = directory.path().join("renamed-position.csv");
+        std::fs::copy(&scenario.held_out[0].path, &copy).unwrap();
+        scenario.held_out[1].path = copy;
+        assert!(
+            scenario
+                .validate()
+                .unwrap_err()
+                .contains("repeats independent response content")
+        );
+        assert_eq!(
+            scenario.held_out_evidence_status(),
+            HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
         );
         scenario.held_out[1].path = second_path;
 

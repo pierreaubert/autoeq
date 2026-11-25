@@ -131,7 +131,22 @@ Examples:
         "--capture-verification", type=Path, metavar="JSON",
         help="Include bound capture diagnostics with an optimization result, or render them alone with -o",
     )
+    parser.add_argument(
+        "--field-report", type=Path, metavar="JSON",
+        help="Show a commissioning session's paired seat measurements on the matching native preset",
+    )
     args = parser.parse_args()
+    if args.field_report:
+        if args.compare:
+            parser.error("A field report applies to a single candidate preset")
+        if args.output_json is None:
+            from src.field_report import saved_graph_path
+            try:
+                args.output_json = saved_graph_path(args.field_report)
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
+            if args.output is None:
+                args.output = args.field_report.with_name(args.field_report.stem + "_field.html")
 
     if args.capture_verification and args.compare:
         parser.error("--capture-verification cannot be combined with --compare")
@@ -184,7 +199,7 @@ Examples:
         html_output_path = output_json_path.with_name(f"{output_json_path.stem}_plots.html")
 
     print(f"Loading output JSON: {output_json_path}")
-    data = load_roomeq_json(output_json_path)
+    data = load_roomeq_json(output_json_path, field_report_path=args.field_report)
     if args.base_config is not None:
         if not args.base_config.exists():
             print(f"Error: Base config not found: {args.base_config}")

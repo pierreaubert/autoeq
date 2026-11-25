@@ -161,6 +161,22 @@ fn split_csv_line(line: &str) -> Vec<&str> {
     }
 }
 
+fn measurement_record(line: &str) -> Option<&str> {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+        return None;
+    }
+    if let Some(comment) = line.strip_prefix('*') {
+        let comment = comment.trim();
+        let parts = split_csv_line(comment);
+        return (parts.len() >= 2
+            && parts[0].eq_ignore_ascii_case("freq(hz)")
+            && parts[1].eq_ignore_ascii_case("spl(db)"))
+        .then_some(comment);
+    }
+    Some(line)
+}
+
 fn is_header_parts(parts: &[&str]) -> bool {
     parts.iter().any(|part| {
         let lower = part.trim_start_matches('\u{feff}').to_lowercase();
@@ -185,10 +201,9 @@ fn classify_csv_schema(path: &Path) -> Result<CsvSchema, Box<dyn Error>> {
         .map_err(|error| format!("failed to open '{}': {error}", path.display()))?;
     for line in BufReader::new(file).lines() {
         let line = line?;
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+        let Some(line) = measurement_record(&line) else {
             continue;
-        }
+        };
         let parts = split_csv_line(line);
         if !is_header_parts(&parts) {
             return Ok(if parts.len() >= 4 {
@@ -605,12 +620,9 @@ pub fn load_driver_measurement(
 
     for line in reader.lines() {
         let line = line?;
-        let line = line.trim();
-
-        // Skip empty lines and comments
-        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+        let Some(line) = measurement_record(&line) else {
             continue;
-        }
+        };
 
         // Parse line (handle both comma and whitespace separation)
         let parts: Vec<&str> = if line.contains(',') {
@@ -1136,7 +1148,7 @@ phase_deg,noise_floor_db,frequency_hz,coherence,spl_db
 
         // The explicit stereo entry point is the disambiguation: both ears
         // survive on their own grids, with no fabricated phase.
-        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        let stereo = read_stereo_curves_from_csv(f.path()).unwrap();
         assert_eq!(stereo.left.spl.to_vec(), vec![80.0, 82.0, 79.0]);
         assert_eq!(stereo.right.spl.to_vec(), vec![60.0, 62.0, 59.0]);
         assert!(stereo.left.phase.is_none() && stereo.right.phase.is_none());
@@ -1150,11 +1162,43 @@ phase_deg,noise_floor_db,frequency_hz,coherence,spl_db
     }
 
     #[test]
+    fn ascilab_rew_measurements_load_through_room_curve_reader() {
+        let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data_tests/roomeq/measured/2.0_ascilab1");
+        for name in [
+            "L C8C-BX8C-P1_No EQ Aug 12.txt",
+            "R C8C-BX8C-P1_No EQ Aug.txt",
+        ] {
+            let curve = read_curve_from_csv(&directory.join(name)).unwrap();
+            assert!(curve.freq.len() > 100, "{name}");
+            assert_eq!(curve.freq.len(), curve.spl.len());
+            assert_eq!(curve.phase.as_ref().unwrap().len(), curve.freq.len());
+            assert!((curve.freq[0] - 20.141602).abs() < 1e-6, "{name}");
+        }
+    }
+
+    #[test]
+    fn rew_metadata_does_not_disambiguate_nine_numeric_columns() {
+        let f = write_tmp("* Source: L, volume: 1.000, timing 5 dB\n20,1,2,3,4,5,6,7,8\n");
+        for result in [
+            read_curve_from_csv(&f.path().to_path_buf()).map(|_| ()),
+            load_driver_measurement(&f.path().to_path_buf()).map(|_| ()),
+        ] {
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("ambiguous headerless 9-column")
+            );
+        }
+    }
+
+    #[test]
     fn named_stereo_header_preserves_both_ears_and_averages_aligned() {
         let csv = "freq_left,spl_left,freq_right,spl_right\n\
                    100,80,100,60\n200,82,200,62\n400,79,400,59\n";
         let f = write_tmp(csv);
-        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        let stereo = read_stereo_curves_from_csv(f.path()).unwrap();
         assert_eq!(stereo.right.freq.to_vec(), vec![100.0, 200.0, 400.0]);
         assert_eq!(stereo.right.spl.to_vec(), vec![60.0, 62.0, 59.0]);
 
@@ -1168,7 +1212,7 @@ phase_deg,noise_floor_db,frequency_hz,coherence,spl_db
     fn shared_grid_stereo_header_keeps_second_spl() {
         let csv = "frequency,spl_left,spl_right\n100,80,60\n200,82,62\n";
         let f = write_tmp(csv);
-        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        let stereo = read_stereo_curves_from_csv(f.path()).unwrap();
         assert_eq!(stereo.right.spl.to_vec(), vec![60.0, 62.0]);
         let curve = read_curve_from_csv(&f.path().to_path_buf()).unwrap();
         assert!((curve.spl[0] - 70.0).abs() < 1e-9);
@@ -1184,7 +1228,7 @@ phase_deg,noise_floor_db,frequency_hz,coherence,spl_db
         let csv = "freq_left,spl_left,freq_right,spl_right\n\
                    100,80,150,60\n200,82,300,64\n400,79,,\n";
         let f = write_tmp(csv);
-        let stereo = read_stereo_curves_from_csv(&f.path().to_path_buf()).unwrap();
+        let stereo = read_stereo_curves_from_csv(f.path()).unwrap();
         assert_eq!(stereo.left.freq.to_vec(), vec![100.0, 200.0, 400.0]);
         assert_eq!(stereo.right.freq.to_vec(), vec![150.0, 300.0]);
 

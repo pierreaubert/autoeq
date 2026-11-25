@@ -19,6 +19,10 @@
 //! The Python viewer (`scripts/src/loaders.py`) re-injects them from the
 //! sibling directory, so plots are unchanged while `dsp.json` stays small.
 
+mod playback;
+#[doc(inline)]
+pub use playback::load_playback_graph;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{File, OpenOptions};
@@ -109,6 +113,42 @@ impl FrozenOutputBundle {
     /// Return the SHA-256 digest of the exact slim graph bytes.
     pub fn raw_graph_sha256(&self) -> &str {
         &self.raw_graph_sha256
+    }
+
+    /// SHA-256 of the executable DSP at this rate, including captured convolution bytes.
+    ///
+    /// # Errors
+    /// Returns an error if the graph, sample rate or resource bindings are invalid.
+    pub fn dsp_sha256(&self, sample_rate_hz: f64) -> anyhow::Result<String> {
+        self.dsp_sha256_for_version(sample_rate_hz, roomeq_model::DspIdentityVersion::CURRENT)
+    }
+
+    /// Compute the DSP digest using the receipt's canonical document version.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the graph, rate or captured convolution resources are invalid.
+    pub fn dsp_sha256_for_version(
+        &self,
+        sample_rate_hz: f64,
+        version: roomeq_model::DspIdentityVersion,
+    ) -> anyhow::Result<String> {
+        Ok(roomeq_export::identity::canonical_dsp_identity_for_version(
+            self.output(),
+            sample_rate_hz,
+            &self.convolution_resources(),
+            version,
+        )?
+        .dsp_identity)
+    }
+
+    fn convolution_resources(&self) -> Vec<roomeq_export::ConvolutionResource> {
+        self.resources()
+            .map(|resource| roomeq_export::ConvolutionResource {
+                reference: resource.relative_path().to_owned(),
+                bytes: resource.bytes_arc(),
+            })
+            .collect()
     }
 
     /// Return the canonical graph identity used by final ledger bindings.

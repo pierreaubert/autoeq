@@ -1,6 +1,20 @@
 use super::types::BiquadExport;
 use roomeq_model::PluginConfigWrapper;
 
+/// Reject stages whose extra coefficients would be lost in a biquad export.
+pub(super) fn validate_biquad_topology(
+    filter: &serde_json::Map<String, serde_json::Value>,
+    context: &str,
+) -> anyhow::Result<()> {
+    if let Some(topology) = filter.get("topology")
+        && !topology.is_null()
+        && topology.as_str() != Some("biquad")
+    {
+        anyhow::bail!("{context} cannot represent non-biquad topology {topology}");
+    }
+    Ok(())
+}
+
 /// Extract all biquad filters from a plugin list
 pub(super) fn extract_eq_filters(
     plugins: &[PluginConfigWrapper],
@@ -24,6 +38,7 @@ pub(super) fn extract_eq_filters(
                 )
             })?;
             let context = format!("EQ plugin #{plugin_index} filter #{filter_index}");
+            validate_biquad_topology(filter, &context)?;
             let required_f64 = |name: &str| {
                 filter
                     .get(name)
@@ -47,13 +62,36 @@ pub(super) fn extract_eq_filters(
     Ok(filters)
 }
 
-/// Sum all gain values from gain plugins
-pub(super) fn extract_gain_db(plugins: &[PluginConfigWrapper]) -> f64 {
-    plugins
+fn sum_stage_parameter(
+    plugins: &[PluginConfigWrapper],
+    stage: &str,
+    field: &str,
+) -> anyhow::Result<f64> {
+    let total = plugins
         .iter()
-        .filter(|p| p.plugin_type == "gain")
-        .filter_map(|p| p.parameters.get("gain_db").and_then(|v| v.as_f64()))
-        .sum()
+        .enumerate()
+        .filter(|(_, plugin)| plugin.plugin_type == stage)
+        .map(|(index, plugin)| {
+            plugin
+                .parameters
+                .get(field)
+                .and_then(serde_json::Value::as_f64)
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| {
+                    anyhow::anyhow!("{stage} plugin #{index} requires finite numeric '{field}'")
+                })
+        })
+        .sum::<anyhow::Result<f64>>()?;
+    anyhow::ensure!(
+        total.is_finite(),
+        "combined {stage} '{field}' exceeds the finite numeric range"
+    );
+    Ok(total)
+}
+
+/// Sum channel trims in dB.
+pub(super) fn extract_gain_db(plugins: &[PluginConfigWrapper]) -> anyhow::Result<f64> {
+    sum_stage_parameter(plugins, "gain", "gain_db")
 }
 
 /// Extract delay in ms (sum of all delay plugins).
@@ -64,21 +102,7 @@ pub(super) fn extract_gain_db(plugins: &[PluginConfigWrapper]) -> f64 {
 /// nonzero finite total is preserved, including representable delays
 /// at or below the historical 0.001 ms cutoff.
 pub(super) fn extract_delay_ms(plugins: &[PluginConfigWrapper]) -> anyhow::Result<Option<f64>> {
-    let mut total = 0.0;
-    for (plugin_index, plugin) in plugins.iter().enumerate() {
-        if plugin.plugin_type != "delay" {
-            continue;
-        }
-        let delay = plugin
-            .parameters
-            .get("delay_ms")
-            .and_then(|value| value.as_f64())
-            .filter(|value| value.is_finite())
-            .ok_or_else(|| {
-                anyhow::anyhow!("delay plugin #{plugin_index} requires finite numeric 'delay_ms'")
-            })?;
-        total += delay;
-    }
+    let total = sum_stage_parameter(plugins, "delay", "delay_ms")?;
     Ok(if total != 0.0 { Some(total) } else { None })
 }
 

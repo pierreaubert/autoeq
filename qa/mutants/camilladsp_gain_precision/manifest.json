@@ -1,0 +1,22 @@
+{
+  "id": "camilladsp_gain_precision",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/evidence.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::evidence::export_mutation_control_gain_changes_conformance"
+  },
+  "camilladsp_contract": {
+    "test": "tests::conformance::mixed_playback::measured_subs::tool_contract_camilladsp_measured_sub_placement",
+    "test_source": "crates/roomeq-export/src/tests/conformance/mixed_playback.rs",
+    "expected_failure": "MC sub 2 electrical error"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/write.rs",
+    "find": "writeln!(out, \"      gain: {gain_db}\")?;",
+    "replace": "writeln!(out, \"      gain: {gain_db:.2}\")?;",
+    "expected_failure": "CamillaDSP output trim precision"
+  }
+}

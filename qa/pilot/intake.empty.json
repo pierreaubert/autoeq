@@ -1,0 +1,6 @@
+{
+  "version": "roomeq.pilot-intake/v1",
+  "pilot_targets": {"external_rooms": 3, "independent_operators": 2, "usability_participants": 5},
+  "attempts": [],
+  "usability_sessions": []
+}

@@ -14,6 +14,30 @@
 use ndarray::Array1;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// Identity of the weighting scheme behind every physical residual here:
+/// ERB-rate cell widths on the evaluated grid slice, RMS-integrated.
+pub const RESIDUAL_WEIGHTING_IDENTITY: &str = "erb_rate_cell_rms_v1";
+
+fn default_weighting_identity() -> String {
+    RESIDUAL_WEIGHTING_IDENTITY.to_string()
+}
+
+/// SHA-256 of target SPL samples (little-endian f64) on their frequency
+/// grid, so two residuals against different targets are never equated.
+pub fn target_samples_sha256(target: &Array1<f64>) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update((target.len() as u64).to_le_bytes());
+    for value in target.iter() {
+        hasher.update(value.to_le_bytes());
+    }
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 /// One objective evaluation with its physical components.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -60,6 +84,13 @@ pub struct PhysicalResidual {
     pub band_rms_db: BandRms,
     /// The band with the largest RMS, when any band has support.
     pub worst_band: Option<BandResidual>,
+    /// Digest of the target samples this residual was measured against;
+    /// `None` when the caller did not supply the target identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_samples_sha256: Option<String>,
+    /// Weighting scheme identity (see [`RESIDUAL_WEIGHTING_IDENTITY`]).
+    #[serde(default = "default_weighting_identity")]
+    pub weighting: String,
 }
 
 /// Per-band ERB-rate-weighted RMS residuals in dB.
@@ -148,6 +179,17 @@ pub fn physical_residual(
     min_freq: f64,
     max_freq: f64,
 ) -> Option<PhysicalResidual> {
+    physical_residual_with_target(freqs, error, min_freq, max_freq, None)
+}
+
+/// [`physical_residual`] with the target identity recorded on the result.
+pub fn physical_residual_with_target(
+    freqs: &Array1<f64>,
+    error: &Array1<f64>,
+    min_freq: f64,
+    max_freq: f64,
+    target: Option<&Array1<f64>>,
+) -> Option<PhysicalResidual> {
     if freqs.len() != error.len() || freqs.len() < 2 {
         return None;
     }
@@ -200,12 +242,47 @@ pub fn physical_residual(
             treble: band_values[2],
         },
         worst_band,
+        target_samples_sha256: target.map(target_samples_sha256),
+        weighting: default_weighting_identity(),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn residual_records_target_and_weighting_identity() {
+        let freqs = Array1::from_vec(vec![100.0, 200.0, 400.0, 800.0]);
+        let error = Array1::from_elem(4, 1.0);
+        let flat = Array1::from_elem(4, 80.0);
+        let tilted = Array1::from_vec(vec![83.0, 81.0, 79.0, 77.0]);
+        let a = physical_residual_with_target(&freqs, &error, 20.0, 20000.0, Some(&flat))
+            .expect("supported");
+        let b = physical_residual_with_target(&freqs, &error, 20.0, 20000.0, Some(&tilted))
+            .expect("supported");
+        // Same error curve, same physical numbers, different targets: the
+        // recorded identity is the only thing that keeps them apart.
+        assert_eq!(a.target_weighted_rms_db, b.target_weighted_rms_db);
+        assert_ne!(a.target_samples_sha256, b.target_samples_sha256);
+        assert_eq!(
+            a.target_samples_sha256.as_deref(),
+            Some(target_samples_sha256(&flat).as_str())
+        );
+        assert_eq!(a.weighting, RESIDUAL_WEIGHTING_IDENTITY);
+        let anonymous = physical_residual(&freqs, &error, 20.0, 20000.0).expect("supported");
+        assert_eq!(anonymous.target_samples_sha256, None);
+        // Legacy payloads without the new fields still deserialize.
+        let mut value = serde_json::to_value(&a).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("target_samples_sha256");
+        value.as_object_mut().unwrap().remove("weighting");
+        let legacy: PhysicalResidual = serde_json::from_value(value).unwrap();
+        assert_eq!(legacy.weighting, RESIDUAL_WEIGHTING_IDENTITY);
+        assert_eq!(legacy.target_samples_sha256, None);
+    }
 
     #[test]
     fn constant_residual_reports_constant_physical_quantities() {

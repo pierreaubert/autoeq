@@ -1,0 +1,490 @@
+{
+  "version": "3.0.0",
+  "global_plugins": [
+    {
+      "plugin_type": "matrix",
+      "parameters": {
+        "label": "home_cinema_bass_management",
+        "input_channel_map": [
+          0,
+          1
+        ],
+        "output_channel_map": [
+          2,
+          2
+        ],
+        "matrix": [
+          0.2348628044128418,
+          0.2509785592556
+        ],
+        "metadata": {
+          "purpose": "stereo_bass_routing",
+          "physical_sub_outputs": [
+            "Sub1"
+          ],
+          "routes": [
+            {
+              "group_id": "lcr",
+              "source_channel": "L",
+              "source_index": 0,
+              "destination": "L",
+              "destination_index": 0,
+              "pre_chain_channel": "L",
+              "post_chain_channel": "L",
+              "route_kind": "main_highpass_to_self",
+              "crossover_type": "LR24",
+              "high_pass_hz": 80.0,
+              "low_pass_hz": null,
+              "gain_db": 0.0,
+              "gain_linear": 1.0,
+              "matrix_gain": 1.0,
+              "delay_ms": 4.786945378023429,
+              "polarity_inverted": false
+            },
+            {
+              "group_id": "lcr",
+              "source_channel": "L",
+              "source_index": 0,
+              "destination": "Sub1",
+              "destination_index": 2,
+              "pre_chain_channel": "L",
+              "post_chain_channel": "Sub1",
+              "route_kind": "redirected_bass_lowpass_to_sub",
+              "crossover_type": "LR24",
+              "high_pass_hz": null,
+              "low_pass_hz": 80.0,
+              "gain_db": -12.583715254984352,
+              "gain_linear": 0.2348628016651183,
+              "matrix_gain": 0.2348628016651183,
+              "delay_ms": 8.000000000000004,
+              "polarity_inverted": false
+            },
+            {
+              "group_id": "lcr",
+              "source_channel": "R",
+              "source_index": 1,
+              "destination": "R",
+              "destination_index": 1,
+              "pre_chain_channel": "R",
+              "post_chain_channel": "R",
+              "route_kind": "main_highpass_to_self",
+              "crossover_type": "LR24",
+              "high_pass_hz": 80.0,
+              "low_pass_hz": null,
+              "gain_db": 0.0,
+              "gain_linear": 1.0,
+              "matrix_gain": 1.0,
+              "delay_ms": 3.815603027479547,
+              "polarity_inverted": false
+            },
+            {
+              "group_id": "lcr",
+              "source_channel": "R",
+              "source_index": 1,
+              "destination": "Sub1",
+              "destination_index": 2,
+              "pre_chain_channel": "R",
+              "post_chain_channel": "Sub1",
+              "route_kind": "redirected_bass_lowpass_to_sub",
+              "crossover_type": "LR24",
+              "high_pass_hz": null,
+              "low_pass_hz": 80.0,
+              "gain_db": -12.007267397960899,
+              "gain_linear": 0.25097856399519997,
+              "matrix_gain": 0.25097856399519997,
+              "delay_ms": 8.000000000000004,
+              "polarity_inverted": false
+            }
+          ],
+          "stereo_routing": {
+            "selected_topology": "dual_mono",
+            "matrix": [
+              [
+                0.5,
+                0.5
+              ]
+            ],
+            "candidates": [
+              {
+                "topology": "dual_mono",
+                "objective": 25019.652128677284,
+                "headroom_margin_db": 6.0,
+                "matrix": [
+                  [
+                    0.5,
+                    0.5
+                  ]
+                ]
+              }
+            ],
+            "selection_basis": "only_valid_2.1_topology_with_correlated_peak_safe_0.5L_plus_0.5R_fold"
+          },
+          "advisories": [
+            "lfe_common_bass_matching_compensation_db:6.000000",
+            "final_channel_levels_realigned_after_safety",
+            "programme_headroom_max_input_peak:1.000000000; normalized_model_scaled_by_db:0.000000",
+            "post_dsp_input_levels_aligned_down"
+          ]
+        }
+      }
+    }
+  ],
+  "channels": {
+    "L": {
+      "channel": "L",
+      "plugins": [
+        {
+          "plugin_type": "delay",
+          "parameters": {
+            "delay_ms": 0.0831450158145679,
+            "mix": 1.0,
+            "feedback": 0.0,
+            "lfo_rate_hz": 0.0,
+            "lfo_depth_ms": 0.0,
+            "pitch_preserving": false,
+            "allpass_feedback": false,
+            "room_eq_stage": "pre_route"
+          }
+        },
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -0.5753250122070312,
+            "room_eq_stage": "pre_route",
+            "label": "post_dsp_input_level_alignment"
+          }
+        },
+        {
+          "plugin_type": "crossover",
+          "parameters": {
+            "type": "LR24",
+            "frequency": 80.0,
+            "output": "high",
+            "room_eq_stage": "route_owned",
+            "label": "room_eq_route_owned"
+          }
+        },
+        {
+          "plugin_type": "delay",
+          "parameters": {
+            "delay_ms": 4.786945378023429,
+            "mix": 1.0,
+            "feedback": 0.0,
+            "lfo_rate_hz": 0.0,
+            "lfo_depth_ms": 0.0,
+            "pitch_preserving": false,
+            "allpass_feedback": false,
+            "room_eq_stage": "route_owned",
+            "label": "room_eq_route_owned"
+          }
+        }
+      ]
+    },
+    "R": {
+      "channel": "R",
+      "plugins": [
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -1.2331695556640625,
+            "room_eq_stage": "pre_route"
+          }
+        },
+        {
+          "plugin_type": "crossover",
+          "parameters": {
+            "type": "LR24",
+            "frequency": 80.0,
+            "output": "high",
+            "room_eq_stage": "route_owned",
+            "label": "room_eq_route_owned"
+          }
+        },
+        {
+          "plugin_type": "delay",
+          "parameters": {
+            "delay_ms": 3.815603027479547,
+            "mix": 1.0,
+            "feedback": 0.0,
+            "lfo_rate_hz": 0.0,
+            "lfo_depth_ms": 0.0,
+            "pitch_preserving": false,
+            "allpass_feedback": false,
+            "room_eq_stage": "route_owned",
+            "label": "room_eq_route_owned"
+          }
+        }
+      ]
+    },
+    "Sub1": {
+      "channel": "Sub1",
+      "plugins": [
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -0.501007080078125,
+            "room_eq_stage": "pre_route"
+          }
+        },
+        {
+          "plugin_type": "crossover",
+          "parameters": {
+            "type": "LR24",
+            "frequency": 80.0,
+            "output": "low",
+            "room_eq_stage": "route_owned",
+            "label": "room_eq_route_owned"
+          }
+        },
+        {
+          "plugin_type": "gain",
+          "parameters": {
+            "gain_db": -6.0,
+            "invert": true,
+            "room_eq_stage": "route_owned",
+            "label": "room_eq_route_owned"
+          }
+        }
+      ]
+    }
+  },
+  "metadata": {
+    "pre_score": 6.473680323168718,
+    "post_score": 6.473680323168718,
+    "algorithm": "autoeq:cmaes",
+    "loss_type": "flat",
+    "iterations": 500,
+    "timestamp": "2026-11-23T11:43:43.163506+00:00",
+    "bass_management": {
+      "routing_title": "Stereo Bass Routing and Physical Outputs",
+      "enabled": true,
+      "crossover_type": "LR24",
+      "crossover_frequency_hz": 80.0,
+      "redirected_bass_enabled": true,
+      "sub_trim_db": 0.0,
+      "max_sub_boost_db": 6.0,
+      "headroom_margin_db": 6.0,
+      "applied_sub_gain_db": -6.0,
+      "gain_limited": false,
+      "physical_sub_outputs": [
+        "Sub1"
+      ],
+      "redirected_bass_channel_count": 2,
+      "main_high_pass_hz": 80.0,
+      "sub_low_pass_hz": 80.0,
+      "lfe_headroom_required_db": 16.0,
+      "routing_graph": {
+        "physical_sub_outputs": [
+          "Sub1"
+        ],
+        "input_channels": [
+          "L",
+          "R"
+        ],
+        "output_channels": [
+          "L",
+          "R",
+          "Sub1"
+        ],
+        "routes": [
+          {
+            "group_id": "lcr",
+            "source_channel": "L",
+            "source_index": 0,
+            "destination": "L",
+            "destination_index": 0,
+            "pre_chain_channel": "L",
+            "post_chain_channel": "L",
+            "route_kind": "main_highpass_to_self",
+            "crossover_type": "LR24",
+            "high_pass_hz": 80.0,
+            "low_pass_hz": null,
+            "gain_db": 0.0,
+            "gain_linear": 1.0,
+            "matrix_gain": 1.0,
+            "delay_ms": 4.786945378023429,
+            "polarity_inverted": false
+          },
+          {
+            "group_id": "lcr",
+            "source_channel": "L",
+            "source_index": 0,
+            "destination": "Sub1",
+            "destination_index": 2,
+            "pre_chain_channel": "L",
+            "post_chain_channel": "Sub1",
+            "route_kind": "redirected_bass_lowpass_to_sub",
+            "crossover_type": "LR24",
+            "high_pass_hz": null,
+            "low_pass_hz": 80.0,
+            "gain_db": -12.583715254984352,
+            "gain_linear": 0.2348628016651183,
+            "matrix_gain": 0.2348628016651183,
+            "delay_ms": 8.000000000000004,
+            "polarity_inverted": false
+          },
+          {
+            "group_id": "lcr",
+            "source_channel": "R",
+            "source_index": 1,
+            "destination": "R",
+            "destination_index": 1,
+            "pre_chain_channel": "R",
+            "post_chain_channel": "R",
+            "route_kind": "main_highpass_to_self",
+            "crossover_type": "LR24",
+            "high_pass_hz": 80.0,
+            "low_pass_hz": null,
+            "gain_db": 0.0,
+            "gain_linear": 1.0,
+            "matrix_gain": 1.0,
+            "delay_ms": 3.815603027479547,
+            "polarity_inverted": false
+          },
+          {
+            "group_id": "lcr",
+            "source_channel": "R",
+            "source_index": 1,
+            "destination": "Sub1",
+            "destination_index": 2,
+            "pre_chain_channel": "R",
+            "post_chain_channel": "Sub1",
+            "route_kind": "redirected_bass_lowpass_to_sub",
+            "crossover_type": "LR24",
+            "high_pass_hz": null,
+            "low_pass_hz": 80.0,
+            "gain_db": -12.007267397960899,
+            "gain_linear": 0.25097856399519997,
+            "matrix_gain": 0.25097856399519997,
+            "delay_ms": 8.000000000000004,
+            "polarity_inverted": false
+          }
+        ],
+        "matrix": {
+          "input_channel_map": [
+            0,
+            1
+          ],
+          "output_channel_map": [
+            2,
+            2
+          ],
+          "matrix": [
+            0.2348628044128418,
+            0.2509785592556
+          ],
+          "route_count": 2
+        },
+        "input_trim_db": {
+          "Sub1": 0.0,
+          "R": 0.0,
+          "L": -0.5753250122070312
+        },
+        "post_dsp_main_alignment_band_hz": [
+          500.0,
+          2000.0
+        ],
+        "stereo_routing": {
+          "selected_topology": "dual_mono",
+          "matrix": [
+            [
+              0.5,
+              0.5
+            ]
+          ],
+          "candidates": [
+            {
+              "topology": "dual_mono",
+              "objective": 25019.652128677284,
+              "headroom_margin_db": 6.0,
+              "matrix": [
+                [
+                  0.5,
+                  0.5
+                ]
+              ]
+            }
+          ],
+          "selection_basis": "only_valid_2.1_topology_with_correlated_peak_safe_0.5L_plus_0.5R_fold"
+        },
+        "advisories": [
+          "lfe_common_bass_matching_compensation_db:6.000000",
+          "final_channel_levels_realigned_after_safety",
+          "programme_headroom_max_input_peak:1.000000000; normalized_model_scaled_by_db:0.000000",
+          "post_dsp_input_levels_aligned_down"
+        ]
+      },
+      "signal_flow": [
+        {
+          "source_channel": "L",
+          "role": "front_left",
+          "destination": "Sub1",
+          "high_pass_hz": 80.0,
+          "low_pass_hz": 80.0,
+          "lfe_gain_db": 0.0,
+          "redirects_bass": true
+        },
+        {
+          "source_channel": "R",
+          "role": "front_right",
+          "destination": "Sub1",
+          "high_pass_hz": 80.0,
+          "low_pass_hz": 80.0,
+          "lfe_gain_db": 0.0,
+          "redirects_bass": true
+        }
+      ],
+      "sub_outputs": [
+        {
+          "output_role": "Sub1",
+          "gain_db": -6.0,
+          "delay_ms": 8.000000000000004,
+          "polarity_inverted": true,
+          "strategy_source": "single",
+          "headroom_contribution_db": -6.0
+        }
+      ],
+      "signal_flow_advisories": [
+        "lfe_gain_exceeds_headroom_margin"
+      ],
+      "advisory": "lfe_gain_reported_not_applied_to_physical_sub_chain;post_dsp_input_levels_aligned_down"
+    },
+    "correction_acceptance": {
+      "policy": "runtime_safety",
+      "runtime_policy": {
+        "version": "1.0.0",
+        "output_class": "low_latency_iir",
+        "max_post_p95_abs_residual_db": 6.0,
+        "max_post_worst_abs_residual_db": 12.0,
+        "max_worst_position_regression_db": 0.25,
+        "max_boost_db": 12.0,
+        "min_available_headroom_db": -12.0,
+        "max_latency_ms": 10.0,
+        "max_pre_ringing_audible_db": -20.0,
+        "max_induced_group_delay_rms_ms": 5.0,
+        "max_realization_error_db": 0.25
+      },
+      "decision": "safe_fallback",
+      "accepted": false,
+      "outcome": "safe_fallback",
+      "metrics": {
+        "auditory_frequency_measure": "glasberg-moore-erb-rate-1990-v1",
+        "pre_target_weighted_rms_db": 8.820062408606438,
+        "post_target_weighted_rms_db": 8.820062408606438,
+        "improvement_db": 0.0,
+        "improvement_ratio": 0.0,
+        "post_p95_abs_residual_db": 18.26167190806852,
+        "post_worst_abs_residual_db": 18.740778563753977,
+        "correction_rms_db": 0.0,
+        "max_abs_correction_db": 0.0
+      },
+      "violations": [
+        "configured_fallback_processing_changed",
+        "no_candidate_within_electrical_acoustic_limits"
+      ],
+      "realized_processing": "alignment_only",
+      "processing_fallback": "low_latency_requested_alignment_only_realized"
+    },
+    "stage_outcomes": []
+  }
+}

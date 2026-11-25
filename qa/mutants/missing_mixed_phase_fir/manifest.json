@@ -8,9 +8,10 @@
     "name": "room_optimization::tests::mixed_phase_missing_fir_is_scoped_degradation"
   },
   "mutation": {
-    "package": "roomeq-workflow",
+    "kind": "source_replacement",
     "file": "crates/roomeq-workflow/src/room_optimization.rs",
-    "selector": "replace != with == in record_missing_mixed_phase_fir_reversions",
-    "scope_diff": "qa/mutants/missing_mixed_phase_fir/scope.diff"
+    "find": "ProcessingMode::MixedPhase => (\n            \"mixed_phase_fir_safety_reverted\",\n            \"mixed_phase_fir_generation\",\n        ),",
+    "replace": "ProcessingMode::MixedPhase => return,",
+    "expected_failure": "mixed-phase acceptance must reflect whether a FIR was delivered"
   }
 }

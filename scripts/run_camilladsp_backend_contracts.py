@@ -9,17 +9,27 @@ import signal
 import subprocess
 
 
-REQUIRED_TESTS = {
+REQUIRED_PCM_TESTS = {
     "tool_contract_camilladsp_hybrid_package",
+    "tests::conformance::mixed_playback::measured_subs::tool_contract_camilladsp_measured_sub_placement",
     "room_optimization::gd::tests::tool_contract_camilladsp_fractional_gd_matches_exported_response",
     "tests::conformance::tool_contract_camilladsp_pcm_preserves_polarity_and_delay",
     "tests::conformance::tool_contract_camilladsp_pcm_processes_convolution_sidecar",
+    "tests::conformance::mixed_playback::tool_contract_camilladsp_mixed_fir_iir_gain",
+    "tests::conformance::mixed_playback::tool_contract_camilladsp_fixed_shelves_match_native_pcm",
+    "tests::conformance::routed_variations::tool_contract_camilladsp_fixed_seed_routed_variations",
+    "tests::conformance::routed_variations::tool_contract_camilladsp_filtered_delayed_shared_sub_branches",
+    "tests::conformance::routed_variations::protected_sub::tool_contract_camilladsp_physical_sub_trim_and_output_protection",
     "tests::conformance::tool_contract_camilladsp_pcm_matches_linkwitz_riley_crossover_gain",
     "tests::conformance::tool_contract_camilladsp_pcm_matches_peaking_filter_gain",
     "tests::conformance::tool_contract_camilladsp_pcm_preserves_routed_channel_matrix",
     "tests::conformance::tool_contract_camilladsp_pcm_realizes_hierarchical_sub_controls",
     "tool_contract_camilladsp_multisub_coherent_peak_at_all_rates",
+    "sidecar_contract::tool_contract_camilladsp_relocated_colliding_sidecars",
 }
+CONFIG_TEST = "tests::make::tool_contract_camilladsp_routed_export_can_be_validated_locally"
+REQUIRED_TESTS = REQUIRED_PCM_TESTS | {CONFIG_TEST}
+CONFIG_READBACK = "CamillaDSP accepted the exported routed configuration via --check"
 
 
 def run_contracts(command, *, cwd, env, timeout=180):
@@ -51,7 +61,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     artifact = root / "target/qa/camilladsp-backend-contracts.json"
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    record = {"status": "running", "scope": "PCM contracts and sampled steady-state physical-sub peaks"}
+    record = {"status": "running", "scope": "routed configuration, PCM playback and sampled steady-state physical-sub peaks"}
     artifact.write_text(json.dumps(record, indent=2))
     try:
         requested = os.environ.get("ROOMEQ_CAMILLADSP_BIN", "camilladsp")
@@ -90,14 +100,18 @@ def main():
                        for status, _, failed, ignored in summaries)
                 or passed < len(REQUIRED_TESTS)):
             raise RuntimeError("backend contracts failed or all four contract suites did not execute")
-        if "skipping optional PCM backend" in completed.stdout:
+        if "skipping optional PCM backend" in completed.stdout or "skipping optional export validator" in completed.stdout:
             raise RuntimeError("required backend contract was skipped")
         executed = set(re.findall(r"test (\S+) \.\.\. ok", completed.stdout))
         missing = sorted(REQUIRED_TESTS - executed)
         record.update(required_tests=sorted(REQUIRED_TESTS), missing_tests=missing)
         if missing:
             raise RuntimeError(f"required backend tests did not pass: {missing}")
-        record.update(status="passed", tests_passed=passed)
+        if CONFIG_READBACK not in completed.stdout.splitlines():
+            raise RuntimeError("missing CamillaDSP routed configuration readback")
+        record.update(status="passed", tests_passed=passed,
+                      required_pcm_contracts_passed=len(REQUIRED_PCM_TESTS),
+                      routed_configuration_checked=True)
     except (Exception, KeyboardInterrupt) as error:
         if isinstance(error, subprocess.TimeoutExpired):
             output = error.output or ""

@@ -1745,6 +1745,8 @@ mod evidence_validation_tests {
                 scalar_baseline_rule: Some("configured_scalar:single".into()),
                 scalar_best_source_index: Some(0),
                 scalar_best_loss: Some(1.0),
+                objective_units: Vec::new(),
+                sensitivity: None,
             },
             returned_parameters: parameters,
             search_evaluations: Some(16),

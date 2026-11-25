@@ -25,6 +25,9 @@ pub struct ReportDatasetOptions {
     pub payload_binding: Option<Value>,
     /// Capture verification evidence associated with the saved payload.
     pub capture_verification: Option<Value>,
+    /// Paired physical sweeps and the host's current file observations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field_verification: Option<crate::field_verification::FieldAttachment>,
     /// Native verification of each comparison's immutable capture-view payload.
     /// Entries bind comparison index, source, seat, digest, and the report graph.
     pub capture_view_bindings: Option<Value>,
@@ -46,6 +49,7 @@ impl Default for ReportDatasetOptions {
             smoothed_octaves: 1.0,
             payload_binding: None,
             capture_verification: None,
+            field_verification: None,
             capture_view_bindings: None,
             header_provenance: None,
             route_crossover_db: None,

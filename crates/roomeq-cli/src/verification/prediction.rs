@@ -199,7 +199,7 @@ pub(super) fn generate(
     graph: &DspGraph,
     request: &BundleRequest,
     manifest: &Path,
-    resource_dir: &Path,
+    captured_firs: &[roomeq_export::ConvolutionResource],
 ) -> Result<(Vec<IrComparisonPlan>, serde_json::Value)> {
     let bytes = std::fs::read(manifest).context("Cannot read prediction input manifest")?;
     let inputs: PredictionRequest =
@@ -400,6 +400,10 @@ pub(super) fn generate(
         taps: BTreeMap::new(),
     };
     let mut resource_hashes = BTreeMap::new();
+    let firs_by_reference: BTreeMap<_, _> = captured_firs
+        .iter()
+        .map(|resource| (resource.reference.as_str(), resource))
+        .collect();
     for path in &paths {
         for stage in &path.stages {
             for plugin in &stage.plugins {
@@ -410,12 +414,14 @@ pub(super) fn generate(
                         .and_then(|v| v.as_str())
                         .ok_or_else(|| anyhow!("Convolution lacks an IR file"))?;
                     if !resources.taps.contains_key(file) {
-                        let bytes = std::fs::read(resource_dir.join(file))
-                            .context("Cannot read prediction DSP IR")?;
-                        resource_hashes.insert(file.to_owned(), sha256_bytes_hex(&bytes));
-                        resources
-                            .taps
-                            .insert(file.to_owned(), decode_ir(&bytes, inputs.sample_rate_hz)?);
+                        let resource = firs_by_reference.get(file).with_context(|| {
+                            format!("missing captured prediction DSP IR '{file}'")
+                        })?;
+                        resource_hashes.insert(file.to_owned(), resource.sha256());
+                        resources.taps.insert(
+                            file.to_owned(),
+                            decode_ir(&resource.bytes, inputs.sample_rate_hz)?,
+                        );
                     }
                     charge(resources.taps[file].len())?;
                 }

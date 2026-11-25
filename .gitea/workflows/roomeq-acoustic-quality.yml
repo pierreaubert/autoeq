@@ -23,8 +23,16 @@ on:
       - "src/roomeq/**"
       - "data_tests/roomeq/**"
       - "utils/mdat2csv.py"
+      - "scripts/roomeq_rescore_frozen.py"
+      - "scripts/test_roomeq_rescore_frozen.py"
+      - "scripts/src/frozen_output_loss.py"
+      - "scripts/check_camilladsp_stereo_delays.py"
+      - "scripts/test_camilladsp_stereo_delays.py"
+      - "scripts/src/biquad_reference.py"
+      - "builds/qa/qa-export.just"
       - "tests/test_mdat2csv.py"
       - "Justfile"
+      - "builds/qa/qa-roomeq.just"
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
@@ -95,10 +103,19 @@ jobs:
           python3 -S -m unittest scripts.test_native_serialized_dsp scripts.test_dsp scripts.test_native_eq_figures scripts.test_native_target_csv
       - name: REW MDAT converter contracts
         run: just qa-roomeq-mdat
+      - name: Verify reserved sweeps and repeatable selection
+        run: |
+          python3 -m unittest discover -s scripts -p test_roomeq_rescore_frozen.py
+          python3 -m unittest discover -s scripts -p test_camilladsp_stereo_delays.py
+          cargo test --locked --release -p roomeq-qa --test acoustic_identity_receipts
+          cargo test --release -p roomeq-qa --lib acoustic::
+          cargo test --release -p roomeq-workflow --lib six_channel_score_is_identical_for_opposite_accumulation_orders
       - name: PR acoustic gates and reports
+        id: acoustic_pr
         if: github.event_name == 'pull_request'
         run: just qa-roomeq-acoustic-report data_tests/roomeq/acoustic_corpus/baseline.linux-x86_64.json
       - name: Nightly acoustic gates and reports
+        id: acoustic_nightly
         if: github.event_name != 'pull_request'
         run: |
           mkdir -p target/qa
@@ -106,10 +123,23 @@ jobs:
             --tier nightly \
             --baseline data_tests/roomeq/acoustic_corpus/baseline.linux-x86_64.json \
             --output target/qa/roomeq-acoustic.json \
+            --graph-dir target/qa/roomeq-acoustic-graphs \
             --markdown-output target/qa/roomeq-acoustic.md \
             --history target/qa/roomeq-acoustic-history.ndjson \
             --max-runtime-ms 900000 \
             --max-peak-rss-kib 4194304
+      - name: Verify persisted preset identities
+        if: ${{ !cancelled() && (steps.acoustic_pr.outcome != 'skipped' || steps.acoustic_nightly.outcome != 'skipped') }}
+        run: cargo run --locked --release -p roomeq-qa --bin roomeq-qa-acoustic -- verify-identities target/qa/roomeq-acoustic.json > target/qa/roomeq-identity-check.json
+      - name: Independently verify per-seat output loss
+        if: ${{ !cancelled() && (steps.acoustic_pr.outcome != 'skipped' || steps.acoustic_nightly.outcome != 'skipped') }}
+        run: python3 scripts/roomeq_rescore_frozen.py target/qa/roomeq-acoustic.json --check-output-loss > target/qa/roomeq-output-loss-check.json
+      - name: Replay frozen stereo delays on the pinned CamillaDSP receiver
+        if: ${{ !cancelled() && (steps.acoustic_nightly.outcome == 'success' || steps.acoustic_nightly.outcome == 'failure') }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libpulse-dev libjack-jackd2-dev
+          cargo install --git https://github.com/HEnquist/camilladsp.git --rev 05e9cfcdf43c0dfe078ed3feb8af4c8bd701fd74 CamillaDSP
+          just qa-export-camilladsp-stereo-delays target/qa/roomeq-acoustic.json
       - name: RoomEQ subsystem coverage floors
         run: just qa-roomeq-subsystem-coverage
       - name: Deterministic RoomEQ mutation smoke

@@ -24,7 +24,8 @@ pub use autoeq_optim_types::QAdjustment;
 pub use compute::*;
 pub use evaluation::{
     BandResidual, BandRms, FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
-    PenaltyBreakdown, PhysicalResidual, SeatResidual, physical_residual,
+    PenaltyBreakdown, PhysicalResidual, RESIDUAL_WEIGHTING_IDENTITY, SeatResidual,
+    physical_residual, physical_residual_with_target, target_samples_sha256,
 };
 pub use objective_data::*;
 pub use objective_data_builder::*;

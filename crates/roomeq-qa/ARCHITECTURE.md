@@ -29,18 +29,31 @@ in this crate’s `src/bin/roomeq-qa-*.rs` launch these runners;
 
 - **One runner per binary.** `acoustic::run()` parses its own clap `Args`
   (`--manifest`, `--tier`, `--scenario <id>`, `--enforce`,
-  `--recalibrate-baseline`, `--output/--markdown-output/--history`) and
+  `--graph-dir`, `--recalibrate-baseline`, `--output/--markdown-output/--history`) and
   evaluates `manifest.scenarios_for(tier)` one scenario at a time. The other
   runners (`quality`, `synthetic`, `features`, `coverage`, `fuzzer`) follow
   the same shape with their own matrices.
-- **Two variants per scenario.** Each scenario runs twice: the pinned
-  `override_config` (baseline behavior) and the `candidate_override_config`
-  (matched challenger on identical measurements/seed/band/held-out). The
-  `CandidateReport` carries scorecard deltas plus a promotion
-  recommendation — never an auto-promotion.
-- **Recalibration is explicit.** `--recalibrate-baseline` replaces the
-  platform baseline file with snapshots from the deterministic run; without
-  the flag, baselines are read-only oracles.
+- **Preset comparison.** Scenarios with a `candidate_override_config` run a
+  matched challenger alongside the current configuration. Each variant has
+  its own correction score. The candidate's `fixed_level_comparison` also
+  scores a switch between the two delivered graphs at one source level.
+  The report identifies both presets, hashes the physical captures, and names
+  each replayed source and position. Training uses its own peak-boost allowance.
+  Recommendation requires the existing numerical preference, eligible evidence
+  and passing correction, training-switch and combined-switch checks. A
+  measurement mismatch, an unreplayed global plugin, or a physical branch with
+  unresolved magnitude inside the evaluated band makes the comparison unavailable.
+  An evidence-limited case keeps its original recommendation status.
+- **Independent replay.** Seed selection and finalization use the fitting
+  captures. The runner publishes the native preset and freezes its graph and
+  convolution bytes before reading reserved curves for scoring. Supplying
+  `--graph-dir` retains the package. Receipts include its executable DSP digest
+  and the digest of the exact native JSON.
+- **Explicit recalibration.** `--recalibrate-baseline` updates only the selected
+  scenarios after their absolute acoustic checks pass. Each new entry identifies
+  the executable, manifest, role-qualified input contents, selected seed,
+  scoring protocol, retained bundle and partition results. Older reference
+  files remain readable. Keep the retained native bundles with their reports.
 - **Five QA seeds.** `QA_SEED_OFFSETS = [0, 17, 41, 73, 109]` drive the
   robustness rescoring so seed sensitivity is measured, not assumed.
 
@@ -50,7 +63,7 @@ in this crate’s `src/bin/roomeq-qa-*.rs` launch these runners;
 # One scenario, nightly tier, machine-readable report:
 cargo run -p roomeq-qa --bin roomeq-qa-acoustic -- \
   --tier nightly --scenario measured_stereo_ascilab1 \
-  --output /tmp/qa.json
+  --output /tmp/qa.json --graph-dir /tmp/room-presets
 
 # Full PR gate (fast subset); nightly runs everything:
 cargo run -p roomeq-qa --bin roomeq-qa-acoustic -- --tier pr

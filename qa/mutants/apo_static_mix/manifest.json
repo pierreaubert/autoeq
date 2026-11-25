@@ -1,0 +1,17 @@
+{
+  "id": "apo_static_mix",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance/equalizer_apo/crossover.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::equalizer_apo::crossover::apo_copy_mixes_both_inputs_and_silences_their_consumed_outputs"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/lib.rs",
+    "find": "terms.join(\"+\")",
+    "replace": "terms.join(\" + \")",
+    "expected_failure": "APO mix split a channel assignment at whitespace"
+  }
+}

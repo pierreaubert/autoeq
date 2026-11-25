@@ -200,6 +200,7 @@ mod tests {
                 score_loss: Some(0.7),
                 num_filters: 1,
                 converged: true,
+                physical: None,
             },
             ParetoFilter {
                 params: x.clone(),
@@ -207,6 +208,7 @@ mod tests {
                 score_loss: None,
                 num_filters: 2,
                 converged: false,
+                physical: None,
             },
         ];
         let export = ParetoExport::from_pareto_filters(

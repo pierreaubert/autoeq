@@ -47,6 +47,7 @@
       "autoeq-fir",
       "autoeq-measurements",
       "autoeq-optim",
+      "autoeq-optim-types",
       "autoeq-plot",
       "autoeq-workflow",
       "roomeq-analysis",
@@ -64,6 +65,7 @@
     ],
     "autoeq-report-native": [
       "autoeq-core",
+      "autoeq-report-wasm",
       "roomeq-engine",
       "roomeq-model",
       "roomeq-workflow"
@@ -89,6 +91,7 @@
       "roomeq-engine",
       "roomeq-export",
       "roomeq-model",
+      "roomeq-quality",
       "roomeq-workflow"
     ],
     "roomeq-dsp": [
@@ -156,7 +159,8 @@
     "roomeq-cli": [
       "autoeq-core",
       "autoeq-measurements",
-      "autoeq-objective"
+      "autoeq-objective",
+      "autoeq-report-native"
     ],
     "autoeq-fir": [
       "autoeq-measurements"
@@ -249,7 +253,7 @@
     "roomeq-cli": "cargo test -p roomeq-cli --lib --all-features",
     "roomeq-dsp": "cargo test -p roomeq-dsp --lib --all-features",
     "roomeq-engine": "cargo test -p roomeq-engine --lib --all-features",
-    "roomeq-export": "cargo test -p roomeq-export --lib --all-features",
+    "roomeq-export": "cargo test -p roomeq-export --lib --tests --all-features",
     "roomeq-model": "cargo test -p roomeq-model --lib --all-features",
     "roomeq-qa": "cargo test -p roomeq-qa --lib --all-features",
     "roomeq-quality": "cargo test -p roomeq-quality --lib --all-features",

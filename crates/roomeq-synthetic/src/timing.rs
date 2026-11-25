@@ -420,9 +420,234 @@ pub fn calibration_unknown_sample(
     })
 }
 
+/// Which planted cause produced a two-microphone/two-seat discrepancy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MicSwapCause {
+    /// Microphone B carries a frequency-dependent calibration bias.
+    MicrophoneBias,
+    /// The second seat's true response differs (small position change).
+    PositionChange,
+}
+
+/// Parameters for the microphone-swap discrimination fixture.
+#[derive(Debug, Clone)]
+pub struct MicSwapParams {
+    pub cause: MicSwapCause,
+    pub min_freq_hz: f64,
+    pub max_freq_hz: f64,
+    pub n_points: usize,
+    /// Noise added to observations only, never to ground truth.
+    pub seed: u64,
+    pub noise_db: f64,
+}
+
+impl MicSwapParams {
+    pub fn new(cause: MicSwapCause) -> Self {
+        Self {
+            cause,
+            min_freq_hz: 20.0,
+            max_freq_hz: 20_000.0,
+            n_points: 256,
+            seed: 20261125,
+            noise_db: 0.05,
+        }
+    }
+}
+
+/// Two microphones × two seats with one planted discrepancy cause.
+///
+/// `measurements[mic][seat]` follows the additive dB model
+/// `seat_response + mic_bias`, so per-frequency main effects separate
+/// exactly: a microphone bias follows the microphone across seats, a
+/// position change follows the seat across microphones. The two causes
+/// are scaled to similar effect RMS so a single-seat magnitude
+/// comparison cannot tell them apart; the swap can.
+#[derive(Debug, Clone)]
+pub struct MicSwapFixture {
+    pub params: MicSwapParams,
+    /// Observed magnitude curves, indexed [microphone][seat].
+    pub measurements: [[Curve; 2]; 2],
+    /// True seat responses before any microphone bias, indexed [seat].
+    pub true_seat_responses: [Curve; 2],
+    /// Planted microphone-B bias in dB (zero curve for PositionChange).
+    pub planted_mic_bias_db: Vec<f64>,
+    /// Planted seat effect in dB: seat 1 minus seat 0 true response.
+    pub planted_seat_effect_db: Vec<f64>,
+}
+
+/// Per-frequency main effects of a 2×2 microphone/seat swap, in dB.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MicSwapEffects {
+    /// Mean over seats of (mic B − mic A).
+    pub mic_effect_db: Vec<f64>,
+    /// Mean over microphones of (seat 1 − seat 0).
+    pub seat_effect_db: Vec<f64>,
+    /// RMS interaction residual; near zero for either pure cause.
+    pub interaction_rms_db: f64,
+    pub mic_effect_rms_db: f64,
+    pub seat_effect_rms_db: f64,
+}
+
+/// Decompose observed 2×2 swap measurements into mic and seat effects.
+pub fn mic_swap_effects(measurements: &[[Curve; 2]; 2]) -> MicSwapEffects {
+    let spl = |mic: usize, seat: usize| &measurements[mic][seat].spl;
+    let n = spl(0, 0).len();
+    let mut mic_effect = Vec::with_capacity(n);
+    let mut seat_effect = Vec::with_capacity(n);
+    let mut interaction_sq = 0.0;
+    for i in 0..n {
+        let (a0, a1, b0, b1) = (spl(0, 0)[i], spl(0, 1)[i], spl(1, 0)[i], spl(1, 1)[i]);
+        mic_effect.push(((b0 - a0) + (b1 - a1)) / 2.0);
+        seat_effect.push(((a1 - a0) + (b1 - b0)) / 2.0);
+        let interaction = ((b1 - b0) - (a1 - a0)) / 2.0;
+        interaction_sq += interaction * interaction;
+    }
+    let rms = |values: &[f64]| {
+        (values.iter().map(|v| v * v).sum::<f64>() / values.len().max(1) as f64).sqrt()
+    };
+    MicSwapEffects {
+        mic_effect_rms_db: rms(&mic_effect),
+        seat_effect_rms_db: rms(&seat_effect),
+        mic_effect_db: mic_effect,
+        seat_effect_db: seat_effect,
+        interaction_rms_db: (interaction_sq / n.max(1) as f64).sqrt(),
+    }
+}
+
+fn log_grid(min_hz: f64, max_hz: f64, n: usize) -> Array1<f64> {
+    Array1::from_vec(
+        (0..n)
+            .map(|i| min_hz * (max_hz / min_hz).powf(i as f64 / (n - 1) as f64))
+            .collect(),
+    )
+}
+
+/// Build the microphone-swap discrimination fixture for one planted cause.
+pub fn mic_swap_fixture(params: &MicSwapParams) -> Result<MicSwapFixture> {
+    if params.n_points < 8 || !(params.min_freq_hz > 0.0 && params.max_freq_hz > params.min_freq_hz)
+    {
+        return Err(AutoeqError::InvalidConfiguration {
+            message: "mic-swap fixture needs at least 8 points on a positive band".into(),
+        });
+    }
+    let freqs = log_grid(params.min_freq_hz, params.max_freq_hz, params.n_points);
+    // Smooth seat responses with distinct modal dips per seat.
+    let seat_response = |dip_hz: f64, dip_db: f64| -> Vec<f64> {
+        freqs
+            .iter()
+            .map(|f| {
+                let octaves = (f / dip_hz).log2();
+                80.0 - dip_db * (-octaves * octaves / (2.0 * 0.18 * 0.18)).exp()
+            })
+            .collect()
+    };
+    // Seat 1 sits a small distance away: for PositionChange its dip also
+    // moves, which is the planted effect beyond the static seat contrast.
+    let (seat0, seat1) = match params.cause {
+        MicSwapCause::MicrophoneBias => (seat_response(70.0, 8.0), seat_response(70.0, 8.0)),
+        MicSwapCause::PositionChange => (seat_response(70.0, 8.0), seat_response(86.0, 9.5)),
+    };
+    // Frequency-dependent bias: gentle tilt plus a broad presence bump.
+    let bias: Vec<f64> = match params.cause {
+        MicSwapCause::MicrophoneBias => freqs
+            .iter()
+            .map(|f| {
+                let tilt = 0.45 * (f / 1000.0).log2();
+                let octaves = (f / 3200.0).log2();
+                tilt + 1.6 * (-octaves * octaves / (2.0 * 0.7 * 0.7)).exp()
+            })
+            .collect(),
+        MicSwapCause::PositionChange => vec![0.0; params.n_points],
+    };
+    let seats = [seat0, seat1];
+    let true_seat_responses: [Curve; 2] = std::array::from_fn(|seat| Curve {
+        freq: freqs.clone(),
+        spl: Array1::from_vec(seats[seat].clone()),
+        ..Default::default()
+    });
+    let planted_seat_effect_db: Vec<f64> =
+        seats[1].iter().zip(&seats[0]).map(|(a, b)| a - b).collect();
+    let measurements: [[Curve; 2]; 2] = std::array::from_fn(|mic| {
+        std::array::from_fn(|seat| {
+            let noise = gaussian_noise_vec(
+                params.n_points,
+                params.noise_db,
+                params.seed + 100 * mic as u64 + 10 * seat as u64,
+            );
+            let spl: Vec<f64> = seats[seat]
+                .iter()
+                .zip(&bias)
+                .zip(&noise)
+                .map(|((response, bias_db), n)| {
+                    response + if mic == 1 { *bias_db } else { 0.0 } + n
+                })
+                .collect();
+            Curve {
+                freq: freqs.clone(),
+                spl: Array1::from_vec(spl),
+                ..Default::default()
+            }
+        })
+    });
+    Ok(MicSwapFixture {
+        params: params.clone(),
+        measurements,
+        true_seat_responses,
+        planted_mic_bias_db: bias,
+        planted_seat_effect_db,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mic_swap_separates_bias_from_position_change() {
+        let bias = mic_swap_fixture(&MicSwapParams::new(MicSwapCause::MicrophoneBias)).unwrap();
+        let position = mic_swap_fixture(&MicSwapParams::new(MicSwapCause::PositionChange)).unwrap();
+        let bias_effects = mic_swap_effects(&bias.measurements);
+        let position_effects = mic_swap_effects(&position.measurements);
+        // The planted bias follows the microphone; the planted position
+        // change follows the seat. Interactions stay at the noise floor.
+        assert!(bias_effects.mic_effect_rms_db > 1.0, "{bias_effects:?}");
+        assert!(bias_effects.seat_effect_rms_db < 0.2, "{bias_effects:?}");
+        assert!(
+            position_effects.seat_effect_rms_db > 0.3,
+            "{position_effects:?}"
+        );
+        assert!(
+            position_effects.mic_effect_rms_db < 0.2,
+            "{position_effects:?}"
+        );
+        assert!(bias_effects.interaction_rms_db < 0.2);
+        assert!(position_effects.interaction_rms_db < 0.2);
+        // Recovered effects track the planted ground truth.
+        for (recovered, planted) in bias_effects
+            .mic_effect_db
+            .iter()
+            .zip(&bias.planted_mic_bias_db)
+        {
+            assert!((recovered - planted).abs() < 0.3, "bias recovery drifted");
+        }
+        for (recovered, planted) in position_effects
+            .seat_effect_db
+            .iter()
+            .zip(&position.planted_seat_effect_db)
+        {
+            assert!(
+                (recovered - planted).abs() < 0.3,
+                "seat-effect recovery drifted"
+            );
+        }
+        // Similar single-seat discrepancy magnitudes: the swap, not the
+        // size of the difference, is what discriminates the causes.
+        let ratio = bias_effects.mic_effect_rms_db / position_effects.seat_effect_rms_db;
+        assert!(
+            (0.25..4.0).contains(&ratio),
+            "effect sizes differ by {ratio:.2}x"
+        );
+    }
 
     fn band_params(seed: u64) -> UncertaintyBandParams {
         UncertaintyBandParams {

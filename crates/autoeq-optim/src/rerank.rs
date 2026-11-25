@@ -919,6 +919,8 @@ mod rerank_tests {
                     treble: None,
                 },
                 worst_band: None,
+                target_samples_sha256: None,
+                weighting: "erb_rate_cell_rms_v1".into(),
             }),
             seats: Vec::new(),
             worst_seat_index: None,

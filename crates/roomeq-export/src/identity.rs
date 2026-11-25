@@ -15,12 +15,14 @@
 
 use super::hash::sha256_hex;
 use super::package::{ConvolutionResource, ExportPackage};
-use roomeq_model::{BassManagementRoutingGraph, ChannelDspChain, DspGraph, PluginConfigWrapper};
+use roomeq_model::{
+    BassManagementRoutingGraph, ChannelDspChain, DspGraph, DspIdentityVersion, PluginConfigWrapper,
+};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Version of the canonical DSP identity document.
-pub const DSP_IDENTITY_VERSION: u32 = 1;
+pub const DSP_IDENTITY_VERSION: u32 = DspIdentityVersion::CURRENT as u32;
 
 /// One convolution resource bound into a DSP identity by content hash.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,12 +35,12 @@ pub struct BoundConvolution {
 
 /// Canonical identity of the delivered DSP described by a graph.
 ///
-/// The hash covers only realized processing. Explanatory metadata
-/// (scores, timestamps, algorithm names, advisories), display curves,
-/// the K4 decision ledger (which references the graph, so hashing it
-/// would be circular), and the output schema version are excluded.
+/// The version determines which plugin parameters form the canonical document.
+/// Both versions bind the rate, ordered processing, routes and convolution content.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DspIdentity {
+    /// Canonical document version used to compute this identity.
+    pub version: DspIdentityVersion,
     /// Sample rate the identity was computed for, in Hz.
     pub sample_rate_hz: f64,
     /// Stable hash over the canonical DSP document (hex SHA-256).
@@ -76,6 +78,27 @@ pub fn canonical_dsp_identity(
     sample_rate_hz: f64,
     resources: &[ConvolutionResource],
 ) -> anyhow::Result<DspIdentity> {
+    canonical_dsp_identity_for_version(
+        graph,
+        sample_rate_hz,
+        resources,
+        DspIdentityVersion::CURRENT,
+    )
+}
+
+/// Compute the DSP identity using the version recorded on a receipt.
+///
+/// For a receipt without a version, use [`DspIdentityVersion::V1`].
+///
+/// # Errors
+///
+/// Returns an error if the rate, graph or convolution bindings are invalid.
+pub fn canonical_dsp_identity_for_version(
+    graph: &DspGraph,
+    sample_rate_hz: f64,
+    resources: &[ConvolutionResource],
+    version: DspIdentityVersion,
+) -> anyhow::Result<DspIdentity> {
     if !sample_rate_hz.is_finite() || sample_rate_hz <= 0.0 {
         anyhow::bail!("DSP identity requires a finite positive sample rate");
     }
@@ -102,9 +125,9 @@ pub fn canonical_dsp_identity(
     }
     let document = serde_json::json!({
         "format": "roomeq_dsp_identity",
-        "version": DSP_IDENTITY_VERSION,
+        "version": version,
         "sample_rate_hz": sample_rate_hz,
-        "global_plugins": canonical_plugins(&graph.global_plugins),
+        "global_plugins": canonical_global_plugins(&graph.global_plugins, version),
         "channels": channels.into_iter().map(|(name, value)| {
             let mut entry = BTreeMap::new();
             entry.insert("channel".to_string(), Value::String(name));
@@ -118,6 +141,7 @@ pub fn canonical_dsp_identity(
     });
     let bytes = serde_json::to_vec(&canonical_json(&document))?;
     Ok(DspIdentity {
+        version,
         sample_rate_hz,
         dsp_identity: sha256_hex(&bytes),
         convolution,
@@ -213,6 +237,44 @@ fn canonical_plugins(plugins: &[PluginConfigWrapper]) -> Vec<Value> {
             Value::Object(entry.into_iter().collect())
         })
         .collect()
+}
+
+fn canonical_global_plugins(
+    plugins: &[PluginConfigWrapper],
+    version: DspIdentityVersion,
+) -> Vec<Value> {
+    let mut entries = canonical_plugins(plugins);
+    if version == DspIdentityVersion::V2 {
+        for entry in &mut entries {
+            if entry["type"] == "matrix"
+                && entry["parameters"]["label"] == "home_cinema_bass_management"
+            {
+                let Some(parameters) = entry["parameters"].as_object_mut() else {
+                    continue;
+                };
+                if let Some(metadata) = parameters
+                    .get_mut("metadata")
+                    .and_then(Value::as_object_mut)
+                {
+                    metadata.remove("advisories");
+                    if let Some(stereo) = metadata
+                        .get_mut("stereo_routing")
+                        .and_then(Value::as_object_mut)
+                    {
+                        stereo.remove("selection_basis");
+                        stereo.remove("candidates");
+                    }
+                    metadata.retain(|key, value| key != "stereo_routing" || !empty_metadata(value));
+                }
+                parameters.retain(|key, value| key != "metadata" || !empty_metadata(value));
+            }
+        }
+    }
+    entries
+}
+
+fn empty_metadata(value: &Value) -> bool {
+    value.is_null() || value.as_object().is_some_and(serde_json::Map::is_empty)
 }
 
 fn canonical_channel(chain: &ChannelDspChain) -> Value {

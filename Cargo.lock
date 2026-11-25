@@ -313,6 +313,8 @@ name = "autoeq-artifacts"
 version = "0.5.2"
 dependencies = [
  "autoeq-core",
+ "serde",
+ "serde_json",
  "sha2",
  "tempfile",
 ]
@@ -2658,7 +2660,7 @@ dependencies = [
 [[package]]
 name = "math-dsp"
 version = "0.5.37"
-source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
+source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
 dependencies = [
  "clap",
  "hound",
@@ -2680,7 +2682,7 @@ dependencies = [
 [[package]]
 name = "math-iir-fir"
 version = "0.5.29"
-source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
+source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
 dependencies = [
  "base64",
  "byteorder",
@@ -2716,7 +2718,7 @@ dependencies = [
 [[package]]
 name = "math-rir"
 version = "0.5.14"
-source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
+source = "git+https://github.com/pierreaubert/math-audio?rev=df9d84095835ace6af4b8a2b79bd65c6a5250cf6#df9d84095835ace6af4b8a2b79bd65c6a5250cf6"
 dependencies = [
  "math-iir-fir",
  "rayon",
@@ -3849,6 +3851,7 @@ dependencies = [
  "autoeq-measurements",
  "autoeq-objective",
  "autoeq-optim",
+ "autoeq-report-native",
  "clap",
  "env_logger",
  "hound",
@@ -3860,6 +3863,7 @@ dependencies = [
  "roomeq-engine",
  "roomeq-export",
  "roomeq-model",
+ "roomeq-quality",
  "roomeq-workflow",
  "schemars",
  "serde",
@@ -4017,6 +4021,7 @@ dependencies = [
  "log",
  "math-dsp",
  "math-iir-fir",
+ "math-optimisation",
  "math-rir",
  "ndarray",
  "num-complex",

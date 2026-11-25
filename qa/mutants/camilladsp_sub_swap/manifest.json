@@ -1,0 +1,21 @@
+{
+  "id": "camilladsp_second_sub_swap",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "camilladsp_contract": {
+    "test": "tests::conformance::tool_contract_camilladsp_pcm_realizes_hierarchical_sub_controls",
+    "expected_failure": "R -> LFE:"
+  },
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::camilladsp_two_sub_outputs_keep_distinct_route_sums"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/lib.rs",
+    "find": "if route.destination_index == dest_idx {",
+    "replace": "if route.destination_index == (if dest_idx == 2 { 3 } else if dest_idx == 3 { 2 } else { dest_idx }) {",
+    "expected_failure": "LFE route sum"
+  }
+}

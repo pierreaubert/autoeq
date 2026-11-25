@@ -215,3 +215,30 @@ fn test_shorten_curve_name_edge_cases() {
     assert_eq!(shorten_curve_name("On Axis DI"), "On Axis DI");
     assert_eq!(shorten_curve_name("Sound Power X"), "Sound Power X");
 }
+
+#[test]
+fn missing_samples_become_gaps_and_broadband_gain_stays_visible() {
+    let mut curves = four_panel_curves();
+    curves.get_mut("On Axis").unwrap().spl[2] = f64::NAN;
+    let series = create_cea2034_series(&curves);
+    let on_axis = &series.iter().find(|(panel, _)| *panel == 0).unwrap().1;
+    assert_eq!(on_axis.y[2], None, "NaN sample must render as a gap");
+    assert!(on_axis.y[1].is_some() && on_axis.y[3].is_some());
+
+    // A broadband +6 dB shift must remain visible: fixed axes and no
+    // per-curve recentering anywhere in series creation.
+    let mut shifted = four_panel_curves();
+    for curve in shifted.values_mut() {
+        curve.spl.mapv_inplace(|v| v + 6.0);
+    }
+    let base = create_cea2034_series(&four_panel_curves());
+    let moved = create_cea2034_series(&shifted);
+    for ((_, a), (_, b)) in base.iter().zip(&moved) {
+        for (y0, y1) in a.y.iter().zip(&b.y) {
+            assert_eq!(y1.unwrap() - y0.unwrap(), 6.0);
+        }
+    }
+    let figures = super::plot::plot_spin_details(Some(&shifted), None);
+    assert_eq!(figures[0].y.min, Some(-10.0));
+    assert_eq!(figures[0].y.max, Some(10.0));
+}

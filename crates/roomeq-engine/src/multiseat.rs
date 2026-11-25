@@ -27,6 +27,7 @@ mod tests;
 mod types;
 
 pub use compute::*;
+pub use interpolate::{DelayRemovedInterpolation, interpolate_curve_to_grid_delay_removed};
 pub use mso_search_budget::{MsoSearchBudget, MsoSearchReport};
 pub use multi_seat_measurements::*;
 pub use optimize::*;

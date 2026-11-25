@@ -5,6 +5,10 @@ legacy artifact staging and report hydration; `roomeq-workflow` owns bundle
 verification and snapshot capture, and `roomeq-engine` owns DSP evaluation.
 The shared WASM renderer remains independent of filesystem access.
 
+The native adapter uses the same report document and field-decision sections
+from `autoeq-report-wasm` as the browser shell. The native adapter verifies
+local file identities before it passes the result to that shared code.
+
 Use `load_saved_bundle(path)` for a saved graph and its sibling assets, or
 `load_legacy_input(bytes, artifact_directory)` for unmanifested JSON. The
 returned `LoadedReportInput` retains exact graph bytes, unknown JSON fields,

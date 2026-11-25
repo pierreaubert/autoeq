@@ -1,24 +1,24 @@
 #[test]
 fn test_export_equalizer_apo() {
     let output = make_test_output();
-    let result = export_equalizer_apo(&output).unwrap();
+    let result = export_equalizer_apo(&output, 48_000.0).unwrap();
 
     assert!(result.contains("Channel: L"));
     assert!(result.contains("Channel: R"));
-    assert!(result.contains("Preamp: -2.500000000 dB"));
+    assert!(result.lines().any(|line| line == "Preamp: -2.5 dB"));
     assert!(result.contains("Delay: 1.500000000 ms"));
     assert!(
         result.contains("Filter  1: ON PK Fc 100.000000000 Hz Gain -5.000000000 dB Q 2.000000000")
     );
     assert!(
         result
-            .contains("Filter  3: ON HSC Fc 8000.000000000 Hz Gain -2.000000000 dB Q 0.700000000")
+            .contains("Filter  3: ON HSC 12 dB Fc 8000.000000000 Hz Gain -2.000000000 dB")
     );
     assert!(
         result.contains("Filter  1: ON PK Fc 200.000000000 Hz Gain -3.000000000 dB Q 1.000000000")
     );
     assert!(
-        result.contains("Filter  2: ON LSC Fc 80.000000000 Hz Gain +4.000000000 dB Q 0.710000000")
+        result.contains("Filter  2: ON LSC 12 dB Fc 80.000000000 Hz Gain +4.000000000 dB")
     );
 }
 
@@ -30,7 +30,7 @@ fn rew_export_is_single_channel_generic_eq_text_and_fails_closed() {
         plugin.plugin_type != "delay"
     });
 
-    let text = export_rew(&output).expect("serial PEQ chain should export to REW");
+    let text = export_rew(&output, 48_000.0).expect("serial PEQ chain should export to REW");
     assert!(text.starts_with("Filter Settings file\n\nEqualiser: Generic\n"));
     assert!(text.contains("Channel: L"));
     assert!(text.contains("Preamp: -2.500000000 dB"));
@@ -38,14 +38,14 @@ fn rew_export_is_single_channel_generic_eq_text_and_fails_closed() {
         text.contains("Filter  1: ON PK Fc 100.000000000 Hz Gain -5.000000000 dB Q 2.000000000")
     );
     assert!(
-        text.contains("Filter  3: ON HS Fc 8000.000000000 Hz Gain -2.000000000 dB Q 0.700000000")
+        text.lines().any(|row| row == "Filter  3: ON HS Fc 8000.000000000 Hz Gain -2.000000000 dB")
     );
 
     let mut multichannel = output.clone();
     let mut right = multichannel.channels["left"].clone();
     right.channel = "right".to_string();
     multichannel.channels.insert("right".to_string(), right);
-    let error = export_rew(&multichannel).unwrap_err().to_string();
+    let error = export_rew(&multichannel, 48_000.0).unwrap_err().to_string();
     assert!(error.contains("exactly one channel"), "unexpected error: {error}");
 
     let mut convolution = output;
@@ -53,7 +53,7 @@ fn rew_export_is_single_channel_generic_eq_text_and_fails_closed() {
         plugin_type: "convolution".to_string(),
         parameters: json!({"ir_file": "left.wav"}),
     });
-    let error = export_rew(&convolution).unwrap_err().to_string();
+    let error = export_rew(&convolution, 48_000.0).unwrap_err().to_string();
     assert!(error.contains("does not support"), "unexpected error: {error}");
 }
 
@@ -131,7 +131,7 @@ fn normalized_biquad_export_supports_every_canonical_filter_type() {
 
     for coefficient_only_type in ["lowshelforf", "highshelforf", "peakmatched"] {
         let output = make_single_filter_output(coefficient_only_type, -3.0);
-        let error = export_rew(&output).unwrap_err().to_string();
+        let error = export_rew(&output, 48_000.0).unwrap_err().to_string();
         assert!(
             error.contains("does not support filter type"),
             "REW unexpectedly accepted {coefficient_only_type}: {error}"
@@ -142,7 +142,7 @@ fn normalized_biquad_export_supports_every_canonical_filter_type() {
 #[test]
 fn tool_contract_equalizer_apo_text_has_channel_scoped_filters() {
     let output = make_test_output();
-    let result = export_equalizer_apo(&output).unwrap();
+    let result = export_equalizer_apo(&output, 48_000.0).unwrap();
 
     let mut current_channel = None;
     let mut left_filters = 0;
@@ -188,23 +188,50 @@ fn equalizer_apo_routed_export_uses_channel_and_copy_for_supported_static_mix() 
     });
     graph.input_channels = vec!["L".to_string(), "R".to_string()];
     graph.output_channels = vec!["LFE".to_string()];
+    graph.matrix = None;
+    for route in &mut graph.routes {
+        route.destination_index = 0;
+        route.pre_chain_channel = Some(route.source_channel.clone());
+        route.delay_ms = if route.source_channel == "L" { 0.0005 } else { 1000.0 / 48_000.0 };
+    }
 
-    let result = export_equalizer_apo(&output).unwrap();
+    let result = crate::render_dsp_graph(&output, ExportFormat::EqualizerApo, 48_000.0).unwrap();
     assert!(result.contains("# Static RoomEQ routing graph (Channel/Copy)"));
     assert!(result.contains("Channel: L"));
     assert!(result.contains("Channel: R"));
     assert!(result.contains("Filter  1: ON LPQ Fc 80 Hz Q 0.7071"));
-    assert!(result.contains("Copy: LFE=0.501187234*L - 0.501187234*R"));
+    assert_eq!(
+        result.lines().find(|line| line.starts_with("Copy: ")),
+        Some("Copy: LFE=0.501187234*L+-0.501187234*R L=0.0 R=0.0")
+    );
     assert!(!result.contains("Copy:\n"));
     assert!(!result.contains(" + -"));
     assert!(result.contains("Channel: LFE"));
+    let delays: Vec<_> = result.lines().filter(|line| line.starts_with("Delay:")).collect();
+    assert_eq!(delays, ["Delay: 0.000500000 ms", "Delay: 0.020833333 ms"], "APO routed delay settings");
+    assert_eq!(result.matches("plays whole samples").count(), 1);
     run_optional_export_validator("ROOMEQ_EQUALIZER_APO_VALIDATE_CMD", "txt", &result);
+    for (channel, stage) in [("L", "pre_route"), ("LFE", "post_route")] {
+        let mut routed = output.clone();
+        let chain = routed.channels.get_mut(channel).unwrap();
+        chain.plugins.push(PluginConfigWrapper {
+            plugin_type: "eq".into(),
+            parameters: json!({
+                "room_eq_stage": stage, "filters": [{
+                    "topology": "warped_biquad", "lambda": 0.5,
+                    "filter_type": "peak", "freq": 80, "q": 2, "db_gain": 4
+                }]
+            }),
+        });
+        let error = render_dsp_graph(&routed, ExportFormat::EqualizerApo, 48_000.0).unwrap_err();
+        assert!(error.to_string().contains("warped_biquad"), "{stage}: {error}");
+    }
 }
 
 #[test]
 fn equalizer_apo_routed_export_explains_unsupported_fan_out() {
     let output = make_routed_bass_output();
-    let err = export_equalizer_apo(&output).unwrap_err();
+    let err = export_equalizer_apo(&output, 48_000.0).unwrap_err();
     assert!(err.to_string().contains("cannot preserve fan-out"));
     assert!(err.to_string().contains("Use CamillaDSP or Apply as Graph"));
 }
@@ -236,15 +263,15 @@ fn equalizer_apo_routed_export_rejects_gain_plugin_inversion() {
         }),
     });
 
-    let error = export_equalizer_apo(&output).unwrap_err();
+    let error = export_equalizer_apo(&output, 48_000.0).unwrap_err();
     assert!(error.to_string().contains("cannot represent gain-plugin inversion"));
 }
 
 #[test]
 fn apo_and_rew_preserve_variable_q_crossovers() {
     let output = make_single_filter_output("highpassvariableq", 0.0);
-    assert!(export_equalizer_apo(&output).unwrap().contains(" ON HPQ "));
-    assert!(export_rew(&output).unwrap().contains(" ON HPQ "));
+    assert!(export_equalizer_apo(&output, 48_000.0).unwrap().contains(" ON HPQ "));
+    assert!(export_rew(&output, 48_000.0).unwrap().contains(" ON HP Q "));
 }
 
 #[test]
@@ -266,7 +293,7 @@ fn equalizer_apo_routed_export_rejects_intermediate_destination_bus() {
     graph.input_channels = vec!["L".to_string(), "R".to_string(), "LFE".to_string()];
     graph.output_channels = vec!["LFE".to_string()];
 
-    let error = export_equalizer_apo(&output).unwrap_err();
+    let error = export_equalizer_apo(&output, 48_000.0).unwrap_err();
 
     assert!(error.to_string().contains("routed destination 'LFE'"));
     assert!(error.to_string().contains("intermediate bus"));
@@ -275,7 +302,7 @@ fn equalizer_apo_routed_export_rejects_intermediate_destination_bus() {
 #[test]
 fn test_export_easyeffects() {
     let output = make_systemwide_test_output();
-    let result = export_easyeffects(&output).unwrap();
+    let result = render_dsp_graph(&output, ExportFormat::EasyEffects, 48_000.0).unwrap();
 
     let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
     let eq = &parsed["output"]["equalizer#0"];
@@ -288,33 +315,54 @@ fn test_export_easyeffects() {
 }
 
 #[test]
-fn easyeffects_rejects_more_than_thirty_bands() {
+fn easyeffects_preserves_the_last_available_band_and_refuses_overflow() {
     let mut output = make_systemwide_test_output();
-    let filters: Vec<_> = (0..31)
-        .map(|i| serde_json::json!({
-            "filter_type": "peak",
-            "freq": 100.0 + f64::from(i) * 100.0,
-            "q": 1.0,
-            "db_gain": 0.0,
-        }))
+    let filters: Vec<_> = (0..33)
+        .map(|i| {
+            serde_json::json!({
+                "filter_type": "peak",
+                "freq": 100.0 + f64::from(i) * 100.0,
+                "q": 1.0,
+                "db_gain": 0.0,
+            })
+        })
         .collect();
-    output.channels.get_mut("left").unwrap().plugins = vec![PluginConfigWrapper {
-        plugin_type: "eq".to_string(),
-        parameters: serde_json::json!({"filters": filters}),
-    }];
-    output.channels.get_mut("right").unwrap().plugins = output.channels["left"].plugins.clone();
-
-    let error = export_easyeffects(&output).expect_err("31 bands must not be truncated");
-    assert!(error.to_string().contains("at most 30 EQ bands"));
+    for count in [32, 33] {
+        for chain in output.channels.values_mut() {
+            chain.plugins = vec![PluginConfigWrapper {
+                plugin_type: "eq".to_string(),
+                parameters: json!({"filters": filters[..count]}),
+            }];
+        }
+        let result = render_dsp_graph(&output, ExportFormat::EasyEffects, 48_000.0);
+        if count == 32 {
+            let preset: serde_json::Value = serde_json::from_str(&result.unwrap()).unwrap();
+            let eq = &preset["output"]["equalizer#0"];
+            assert_eq!(eq["num-bands"], 32);
+            assert_eq!(eq["left"]["band31"]["frequency"], 3200.0);
+        } else {
+            assert!(result.unwrap_err().to_string().contains("32 EQ bands"));
+        }
+    }
 }
 
 #[test]
 fn tool_contract_easyeffects_json_has_mirrored_stereo_preset() {
     let output = make_systemwide_test_output();
-    let result = export_easyeffects(&output).unwrap();
+    let result = render_dsp_graph(&output, ExportFormat::EasyEffects, 48_000.0).unwrap();
     let parsed: serde_json::Value = serde_json::from_str(&result).unwrap();
     let eq = &parsed["output"]["equalizer#0"];
 
+    assert_eq!(
+        parsed["output"]["plugins_order"],
+        json!(["equalizer#0"]),
+        "EasyEffects must activate the exported equalizer"
+    );
+    assert_eq!(parsed["output"]["blocklist"], json!([]));
+    assert_eq!(eq["left"]["band2"]["type"], "Hi-shelf");
+    let shelf_q = eq["left"]["band2"]["q"].as_f64().unwrap();
+    assert!((shelf_q - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+    assert_eq!(eq["bypass"], false);
     assert_eq!(eq["split-channels"], serde_json::json!(false));
     assert_eq!(eq["num-bands"].as_u64().unwrap(), 3);
     assert_eq!(eq["left"], eq["right"]);
@@ -332,6 +380,103 @@ fn tool_contract_easyeffects_json_has_mirrored_stereo_preset() {
 }
 
 #[test]
+fn easyeffects_keeps_named_filters_and_clears_unused_slots_in_either_map_order() {
+    let filters = roomeq_model::Plugin {
+        kind: "eq".into(),
+        parameters: json!({"filters": [
+            {"filter_type":"peak", "freq":120.0, "q":1.0, "db_gain":5.0},
+            {"filter_type":"peak", "freq":900.0, "q":1.2, "db_gain":-3.0}
+        ]}),
+    };
+    let [first, reversed] = [["right", "L"], ["L", "right"]].map(|order| {
+        let mut graph = DspGraph::new("1.3.0");
+        for name in order {
+            graph.add_channel(
+                name,
+                if name == "L" {
+                    vec![filters.clone()]
+                } else {
+                    vec![]
+                },
+            );
+        }
+        render_dsp_graph(&graph, ExportFormat::EasyEffects, 48_000.0).unwrap()
+    });
+    assert_eq!(first, reversed);
+    let preset: serde_json::Value = serde_json::from_str(&first).unwrap();
+    let eq = &preset["output"]["equalizer#0"];
+    assert_eq!(eq["num-bands"], 2);
+    assert_eq!(eq["split-channels"], true);
+    for (key, hz) in [("band0", 120.0), ("band1", 900.0)] {
+        assert_eq!(eq["left"][key]["frequency"], hz);
+        assert_eq!(eq["right"][key]["type"], "Off");
+    }
+    let mut common = DspGraph::new("1.3.0");
+    for name in ["rear", "desk", "center"] {
+        common.add_channel(name, vec![filters.clone()]);
+    }
+    let text = render_dsp_graph(&common, ExportFormat::EasyEffects, 48_000.0).unwrap();
+    let preset: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let eq = &preset["output"]["equalizer#0"];
+    assert_eq!(eq["split-channels"], false);
+    assert_eq!(eq["left"], eq["right"]);
+}
+
+#[test]
+fn easyeffects_gain_only_uses_one_disabled_band() {
+    let mut graph = make_systemwide_test_output();
+    for chain in graph.channels.values_mut() {
+        chain.plugins.retain(|p| p.plugin_type == "gain");
+    }
+    let preset: serde_json::Value = serde_json::from_str(
+        &render_dsp_graph(&graph, ExportFormat::EasyEffects, 48_000.0).unwrap(),
+    )
+    .unwrap();
+    let eq = &preset["output"]["equalizer#0"];
+    assert_eq!(eq["input-gain"], -2.5);
+    assert_eq!(eq["num-bands"], 1);
+    assert_eq!(eq["left"]["band0"]["type"], "Off");
+    assert_eq!(eq["left"], eq["right"]);
+}
+
+#[test]
+fn easyeffects_refuses_graphs_the_receiver_would_change() {
+    for (field, value, reason) in [
+        ("freq", json!(9.0), "frequency"),
+        ("freq", json!(23_900.0), "frequency"),
+        ("q", json!(0.05), "Q"),
+        ("q", json!(101.0), "Q"),
+        ("db_gain", json!(37.0), "gain"),
+        ("topology", json!("warped_biquad"), "topology"),
+    ] {
+        let mut graph = make_systemwide_test_output();
+        for chain in graph.channels.values_mut() {
+            let mut filter = json!({"filter_type":"peak", "freq":180.0, "q":0.7, "db_gain":4.0});
+            filter[field] = value.clone();
+            chain.plugins = vec![PluginConfigWrapper {
+                plugin_type: "eq".into(),
+                parameters: json!({"filters":[filter]}),
+            }];
+        }
+        let error = render_dsp_graph(&graph, ExportFormat::EasyEffects, 48_000.0).unwrap_err();
+        assert!(error.to_string().contains(reason), "{field}: {error}");
+    }
+    let mut graph = make_systemwide_test_output();
+    for chain in graph.channels.values_mut() {
+        chain.plugins = vec![PluginConfigWrapper {
+            plugin_type: "gain".into(),
+            parameters: json!({"gain_db":-38.0}),
+        }];
+    }
+    assert!(
+        render_dsp_graph(&graph, ExportFormat::EasyEffects, 48_000.0)
+            .unwrap_err()
+            .to_string()
+            .contains("input gain")
+    );
+}
+
+#[test]
 fn easyeffects_preserves_positive_input_gain() {
     let mut output = make_systemwide_test_output();
     for chain in output.channels.values_mut() {
@@ -343,26 +488,115 @@ fn easyeffects_preserves_positive_input_gain() {
         gain.parameters["gain_db"] = serde_json::json!(3.0);
     }
 
-    let preset: serde_json::Value =
-        serde_json::from_str(&export_easyeffects(&output).unwrap()).unwrap();
+    let preset: serde_json::Value = serde_json::from_str(
+        &render_dsp_graph(&output, ExportFormat::EasyEffects, 48_000.0).unwrap(),
+    )
+    .unwrap();
     assert_eq!(preset["output"]["equalizer#0"]["input-gain"], 3.0);
 }
 
 #[test]
-fn test_export_wavelet() {
-    let output = make_systemwide_test_output();
-    let result = export_wavelet(&output, 48000.0).unwrap();
-
-    assert!(result.contains("GraphicEQ:"));
-    // Should have 9 frequency/gain pairs
-    let line = result
+fn wavelet_uses_published_grid_and_precomputed_peak_gains() {
+    let graph: DspGraph = serde_json::from_str(include_str!(
+        "../../../tests/harness_fixtures/wavelet_reference_graph.json"
+    ))
+    .unwrap();
+    let reference = include_str!("../../../tests/harness_fixtures/wavelet_reference.csv")
         .lines()
-        .find(|l| l.starts_with("GraphicEQ:"))
-        .unwrap();
-    let parts: Vec<&str> = line.trim_start_matches("GraphicEQ:").split(';').collect();
-    assert_eq!(parts.len(), WAVELET_BANDS.len());
-    assert_eq!(parts.first().unwrap().split_whitespace().next(), Some("20"));
-    assert_eq!(parts.last().unwrap().split_whitespace().next(), Some("20000"));
+        .filter(|line| line.starts_with(|c: char| c.is_ascii_digit()))
+        .collect::<Vec<_>>();
+    assert_eq!(reference.len(), 127);
+    for (index, rate) in [44_100.0, 48_000.0, 96_000.0].into_iter().enumerate() {
+        let text = render_dsp_graph(&graph, ExportFormat::Wavelet, rate).unwrap();
+        let row = text
+            .trim_end()
+            .strip_prefix("GraphicEQ: ")
+            .expect("the Wavelet importer expects a single GraphicEQ row");
+        let pairs: Vec<_> = row.split("; ").collect();
+        assert_eq!(
+            pairs.len(),
+            reference.len(),
+            "Wavelet requires the complete published grid"
+        );
+        for (pair, expected) in pairs.iter().zip(&reference) {
+            let (hz, db) = pair.split_once(' ').unwrap();
+            let columns: Vec<_> = expected.split(',').collect();
+            assert_eq!(
+                hz, columns[0],
+                "Wavelet requires the published frequency at each position"
+            );
+            let observed: f64 = db.parse().unwrap();
+            let oracle: f64 = columns[index + 1].parse().unwrap();
+            assert!(
+                (observed - oracle).abs() <= 0.050_001,
+                "{hz} Hz at {rate} Hz: serialized {observed} dB, reference {oracle} dB"
+            );
+        }
+    }
+}
+
+#[test]
+fn wavelet_refuses_unrepresentable_stages_and_invalid_playback_rates() {
+    let mut graph = make_single_filter_output("peak", 3.0);
+    let check = |graph: &DspGraph, rate, reason: &str| {
+        let error = render_dsp_graph(graph, ExportFormat::Wavelet, rate)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(reason), "{error}");
+        let capability =
+            crate::query_export_capability_at_sample_rate(graph, ExportFormat::Wavelet, rate);
+        assert!(
+            !capability.supported && !capability.ready_to_export,
+            "{capability:?}"
+        );
+    };
+    for rate in [32_000.0, 39_742.0, f64::INFINITY, f64::NAN] {
+        check(&graph, rate, "sample rate");
+    }
+    let parameters = &mut graph.channels.get_mut("left").unwrap().plugins[0].parameters;
+    parameters["filters"][0]["freq"] = json!(24000);
+    check(&graph, 48_000.0, "Nyquist");
+    let phase = make_single_filter_output("allpass", 0.0);
+    check(&phase, 48_000.0, "all-pass");
+    let mut warped = make_single_filter_output("peak", 3.0);
+    let parameters = &mut warped.channels.get_mut("left").unwrap().plugins[0].parameters;
+    parameters["filters"][0]["topology"] = json!("kautz_filter");
+    check(&warped, 48_000.0, "topology");
+    let mut gain_only = make_single_filter_output("peak", 0.0);
+    gain_only.channels.get_mut("left").unwrap().plugins = vec![PluginConfigWrapper {
+        plugin_type: "gain".into(),
+        parameters: json!({"gain_db": -6}),
+    }];
+    check(&gain_only, 48_000.0, "gain-only");
+    gain_only.channels.get_mut("left").unwrap().plugins.clear();
+    let flat = render_dsp_graph(&gain_only, ExportFormat::Wavelet, 48_000.0).unwrap();
+    for pair in flat.trim().strip_prefix("GraphicEQ: ").unwrap().split("; ") {
+        let (_, db) = pair.split_once(' ').unwrap();
+        assert_eq!(db.parse::<f64>().unwrap(), 0.0);
+    }
+}
+
+#[test]
+fn external_exports_refuse_unrepresented_filter_topologies() {
+    let mut graph = make_single_filter_output("peak", 0.0);
+    for encoded in [
+        json!({"topology": "warped_biquad", "lambda": 0.5,
+               "filter_type": "peak", "freq": 80, "q": 2, "db_gain": 4}),
+        json!({"topology": "kautz_filter", "kautz_sections": [{"pole_freq": 80, "q": 2, "gain": 0.3}],
+               "filter_type": "peak", "freq": 80, "q": 2, "db_gain": 0}),
+    ] {
+        let parameters = &mut graph.channels.get_mut("left").unwrap().plugins[0].parameters;
+        parameters["filters"][0] = encoded;
+        for capability in crate::query_export_capabilities_at_sample_rate(&graph, 48_000.0) {
+            assert!(
+                !capability.supported,
+                "export must refuse a filter topology it cannot realize: {:?}",
+                capability.format,
+            );
+            let error = render_dsp_graph(&graph, capability.format, 48_000.0).unwrap_err();
+            assert!(error.to_string().contains("topology"), "{error}");
+        }
+    }
 }
 
 #[test]
@@ -545,20 +779,81 @@ fn test_pipewire_rejects_unknown_filter_type() {
 }
 
 #[test]
-fn test_pipewire_highpassvariableq_omits_gain_control() {
-    let output = make_single_filter_output("highpassvariableq", -6.0);
+fn pipewire_pass_filters_preserve_q_at_the_declared_rate() {
+    for (kind, q) in [
+        ("lowpass", 0.42),
+        ("highpass", 1.4),
+        ("highpassvariableq", 1.2),
+    ] {
+        let mut graph = make_single_filter_output(kind, 0.0);
+        let chain = graph.channels.values_mut().next().unwrap();
+        chain.plugins[0].parameters["filters"][0]["q"] = json!(q);
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            let conf = export_pipewire(&graph, rate).unwrap();
+            let pass = conf
+                .lines()
+                .find(|line| {
+                    line.contains("label = bq_lowpass") || line.contains("label = bq_highpass")
+                })
+                .unwrap();
+            let shape = conf
+                .lines()
+                .find(|line| line.contains("label = bq_peaking"))
+                .unwrap();
+            assert!(conf.contains("output = \"ch0_left_plugin_0_eq_0:Out\"  input = \"ch0_left_plugin_0_eq_0_shape:In\""));
+            let control = control_value(pass, "\"Q\"");
+            let legacy_q = (2.0 * (1.0 - (1.0 - 10.0_f64.powf(-control / 10.0)).sqrt()))
+                .sqrt()
+                .recip();
+            let filter_type = parse_biquad_filter_type(kind).unwrap();
+            let canonical = math_audio_iir_fir::Biquad::new(filter_type, 80.0, rate, q, 0.0);
+            let peak = math_audio_iir_fir::Biquad::new(
+                math_audio_iir_fir::BiquadFilterType::Peak,
+                control_value(shape, "\"Freq\""),
+                rate,
+                control_value(shape, "\"Q\""),
+                control_value(shape, "\"Gain\""),
+            );
+            for effective_q in [legacy_q, control] {
+                let section = math_audio_iir_fir::Biquad::new(
+                    filter_type,
+                    control_value(pass, "\"Freq\""),
+                    rate,
+                    effective_q,
+                    0.0,
+                );
+                for hz in [40.0, 80.0, 160.0] {
+                    let actual_db = section.log_result(hz) + peak.log_result(hz);
+                    assert!(
+                        (actual_db - canonical.log_result(hz)).abs() < 1e-7,
+                        "PipeWire pass response differs from native at {hz} Hz for {kind} Q {q}"
+                    );
+                }
+            }
+        }
+    }
+}
 
-    let conf = export_pipewire(&output, 48_000.0).unwrap();
-
-    assert!(conf.contains("label = bq_highpass"));
-    assert!(
-        conf.contains("control = { \"Freq\" = 80.000000000  \"Q\" = 0.707000000 }"),
-        "highpassvariableq should emit only Freq/Q controls:\n{conf}"
-    );
-    assert!(
-        !conf.contains("\"Gain\" = -6.00"),
-        "PipeWire highpassvariableq must not emit unsupported Gain control:\n{conf}"
-    );
+#[test]
+fn pipewire_shelves_preserve_the_fixed_slope_at_both_gain_signs() {
+    let fixed_q = std::f64::consts::FRAC_1_SQRT_2;
+    for kind in ["lowshelf", "highshelf"] {
+        for (gain, stored_q) in [(8.0, 0.35), (-9.0, 1.7)] {
+            let mut graph = make_single_filter_output(kind, gain);
+            graph.channels.values_mut().next().unwrap().plugins[0].parameters["filters"][0]["q"] =
+                json!(stored_q);
+            let conf = export_pipewire(&graph, 48_000.0).unwrap();
+            let shelf = conf
+                .lines()
+                .find(|line| line.contains(&format!("label = bq_{kind}")))
+                .unwrap();
+            assert!(
+                (control_value(shelf, "\"Q\"") - fixed_q).abs() < 5e-10,
+                "PipeWire fixed shelf slope differs from native"
+            );
+            assert_eq!(control_value(shelf, "\"Gain\""), gain);
+        }
+    }
 }
 
 #[test]
@@ -635,7 +930,10 @@ fn pipewire_and_camilladsp_exports_preserve_the_same_serial_semantics() {
     // multiplier with CamillaDSP's dB value through the defining conversion.
     let expected_linear = 10.0_f64.powf(-2.5 / 20.0);
     assert!(pipewire.contains(&format!("\"Gain 1\" = {expected_linear:.12}")));
-    assert!(camilla.contains("gain: -2.50"));
+    assert_eq!(
+        super::camilladsp_section_gains(&camilla, "  left_gain:"),
+        [-2.5]
+    );
 
     assert!(pipewire.contains("\"Delay (s)\" = 0.001500000"));
     assert!(camilla.contains("delay: 72\n      unit: samples"));
@@ -828,7 +1126,7 @@ fn tool_contract_pipewire_accepts_every_native_biquad_and_convolver() {
 }
 
 fn canonical_serial_db(chain: &ChannelDspChain, frequency: f64, sample_rate: f64) -> f64 {
-    extract_gain_db(&chain.plugins)
+    extract_gain_db(&chain.plugins).unwrap()
         + extract_eq_filters(&chain.plugins)
             .unwrap()
             .iter()
@@ -848,8 +1146,10 @@ fn canonical_serial_db(chain: &ChannelDspChain, frequency: f64, sample_rate: f64
 #[test]
 fn easyeffects_export_reconstructs_the_canonical_response() {
     let output = make_systemwide_test_output();
-    let preset: serde_json::Value =
-        serde_json::from_str(&export_easyeffects(&output).unwrap()).unwrap();
+    let preset: serde_json::Value = serde_json::from_str(
+        &render_dsp_graph(&output, ExportFormat::EasyEffects, 48_000.0).unwrap(),
+    )
+    .unwrap();
     let eq = &preset["output"]["equalizer#0"];
     let gain = eq["input-gain"].as_f64().unwrap();
     let bands = eq["left"].as_object().unwrap();
@@ -859,8 +1159,8 @@ fn easyeffects_export_reconstructs_the_canonical_response() {
         for band in bands.values() {
             let filter_type = match band["type"].as_str().unwrap() {
                 "Bell" => "peak",
-                "Lo Shelf" => "lowshelf",
-                "Hi Shelf" => "highshelf",
+                "Lo-shelf" => "lowshelf",
+                "Hi-shelf" => "highshelf",
                 "Lo-pass" => "lowpass",
                 "Hi-pass" => "highpass",
                 "Notch" => "notch",
@@ -938,7 +1238,7 @@ fn wavelet_export_matches_canonical_values_at_its_band_centres() {
 #[test]
 fn equalizer_apo_export_reconstructs_the_canonical_response() {
     let output = make_test_output();
-    let text = export_equalizer_apo(&output).unwrap();
+    let text = export_equalizer_apo(&output, 48_000.0).unwrap();
     let mut in_left = false;
     let mut gain = 0.0;
     let mut filters = Vec::new();
@@ -961,16 +1261,23 @@ fn equalizer_apo_export_reconstructs_the_canonical_response() {
                 "PK" => "peak",
                 "LSC" => "lowshelf",
                 "HSC" => "highshelf",
-                "LP" => "lowpass",
-                "HP" => "highpass",
+                "LPQ" => "lowpass",
+                "HPQ" => "highpass",
                 "NO" => "notch",
                 "BP" => "bandpass",
                 "AP" => "allpass",
                 other => panic!("unexpected APO filter type {other}"),
             };
-            let frequency: f64 = fields[5].parse().unwrap();
-            let q_index = fields.iter().position(|field| *field == "Q").unwrap();
-            let q: f64 = fields[q_index + 1].parse().unwrap();
+            let fc = fields.iter().position(|field| *field == "Fc").unwrap();
+            let frequency: f64 = fields[fc + 1].parse().unwrap();
+            let q = if matches!(fields[3], "LSC" | "HSC") {
+                assert_eq!(&fields[4..fc], &["12", "dB"]);
+                assert!(!fields.contains(&"Q"));
+                std::f64::consts::FRAC_1_SQRT_2
+            } else {
+                let index = fields.iter().position(|field| *field == "Q").unwrap();
+                fields[index + 1].parse().unwrap()
+            };
             let filter_gain = fields
                 .iter()
                 .position(|field| *field == "Gain")
@@ -1011,9 +1318,9 @@ fn pipewire_renders_routed_bass_management_graph() {
     // Pre-route gain, route crossovers and delay are rendered nodes.
     assert!(conf.contains("pre_L_plugin_0_gain"), "{conf}");
     assert!(conf.contains("route_0_L_to_L_xo_0"), "{conf}");
-    assert!(conf.contains("label = bq_highpass"), "{conf}");
+    assert!(conf.contains("name = \"route_0_L_to_L_xo_0\"  label = bq_highpass"), "{conf}");
     assert!(conf.contains("route_1_L_to_LFE_xo_0"), "{conf}");
-    assert!(conf.contains("label = bq_lowpass"), "{conf}");
+    assert!(conf.contains("name = \"route_1_L_to_LFE_xo_0\"  label = bq_lowpass"), "{conf}");
     assert!(conf.contains("route_1_L_to_LFE_delay"), "{conf}");
     // LFE sums both redirected routes through one mixer, with the
     // route gain (-6 dB) applied per input.

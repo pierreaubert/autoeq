@@ -50,10 +50,11 @@ pub use stimulus::{
 };
 pub use timing::{
     CalibrationStatus, CalibrationUnknownSample, CaptureKind, ClockDriftFixture, ClockDriftParams,
-    CoverageGapFixture, CoverageGapParams, MagnitudeOnlySample, SHARED_REFERENCE_ID,
-    TIMING_SAMPLE_RATE_HZ, UncertaintyBandFixture, UncertaintyBandParams,
-    calibration_unknown_sample, clock_drift_fixture, coverage_gap_fixture,
-    spatial_magnitude_only_sample, uncertainty_band_fixture,
+    CoverageGapFixture, CoverageGapParams, MagnitudeOnlySample, MicSwapCause, MicSwapEffects,
+    MicSwapFixture, MicSwapParams, SHARED_REFERENCE_ID, TIMING_SAMPLE_RATE_HZ,
+    UncertaintyBandFixture, UncertaintyBandParams, calibration_unknown_sample, clock_drift_fixture,
+    coverage_gap_fixture, mic_swap_effects, mic_swap_fixture, spatial_magnitude_only_sample,
+    uncertainty_band_fixture,
 };
 pub use types::{
     CardioidSyntheticScenario, DbaSyntheticScenario, ModalRoomScenario, MultiSubSyntheticScenario,

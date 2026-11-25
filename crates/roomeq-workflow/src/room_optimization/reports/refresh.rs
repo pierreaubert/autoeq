@@ -270,19 +270,7 @@ pub(in super::super) fn refresh_final_reports(
         }
     }
 
-    let count = result.channel_results.len().max(1) as f64;
-    let avg_pre = result
-        .channel_results
-        .values()
-        .map(|ch| ch.pre_score)
-        .sum::<f64>()
-        / count;
-    let avg_post = result
-        .channel_results
-        .values()
-        .map(|ch| ch.post_score)
-        .sum::<f64>()
-        / count;
+    let (avg_pre, avg_post) = super::super::mean_channel_scores(&result.channel_results);
     result.combined_pre_score = avg_pre;
     result.combined_post_score = avg_post;
     result.metadata.pre_score = avg_pre;

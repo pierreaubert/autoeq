@@ -27,6 +27,34 @@ pub fn compute_epa_spectral_flatness(
     receipt: &FrozenGridResidualEvidence,
     config: &EpaConfig,
 ) -> Result<StageCheck, String> {
+    compute_epa_spectral_flatness_with_correction_band(
+        pre,
+        post,
+        target,
+        receipt,
+        config,
+        receipt.evaluated_band_hz,
+    )
+}
+
+/// Explain a frozen EPA refusal inside and outside the configured correction band.
+///
+/// The full-spectrum check uses the same calculation as [`compute_epa_spectral_flatness`].
+/// On a refusal involving ERB weighting, the diagnostic also partitions the
+/// frozen samples by frequency. Both parts retain the original quadrature
+/// weights, reference gains, and full-spectrum centering. A partition with
+/// no samples yields no breakdown.
+///
+/// # Errors
+/// Returns the same reference, coverage, and configuration errors as the full-spectrum check.
+pub fn compute_epa_spectral_flatness_with_correction_band(
+    pre: &Curve,
+    post: &Curve,
+    target: Option<&Curve>,
+    receipt: &FrozenGridResidualEvidence,
+    config: &EpaConfig,
+    correction_band_hz: [f64; 2],
+) -> Result<StageCheck, String> {
     let config = crate::config_adapter::to_optimizer_epa(config);
     let mixes = [config.flatness_erb_weight, config.flatness_band_weight];
     let bands = &config.flatness_band_weights;
@@ -75,46 +103,182 @@ pub fn compute_epa_spectral_flatness(
     // broadband offset before scoring. Broadband level loss remains
     // gated by useful-output and seat-benefit evidence, which use the
     // uncentered residuals.
-    let evaluate =
-        |error: Vec<f64>| kernel.evaluate_centered(&Array1::from(error), mixes[0], mixes[1]);
-    let before = evaluate(samples.pre_error_db);
-    let after = evaluate(samples.post_error_db);
+    let pre_error = Array1::from(samples.pre_error_db);
+    let post_error = Array1::from(samples.post_error_db);
+    let before = kernel.evaluate_centered(&pre_error, mixes[0], mixes[1]);
+    let after = kernel.evaluate_centered(&post_error, mixes[0], mixes[1]);
     if !before.is_finite() || !after.is_finite() {
         return Err("nonfinite EPA spectral-flatness loss".into());
     }
     let delta = after - before;
+    let mut diagnostic = serde_json::json!({
+        "method": "configured_frozen_epa_spectral_flatness_v1",
+        "scope": "target_spectral_error_not_measured_listener_preference",
+        "comparison": "at_most", "unit": "dB",
+        "signed_violation_margin": delta - ROUNDING_TOLERANCE_DB,
+        "pre_loss_db": before, "post_loss_db": after,
+        "frequency_grid_sha256": receipt.frequency_grid_sha256,
+        "baseline_samples_sha256": receipt.baseline_samples_sha256,
+        "target_samples_sha256": receipt.target_samples_sha256,
+        "sample_count": receipt.sample_count,
+        "evaluated_band_hz": receipt.evaluated_band_hz,
+        "normalized_to_pre": receipt.normalized_to_pre,
+        "level_offset_db": receipt.level_offset_db,
+        "post_reference_gain_db": receipt.post_reference_gain_db,
+        "erb_weight": mixes[0], "band_weight": mixes[1],
+        "band_weights": bands,
+    });
+    if delta > ROUNDING_TOLERANCE_DB
+        && mixes[0] > 0.0
+        && correction_band_hz != receipt.evaluated_band_hz
+        && let Some(breakdown) =
+            erb_band_breakdown(&frequencies, &pre_error, &post_error, correction_band_hz)
+    {
+        diagnostic["erb_error_by_correction_band"] = breakdown;
+    }
     Ok(StageCheck {
         id: "epa_spectral_flatness".into(),
         kind: StageCheckKind::Quality,
         passed: delta <= ROUNDING_TOLERANCE_DB,
         observed: Some(delta),
         limit: Some(ROUNDING_TOLERANCE_DB),
-        diagnostic: Some(
-            serde_json::json!({
-                "method": "configured_frozen_epa_spectral_flatness_v1",
-                "scope": "target_spectral_error_not_measured_listener_preference",
-                "comparison": "at_most", "unit": "dB",
-                "signed_violation_margin": delta - ROUNDING_TOLERANCE_DB,
-                "pre_loss_db": before, "post_loss_db": after,
-                "frequency_grid_sha256": receipt.frequency_grid_sha256,
-                "baseline_samples_sha256": receipt.baseline_samples_sha256,
-                "target_samples_sha256": receipt.target_samples_sha256,
-                "sample_count": receipt.sample_count,
-                "evaluated_band_hz": receipt.evaluated_band_hz,
-                "normalized_to_pre": receipt.normalized_to_pre,
-                "level_offset_db": receipt.level_offset_db,
-                "post_reference_gain_db": receipt.post_reference_gain_db,
-                "erb_weight": mixes[0], "band_weight": mixes[1],
-                "band_weights": bands,
-            })
-            .to_string(),
-        ),
+        diagnostic: Some(diagnostic.to_string()),
     })
+}
+
+fn erb_band_breakdown(
+    frequencies: &Array1<f64>,
+    pre: &Array1<f64>,
+    post: &Array1<f64>,
+    [low, high]: [f64; 2],
+) -> Option<serde_json::Value> {
+    if !(low > 0.0 && low.is_finite() && high.is_finite() && high >= low) {
+        return None;
+    }
+    let (inside, outside): (Vec<_>, Vec<_>) =
+        (0..frequencies.len()).partition(|&i| (low..=high).contains(&frequencies[i]));
+    if inside.is_empty() || outside.is_empty() {
+        return None;
+    }
+    let weights = autoeq_core::try_erb_rate_cell_widths(frequencies)?;
+    let total: f64 = weights.iter().sum();
+    let full_mean =
+        |error: &Array1<f64>| error.iter().zip(&weights).map(|(e, w)| e * w).sum::<f64>() / total;
+    let pre_mean = full_mean(pre);
+    let post_mean = full_mean(post);
+    let partition = |indices: &[usize]| {
+        let weight: f64 = indices.iter().map(|&i| weights[i]).sum();
+        let rms = |error: &Array1<f64>, offset: f64| {
+            let sum: f64 = indices
+                .iter()
+                .map(|&i| weights[i] * (error[i] - offset).powi(2))
+                .sum();
+            (sum / weight).sqrt()
+        };
+        serde_json::json!({
+            "sample_count": indices.len(),
+            "weight_fraction": weight / total,
+            "pre_frozen_reference_rms_db": rms(pre, 0.0),
+            "post_frozen_reference_rms_db": rms(post, 0.0),
+            "pre_shape_rms_db": rms(pre, pre_mean),
+            "post_shape_rms_db": rms(post, post_mean),
+        })
+    };
+    Some(serde_json::json!({
+        "correction_band_hz": [low, high],
+        "full_grid_pre_erb_mean_db": pre_mean,
+        "full_grid_post_erb_mean_db": post_mean,
+        "inside": partition(&inside),
+        "outside": partition(&outside),
+    }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refused_step_preserves_full_grid_weights_and_references_in_both_bands() {
+        let baseline = Curve {
+            freq: vec![20.0, 100.0, 1000.0, 20_000.0].into(),
+            spl: Array1::from_elem(4, 80.0),
+            ..Default::default()
+        };
+        let delivered = Curve {
+            spl: vec![80.0, 80.0, 86.0, 86.0].into(),
+            ..baseline.clone()
+        };
+        let quality = roomeq_quality::evaluate_acoustic_quality(
+            std::slice::from_ref(&baseline),
+            std::slice::from_ref(&baseline),
+            &[],
+            &[],
+            Some(&baseline),
+            roomeq_quality::QualityEvaluationConfig {
+                min_freq_hz: 20.0,
+                max_freq_hz: 20_000.0,
+                normalize_level: false,
+                schroeder_hz: None,
+            },
+            Default::default(),
+        )
+        .unwrap();
+        let receipt = &quality.training.frozen_grid_residual[0];
+        let config = EpaConfig::default();
+        let assess = |post: &Curve, band, config: &EpaConfig| {
+            compute_epa_spectral_flatness_with_correction_band(
+                &baseline,
+                post,
+                Some(&baseline),
+                receipt,
+                config,
+                band,
+            )
+            .unwrap()
+        };
+        let check = assess(&delivered, [20.0, 100.0], &config);
+        let read_diagnostic = |check: &StageCheck| {
+            serde_json::from_str::<serde_json::Value>(check.diagnostic.as_ref().unwrap()).unwrap()
+        };
+        let diagnostic = read_diagnostic(&check);
+        let breakdown = &diagnostic["erb_error_by_correction_band"];
+        let inside = &breakdown["inside"];
+        let outside = &breakdown["outside"];
+        let w_in = inside["weight_fraction"].as_f64().unwrap();
+        let w_out = outside["weight_fraction"].as_f64().unwrap();
+        assert!(!check.passed);
+        assert_eq!(inside["sample_count"], 2);
+        assert_eq!(outside["sample_count"], 2);
+        assert!((w_in + w_out - 1.0).abs() < 1e-12);
+        assert_eq!(inside["post_frozen_reference_rms_db"], 0.0);
+        assert!((outside["post_frozen_reference_rms_db"].as_f64().unwrap() - 6.0).abs() < 1e-12);
+        assert!((inside["post_shape_rms_db"].as_f64().unwrap() - 6.0 * w_out).abs() < 1e-12);
+        assert!((outside["post_shape_rms_db"].as_f64().unwrap() - 6.0 * w_in).abs() < 1e-12);
+        assert!((check.observed.unwrap() - 6.0 * (w_in * w_out).sqrt()).abs() < 1e-12);
+
+        let full =
+            compute_epa_spectral_flatness(&baseline, &delivered, Some(&baseline), receipt, &config)
+                .unwrap();
+        assert_eq!(check.observed, full.observed);
+        assert_eq!(check.limit, full.limit);
+        let band_only = EpaConfig {
+            flatness_erb_weight: 0.0,
+            flatness_band_weight: 1.0,
+            ..config.clone()
+        };
+        for other in [
+            full,
+            assess(&baseline, [20.0, 100.0], &config),
+            assess(&delivered, [150.0, 300.0], &config),
+            assess(&delivered, [20.0, 100.0], &band_only),
+        ] {
+            assert!(
+                read_diagnostic(&other)
+                    .get("erb_error_by_correction_band")
+                    .is_none()
+            );
+        }
+    }
 
     #[test]
     fn epa_spectral_flatness_protects_target_error_and_ignores_transfer_descriptors() {

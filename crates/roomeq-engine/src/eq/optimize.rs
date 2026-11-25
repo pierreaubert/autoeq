@@ -19,6 +19,7 @@ use super::run_control::{
     ControlledEqError, ControlledEqOptimizationResult, EqBudgetRefusal, EqRunControl,
     EqSpacingRefusal, no_search_remaining, run_optimizer, validation_objective,
 };
+use super::search_checkpoint::{BindingConstraint, SearchCheckpoint, candidate_fingerprint};
 use crate::Curve;
 use crate::PeqModel;
 use autoeq_optim::loss::LossType;
@@ -745,6 +746,10 @@ pub struct EqOptimizationResult {
     /// `None` unless the veto post-pass ran. `into_legacy` drops it along
     /// with the other structured evidence.
     pub veto_adjudication: Option<super::audibility_veto::VetoAdjudicationSummary>,
+    /// Per-search-unit observation checkpoints from the adaptive search,
+    /// for would-stop counterfactual replay. Empty on non-adaptive paths.
+    /// Observation only: recording them never changes live stopping.
+    pub search_checkpoints: Vec<SearchCheckpoint>,
 }
 
 impl EqOptimizationResult {
@@ -868,6 +873,7 @@ mod shared_eq_acceptance_tests {
             optimizer_evidence: Vec::new(),
             audibility_veto: Vec::new(),
             veto_adjudication: None,
+            search_checkpoints: Vec::new(),
         };
         let config = OptimizerConfig {
             min_freq: 30.0,
@@ -1159,6 +1165,7 @@ fn optimize_channel_eq_adaptive(
         optimizer_evidence: selection.optimizer_evidence,
         audibility_veto,
         veto_adjudication,
+        search_checkpoints: selection.search_checkpoints,
     })
 }
 
@@ -1166,24 +1173,9 @@ struct AdaptiveSelection {
     filters: Vec<Biquad>,
     loss: f64,
     optimizer_evidence: Vec<autoeq_optim::optim::OptimizerRunEvidence>,
-    /// Shadow per-pass record for later physical-metric stopping;
-    /// logged today, not yet consumed by selection.
-    #[allow(dead_code)]
-    pass_checkpoints: Vec<AdaptivePassCheckpoint>,
-}
-
-/// Shadow record of one adaptive pass for later physical-metric
-/// stopping comparisons. Log/report only: the stall decision still
-/// uses the existing scalar threshold unchanged.
-#[derive(Debug, Clone, PartialEq)]
-struct AdaptivePassCheckpoint {
-    filter_count: usize,
-    loss: f64,
-    improvement: f64,
-    effective_threshold: f64,
-    noise_floor: Option<f64>,
-    search_evaluations_delta: usize,
-    parameters: Vec<f64>,
+    /// Per-pass observation record for would-stop replay. Recorded only:
+    /// the stall decision still uses the existing scalar threshold.
+    search_checkpoints: Vec<SearchCheckpoint>,
 }
 
 /// Return the largest requested filter count that can fit the spacing constraint.
@@ -1731,8 +1723,9 @@ fn adaptive_filter_search(
     let total_adaptive_budget =
         adaptive_total_budget(config.max_iter, max_filters, feasible_max_filters);
     let mut spent_evaluations = 0usize;
-    let mut pass_checkpoints: Vec<AdaptivePassCheckpoint> = Vec::new();
-    let mut searches_before_pass = control.map_or(0, |c| c.control.snapshot().evaluations_started);
+    let mut search_checkpoints: Vec<SearchCheckpoint> = Vec::new();
+    let mut distinct_candidates: std::collections::HashSet<String> = Default::default();
+    let search_started = std::time::Instant::now();
 
     let mut best_filters: Vec<Biquad> = vec![];
     let mut best_loss = f64::INFINITY;
@@ -1936,19 +1929,55 @@ fn adaptive_filter_search(
             }
         }
         {
-            let searches_now = control.map_or(searches_before_pass, |c| {
-                c.control.snapshot().evaluations_started
-            });
-            pass_checkpoints.push(AdaptivePassCheckpoint {
-                filter_count: k,
+            // Observation checkpoint for this completed search unit. The
+            // retained best after this unit is the pass candidate when it
+            // clears the stall threshold (or is the first pass), otherwise
+            // the previous best that selection keeps.
+            let retains_pass_candidate = k == 1 || improvement >= threshold;
+            let (retained_loss, retained_parameters) = if retains_pass_candidate {
+                (loss, &parameters)
+            } else {
+                (best_loss, &best_parameters)
+            };
+            distinct_candidates.insert(candidate_fingerprint(&parameters));
+            let previous_cumulative = search_checkpoints
+                .last()
+                .map_or(0, |checkpoint| checkpoint.cumulative_evaluations);
+            let binding_constraint = if k == 1 {
+                BindingConstraint {
+                    name: "initial_exploration".into(),
+                    observed: spent_evaluations as f64,
+                    limit: total_adaptive_budget as f64,
+                    distance: total_adaptive_budget as f64 - spent_evaluations as f64,
+                }
+            } else if spent_evaluations >= total_adaptive_budget {
+                BindingConstraint {
+                    name: "evaluation_budget".into(),
+                    observed: spent_evaluations as f64,
+                    limit: total_adaptive_budget as f64,
+                    distance: total_adaptive_budget as f64 - spent_evaluations as f64,
+                }
+            } else {
+                BindingConstraint {
+                    name: "min_filter_improvement".into(),
+                    observed: improvement,
+                    limit: threshold,
+                    distance: improvement - threshold,
+                }
+            };
+            search_checkpoints.push(SearchCheckpoint {
+                unit_index: k,
+                cumulative_evaluations: spent_evaluations,
+                unit_evaluations: spent_evaluations.saturating_sub(previous_cumulative),
+                elapsed_ms: u64::try_from(search_started.elapsed().as_millis()).unwrap_or(u64::MAX),
                 loss,
-                improvement,
-                effective_threshold: threshold,
+                improvement: (k > 1).then_some(improvement),
+                best_loss: retained_loss,
+                best_fingerprint: candidate_fingerprint(retained_parameters),
+                distinct_candidates: distinct_candidates.len(),
+                binding_constraint,
                 noise_floor: pass_noise_floor,
-                search_evaluations_delta: searches_now.saturating_sub(searches_before_pass),
-                parameters: parameters.clone(),
             });
-            searches_before_pass = searches_now;
         }
         if k > 1 && improvement < threshold {
             for evidence in &mut pass_evidence {
@@ -1990,22 +2019,25 @@ fn adaptive_filter_search(
         best_filters = pruned;
         best_loss = pruned_loss;
     }
-    for checkpoint in &pass_checkpoints {
+    for checkpoint in &search_checkpoints {
         log::info!(
-            "  Adaptive checkpoint: k={}, loss={:.6}, improvement={:.6}, threshold={:.6}, noise_floor={:?}, search_evaluations={}",
-            checkpoint.filter_count,
+            "  Adaptive checkpoint: k={}, loss={:.6}, improvement={:?}, best={:.6}, cumulative_evaluations={}, elapsed_ms={}, distinct={}, binding={} distance={:.6}",
+            checkpoint.unit_index,
             checkpoint.loss,
             checkpoint.improvement,
-            checkpoint.effective_threshold,
-            checkpoint.noise_floor,
-            checkpoint.search_evaluations_delta,
+            checkpoint.best_loss,
+            checkpoint.cumulative_evaluations,
+            checkpoint.elapsed_ms,
+            checkpoint.distinct_candidates,
+            checkpoint.binding_constraint.name,
+            checkpoint.binding_constraint.distance,
         );
     }
     Ok(AdaptiveSelection {
         filters: best_filters,
         loss: best_loss,
         optimizer_evidence,
-        pass_checkpoints,
+        search_checkpoints,
     })
 }
 
@@ -2616,6 +2648,7 @@ fn optimize_channel_eq_inner_with_control(
         optimizer_evidence,
         audibility_veto,
         veto_adjudication,
+        search_checkpoints: Vec::new(),
     })
 }
 
@@ -2924,6 +2957,7 @@ fn optimize_channel_eq_multi_inner_with_control(
                     optimizer_evidence: vec![global_evidence],
                     audibility_veto: Vec::new(),
                     veto_adjudication: None,
+                    search_checkpoints: Vec::new(),
                 });
             }
             return Err(format!(
@@ -3097,6 +3131,7 @@ fn optimize_channel_eq_multi_inner_with_control(
         optimizer_evidence,
         audibility_veto,
         veto_adjudication,
+        search_checkpoints: Vec::new(),
     })
 }
 
@@ -3146,6 +3181,7 @@ fn optimize_channel_eq_multi_adaptive_prepared(
         optimizer_evidence,
         audibility_veto,
         veto_adjudication,
+        search_checkpoints: Vec::new(),
     })
 }
 
@@ -7125,6 +7161,59 @@ mod controlled_pipeline_tests {
             small.evaluations_started,
             large.evaluations_started
         );
+    }
+
+    #[test]
+    fn adaptive_run_records_observation_checkpoints_for_would_stop_replay() {
+        let mut config = config();
+        config.algorithm = "autoeq:de".into();
+        config.population = 4;
+        config.num_filters = 4;
+        config.min_filter_improvement = 1e-12;
+        let control = OptimizerRunControl::new(positive(192));
+        let output = optimize_channel_eq_controlled_detailed(
+            &curve(),
+            &config,
+            None,
+            48000.0,
+            None,
+            &control,
+            positive(192),
+        )
+        .expect("adaptive run");
+        let checkpoints = &output.result.search_checkpoints;
+        assert!(!checkpoints.is_empty(), "adaptive passes must be recorded");
+        assert_eq!(checkpoints[0].unit_index, 1);
+        for window in checkpoints.windows(2) {
+            assert_eq!(window[1].unit_index, window[0].unit_index + 1);
+            assert!(window[1].cumulative_evaluations >= window[0].cumulative_evaluations);
+            assert!(window[1].elapsed_ms >= window[0].elapsed_ms);
+            assert!(
+                window[1].best_loss <= window[0].best_loss + 1e-12,
+                "retained best must never regress: {window:?}"
+            );
+            assert!(window[1].distinct_candidates >= window[0].distinct_candidates);
+        }
+        for checkpoint in checkpoints {
+            assert_eq!(checkpoint.best_fingerprint.len(), 64);
+            assert!(checkpoint.binding_constraint.distance.is_finite());
+        }
+        let report = crate::eq::replay_would_stop(
+            checkpoints,
+            crate::eq::WouldStopPolicy {
+                min_units: 2,
+                patience: 2,
+                min_improvement: 0.01,
+            },
+        )
+        .expect("would-stop replay over the live trajectory");
+        assert_eq!(
+            report.full_budget_loss,
+            checkpoints.last().unwrap().best_loss
+        );
+        if report.would_stop_unit.is_some() {
+            assert!(report.evaluations_saved <= checkpoints.last().unwrap().cumulative_evaluations);
+        }
     }
 
     #[test]

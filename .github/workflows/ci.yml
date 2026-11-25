@@ -46,6 +46,14 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Check report keyboard controls and chart navigation
+        run: |
+          node scripts/test_report_field_keyboard.cjs
+          node scripts/test_report_zoom.cjs
+
+      - name: Check report producer transport
+        run: python3 -m unittest scripts.test_report_transport
+
       - name: Check crate-partition architecture
         run: |
           python3 -m unittest scripts/test_check_crate_partition.py
@@ -160,6 +168,9 @@ jobs:
       - name: Run all Rust and Python manifest cases
         run: just qa-wolfram-validation
 
+      - name: Check RoomEQ placement, bandwidth and pilot evidence
+        run: just qa-roomeq-research-controls
+
       - name: Upload AutoEQ QA evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -216,6 +227,39 @@ jobs:
         run: |
           cargo fetch
           just qa-roomeq-escaped-defects
+      - name: Play the normalized stereo coefficient presets at three rates
+        env:
+          ROOMEQ_BIQUAD_QA_ROOT: ${{ runner.temp }}/biquad-stereo
+        run: just qa-export-coefficients
+      - name: Upload the coefficient presets and signed playback comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-stereo-coefficients
+          path: ${{ runner.temp }}/biquad-stereo/
+          if-no-files-found: error
+      - name: Check the three delivered Wavelet profiles against the published grid
+        env:
+          ROOMEQ_WAVELET_QA_ROOT: ${{ runner.temp }}/wavelet-profiles
+        run: just qa-export-wavelet
+      - name: Upload the Wavelet import files and numerical comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-wavelet-profiles
+          path: ${{ runner.temp }}/wavelet-profiles/
+          if-no-files-found: error
+      - name: Play the exported presets through stock Equalizer APO under Wine
+        env:
+          ROOMEQ_EQUALIZER_APO_QA_ROOT: ${{ runner.temp }}/equalizer-apo
+        run: just qa-export-equalizer-apo-wine
+      - name: Upload the APO presets, audio and signed sample comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-equalizer-apo-wine
+          path: ${{ runner.temp }}/equalizer-apo/
+          if-no-files-found: error
       - name: Pairwise parameter execution and exit contracts
         run: just qa-roomeq-parameters-pr
       - name: Upload parameter-matrix evidence
@@ -303,6 +347,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libpulse-dev libjack-jackd2-dev
       - name: Install verified CamillaDSP revision
         run: cargo install --git https://github.com/HEnquist/camilladsp.git --rev 05e9cfcdf43c0dfe078ed3feb8af4c8bd701fd74 CamillaDSP
+      - name: Play both downloaded examples through CamillaDSP
+        run: just qa-roomeq-quickstart camilladsp
       - name: Execute required PCM backend contracts
         run: just qa-roomeq-camilladsp-backend
       - name: Replay all selected parameter-matrix outputs through CamillaDSP
@@ -314,9 +360,98 @@ jobs:
           name: roomeq-camilladsp-backend
           path: |
             target/qa/camilladsp-backend-contracts.*
+            target/qa/routed-variations/
+            target/qa/shared-sub-branches/
+            target/qa/escaped-defects/camilladsp_*-*/evidence.json
+            target/qa/escaped-defects/camilladsp_*-*/*.log
             target/qa/roomeq-matrix-backend.*
             target/qa/roomeq-parameter-matrix.json
             target/qa/roomeq-parameter-bundles/
+
+  qa-roomeq-pipewire:
+    name: RoomEQ PipeWire Playback
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out pinned sibling workspaces
+        run: bash scripts/checkout_ci_siblings.sh
+      - name: Install Linux linker and PipeWire playback tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang mold pipewire pipewire-bin wireplumber dbus-daemon
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify routed PCM against each logical input and physical output
+        shell: bash
+        env:
+          CARGO: cargo
+          ROOMEQ_PIPEWIRE_VALIDATE_CMD: bash scripts/validate-pipewire-config.sh {config}
+        run: |
+          set -o pipefail
+          mkdir -p target/qa
+          pipewire --version > target/qa/pipewire-playback.log
+          wireplumber --version >> target/qa/pipewire-playback.log
+          bash scripts/run-pipewire-export-tests.sh 2>&1 | tee -a target/qa/pipewire-playback.log
+      - name: Export the EasyEffects receiver fixtures
+        run: |
+          ROOMEQ_EXPORT_FIXTURE_DIR="$PWD/target/qa/easyeffects-fixtures" cargo test --profile qa -p roomeq-export --test harness_fixtures emit_easyeffects_playback_presets -- --exact
+          test -s target/qa/easyeffects-fixtures/easyeffects.json
+      - name: Upload PipeWire versions and playback results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-pipewire-playback
+          path: |
+            target/qa/pipewire-playback.log
+            target/qa/pipewire-routes/
+            target/qa/easyeffects-fixtures/
+
+  qa-roomeq-pipewire-replay:
+    name: PipeWire replay on ${{ matrix.label }}
+    needs: qa-roomeq-pipewire
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: ubuntu-24.04
+            image: ubuntu:24.04
+          - label: debian-13
+            image: debian:trixie-slim
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install the distribution's playback tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git python3 pipewire pipewire-bin wireplumber dbus-daemon
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: roomeq-pipewire-playback
+          path: target/qa
+      - name: Replay the release job's presets
+        env:
+          ROOMEQ_ROUTED_PLAYBACK_ARTIFACT_DIR: target/qa/pipewire-replay
+        run: |
+          dbus-run-session -- python3 scripts/check_routed_playback.py --replay-pipewire target/qa/pipewire-routes/PipeWire
+          dbus-run-session -- python3 scripts/check_pipewire_filters.py target/qa/pipewire-routes/filters/fixtures target/qa/pipewire-replay/filters
+      - name: Import and play the presets in stock EasyEffects
+        if: matrix.label == 'ubuntu-24.04'
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends easyeffects lsp-plugins-lv2 pipewire-pulse pulseaudio-utils dconf-cli libglib2.0-bin xvfb xauth
+          install -d -o ubuntu -g ubuntu target/qa/easyeffects-playback
+          runuser -u ubuntu -- python3 scripts/check_easyeffects_playback.py target/qa/easyeffects-fixtures/easyeffects.json target/qa/easyeffects-playback
+      - name: Upload the EasyEffects presets, stereo impulses and tone readings
+        if: always() && matrix.label == 'ubuntu-24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-easyeffects-ubuntu-24.04
+          path: target/qa/easyeffects-playback/
+      - name: Upload the receiver's measured output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-pipewire-replay-${{ matrix.label }}
+          path: target/qa/pipewire-replay/
 
   qa-roomeq-linux-acoustic:
     name: RoomEQ Linux Acoustic Baseline
@@ -344,14 +479,16 @@ jobs:
           key: ${{ runner.os }}-cargo-roomeq-linux-acoustic-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Validate Linux acoustic PR baseline
-        run: cargo run -p roomeq-qa --release --bin roomeq-qa-acoustic -- --tier pr --baseline data_tests/roomeq/acoustic_corpus/baseline.linux-x86_64.json --output target/qa/roomeq-acoustic-linux-pr.json
+        run: cargo run -p roomeq-qa --release --bin roomeq-qa-acoustic -- --tier pr --baseline data_tests/roomeq/acoustic_corpus/baseline.linux-x86_64.json --output target/qa/roomeq-acoustic-linux-pr.json --graph-dir target/qa/roomeq-acoustic-graphs
 
       - name: Upload Linux acoustic evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: roomeq-acoustic-linux-pr
-          path: target/qa/roomeq-acoustic-linux-pr.json
+          path: |
+            target/qa/roomeq-acoustic-linux-pr.json
+            target/qa/roomeq-acoustic-graphs/
           if-no-files-found: warn
 
   qa-roomeq-macos:
@@ -379,7 +516,16 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-cargo-roomeq-acoustic-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Validate native macOS acoustic baseline and held-out gates
-        run: cargo run -p roomeq-qa --release --bin roomeq-qa-acoustic -- --tier pr --baseline data_tests/roomeq/acoustic_corpus/baseline.json
+        run: cargo run -p roomeq-qa --release --bin roomeq-qa-acoustic -- --tier pr --baseline data_tests/roomeq/acoustic_corpus/baseline.json --output target/qa/roomeq-acoustic-macos-pr.json --graph-dir target/qa/roomeq-acoustic-graphs
+
+      - name: Upload macOS acoustic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roomeq-acoustic-macos-pr
+          path: |
+            target/qa/roomeq-acoustic-macos-pr.json
+            target/qa/roomeq-acoustic-graphs/
 
   coverage-gate:
     name: Library Unit-Test Coverage Gate (90 %)

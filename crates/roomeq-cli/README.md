@@ -1,6 +1,9 @@
 # roomeq-cli
 
-Command-line adapters for RoomEQ and recording-conversion operations.
+Use `roomeq` to set up speakers and subwoofers in a room. Start with the stereo
+or 2.1 example, save the native DSP graph and reopen it for export. For an
+individual loudspeaker or headphone curve use `autoeq --curve`.
+[RoomEQ quick start](../../examples/roomeq/README.md) · [AutoEQ CLI](../autoeq-cli/README.md)
 
 ## Ownership
 

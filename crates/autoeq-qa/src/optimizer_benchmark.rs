@@ -35,10 +35,11 @@ use std::time::{Duration, Instant};
 mod controlled_cell;
 pub use controlled_cell::{
     BenchmarkCellSpec, CellPurpose, CellSpecInventory, ControlledCellOutcome, ControlledCellResult,
-    RateCanaryCellSpecInventory, benchmark_cell_spec_inventory, benchmark_cell_specs,
-    rate_canary_cell_spec_inventory, rate_canary_cell_specs, run_benchmark_cell_spec,
-    run_benchmark_cell_spec_file, run_rate_canary_cell_spec, run_rate_canary_cell_spec_file,
-    write_cell_specs, write_controlled_cell_result, write_rate_canary_cell_specs,
+    ControlledDistribution, RateCanaryCellSpecInventory, benchmark_cell_spec_inventory,
+    benchmark_cell_specs, rate_canary_cell_spec_inventory, rate_canary_cell_specs,
+    run_benchmark_cell_spec, run_benchmark_cell_spec_file, run_rate_canary_cell_spec,
+    run_rate_canary_cell_spec_file, summarize_controlled_results, write_cell_specs,
+    write_controlled_cell_result, write_rate_canary_cell_specs,
 };
 
 const FIXED_MANIFEST: &str = include_str!("../optimizer-benchmark/manifest.json");
@@ -645,7 +646,7 @@ pub fn benchmark_manifest() -> Result<BenchmarkManifest, String> {
         ("evaluation_budgets", &manifest.evaluation_budgets),
         ("filter_counts", &manifest.filter_counts),
     ] {
-        if axis.iter().any(|value| *value == 0) {
+        if axis.contains(&0) {
             return Err(format!(
                 "optimizer benchmark manifest {name} must be positive"
             ));
@@ -701,7 +702,7 @@ pub fn run_optimizer_benchmark(
         _ if !manifest.evaluation_budgets.is_empty() => manifest.evaluation_budgets.clone(),
         _ => vec![manifest.default_evaluation_budget],
     };
-    if budgets.iter().any(|budget| *budget == 0) {
+    if budgets.contains(&0) {
         return Err("evaluation budget must be positive".into());
     }
     ensure_unique_seeds(&budgets.iter().map(|b| *b as u64).collect::<Vec<_>>())
@@ -711,7 +712,7 @@ pub fn run_optimizer_benchmark(
         _ if !manifest.filter_counts.is_empty() => manifest.filter_counts.clone(),
         _ => vec![manifest.filter_count],
     };
-    if filter_counts.iter().any(|count| *count == 0) {
+    if filter_counts.contains(&0) {
         return Err("filter count must be positive".into());
     }
     let time_budget_millis = options
@@ -881,6 +882,7 @@ pub fn run_optimizer_benchmark_cell_with_time_budget(
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_cell(
     case: &LoadedCase,
     backend_name: &str,

@@ -8,6 +8,8 @@ use super::super::{
     ExportFormat, build_export_package, canonical_dsp_identity, package_fingerprint,
 };
 use super::make::{add_convolution, make_routed_bass_output, make_test_output, resource, test_wav};
+use crate::identity::canonical_dsp_identity_for_version;
+use roomeq_model::DspIdentityVersion;
 use roomeq_model::decision_ledger::{
     CorrectionDecisionLedger, DECISION_LEDGER_VERSION, DecisionRecord, DecisionStatus,
 };
@@ -42,6 +44,85 @@ fn set_left_gain(graph: &mut DspGraph, gain_db: f64) {
         .find(|plugin| plugin.plugin_type == "gain")
         .unwrap();
     plugin.parameters["gain_db"] = json!(gain_db);
+}
+
+#[test]
+fn routed_identity_ignores_search_notes_and_binds_the_rendered_routes() {
+    let mut source = make_routed_bass_output();
+    let routing = source
+        .metadata
+        .as_mut()
+        .unwrap()
+        .bass_management
+        .as_mut()
+        .unwrap()
+        .routing_graph
+        .as_mut()
+        .unwrap();
+    routing.physical_sub_outputs = vec![routing.physical_sub_output.clone()];
+    for route in &mut routing.routes {
+        route.pre_chain_channel = Some(route.source_channel.clone());
+        route.post_chain_channel = Some(route.destination.clone());
+    }
+    let mut graph = roomeq_dsp::output::create_dsp_chain_output(source.channels, source.metadata);
+    let digest = |g: &DspGraph, version| {
+        canonical_dsp_identity_for_version(g, 48_000.0, &[], version)
+            .unwrap()
+            .dsp_identity
+    };
+    let render =
+        |g: &DspGraph| crate::render_dsp_graph(g, ExportFormat::CamillaDsp, 48_000.0).unwrap();
+    let mut annotated = graph.clone();
+    let metadata = &mut annotated.global_plugins[0].parameters["metadata"];
+    metadata["advisories"] = json!(["final_channel_levels_realigned_after_safety"]);
+    metadata["stereo_routing"] =
+        json!({"candidates": [{"objective": 9.0}], "selection_basis": "fit repeat"});
+    assert_eq!(render(&graph), render(&annotated));
+    assert_ne!(
+        digest(&graph, DspIdentityVersion::V1),
+        digest(&annotated, DspIdentityVersion::V1)
+    );
+    assert_eq!(
+        digest(&graph, DspIdentityVersion::V2),
+        digest(&annotated, DspIdentityVersion::V2),
+        "routing search notes changed the current DSP identity"
+    );
+
+    // Older bundles can carry their only executable route declarations inside the global matrix.
+    graph.metadata = None;
+    let original = digest(&graph, DspIdentityVersion::V2);
+    let mut retimed = graph.clone();
+    retimed.global_plugins[0].parameters["metadata"]["routes"][1]["delay_ms"] = json!(7.0);
+    assert_ne!(render(&graph), render(&retimed));
+    assert_ne!(original, digest(&retimed, DspIdentityVersion::V2));
+    for (path, value) in [
+        ("/matrix/0", json!(0.125)),
+        ("/input_channel_map/0", json!(1)),
+        ("/output_channel_map/0", json!(0)),
+        ("/metadata/routes/1/polarity_inverted", json!(true)),
+        ("/metadata/routes/1/destination", json!("L")),
+    ] {
+        let mut altered = graph.clone();
+        let bound = altered.global_plugins[0]
+            .parameters
+            .pointer_mut(path)
+            .unwrap();
+        assert_ne!(*bound, value, "control must change {path}");
+        *bound = value;
+        assert_ne!(
+            original,
+            digest(&altered, DspIdentityVersion::V2),
+            "unbound {path}"
+        );
+    }
+    let mut opaque = graph.clone();
+    opaque.global_plugins[0].parameters["label"] = json!("other_matrix");
+    let mut changed = opaque.clone();
+    changed.global_plugins[0].parameters["metadata"]["advisories"] = json!(["opaque plugin data"]);
+    assert_ne!(
+        digest(&opaque, DspIdentityVersion::V2),
+        digest(&changed, DspIdentityVersion::V2)
+    );
 }
 
 #[test]

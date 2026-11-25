@@ -272,4 +272,6 @@ fn test_help_flag() {
     assert!(stdout.contains("--curve"));
     assert!(stdout.contains("--min-db"));
     assert!(stdout.contains("--peq-model"));
+    assert!(stdout.contains("use roomeq"));
+    assert!(stdout.contains("examples/roomeq/README.md"));
 }

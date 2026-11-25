@@ -826,6 +826,40 @@ fn nsga_dispatch_report(
     let scalar_best_loss = *scalar_scores
         .get(scalar_best_index)
         .ok_or_else(|| "NSGA scalar-best score index is out of range".to_string())?;
+    let sensitivity = super::misc::selection_sensitivity(
+        &judged
+            .members
+            .iter()
+            .map(|member| member.objectives.clone())
+            .collect::<Vec<_>>(),
+        &selection.selection.ideal,
+        &selection.selection.nadir,
+        &selection.selection.weights,
+        selected_candidate_index,
+    )
+    .and_then(|(runner_up, margin, flip)| {
+        judged.source_indices.get(runner_up).map(|&source| {
+            autoeq_optim_types::SelectionSensitivity {
+                runner_up_candidate_index: runner_up,
+                runner_up_source_index: source,
+                margin,
+                weight_flip_radius: flip,
+            }
+        })
+    });
+    let objective_units: Vec<String> = selection
+        .objectives
+        .iter()
+        .map(|label| {
+            if label.loss_type.contains("Flat") {
+                "dB (ERB/band RMS blend)".to_string()
+            } else if label.loss_type.contains("Score") {
+                "scalar score-loss units".to_string()
+            } else {
+                "scalar loss units".to_string()
+            }
+        })
+        .collect();
     Ok(autoeq_optim_types::ParetoDispatchReport {
         schema: "roomeq.pareto_dispatch/v1".to_string(),
         backend: backend_name.to_string(),
@@ -842,6 +876,8 @@ fn nsga_dispatch_report(
             scalar_baseline_rule: Some(selection.selection.scalar_baseline_rule.clone()),
             scalar_best_source_index: Some(scalar_best_source_index),
             scalar_best_loss: Some(scalar_best_loss),
+            objective_units,
+            sensitivity,
         },
         returned_parameters: returned_parameters.to_vec(),
         search_evaluations: Some(nfev),

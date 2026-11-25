@@ -124,6 +124,39 @@ pub fn bootstrap_band(
     })
 }
 
+/// Return a bootstrap band and whether repeated captures establish precision.
+///
+/// The band describes resampling of supplied curves, not capture repeatability.
+/// `independent_repeat_count` must count independently captured takes under the
+/// same conditions; spatial positions alone are not repeats. A singleton band
+/// can have zero spread without establishing measurement precision.
+///
+/// # Errors
+/// Returns the same validation errors as [`bootstrap_band`].
+pub fn bootstrap_band_with_repeatability_evidence(
+    curves: &[Curve],
+    config: &BootstrapConfig,
+    weights: Option<&[f64]>,
+    independent_repeat_count: usize,
+) -> Result<(BootstrapBand, RepeatabilityEvidence)> {
+    let band = bootstrap_band(curves, config, weights)?;
+    let evidence = if independent_repeat_count < 2 {
+        RepeatabilityEvidence::InsufficientIndependentRepeats
+    } else {
+        RepeatabilityEvidence::IndependentRepeatsDeclared
+    };
+    Ok((band, evidence))
+}
+
+/// Availability of independent capture repeatability evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepeatabilityEvidence {
+    /// Fewer than two independent takes were declared.
+    InsufficientIndependentRepeats,
+    /// Multiple takes were declared; their precision is not inferred here.
+    IndependentRepeatsDeclared,
+}
+
 /// Generate a bank of B bootstrap-resampled RMS-averaged curves.
 ///
 /// Used by upstream optimizer wiring (`compute_multi_objective_fitness`) to build
@@ -173,4 +206,29 @@ pub fn bootstrap_resampled_curves(
     }
 
     Ok(output)
+}
+#[cfg(test)]
+mod repeatability_tests {
+    use super::*;
+
+    #[test]
+    fn singleton_zero_spread_does_not_establish_repeatability() {
+        let curve = Curve {
+            freq: Array1::from_vec(vec![40.0, 80.0]),
+            spl: Array1::from_vec(vec![80.0, 80.0]),
+            ..Default::default()
+        };
+        let (band, evidence) = bootstrap_band_with_repeatability_evidence(
+            &[curve],
+            &BootstrapConfig::default(),
+            None,
+            1,
+        )
+        .unwrap();
+        assert!(band.per_bin_std.iter().all(|x| *x < 1e-10));
+        assert_eq!(
+            evidence,
+            RepeatabilityEvidence::InsufficientIndependentRepeats
+        );
+    }
 }

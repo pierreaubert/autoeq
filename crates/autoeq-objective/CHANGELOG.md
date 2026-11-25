@@ -1,3 +1,9 @@
+# Changelog
+
+## Unreleased
+
+- Physical residuals record the target-sample digest and weighting identity they were measured against, and `selection_sensitivity` reports runner-up margin and weight-flip radius for normalized-compromise selection.
+
 # 0.5.2
 
 - Score strategies evaluate their flatness term through the prepared

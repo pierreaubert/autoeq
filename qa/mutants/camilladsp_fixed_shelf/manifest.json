@@ -1,0 +1,21 @@
+{
+  "id": "camilladsp_fixed_shelf",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/evidence.rs",
+  "camilladsp_contract": {
+    "test": "tests::conformance::mixed_playback::tool_contract_camilladsp_fixed_shelves_match_native_pcm",
+    "expected_failure": "CamillaDSP shelf PCM differs from native"
+  },
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::evidence::export_roundtrip_evidence_bound_iir_fir_hybrid"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/write.rs",
+    "find": "writeln!(out, \"      slope: 12\")?;",
+    "replace": "writeln!(out, \"      q: {q}\")?;",
+    "expected_failure": "CamillaDSP fixed shelf slope"
+  }
+}

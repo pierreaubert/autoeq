@@ -738,7 +738,7 @@ def _apply_measurement_overlay(
     return overlay
 
 
-def load_roomeq_json(filepath: Path) -> dict:
+def load_roomeq_json(filepath: Path, *, field_report_path: Path | None = None) -> dict:
     """Load and parse roomeq JSON output file."""
     filepath = Path(filepath)
     journal = filepath.with_name(filepath.name + ".autoeq-transaction.json")
@@ -770,6 +770,9 @@ def load_roomeq_json(filepath: Path) -> dict:
         snapshot_owner, assets = _snapshot_verified_bundle_members(assets, verified_members)
     source_directory = assets if assets.is_dir() else filepath.resolve().parent
     data = RoomEqData(payload, source_directory)
+    if field_report_path is not None:
+        from .field_report import attach_field_report
+        data.field_verification = attach_field_report(field_report_path, payload)
     data._bundle_snapshot_owner = snapshot_owner
     data.assets_directory = assets
     # Re-inject slim-output measurement files so plots see the same curves

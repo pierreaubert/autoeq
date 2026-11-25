@@ -122,7 +122,7 @@ pub use config::{
     ValidationStageReport, ValidationStageStatus, VetoDecision, VetoReason, default_config_version,
     validate_config_version, validate_measured_ir_map,
 };
-pub use contracts::{ChannelChain, DspGraph, Plugin};
+pub use contracts::{ChannelChain, DspGraph, DspIdentityVersion, Plugin};
 pub use home_cinema::{
     AllChannelMultiSeatAcceptance, BassBusHeadroomSimulationReport, BassBusOutputHeadroomReport,
     BassManagementGroupReport, BassManagementMatrix, BassManagementOptimizationReport,

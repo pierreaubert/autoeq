@@ -142,6 +142,8 @@ pub(super) fn validate(
         .optimizer
         .finalization
         .max_correlated_bass_regression_db;
+    let allowed_loss = limit + 1e-6;
+    let mut failed_checks = Vec::new();
     let mut outcome = StageOutcome { stage: STAGE.into(), status: StageStatus::Applied, advisories: vec![
         "fixed_configured_routes_with_same_physical_array_controls_and_output_safety; common_gain_invariant; measured_phase_only".into()
     ], checks: Vec::new() };
@@ -181,43 +183,45 @@ pub(super) fn validate(
                     .map(|input| responses[input].1.clone())
                     .collect();
                 let (loss, frequency) = efficiency_regression(&before, &after)?;
+                let id = format!(
+                    "correlated_bass:{partition}:seat_{seat}:{}",
+                    group.join("+")
+                );
+                let passed = loss <= allowed_loss;
+                if !passed && failed_checks.len() < 8 {
+                    failed_checks.push(format!(
+                        "{id}: loss_db={loss:.6}, limit_db={allowed_loss:.6}, worst_hz={frequency:.6}"
+                    ));
+                }
                 outcome.checks.push(StageCheck {
-                    id: format!(
-                        "correlated_bass:{partition}:seat_{seat}:{}",
-                        group.join("+")
-                    ),
+                    id,
                     kind: StageCheckKind::Quality,
-                    passed: loss <= limit + 1e-6,
+                    passed,
                     observed: Some(loss),
-                    limit: Some(limit),
-                    diagnostic: Some(format!("worst_hz={frequency:.6}; loss_db={loss:.6}")),
+                    limit: Some(allowed_loss),
+                    diagnostic: Some(
+                        serde_json::json!({
+                            "metric": "band_integrated_coherent_efficiency_loss",
+                            "worst_bin_frequency_hz": frequency,
+                            "configured_limit_db": limit,
+                            "comparison": "at_most",
+                            "unit": "dB",
+                            "numeric_evidence_available": true,
+                            "signed_violation_margin": loss - allowed_loss,
+                        })
+                        .to_string(),
+                    ),
                 });
             }
         }
     }
-    let rejected = outcome.checks.iter().any(|check| !check.passed);
+    let rejected = !failed_checks.is_empty();
     if outcome.checks.is_empty() {
         return Err(invalid("correlated bass has no replayable seats"));
     }
     if rejected {
         outcome.status = StageStatus::Failed;
     }
-    let failed_checks = outcome
-        .checks
-        .iter()
-        .filter(|check| !check.passed)
-        .take(8)
-        .map(|check| {
-            format!(
-                "{}: loss_db={:?}, limit_db={:?}, {}",
-                check.id,
-                check.observed,
-                check.limit,
-                check.diagnostic.as_deref().unwrap_or_default()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
     result.metadata.stage_outcomes.push(outcome);
     if rejected {
         if let Some(report) = result.metadata.correction_acceptance.as_mut() {
@@ -230,7 +234,8 @@ pub(super) fn validate(
         }
         return Err(roomeq_model::AutoeqError::OptimizationFailed {
             message: format!(
-                "final correlated-bass efficiency regressed against configured routes: {failed_checks}"
+                "final correlated-bass efficiency regressed against configured routes: {}",
+                failed_checks.join("; ")
             ),
         });
     }
@@ -417,5 +422,22 @@ mod tests {
         assert_eq!(stage.status, StageStatus::Failed);
         assert_eq!(stage.checks.len(), 4);
         assert!(stage.checks.iter().all(|check| !check.passed));
+        for check in &stage.checks {
+            let reading: serde_json::Value =
+                serde_json::from_str(check.diagnostic.as_ref().unwrap()).unwrap();
+            let allowed = config
+                .optimizer
+                .finalization
+                .max_correlated_bass_regression_db
+                + 1e-6;
+            assert_eq!(check.limit, Some(allowed));
+            assert!(reading["worst_bin_frequency_hz"].as_f64().unwrap() > 0.0);
+            assert!(
+                (reading["signed_violation_margin"].as_f64().unwrap()
+                    - (check.observed.unwrap() - allowed))
+                    .abs()
+                    < 1e-9
+            );
+        }
     }
 }

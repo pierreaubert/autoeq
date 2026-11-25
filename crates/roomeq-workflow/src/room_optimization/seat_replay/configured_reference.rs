@@ -1019,12 +1019,13 @@ impl<'a> ConfiguredComparison<'a> {
                 });
                 residual.post_reference_gain_db += level_match_db;
                 let epa_spectral_flatness = Some(
-                    roomeq_engine::output::compute_epa_spectral_flatness(
+                    roomeq_engine::output::compute_epa_spectral_flatness_with_correction_band(
                         &baseline.pre.curve,
                         &post.curve,
                         Some(&baseline.target),
                         &residual,
                         &self.config.optimizer.epa_config.clone().unwrap_or_default(),
+                        self.config.optimizer.active_correction_band(),
                     )
                     .unwrap_or_else(|error| roomeq_model::StageCheck {
                         id: "epa_spectral_flatness_unavailable".into(),

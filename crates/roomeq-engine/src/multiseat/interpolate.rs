@@ -135,6 +135,139 @@ pub(super) fn interpolate_curve_to_grid(
     Ok(result)
 }
 
+/// Outcome of delay-removed phase interpolation for one curve.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DelayRemovedInterpolation {
+    pub complex: Vec<Complex64>,
+    /// Common delay removed before interpolating the residual phase.
+    pub delay_s: f64,
+    /// Largest residual phase step between adjacent source bins, in
+    /// degrees. Above 180° the bracket admits several delay
+    /// interpretations and the estimate is ambiguous.
+    pub max_residual_step_deg: f64,
+    /// RMS residual of the linear delay fit when the delay was estimated
+    /// (0.0 when the delay was supplied by a timed capture).
+    pub fit_residual_rms_deg: f64,
+    pub ambiguous: bool,
+}
+
+fn unwrap_phase_deg(phase: &ndarray::Array1<f64>) -> Vec<f64> {
+    let mut unwrapped = Vec::with_capacity(phase.len());
+    let mut offset = 0.0;
+    let mut previous = f64::NAN;
+    for &value in phase.iter() {
+        if previous.is_finite() {
+            let diff = value + offset - previous;
+            offset -= 360.0 * (diff / 360.0).round();
+        }
+        let current = value + offset;
+        unwrapped.push(current);
+        previous = current;
+    }
+    unwrapped
+}
+
+/// Least-squares common delay from unwrapped phase versus angular
+/// frequency. A pure delay has phase `-omega * delay`, so the delay is
+/// the negated regression slope.
+fn estimate_common_delay_s(freqs: &Array1<f64>, unwrapped_deg: &[f64]) -> f64 {
+    let n = freqs.len() as f64;
+    let omega: Vec<f64> = freqs.iter().map(|f| std::f64::consts::TAU * f).collect();
+    let mean_w = omega.iter().sum::<f64>() / n;
+    let radians: Vec<f64> = unwrapped_deg.iter().map(|d| d.to_radians()).collect();
+    let mean_p = radians.iter().sum::<f64>() / n;
+    let denominator: f64 = omega.iter().map(|w| (w - mean_w).powi(2)).sum();
+    if denominator <= 0.0 {
+        return 0.0;
+    }
+    let slope = omega
+        .iter()
+        .zip(&radians)
+        .map(|(w, p)| (w - mean_w) * (p - mean_p))
+        .sum::<f64>()
+        / denominator;
+    -slope
+}
+
+/// Interpolate magnitude as [`interpolate_curve_to_grid`] does, but
+/// remove a common delay from the unwrapped phase before interpolating
+/// the slowly varying residual, then re-apply the linear phase on the
+/// target grid. A pure delay is then reproduced exactly at any grid
+/// density, where shortest-arc interpolation of the wrapped phase errs
+/// by up to half a bracket step.
+///
+/// `known_delay_s` supplies the common delay from a timed capture when
+/// available; without it the delay is estimated from the unwrapped
+/// phase slope. Unreferenced (magnitude-only) takes are refused exactly
+/// like the production interpolator. Production selection keeps the
+/// shortest-arc default until dense references show better crossover
+/// decisions from this variant.
+pub fn interpolate_curve_to_grid_delay_removed(
+    curve: &Curve,
+    freqs: &Array1<f64>,
+    known_delay_s: Option<f64>,
+) -> Result<DelayRemovedInterpolation> {
+    let phase = curve
+        .phase
+        .as_ref()
+        .ok_or_else(|| AutoeqError::InvalidMeasurement {
+            message: "Multi-seat subwoofer optimization requires phase data for every sub/seat measurement; refusing to assume 0° phase for complex summation".to_string(),
+        })?;
+    let unwrapped = unwrap_phase_deg(phase);
+    let estimated = known_delay_s.is_none();
+    let delay_s = known_delay_s.unwrap_or_else(|| estimate_common_delay_s(&curve.freq, &unwrapped));
+    // Residual against the delay hypothesis, wrapped first so a correct
+    // hypothesis yields a slowly varying residual on any grid density.
+    let residual_wrapped: Vec<f64> = curve
+        .freq
+        .iter()
+        .zip(phase.iter())
+        .map(|(f, deg)| {
+            let value = deg + 360.0 * f * delay_s;
+            value - 360.0 * (value / 360.0).round()
+        })
+        .collect();
+    let residual = unwrap_phase_deg(&ndarray::Array1::from_vec(residual_wrapped));
+    let max_residual_step_deg = residual
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0, f64::max);
+    // An estimated delay is only as good as its linear fit: a large fit
+    // residual means several delay interpretations explain the samples.
+    let fit_rms_deg = if estimated {
+        let mean: f64 = residual.iter().sum::<f64>() / residual.len().max(1) as f64;
+        (residual.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / residual.len().max(1) as f64)
+            .sqrt()
+    } else {
+        0.0
+    };
+    let mut result = Vec::with_capacity(freqs.len());
+    for &f in freqs.iter() {
+        let (lower_idx, upper_idx) = find_bracket_indices(&curve.freq, f);
+        let f_low = curve.freq[lower_idx];
+        let f_high = curve.freq[upper_idx];
+        let t = if f_high > f_low && f_low > 0.0 && f > 0.0 {
+            (f.ln() - f_low.ln()) / (f_high.ln() - f_low.ln())
+        } else if f_high > f_low {
+            (f - f_low) / (f_high - f_low)
+        } else {
+            0.0
+        };
+        let spl_interp = curve.spl[lower_idx] + t * (curve.spl[upper_idx] - curve.spl[lower_idx]);
+        let residual_deg = residual[lower_idx] + t * (residual[upper_idx] - residual[lower_idx]);
+        let phase_rad = (residual_deg - 360.0 * f * delay_s).to_radians();
+        let magnitude = 10.0_f64.powf(spl_interp / 20.0);
+        result.push(Complex64::from_polar(magnitude, phase_rad));
+    }
+    Ok(DelayRemovedInterpolation {
+        complex: result,
+        delay_s,
+        max_residual_step_deg,
+        fit_residual_rms_deg: fit_rms_deg,
+        ambiguous: max_residual_step_deg > 180.0 || fit_rms_deg > 30.0,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,6 +325,128 @@ mod tests {
         assert!(
             (fraction - 1.0).abs() < 1e-12,
             "all bins ambiguous, fraction={fraction}"
+        );
+    }
+
+    fn delay_curve(freqs: &[f64], delay_s: f64, wobble_deg: f64) -> Curve {
+        let phase: Vec<f64> = freqs
+            .iter()
+            .map(|f| {
+                let deg = -360.0 * f * delay_s + wobble_deg * (f / 90.0).ln().sin();
+                deg - 360.0 * (deg / 360.0).round()
+            })
+            .collect();
+        Curve {
+            freq: Array1::from_vec(freqs.to_vec()),
+            spl: Array1::from_elem(freqs.len(), 80.0),
+            phase: Some(Array1::from_vec(phase)),
+            ..Curve::default()
+        }
+    }
+
+    fn wrapped_deg(value: Complex64) -> f64 {
+        value.arg().to_degrees()
+    }
+
+    #[test]
+    fn pure_delay_midpoint_is_exact_only_after_delay_removal() {
+        // Plan control: 10 ms delay sampled at 40/80 Hz; analytic phase at
+        // 56.57 Hz is -203.65 degrees. Shortest-arc gives about -216.
+        let curve = delay_curve(&[20.0, 40.0, 80.0, 160.0], 0.010, 0.0);
+        let target = Array1::from(vec![56.57]);
+        let analytic: f64 = -360.0 * 56.57 * 0.010;
+        let expected = analytic - 360.0 * (analytic / 360.0).round();
+
+        let shortest = interpolate_curve_to_grid(&curve, &target).unwrap();
+        let shortest_err = (wrapped_deg(shortest[0]) - expected).abs();
+        assert!(
+            shortest_err > 10.0,
+            "shortest-arc control must err, got {shortest_err:.2} deg"
+        );
+
+        // With the timed capture's known delay the midpoint is exact even
+        // on the sparse octave grid.
+        let removed =
+            interpolate_curve_to_grid_delay_removed(&curve, &target, Some(0.010)).unwrap();
+        assert!(!removed.ambiguous);
+        let err = (wrapped_deg(removed.complex[0]) - expected).abs();
+        assert!(err < 0.1, "known-delay midpoint err {err:.4} deg");
+        // Estimating from the same octave grid is genuinely ambiguous: the
+        // 80 -> 160 Hz step turns 288 degrees, so unwrapping can alias.
+        let estimated_sparse =
+            interpolate_curve_to_grid_delay_removed(&curve, &target, None).unwrap();
+        assert!(estimated_sparse.ambiguous, "{estimated_sparse:?}");
+        // On a grid whose steps turn well under half a cycle, estimation
+        // recovers the delay and the same midpoint is again exact.
+        let fine_freqs: Vec<f64> = (2..=16).map(|i| i as f64 * 10.0).collect();
+        let fine = delay_curve(&fine_freqs, 0.010, 0.0);
+        let estimated = interpolate_curve_to_grid_delay_removed(&fine, &target, None).unwrap();
+        assert!(
+            (estimated.delay_s - 0.010).abs() < 1e-6,
+            "delay {:?}",
+            estimated.delay_s
+        );
+        assert!(!estimated.ambiguous, "{estimated:?}");
+        let err = (wrapped_deg(estimated.complex[0]) - expected).abs();
+        assert!(err < 0.1, "estimated-delay midpoint err {err:.4} deg");
+    }
+
+    #[test]
+    fn dense_reference_prefers_delay_removed_interpolation() {
+        let dense: Vec<f64> = (0..512)
+            .map(|i| 20.0 * (500.0f64 / 20.0).powf(i as f64 / 511.0))
+            .collect();
+        let truth = delay_curve(&dense, 0.0037, 18.0);
+        let sparse_freqs: Vec<f64> = dense.iter().step_by(24).copied().collect();
+        let sparse = delay_curve(&sparse_freqs, 0.0037, 18.0);
+        let grid = Array1::from_vec(dense.clone());
+        let truth_complex = interpolate_curve_to_grid(&truth, &grid).unwrap();
+        let shortest = interpolate_curve_to_grid(&sparse, &grid).unwrap();
+        let removed = interpolate_curve_to_grid_delay_removed(&sparse, &grid, None).unwrap();
+        let rms = |candidate: &[Complex64]| {
+            (candidate
+                .iter()
+                .zip(&truth_complex)
+                .map(|(a, b)| (a - b).norm_sqr())
+                .sum::<f64>()
+                / candidate.len() as f64)
+                .sqrt()
+        };
+        let level = 10.0_f64.powf(80.0 / 20.0);
+        assert!(
+            rms(&removed.complex) < 0.35 * rms(&shortest),
+            "delay-removed {} vs shortest-arc {} (relative to {level})",
+            rms(&removed.complex) / level,
+            rms(&shortest) / level
+        );
+        // Combined main/sub level near a crossover null follows the same
+        // ordering: sum each interpolant with an equal in-phase main.
+        let null_error = |candidate: &[Complex64]| {
+            candidate
+                .iter()
+                .zip(&truth_complex)
+                .map(|(sub, truth)| {
+                    let main = Complex64::from_polar(level, 0.0);
+                    ((main + sub).norm() - (main + truth).norm()).abs()
+                })
+                .fold(0.0, f64::max)
+                / level
+        };
+        assert!(null_error(&removed.complex) < null_error(&shortest));
+    }
+
+    #[test]
+    fn wide_gap_with_several_delay_interpretations_is_flagged_ambiguous() {
+        // 25 ms delay: wrapped samples at 40/90/320 Hz admit several delay
+        // interpretations, and no single linear fit explains them.
+        let curve = delay_curve(&[40.0, 90.0, 320.0], 0.025, 0.0);
+        let removed =
+            interpolate_curve_to_grid_delay_removed(&curve, &Array1::from(vec![100.0]), None)
+                .unwrap();
+        assert!(
+            removed.ambiguous,
+            "step {} fit rms {}",
+            removed.max_residual_step_deg, removed.fit_residual_rms_deg
         );
     }
 

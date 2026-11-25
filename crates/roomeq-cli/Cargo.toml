@@ -21,6 +21,7 @@ autoeq-optim = { workspace = true }
 roomeq-engine = { workspace = true }
 roomeq-export = { workspace = true }
 roomeq-model = { workspace = true }
+roomeq-quality = { workspace = true }
 roomeq-workflow = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
@@ -32,6 +33,7 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 
 [dev-dependencies]
 autoeq-core = { workspace = true }
+autoeq-report-native.workspace = true
 autoeq-measurements = { workspace = true }
 autoeq-objective = { workspace = true }
 ndarray = { workspace = true }

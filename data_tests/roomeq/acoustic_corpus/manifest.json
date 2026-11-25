@@ -665,6 +665,36 @@
         "noise_peak_db": 0.2,
         "coherence_floor": 0.8
       }
+    },
+    {
+      "id": "meshrir_s32_source2_reserved_positions",
+      "tier": "nightly",
+      "provenance": "real_measurement",
+      "topology": "single_source_measured_positions",
+      "channels": [
+        "L"
+      ],
+      "sample_rate": 48000.0,
+      "config": "meshrir_s32/config.json",
+      "evaluation_band_hz": [
+        250.0,
+        1000.0
+      ],
+      "gate_mode": "report_only",
+      "held_out": [
+        {
+          "channel": "L",
+          "seat_id": "mic_394",
+          "path": "meshrir_s32/mic_394.csv",
+          "evidence_class": "independent_real_measurement"
+        },
+        {
+          "channel": "L",
+          "seat_id": "mic_258",
+          "path": "meshrir_s32/mic_258.csv",
+          "evidence_class": "independent_real_measurement"
+        }
+      ]
     }
   ]
 }

@@ -94,6 +94,49 @@ def reachable_recipes(recipes, roots):
     return reachable
 
 
+def replacement_source(original, mutation):
+    find, replace = mutation.get("find"), mutation.get("replace")
+    if not isinstance(find, str) or not find or original.count(find) != 1:
+        raise ValueError("source mutation must match exactly one expression")
+    if not isinstance(replace, str) or replace == find:
+        raise ValueError("source replacement must change the selected expression")
+    return original.replace(find, replace, 1)
+
+
+def rebased_scope(scope, source, source_name):
+    """Return a one-line mutation scope at the expression's current line number."""
+    lines = scope.read_text().splitlines()
+    if (len(lines) != 5 or lines[:2] != [f"--- a/{source_name}", f"+++ b/{source_name}"]
+            or not re.fullmatch(r"@@ -\d+ \+\d+ @@", lines[2])
+            or not lines[3].startswith("-") or not lines[4].startswith("+")):
+        raise ValueError("registered scope must be a single-line diff for the mutation source")
+    expected = lines[4][1:]
+    matches = [i for i, line in enumerate(source.read_text().splitlines(), 1) if line == expected]
+    if len(matches) != 1:
+        raise ValueError("registered scope must match exactly one current source line")
+    lines[2] = f"@@ -{matches[0]} +{matches[0]} @@"
+    return "\n".join(lines) + "\n"
+
+
+def check_mutation_source(root, mutation):
+    def file_at(key):
+        name = mutation.get(key)
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"missing mutation {key}")
+        path = (root / name).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file():
+            raise ValueError(f"mutation {key} must identify a file inside the repository")
+        return path
+
+    if not isinstance(mutation, dict):
+        raise ValueError("missing mutation definition")
+    source = file_at("file")
+    if mutation.get("kind") == "source_replacement":
+        replacement_source(source.read_text(), mutation)
+    elif "scope_diff" in mutation:
+        rebased_scope(file_at("scope_diff"), source, mutation["file"])
+
+
 def validate(defects, tests, recipes, reachable, root=ROOT):
     errors, seen = [], set()
     if not defects:
@@ -135,6 +178,10 @@ def validate(defects, tests, recipes, reachable, root=ROOT):
                     errors.append(f"{identity}: mutant manifest has no runner")
                 elif not (location / runner).resolve().is_relative_to(location) or not (location / runner).is_file():
                     errors.append(f"{identity}: missing or escaping mutant runner")
+                try:
+                    check_mutation_source(root, manifest.get("mutation"))
+                except ValueError as error:
+                    errors.append(f"{identity}: {error}")
     return errors
 
 

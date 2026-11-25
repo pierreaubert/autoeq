@@ -2,7 +2,7 @@
 
 mod view;
 
-pub use view::{NativeReport, ReportView};
+pub use view::{FieldRetakeEvent, NativeReport, ReportView};
 
 use autoeq_report_wasm::draw::{Ctx, DrawMeta, TextAlign, draw_bar, draw_figure, draw_sankey};
 use autoeq_report_wasm::grid::draw_grid;

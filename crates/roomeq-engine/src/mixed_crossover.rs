@@ -146,6 +146,7 @@ pub fn process_mixed_crossover(
             optimizer_evidence: Vec::new(),
             audibility_veto: Vec::new(),
             veto_adjudication: None,
+            search_checkpoints: Vec::new(),
         }
     };
     info!(

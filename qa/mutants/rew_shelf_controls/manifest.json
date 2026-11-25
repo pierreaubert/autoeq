@@ -1,0 +1,17 @@
+{
+  "id": "rew_shelf_controls",
+  "runner": "check.py",
+  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "regression_test": {
+    "package": "roomeq-export",
+    "target": "roomeq_export",
+    "name": "tests::conformance::rew_shelf_sheet_matches_the_generic_equaliser_controls"
+  },
+  "mutation": {
+    "kind": "source_replacement",
+    "file": "crates/roomeq-export/src/rew.rs",
+    "find": "\"lowshelf\" => (\"LS\", Some(f.gain_db), None)",
+    "replace": "\"lowshelf\" => (\"LS\", Some(f.gain_db), Some(f.q))",
+    "expected_failure": "REW cannot enter the native shelf from this row"
+  }
+}

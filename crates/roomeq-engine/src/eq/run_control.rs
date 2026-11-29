@@ -1,6 +1,5 @@
 //! Shared search budgets across RoomEQ passes and local refinement.
 
-use super::optimize::EqOptimizationResult;
 use autoeq_optim::OptimParams;
 use autoeq_optim::optim::run_control::{
     OptimizerBudgetProfile, OptimizerRunControl, OptimizerRunSnapshot, OptimizerStageSnapshot,
@@ -9,9 +8,12 @@ use autoeq_optim::optim::{
     ObjectiveData, OptimProgressCallback, OptimizerBackend, OptimizerDispatchOutcome,
     OptimizerRunEvidence, OptimizerTermination,
 };
+use math_audio_iir_fir::Biquad;
 use std::cell::RefCell;
 use std::error::Error;
 use std::num::NonZeroUsize;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 /// Evidence and counters captured when one optimizer stage returned.
 #[derive(Debug, Clone)]
@@ -296,4 +298,64 @@ pub(super) fn run_optimizer(
         algo_override,
         callback,
     ))
+}
+
+#[derive(Debug)]
+pub(super) struct OptimizerStopped;
+
+impl std::fmt::Display for OptimizerStopped {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("optimization stopped by progress observer")
+    }
+}
+
+impl Error for OptimizerStopped {}
+
+pub(super) type LatchedOptimizerCallback = (
+    Option<autoeq_optim::optim::OptimProgressCallback>,
+    Arc<AtomicBool>,
+);
+
+pub(super) fn latch_observer_stop(
+    callback: Option<autoeq_optim::optim::OptimProgressCallback>,
+) -> LatchedOptimizerCallback {
+    let stopped = Arc::new(AtomicBool::new(false));
+    let callback = callback.map(|mut observer| {
+        let stopped = Arc::clone(&stopped);
+        Box::new(move |iteration, loss, epa| {
+            let action = observer(iteration, loss, epa);
+            if !matches!(&action, autoeq_optim::de::CallbackAction::Continue) {
+                stopped.store(true, std::sync::atomic::Ordering::Release);
+            }
+            action
+        }) as autoeq_optim::optim::OptimProgressCallback
+    });
+    (callback, stopped)
+}
+
+#[derive(Debug, Clone)]
+pub struct EqOptimizationResult {
+    pub filters: Vec<Biquad>,
+    pub loss: f64,
+    pub optimizer_evidence: Vec<autoeq_optim::optim::OptimizerRunEvidence>,
+    /// Reason-coded per-filter audibility verdicts (Phase A). Empty unless
+    /// `OptimizerConfig.filter_audibility` is set. In report-only mode the
+    /// verdicts are recorded without removing filters; `into_legacy`
+    /// drops them along with the other structured evidence.
+    pub audibility_veto: Vec<roomeq_model::FilterVetoVerdict>,
+    /// Stage 1 adjudication record: F0 reference identity, removed filters
+    /// with stable indices for rollback, and cumulative drift stats.
+    /// `None` unless the veto post-pass ran. `into_legacy` drops it along
+    /// with the other structured evidence.
+    pub veto_adjudication: Option<super::audibility_veto::VetoAdjudicationSummary>,
+    /// Per-search-unit observation checkpoints from the adaptive search,
+    /// for would-stop counterfactual replay. Empty on non-adaptive paths.
+    /// Observation only: recording them never changes live stopping.
+    pub search_checkpoints: Vec<super::search_checkpoint::SearchCheckpoint>,
+}
+
+impl EqOptimizationResult {
+    pub(super) fn into_legacy(self) -> (Vec<Biquad>, f64) {
+        (self.filters, self.loss)
+    }
 }

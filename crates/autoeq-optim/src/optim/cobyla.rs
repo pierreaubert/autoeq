@@ -11,12 +11,12 @@
 //! remains available for A/B comparison while the wider migration to
 //! pure-Rust optimizers is in flight.
 
+use super::backend::OptimizerBackendCompletion;
 use super::backend::{
     AlgorithmType, ConstraintCapabilities, ConstraintInstallation, FilterOptimizer,
     FilterOptimizerOutput, NativeConstraint,
 };
 use super::constraints_install::{build_crossover_monotonicity_constraint, install_constraints};
-use super::optimize::OptimizerBackendCompletion;
 use super::params::OptimParams;
 use super::run_control::OptimizerBudgetProfile;
 use super::{ObjectiveData, OptimProgressCallback, PenaltyMode, compute_fitness_penalties_ref};

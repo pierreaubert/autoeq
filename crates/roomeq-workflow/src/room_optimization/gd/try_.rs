@@ -72,8 +72,8 @@ pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
             phase,
             coherence,
             resolution: autoeq_core::resolution::MeasurementResolution::combine([
-                &ch.initial_curve,
-                &ch.final_curve,
+                ch.initial_curve.retained_resolution(),
+                ch.final_curve.retained_resolution(),
             ]),
         });
         gd_channel_names.push((*name).clone());
@@ -350,8 +350,8 @@ pub(in super::super) fn try_run_phase_linear_fir_gd(
             phase,
             coherence,
             resolution: autoeq_core::resolution::MeasurementResolution::combine([
-                &ch.initial_curve,
-                &ch.final_curve,
+                ch.initial_curve.retained_resolution(),
+                ch.final_curve.retained_resolution(),
             ]),
         });
         gd_channel_names.push((*name).clone());

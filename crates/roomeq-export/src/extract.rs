@@ -1,5 +1,7 @@
 use super::types::BiquadExport;
-use roomeq_model::PluginConfigWrapper;
+use anyhow::Context;
+use roomeq_model::{DspGraph, PluginConfigWrapper};
+use std::collections::BTreeSet;
 
 /// Reject stages whose extra coefficients would be lost in a biquad export.
 pub(super) fn validate_biquad_topology(
@@ -104,6 +106,70 @@ pub(super) fn extract_gain_db(plugins: &[PluginConfigWrapper]) -> anyhow::Result
 pub(super) fn extract_delay_ms(plugins: &[PluginConfigWrapper]) -> anyhow::Result<Option<f64>> {
     let total = sum_stage_parameter(plugins, "delay", "delay_ms")?;
     Ok(if total != 0.0 { Some(total) } else { None })
+}
+
+fn collect_references(plugins: &[PluginConfigWrapper], references: &mut BTreeSet<String>) {
+    for plugin in plugins {
+        if plugin.plugin_type == "convolution"
+            && let Some(reference) = plugin
+                .parameters
+                .get("ir_file")
+                .and_then(serde_json::Value::as_str)
+        {
+            references.insert(reference.to_string());
+        }
+    }
+}
+
+/// Best-effort reference discovery for legacy inspection callers.
+/// Finalization and export must use `checked_convolution_resource_references`.
+pub fn convolution_resource_references(graph: &DspGraph) -> Vec<String> {
+    let mut references = BTreeSet::new();
+    collect_references(&graph.global_plugins, &mut references);
+    for chain in graph.channels.values() {
+        collect_references(&chain.plugins, &mut references);
+        if let Some(drivers) = &chain.drivers {
+            for driver in drivers {
+                collect_references(&driver.plugins, &mut references);
+            }
+        }
+    }
+    references.into_iter().collect()
+}
+
+/// Collect every declared FIR resource, rejecting malformed stages rather than
+/// silently omitting them from the final playback inventory.
+pub fn checked_convolution_resource_references(graph: &DspGraph) -> anyhow::Result<Vec<String>> {
+    let validate = |plugins: &[PluginConfigWrapper], owner: &str| -> anyhow::Result<()> {
+        for (index, plugin) in plugins.iter().enumerate() {
+            if plugin.plugin_type != "convolution" {
+                continue;
+            }
+            let reference = plugin
+                .parameters
+                .get("ir_file")
+                .and_then(serde_json::Value::as_str)
+                .with_context(|| {
+                    format!("{owner} convolution stage {index} requires string field 'ir_file'")
+                })?;
+            anyhow::ensure!(
+                !reference.trim().is_empty() && !reference.contains('\0'),
+                "{owner} convolution stage {index} requires a nonblank, NUL-free 'ir_file'"
+            );
+        }
+        Ok(())
+    };
+    validate(&graph.global_plugins, "global")?;
+    for (name, chain) in &graph.channels {
+        validate(&chain.plugins, &format!("channel '{name}'"))?;
+        for driver in chain.drivers.iter().flatten() {
+            validate(
+                &driver.plugins,
+                &format!("channel '{name}' driver '{}'", driver.name),
+            )?;
+        }
+    }
+    Ok(convolution_resource_references(graph))
 }
 
 /// Extract convolution IR file paths

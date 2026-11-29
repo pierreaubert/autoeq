@@ -1,5 +1,3 @@
-use super::misc::mean_std;
-use super::misc::percentile_sorted;
 use clap::Parser;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -66,6 +64,45 @@ pub struct BenchArgs {
     /// Number of parallel jobs (0 = use all logical cores)
     #[arg(long, default_value_t = 0)]
     pub jobs: usize,
+}
+
+/// Compute mean and sample standard deviation of a slice.
+/// Returns (mean, std). For n == 0 returns None. For n == 1, std = 0.0.
+pub(super) fn mean_std(data: &[f64]) -> Option<(f64, f64)> {
+    let n = data.len();
+    if n == 0 {
+        return None;
+    }
+    let mean = data.iter().sum::<f64>() / (n as f64);
+    if n == 1 {
+        return Some((mean, 0.0));
+    }
+    let var_num: f64 = data
+        .iter()
+        .map(|&x| {
+            let dx = x - mean;
+            dx * dx
+        })
+        .sum();
+    let std = (var_num / ((n - 1) as f64)).sqrt();
+    Some((mean, std))
+}
+
+pub(super) fn percentile_sorted(sorted: &[f64], quantile: f64) -> f64 {
+    debug_assert!(!sorted.is_empty());
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let q = quantile.clamp(0.0, 1.0);
+    let pos = q * (sorted.len() - 1) as f64;
+    let lo = pos.floor() as usize;
+    let hi = pos.ceil() as usize;
+    if lo == hi {
+        sorted[lo]
+    } else {
+        let weight = pos - lo as f64;
+        sorted[lo] * (1.0 - weight) + sorted[hi] * weight
+    }
 }
 
 #[derive(Debug, Clone)]

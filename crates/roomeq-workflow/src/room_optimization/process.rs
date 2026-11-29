@@ -1,8 +1,8 @@
 use super::misc::generic_channel_progress_iterations;
 use super::room_optimization_progress::RoomOptimizationProgress;
+use super::room_optimization_progress::SharedPipelineObserver;
 use super::room_optimization_progress::send_progress;
 use super::types::MixedModeResult;
-use super::types::SharedPipelineObserver;
 use super::types::SpeakerProcessResult;
 use crate::channel::process_single_channel_with_frequency_samples;
 use crate::group_processing::{

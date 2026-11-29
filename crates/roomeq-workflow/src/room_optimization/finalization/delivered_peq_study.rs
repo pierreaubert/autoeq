@@ -256,7 +256,8 @@ fn frozen_training_responses(
         );
         for (index, label) in ["lp0", "lp1", "lp2"].into_iter().enumerate() {
             ensure!(
-                seat_replay::training_seat_label(context.captures, source, index).as_deref()
+                crate::evidence_intake::training_seat_label(context.captures, source, index)
+                    .as_deref()
                     == Some(label),
                 "unexpected {source} fitting position {index}"
             );
@@ -476,7 +477,7 @@ fn fem_delivered_peak_gain_fit() -> anyhow::Result<()> {
     };
     let mut trials = Vec::new();
     let reference =
-        crate::room_optimization::optimize_room(&config, SAMPLE_RATE, None, Some(&solver_assets))?;
+        crate::pipeline::optimize_room(&config, SAMPLE_RATE, None, Some(&solver_assets))?;
     let stock_checks = reference
         .metadata
         .stage_outcomes

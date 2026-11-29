@@ -119,6 +119,8 @@ pub(super) fn optimize(
             fir.correct_excess_phase = false;
         }
     }
+    let settings = crate::fir::FirDesignSettings::from_optimizer_config(&effective)
+        .map_err(|error| fail(format!("Minimum-phase FIR design settings: {error}")))?;
     let neutral = if kirkeby {
         let reference = reference_on_objective_grid(request.prepared, curve, grid)?;
         let mut residual = response::apply_complex_response(&reference, &iir);
@@ -209,12 +211,12 @@ pub(super) fn optimize(
             };
             crate::fir::generate_fir_correction_prepared(
                 &phase_measurement,
-                &effective,
+                &settings,
                 &phase_target,
                 sample_rate,
             )
         } else {
-            crate::fir::generate_fir_correction_prepared(&neutral, &effective, &target, sample_rate)
+            crate::fir::generate_fir_correction_prepared(&neutral, &settings, &target, sample_rate)
         };
         coefficients.ok()
     };

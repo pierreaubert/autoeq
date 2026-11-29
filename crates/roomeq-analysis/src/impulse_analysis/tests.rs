@@ -1,8 +1,8 @@
+use super::build::analyze_decomposed_correction;
 use super::build::build_correction_weights;
 use super::build::build_ssir_correction_weights;
 use super::compute::compute_local_baseline;
 use super::decomposed_correction_config::DecomposedCorrectionConfig;
-use super::decomposed_correction_config::analyze_decomposed_correction;
 use super::detect::detect_narrow_nulls;
 use super::detect::detect_room_modes;
 use super::estimate::estimate_dip_q;

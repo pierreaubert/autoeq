@@ -1,6 +1,7 @@
 use crate::PeqModel;
-use crate::optim::compute::compute_smoothness_penalty;
-use crate::optim::misc::{apply_audibility_deadband, maybe_smooth_error};
+use crate::optim::misc::{
+    apply_audibility_deadband, compute_smoothness_penalty, maybe_smooth_error,
+};
 use crate::x2peq::x2spl;
 use ndarray::Array1;
 

@@ -4,41 +4,12 @@
 use super::{CaptureSource, ResolvedCapture, capture_path, ir, sha256_bytes_hex};
 use anyhow::{Context, Result, bail};
 use roomeq_engine::quality::{
-    CapturedNoiseSettings, CapturedNoiseView, NoisePressureCalibration, ViewProvenance,
-    calibrated_capture_noise,
+    CapturedNoiseView, NoisePressureCalibration, ViewProvenance, calibrated_capture_noise,
 };
 use roomeq_workflow::verification::VerificationBundle;
 use serde::{Deserialize, Serialize};
 
-/// Separately acquired silent-playback recording and pressure calibration resource.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AmbientNoiseCapture {
-    /// Absolute path or path relative to the candidate capture directory.
-    pub path: String,
-    /// SHA-256 of exact noise WAV bytes.
-    pub file_sha256: String,
-    /// Calibration JSON path, resolved relative to the candidate capture directory.
-    pub calibration_path: String,
-    /// SHA-256 of exact calibration JSON bytes.
-    pub calibration_sha256: String,
-    /// Candidate graph installed during the declared silent-playback recording.
-    pub graph_id: String,
-    /// Source/path identity matching the associated comparison.
-    pub source: String,
-    /// Seat identity matching the associated comparison.
-    pub seat: String,
-    /// Acquisition gain/path identity matching the calibration resource.
-    pub acquisition_gain_id: String,
-    /// Must be `silent`: stimulus off with the declared playback path retained.
-    pub playback_state: String,
-    /// Room/equipment state, gain, stationary microphone, and operating conditions.
-    pub conditions: String,
-    /// Synthetic data cannot establish recorded ambient conditions.
-    pub synthetic: bool,
-    /// Explicit spectral analysis settings and acquisition-supported band.
-    pub settings: CapturedNoiseSettings,
-}
+pub use super::super::ir::AmbientNoiseCapture;
 
 /// Noise diagnostic and its separate acquisition declaration.
 #[derive(Debug, Clone, Serialize, Deserialize)]

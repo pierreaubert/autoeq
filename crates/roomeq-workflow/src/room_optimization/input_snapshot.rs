@@ -70,7 +70,7 @@ pub(crate) fn normalize_seat_identity(
         };
         for (branch, source) in sources.into_iter().enumerate() {
             let before = serde_json::to_value(&*source).ok();
-            let declared = crate::group_measurements::seat_labels(source);
+            let declared = crate::evidence_intake::seat_labels(source);
             let plan = canonical.map(|map| {
                 if !map.validate(map.ids.len()).is_empty() {
                     return Err("invalid_canonical_physical_seat_identity".to_string());

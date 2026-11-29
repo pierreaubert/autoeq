@@ -1,5 +1,5 @@
-use super::conformance::{ExportArtifactManifest, ExportNodeKind};
-use super::misc::camilladsp_filter_type;
+use super::misc::{camilladsp_crossover_filter_type, camilladsp_filter_type};
+use super::types::{ExportArtifactManifest, ExportNodeKind};
 use roomeq_model::PluginConfigWrapper;
 use std::fmt::Write as FmtWrite;
 
@@ -172,37 +172,6 @@ pub(super) fn write_camilladsp_crossover_filter(
     writeln!(out, "      freq: {freq:.6}")?;
     writeln!(out, "      order: {order}")?;
     Ok(())
-}
-
-pub(super) fn camilladsp_crossover_filter_type(
-    crossover_type: &str,
-    output: &str,
-) -> anyhow::Result<(&'static str, u32)> {
-    let suffix = match output.to_ascii_lowercase().as_str() {
-        "low" | "lowpass" => "Lowpass",
-        "high" | "highpass" => "Highpass",
-        other => anyhow::bail!("Unsupported crossover output '{other}'"),
-    };
-    let (family, order) = match crossover_type.to_ascii_lowercase().as_str() {
-        "lr24" | "lr4" | "linkwitzriley24" | "linkwitz-riley24" => ("LinkwitzRiley", 4),
-        "lr48" | "lr8" | "linkwitzriley48" | "linkwitz-riley48" => ("LinkwitzRiley", 8),
-        "butterworth12" | "bw12" => ("Butterworth", 2),
-        "butterworth24" | "bw24" => ("Butterworth", 4),
-        "linearphase" | "linear_phase" | "linear-phase" | "linearphasefir" | "fir" | "lpfir" => {
-            anyhow::bail!("CamillaDSP external export does not support FIR crossover plugins yet")
-        }
-        other => anyhow::bail!("Unsupported crossover type '{other}' for CamillaDSP export"),
-    };
-    let filter_type = match (family, suffix) {
-        ("LinkwitzRiley", "Lowpass") => "LinkwitzRileyLowpass",
-        ("LinkwitzRiley", "Highpass") => "LinkwitzRileyHighpass",
-        ("Butterworth", "Lowpass") => "ButterworthLowpass",
-        ("Butterworth", "Highpass") => "ButterworthHighpass",
-        _ => anyhow::bail!(
-            "Unsupported CamillaDSP crossover family/output combination: {family}/{suffix}"
-        ),
-    };
-    Ok((filter_type, order))
 }
 
 fn required_f64(plugin: &PluginConfigWrapper, name: &str) -> anyhow::Result<f64> {

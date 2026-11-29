@@ -1,5 +1,7 @@
 //! Select coherent combinations of route candidates already scored by the search.
 
+pub(super) const CORRELATED_BASS_MAX_HZ: f64 = 300.0;
+
 // Rust guideline compliant 2026-02-21
 use crate::Curve;
 use roomeq_model::{BassManagementGroupReport, BassManagementSourceReport};
@@ -66,7 +68,7 @@ fn passes(
             roomeq_quality::correlated_bass_band_efficiency_regression(
                 &before,
                 &after,
-                super::optimize::CORRELATED_BASS_MAX_HZ,
+                CORRELATED_BASS_MAX_HZ,
             )
             .is_ok_and(|(loss, _)| loss <= limit_db + 1e-6)
         })

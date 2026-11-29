@@ -565,28 +565,6 @@ fn resonance_color(frequency: f64) -> String {
     )
 }
 
-pub(crate) fn embedded_figure(section: &Value) -> String {
-    let encoded = serde_json::to_string(section).unwrap_or_else(|_| "{}".into());
-    format!(
-        "<div class=\"report-figure\" data-section=\"{}\"></div>",
-        escape_html(&encoded)
-    )
-}
-
-fn escape_html(input: &str) -> String {
-    input
-        .chars()
-        .map(|character| match character {
-            '&' => "&amp;".to_owned(),
-            '<' => "&lt;".to_owned(),
-            '>' => "&gt;".to_owned(),
-            '"' => "&quot;".to_owned(),
-            '\'' => "&#x27;".to_owned(),
-            _ => character.to_string(),
-        })
-        .collect()
-}
-
 fn numbers(value: &Value) -> Option<Vec<f64>> {
     value
         .as_array()?

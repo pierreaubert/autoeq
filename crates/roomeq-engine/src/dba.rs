@@ -76,7 +76,7 @@ pub fn optimize_dba_detailed(
 
     // 2. Load and Sum Rear Array
     let rear_curve = sum_array_response(&input.rear)?;
-    let bounded = crate::group_processing::sub_optimizer_config(
+    let bounded = crate::config_adapter::sub_optimizer_config(
         &[front_curve.clone(), rear_curve.clone()],
         config,
     );
@@ -296,7 +296,9 @@ pub fn sum_array_response(curves: &[Curve]) -> Result<Curve, Box<dyn Error>> {
         .unzip();
 
     Ok(Curve {
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(curves),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            curves.iter().map(|c| c.retained_resolution()),
+        ),
         freq: ref_freq,
         spl: Array1::from(spl),
         phase: Some(Array1::from(phase)),
@@ -358,8 +360,8 @@ fn compute_dba_combined_curve(
 
     Ok(Curve {
         resolution: autoeq_core::resolution::MeasurementResolution::combine([
-            front_curve,
-            rear_curve,
+            front_curve.retained_resolution(),
+            rear_curve.retained_resolution(),
         ]),
         freq: freq_grid.clone(),
         spl: Array1::from(spl),

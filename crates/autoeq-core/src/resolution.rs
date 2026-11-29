@@ -1,5 +1,4 @@
 //! Numerical feature-width support retained independently of interpolation grids.
-use crate::Curve;
 use std::sync::Arc;
 
 /// Original sample grids supporting a derived frequency response.
@@ -46,11 +45,10 @@ impl MeasurementResolution {
     ///
     /// Invalid inputs retain an unsupported marker; empty input returns `None`.
     /// Identical grids are stored once; all distinct source grids remain visible.
-    pub fn combine<'a>(curves: impl IntoIterator<Item = &'a Curve>) -> Option<Arc<Self>> {
+    pub fn combine(supports: impl IntoIterator<Item = Arc<Self>>) -> Option<Arc<Self>> {
         let mut grids = Vec::new();
         let mut smoothing = Vec::new();
-        for curve in curves {
-            let support = curve.retained_resolution();
+        for support in supports {
             if support.grids.is_empty() {
                 return Some(Arc::new(Self::unsupported()));
             }
@@ -218,29 +216,10 @@ impl MeasurementResolution {
     }
 }
 
-impl Curve {
-    /// Preserve numerical support or an explicit unsupported-data marker.
-    ///
-    /// Transformations must use this method so invalid original samples cannot
-    /// acquire resolution merely by being replaced with a valid output grid.
-    pub fn retained_resolution(&self) -> Arc<MeasurementResolution> {
-        self.resolution_warrant()
-            .unwrap_or_else(|| Arc::new(MeasurementResolution::unsupported()))
-    }
-
-    /// Return original support, deriving it only for an unannotated input grid.
-    ///
-    /// Invalid or insufficient input grids yield `None` rather than invented support.
-    pub fn resolution_warrant(&self) -> Option<Arc<MeasurementResolution>> {
-        self.resolution
-            .clone()
-            .or_else(|| MeasurementResolution::from_grid(self.freq.as_slice()?).map(Arc::new))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Curve;
     use ndarray::Array1;
 
     #[test]
@@ -306,14 +285,21 @@ mod tests {
             spl: Array1::zeros(64),
             ..Default::default()
         };
-        let support = MeasurementResolution::combine([&coarse, &fine]).unwrap();
+        let support = MeasurementResolution::combine([
+            coarse.retained_resolution(),
+            fine.retained_resolution(),
+        ])
+        .unwrap();
         assert_eq!(support.width_octaves(80.0), Some(2.0));
         assert_eq!(support.width_octaves(30.0), None);
         let invalid = Curve::default();
         assert_eq!(
-            MeasurementResolution::combine([&fine, &invalid])
-                .unwrap()
-                .width_octaves(80.0),
+            MeasurementResolution::combine([
+                fine.retained_resolution(),
+                invalid.retained_resolution()
+            ])
+            .unwrap()
+            .width_octaves(80.0),
             None
         );
     }

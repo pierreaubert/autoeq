@@ -16,7 +16,7 @@ pub(crate) fn resolve_fir_target_curve(
     };
     Ok(roomeq_engine::fir::prepared_fir_target_curve(
         measurement,
-        config,
+        config.active_correction_band(),
         &resources,
     ))
 }
@@ -28,7 +28,13 @@ pub fn generate_fir_correction(
     sample_rate: f64,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
     let target = resolve_fir_target_curve(measurement, config, target_config)?;
-    roomeq_engine::fir::generate_fir_correction_prepared(measurement, config, &target, sample_rate)
+    let settings = roomeq_engine::fir::FirDesignSettings::from_optimizer_config(config)?;
+    roomeq_engine::fir::generate_fir_correction_prepared(
+        measurement,
+        &settings,
+        &target,
+        sample_rate,
+    )
 }
 
 pub fn generate_fir_correction_with_gd_target(
@@ -40,9 +46,10 @@ pub fn generate_fir_correction_with_gd_target(
     channel_index: usize,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
     let target = resolve_fir_target_curve(measurement, config, target_config)?;
+    let settings = roomeq_engine::fir::FirDesignSettings::from_optimizer_config(config)?;
     roomeq_engine::fir::generate_fir_correction_with_gd_target_prepared(
         measurement,
-        config,
+        &settings,
         &target,
         sample_rate,
         gd_target,
@@ -51,8 +58,8 @@ pub fn generate_fir_correction_with_gd_target(
 }
 
 pub use roomeq_engine::fir::{
-    FirPhase, apply_gd_delay_to_fir_coefficients, generate_fir_correction_prepared,
-    generate_fir_correction_with_gd_target_prepared,
+    FirDesignSettings, FirPhase, apply_gd_delay_to_fir_coefficients,
+    generate_fir_correction_prepared, generate_fir_correction_with_gd_target_prepared,
 };
 
 #[cfg(test)]

@@ -1,9 +1,8 @@
 //! Engine-neutral contracts shared by RoomEQ execution and exporters.
 
-use crate::{ChannelDspChain, CurveData, OptimizationMetadata, PluginConfigWrapper};
+use crate::Curve;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize, Serializer};
 
 /// Version of the canonical document used to hash a delivered DSP graph.
 ///
@@ -55,135 +54,100 @@ pub struct ChannelChain {
     pub plugins: Vec<Plugin>,
 }
 
-/// DSP chain output (AudioEngine PluginConfig format)
-//
-// This is the canonical graph external renderers consume: global routing
-// plugins, stable channel identities, per-driver branches, resolved topology
-// metadata, and optimization curves for lossless conversion.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-#[schemars(rename = "DspChainOutput")]
-pub struct DspGraph {
-    /// Output version
-    #[serde(default = "crate::config::default_config_version")]
-    pub version: String,
-    /// Required artifact-bundle manifest schema for newly published bundles.
-    /// Absent on legacy graphs, which may still use embedded measurements.
+/// Frequency response curve data for serialization
+///
+/// Represents a curve with frequency points and SPL values.
+/// Conversion preserves the source level; it does not normalize captures.
+/// Display normalization, when present, is identified by `norm_range`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct CurveData {
+    /// Frequency points in Hz
+    pub freq: Vec<f64>,
+    /// Sound pressure level in dB, in the source curve's reference convention.
+    pub spl: Vec<f64>,
+    /// Phase in degrees (optional)
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_wrapped_phase"
+    )]
+    pub phase: Option<Vec<f64>>,
+    /// Optional frequency range used for normalization
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifact_bundle_schema_version: Option<u32>,
-    /// Global graph-level plugins, e.g. matrix routing that combines several
-    /// programme inputs before per-output correction chains.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub global_plugins: Vec<PluginConfigWrapper>,
-    /// Per-channel DSP chains
-    pub channels: HashMap<String, ChannelDspChain>,
-    /// Coherent deployed response for each logical input after routing.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub deployed_source_curves: HashMap<String, CurveData>,
-    /// Metadata about the optimization
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<OptimizationMetadata>,
-    /// Versioned correction decision ledger (global K4 contract). Optional
-    /// so legacy outputs without decision metadata stay readable; engine
-    /// stages record provisional entries and only workflow reconciliation
-    /// binds final records to this delivered graph.
+    pub norm_range: Option<(f64, f64)>,
+    /// Measured noise floor on this grid, in the same level reference as `spl`.
+    /// A level-reference shift must shift this array by the same amount.
+    /// Absent for legacy curves or when capture noise was not measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub correction_decisions: Option<crate::decision_ledger::CorrectionDecisionLedger>,
+    pub noise_floor_db: Option<Vec<f64>>,
+    /// Measured coherence on this grid; absence is not perfect coherence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coherence: Option<Vec<f64>>,
 }
 
-impl DspGraph {
-    pub fn new(version: impl Into<String>) -> Self {
-        Self {
-            version: version.into(),
-            artifact_bundle_schema_version: None,
-            global_plugins: Vec::new(),
-            channels: HashMap::new(),
-            deployed_source_curves: HashMap::new(),
-            metadata: None,
-            correction_decisions: None,
-        }
-    }
-
-    pub fn add_channel(&mut self, name: impl Into<String>, plugins: Vec<Plugin>) {
-        let name = name.into();
-        self.channels.insert(
-            name.clone(),
-            ChannelDspChain {
-                physical_correction_target: None,
-                channel: name,
-                plugins: plugins
-                    .into_iter()
-                    .map(|plugin| PluginConfigWrapper {
-                        plugin_type: plugin.kind,
-                        parameters: plugin.parameters,
-                    })
-                    .collect(),
-                drivers: None,
-                initial_curve: None,
-                final_curve: None,
-                eq_response: None,
-                target_curve: None,
-                pre_ir: None,
-                post_ir: None,
-                fir_temporal_masking: None,
-                direct_early_late_correction: None,
-                joint_sub: None,
-                early_reflections: None,
-                t60_octaves: None,
-                speech_transmission: None,
-                waterfall: None,
-                resonance_decays: None,
-                wavelet: None,
-                early_late_curves: None,
-            },
-        );
-    }
-
-    /// Validate the backend-neutral graph invariants shared by all exporters.
-    pub fn validate(&self) -> Result<(), String> {
-        if self.version.trim().is_empty() {
-            return Err("DSP graph version must not be empty".to_string());
-        }
-        if self.channels.is_empty() {
-            return Err("DSP graph requires at least one channel".to_string());
-        }
-        validate_plugins("global graph", &self.global_plugins)?;
-        for (name, chain) in &self.channels {
-            if name.trim().is_empty() {
-                return Err("DSP graph channel names must not be empty".to_string());
-            }
-            if chain.channel != *name {
-                return Err(format!(
-                    "DSP graph channel key '{name}' does not match embedded channel name '{}'",
-                    chain.channel
-                ));
-            }
-            if let Some(target) = &chain.physical_correction_target {
-                target
-                    .validate()
-                    .map_err(|reason| format!("channel '{name}' physical target: {reason}"))?;
-            }
-            validate_plugins(&format!("channel '{name}'"), &chain.plugins)?;
-            if let Some(drivers) = &chain.drivers {
-                for driver in drivers {
-                    validate_plugins(
-                        &format!("channel '{name}' driver '{}'", driver.name),
-                        &driver.plugins,
-                    )?;
-                }
-            }
-        }
-        Ok(())
+fn wrap_phase_degrees(phase: f64) -> f64 {
+    if phase.is_finite() {
+        (phase + 180.0).rem_euclid(360.0) - 180.0
+    } else {
+        phase
     }
 }
 
-fn validate_plugins(context: &str, plugins: &[PluginConfigWrapper]) -> Result<(), String> {
-    if plugins
-        .iter()
-        .any(|plugin| plugin.plugin_type.trim().is_empty())
-    {
-        return Err(format!(
-            "DSP graph {context} contains a plugin with an empty type"
-        ));
-    }
-    Ok(())
+fn serialize_wrapped_phase<S>(phase: &Option<Vec<f64>>, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    phase
+        .as_ref()
+        .map(|values| {
+            values
+                .iter()
+                .copied()
+                .map(wrap_phase_degrees)
+                .collect::<Vec<_>>()
+        })
+        .serialize(serializer)
 }
+
+impl From<Curve> for CurveData {
+    fn from(curve: Curve) -> Self {
+        CurveData {
+            freq: curve.freq.to_vec(),
+            spl: curve.spl.to_vec(),
+            phase: curve.phase.map(|p| p.to_vec()),
+            norm_range: None,
+            noise_floor_db: curve.noise_floor_db.map(|values| values.to_vec()),
+            coherence: curve.coherence.map(|values| values.to_vec()),
+        }
+    }
+}
+
+impl From<&Curve> for CurveData {
+    fn from(curve: &Curve) -> Self {
+        CurveData {
+            freq: curve.freq.to_vec(),
+            spl: curve.spl.to_vec(),
+            phase: curve.phase.as_ref().map(|p| p.to_vec()),
+            norm_range: None,
+            noise_floor_db: curve.noise_floor_db.as_ref().map(|values| values.to_vec()),
+            coherence: curve.coherence.as_ref().map(|values| values.to_vec()),
+        }
+    }
+}
+
+impl From<CurveData> for Curve {
+    fn from(data: CurveData) -> Self {
+        Curve {
+            freq: ndarray::Array1::from(data.freq),
+            spl: ndarray::Array1::from(data.spl),
+            phase: data.phase.map(ndarray::Array1::from),
+            noise_floor_db: data.noise_floor_db.map(ndarray::Array1::from),
+            coherence: data.coherence.map(ndarray::Array1::from),
+            ..Default::default()
+        }
+    }
+}
+
+/// The delivered graph assembles these leaf contracts with the full
+/// optimization report; its definition lives with that assembly.
+pub use crate::output::DspGraph;

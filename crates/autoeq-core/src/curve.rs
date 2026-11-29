@@ -78,6 +78,28 @@ impl Default for Curve {
 }
 
 impl Curve {
+    /// Preserve numerical support or an explicit unsupported-data marker.
+    ///
+    /// Transformations must use this method so invalid original samples cannot
+    /// acquire resolution merely by being replaced with a valid output grid.
+    pub fn retained_resolution(&self) -> std::sync::Arc<crate::resolution::MeasurementResolution> {
+        self.resolution_warrant().unwrap_or_else(|| {
+            std::sync::Arc::new(crate::resolution::MeasurementResolution::unsupported())
+        })
+    }
+
+    /// Return original support, deriving it only for an unannotated input grid.
+    ///
+    /// Invalid or insufficient input grids yield `None` rather than invented support.
+    pub fn resolution_warrant(
+        &self,
+    ) -> Option<std::sync::Arc<crate::resolution::MeasurementResolution>> {
+        self.resolution.clone().or_else(|| {
+            crate::resolution::MeasurementResolution::from_grid(self.freq.as_slice()?)
+                .map(std::sync::Arc::new)
+        })
+    }
+
     /// Select measured samples within a frequency band without extrapolation.
     ///
     /// Phase, coherence, and noise-floor arrays retain the same sample selection.

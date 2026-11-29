@@ -61,29 +61,7 @@ pub fn restrict_boost_above_schroeder(
     }
 }
 
-/// Build an initial guess vector for each filter.
-pub fn initial_guess(
-    params: &crate::OptimParams,
-    lower_bounds: &[f64],
-    upper_bounds: &[f64],
-) -> Vec<f64> {
-    let model = params.peq_model;
-    let ppf = crate::param_utils::params_per_filter(model);
-    let mut x = vec![];
-
-    for i in 0..params.num_filters {
-        let group = model.initial_guess_filter(
-            i,
-            params.num_filters,
-            &lower_bounds[i * ppf..(i + 1) * ppf],
-            &upper_bounds[i * ppf..(i + 1) * ppf],
-            params.min_db,
-            params.max_freq,
-        );
-        x.extend_from_slice(&group);
-    }
-    x
-}
+pub use super::super::params::initial_guess;
 
 pub(super) fn resolves_to_backend(name: &str, canonical: &str) -> bool {
     super::super::registry::resolve(name)

@@ -1,4 +1,3 @@
-use super::types::BassAnchorChannelResultLegacy;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -57,4 +56,37 @@ impl<'de> Deserialize<'de> for BassAnchorResultsLegacy {
             bass_duration_s,
         })
     }
+}
+
+/// Per-channel bass-anchor result (mirror of `BassAnchorChannelResult`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct BassAnchorChannelResultLegacy {
+    /// Channel name (e.g. "L", "R", "Sub").
+    pub channel_name: String,
+    /// Channel output index used during playback.
+    pub channel_index: usize,
+    /// Reported phase of the bass tone at the listening position,
+    /// degrees in `(−180°, 180°]`, sin-referenced. When a loopback
+    /// reference channel was recorded this is the loopback-corrected
+    /// acoustic phase (`phase_mic − phase_loopback`); see
+    /// `bass_anchor_loopback_phase_deg` for the raw loopback value.
+    pub bass_anchor_phase_deg: f64,
+    /// Linear magnitude of the lock-in I/Q estimator at
+    /// `bass_freq_hz` on the mic. SNR proxy.
+    pub bass_anchor_magnitude: f64,
+    /// Circular standard deviation of phase across the sub-window
+    /// lock-in estimates, in degrees. Values above the
+    /// `"bass_anchor_unreliable"` advisory threshold (§2.8, 20°) mean
+    /// the GD confidence gate should discard this channel's anchor.
+    pub bass_anchor_stability_deg: f64,
+    /// Raw loopback reference phase in degrees (sin-referenced).
+    /// `None` when no loopback channel was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bass_anchor_loopback_phase_deg: Option<f64>,
+    /// Magnitude-squared coherence γ² ∈ [0, 1] between the mic and the
+    /// loopback per-window phasors at `bass_freq_hz`. Conventional QA
+    /// threshold is γ² > 0.9. `None` when no loopback channel was
+    /// recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bass_anchor_coherence: Option<f64>,
 }

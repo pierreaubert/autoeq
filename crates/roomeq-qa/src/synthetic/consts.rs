@@ -262,6 +262,15 @@ pub(super) const ALL_SUB_TOPOS: &[SubTopology] = &[
     SUB_DBA,
 ];
 
+/// Get applicable sub topologies for a layout
+pub(super) fn sub_topos_for_layout(layout: &ChannelLayout) -> &'static [SubTopology] {
+    if !layout.has_lfe {
+        &[] // no LFE → no sub topology dimension, just mains
+    } else {
+        ALL_SUB_TOPOS
+    }
+}
+
 pub(super) const OPTIONS: &[OptionDef] = &[
     OptionDef {
         name: "psychoacoustic",

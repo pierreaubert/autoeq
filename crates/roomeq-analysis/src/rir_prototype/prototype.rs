@@ -183,7 +183,9 @@ pub fn build_weighted_prototype_with_capture(
     let prototype = Curve {
         freq: freqs,
         spl: avg_spl,
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(curves),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            curves.iter().map(|c| c.retained_resolution()),
+        ),
         ..Default::default()
     };
 

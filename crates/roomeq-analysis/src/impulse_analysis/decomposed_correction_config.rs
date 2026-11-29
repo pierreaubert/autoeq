@@ -1,9 +1,3 @@
-use super::build::build_correction_weights;
-use super::detect::detect_room_modes;
-use super::types::DecomposedCorrectionResult;
-use super::types::log_temporal_mode_summary;
-use ndarray::Array1;
-
 /// Default Schroeder frequency used when no room-specific value is supplied.
 /// Keep this aligned with the RoomEQ model's 300 Hz fallback.
 pub const DEFAULT_SCHROEDER_FREQ_HZ: f64 = 300.0;
@@ -78,33 +72,5 @@ impl Default for DecomposedCorrectionConfig {
             fdw_max_window_ms: 500.0,
             fdw_smoothing_octaves: 1.0 / 24.0,
         }
-    }
-}
-
-/// Analyze a frequency response to build decomposed correction weights.
-///
-/// The algorithm:
-/// 1. Detect narrow peaks (room modes) below Schroeder frequency
-/// 2. Build baseline correction weight using Schroeder split
-/// 3. Boost weights at detected room mode frequencies
-/// 4. Apply steady-state weight above Schroeder frequency
-pub fn analyze_decomposed_correction(
-    freq: &Array1<f64>,
-    spl: &Array1<f64>,
-    config: &DecomposedCorrectionConfig,
-) -> DecomposedCorrectionResult {
-    // Step 1: Detect room modes (narrow peaks below Schroeder frequency)
-    let room_modes = detect_room_modes(freq, spl, config);
-    log_temporal_mode_summary(&room_modes);
-
-    // Step 2: Build per-frequency correction weights
-    let correction_weights = build_correction_weights(freq, &room_modes, config);
-
-    DecomposedCorrectionResult {
-        room_modes,
-        correction_weights,
-        schroeder_freq: config.schroeder_freq,
-        fdw_direct_energy_ratio: None,
-        fdw_magnitude_db: None,
     }
 }

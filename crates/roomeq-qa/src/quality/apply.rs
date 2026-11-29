@@ -246,6 +246,81 @@ pub(super) fn apply_option_override(config: &mut RoomConfig, option: &OptionOver
     }
 }
 
+/// Disable the option in config to create a clean baseline
+pub(super) fn disable_option(config: &mut RoomConfig, option: &OptionOverride) {
+    match option {
+        OptionOverride::TargetTilt { .. } => {
+            config.optimizer.target_response = None;
+        }
+        OptionOverride::ExcursionProtection => {
+            config.optimizer.excursion_protection = None;
+        }
+        OptionOverride::SchroederSplit { .. } => {
+            config.optimizer.schroeder_split = None;
+        }
+        OptionOverride::AsymmetricLoss => {
+            config.optimizer.asymmetric_loss = false;
+        }
+        OptionOverride::Psychoacoustic => {
+            config.optimizer.psychoacoustic = false;
+        }
+        OptionOverride::BroadbandTargetMatching => {
+            if let Some(ref mut tr) = config.optimizer.target_response {
+                tr.broadband_precorrection = false;
+            }
+        }
+        OptionOverride::PhaseAlignment => {
+            config.optimizer.phase_alignment = None;
+            config.optimizer.allow_delay = Some(false);
+        }
+        OptionOverride::MultiMeasurementMinimax
+        | OptionOverride::MultiMeasurementVariancePenalized { .. } => {
+            config.optimizer.multi_measurement = Some(MultiMeasurementConfig {
+                strategy: MultiMeasurementStrategy::Average,
+                ..Default::default()
+            });
+        }
+        OptionOverride::ProductionMultiSubMultiSeat => {
+            config.optimizer.multi_seat = None;
+        }
+        OptionOverride::InterChannelTimbreMatching { .. } => {
+            config.optimizer.inter_channel_timbre_matching = None;
+        }
+        OptionOverride::SpatialRobustness => {
+            config.optimizer.multi_measurement = Some(MultiMeasurementConfig {
+                strategy: MultiMeasurementStrategy::Average,
+                ..Default::default()
+            });
+        }
+        OptionOverride::PreRinging => {
+            if let Some(ref mut fir) = config.optimizer.fir {
+                fir.pre_ringing = None;
+            }
+        }
+        OptionOverride::MixedPhaseMode => {
+            config.optimizer.processing_mode = ProcessingMode::LowLatency;
+            config.optimizer.mixed_phase = None;
+        }
+        OptionOverride::DecomposedCorrection => {
+            config.optimizer.decomposed_correction = None;
+        }
+        OptionOverride::GroupDelay { profile } => {
+            config.optimizer.group_delay = None;
+            match profile {
+                GroupDelayQaProfile::PhaseLinearFir => {
+                    config.optimizer.processing_mode = ProcessingMode::LowLatency;
+                    config.optimizer.fir = None;
+                }
+                GroupDelayQaProfile::MixedPhase => {
+                    config.optimizer.processing_mode = ProcessingMode::LowLatency;
+                    config.optimizer.mixed_phase = None;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 pub(super) fn apply_group_delay_qa_passthrough_eq(config: &mut RoomConfig) {
     config.optimizer.num_filters = 1;
     config.optimizer.min_db = 0.0;

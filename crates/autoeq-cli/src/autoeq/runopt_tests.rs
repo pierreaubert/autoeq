@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use crate::autoeq_command::runopt::{
+        APO_ROUNDTRIP_WARN_THRESHOLD, apo_roundtrip_objective_gap,
         perform_optimization_with_backend, perform_optimization_with_backend_and_candidate,
         perform_optimization_with_candidate, perform_optimization_with_exact_checkpoint,
     };
@@ -797,6 +798,68 @@ mod tests {
         assert!(
             !save_called.load(std::sync::atomic::Ordering::SeqCst),
             "refinement rejection must happen before checkpoint persistence"
+        );
+    }
+
+    #[test]
+    fn test_apo_roundtrip_gap_small_for_integer_hz_filters() {
+        let freqs = Array1::from_vec(vec![100.0, 500.0, 1000.0, 5000.0, 10000.0]);
+        let deviation = Array1::from_vec(vec![2.0, 1.5, 1.0, 1.2, 0.8]);
+        let target = Array1::zeros(freqs.len());
+        let objective: ObjectiveData = ObjectiveDataBuilder::new(
+            freqs,
+            target,
+            deviation,
+            48000.0,
+            PeqModel::Pk,
+            LossType::SpeakerFlat,
+        )
+        .min_spacing_oct(0.1)
+        .max_db(10.0)
+        .min_db(-10.0)
+        .freq_range(20.0, 20000.0)
+        .smoothing(false, 3)
+        .build()
+        .expect("valid test objective data");
+
+        // Exact integer-Hz centers: serialization is (near-)lossless.
+        let x = vec![500.0f64.log10(), 2.0, -3.0, 1000.0f64.log10(), 5.0, 2.0];
+        let gap = apo_roundtrip_objective_gap(&x, 48000.0, PeqModel::Pk, &objective)
+            .expect("finite objectives must produce a gap");
+        assert!(
+            gap < APO_ROUNDTRIP_WARN_THRESHOLD,
+            "integer-Hz filters must stay under the warn threshold, got {gap:.3e}"
+        );
+    }
+
+    #[test]
+    fn test_apo_roundtrip_gap_finite_for_fractional_low_freq_high_q() {
+        let freqs = Array1::from_vec(vec![20.0, 30.0, 45.0, 60.0, 90.0, 120.0]);
+        let deviation = Array1::from_vec(vec![3.0, 2.5, 2.0, 1.5, 1.0, 0.8]);
+        let target = Array1::zeros(freqs.len());
+        let objective: ObjectiveData = ObjectiveDataBuilder::new(
+            freqs,
+            target,
+            deviation,
+            48000.0,
+            PeqModel::Pk,
+            LossType::SpeakerFlat,
+        )
+        .min_spacing_oct(0.01)
+        .max_db(10.0)
+        .min_db(-10.0)
+        .freq_range(20.0, 20000.0)
+        .smoothing(false, 3)
+        .build()
+        .expect("valid test objective data");
+
+        // Fractional center with high Q: worst case for integer-Hz rounding.
+        let x = vec![31.7f64.log10(), 12.0, -6.0];
+        let gap = apo_roundtrip_objective_gap(&x, 48000.0, PeqModel::Pk, &objective)
+            .expect("finite objectives must produce a gap");
+        assert!(
+            gap.is_finite(),
+            "low-frequency/high-Q rounding gap must stay measurable, got {gap:?}"
         );
     }
 }

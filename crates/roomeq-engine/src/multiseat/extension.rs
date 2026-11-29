@@ -4,7 +4,6 @@ use super::consts::MSO_EXTENSION_MAX_HZ;
 use super::consts::MSO_EXTENSION_OCTAVES;
 use super::mean::mean_response_curve;
 use super::misc::violation_rms_db;
-use super::mso_objective_context::MsoObjectiveContext;
 use ndarray::Array1;
 
 pub(super) fn extension_indices(num_freqs: usize, freqs: Option<&Array1<f64>>) -> Vec<usize> {
@@ -39,16 +38,17 @@ pub(super) fn extension_indices(num_freqs: usize, freqs: Option<&Array1<f64>>) -
 
 pub(super) fn extension_preservation_penalty(
     responses: &[Vec<f64>],
-    context: &MsoObjectiveContext,
+    extension_indices: &[usize],
+    baseline_avg_spl: &[f64],
 ) -> f64 {
-    if context.extension_indices.is_empty() {
+    if extension_indices.is_empty() {
         return 0.0;
     }
 
     let avg_spl = mean_response_curve(responses);
-    let violations = context.extension_indices.iter().filter_map(|&idx| {
+    let violations = extension_indices.iter().filter_map(|&idx| {
         let candidate = *avg_spl.get(idx)?;
-        let baseline = *context.baseline_avg_spl.get(idx)?;
+        let baseline = *baseline_avg_spl.get(idx)?;
         Some(baseline - candidate - MSO_EXTENSION_DEFICIT_ALLOWANCE_DB)
     });
     violation_rms_db(violations) * MSO_EXTENSION_DEFICIT_WEIGHT

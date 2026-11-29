@@ -106,7 +106,7 @@ pub fn canonical_dsp_identity_for_version(
     super::package::validate_final_convolution_identity(graph, resources)?;
     let supplied = super::package::resource_map(resources)?;
     let mut convolution = Vec::new();
-    for reference in super::package::checked_convolution_resource_references(graph)? {
+    for reference in super::extract::checked_convolution_resource_references(graph)? {
         let bytes = supplied.get(reference.as_str()).ok_or_else(|| {
             anyhow::anyhow!(
                 "convolution resource '{reference}' is unavailable: cannot bind DSP identity"

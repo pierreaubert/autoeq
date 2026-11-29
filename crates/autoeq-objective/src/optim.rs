@@ -30,7 +30,6 @@ pub use evaluation::{
 pub use objective_data::*;
 pub use objective_data_builder::*;
 pub use resolution_guard::{PeakResolutionGuard, guarded_parameters};
-pub use types::*;
 
 /// Penalty configuration mode (crate-root module, re-exported here
 /// for the historical `optim::penalty_mode` path).

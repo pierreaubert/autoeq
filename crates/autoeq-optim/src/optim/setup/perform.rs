@@ -119,7 +119,7 @@ pub fn perform_optimization_with_run_descriptor_and_exact_checkpoint(
             std::io::Error::other("exact DE continuation requires an explicit --seed").into(),
         );
     }
-    let backend = super::super::backend::resolve(&params.algo)
+    let backend = super::super::registry::resolve(&params.algo)
         .ok_or_else(|| std::io::Error::other(format!("unknown optimizer: {}", params.algo)))?;
     if !backend.name().eq_ignore_ascii_case("autoeq:de") {
         return Err(std::io::Error::other(format!(
@@ -161,7 +161,7 @@ fn perform_optimization_with_optional_candidate(
         &upper_bounds,
     );
     if initial_candidate.is_some() {
-        let backend = super::super::backend::resolve(&params.algo)
+        let backend = super::super::registry::resolve(&params.algo)
             .ok_or_else(|| std::io::Error::other(format!("unknown optimizer: {}", params.algo)))?;
         if !backend.supports_initial_candidate() {
             return Err(std::io::Error::other(format!(

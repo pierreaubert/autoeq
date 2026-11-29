@@ -1,12 +1,12 @@
 // Metaheuristics-specific optimization code
 
+use super::backend::OptimizerBackendCompletion;
 use super::backend::{
     AlgorithmType, BackendSearchEvidence, BackendSearchStopCause, ConstraintCapabilities,
     FilterOptimizer, FilterOptimizerOutput,
 };
 use super::callback::{ProgressTracker, format_param_summary};
 use super::constraints_install::install_constraints;
-use super::optimize::OptimizerBackendCompletion;
 use super::params::OptimParams;
 use super::run_control::OptimizerBudgetProfile;
 use super::{ObjectiveData, OptimProgressCallback, PenaltyMode, compute_fitness_penalties_ref};

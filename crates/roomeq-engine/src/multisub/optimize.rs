@@ -25,7 +25,9 @@ fn curve_from_complex_sum(
     measurements: &[Curve],
 ) -> Curve {
     Curve {
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(measurements),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            measurements.iter().map(|c| c.retained_resolution()),
+        ),
         freq,
         spl: combined.mapv(|z| 20.0 * z.norm().max(1e-12).log10()),
         phase: preserve_phase.then(|| combined.mapv(|z| z.arg().to_degrees())),
@@ -661,7 +663,10 @@ mod tests {
         config.max_q = 0.8;
         let result = optimize_multisub_with_allpass(&sources, &config, 48_000.0).unwrap();
         assert!(result.phase_controls_enabled);
-        let support = autoeq_core::resolution::MeasurementResolution::combine(&sources).unwrap();
+        let support = autoeq_core::resolution::MeasurementResolution::combine(
+            sources.iter().map(|c| c.retained_resolution()),
+        )
+        .unwrap();
         for &(frequency, q) in &result.allpass_filters {
             assert!((0.4..=0.8).contains(&q));
             let local_cap = support

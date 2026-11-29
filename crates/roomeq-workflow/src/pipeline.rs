@@ -1,7 +1,6 @@
 //! RoomEQ application pipeline composition.
 
 use std::collections::HashMap;
-use std::io;
 use std::path::Path;
 
 use autoeq_artifacts::{ArtifactStore, FsArtifactStore};
@@ -11,38 +10,12 @@ use roomeq_engine::{
 use roomeq_model::{Curve, Result, RoomConfig};
 
 use crate::DEFAULT_FREQUENCY_SAMPLES;
+use crate::room_optimization::RoomOptimizationCallback;
+use crate::room_optimization::callback_pipeline_observer;
 
-/// Receives immutable JSON events from an explicitly enabled finalization trace.
-pub trait FinalizationDiagnosticSink {
-    /// Persist one named event without changing optimization behavior.
-    ///
-    /// Implementations should reject duplicate event names and use atomic,
-    /// no-overwrite file publication when writing to disk.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the event cannot be serialized or durably stored.
-    fn write_event(&self, name: &str, json: &[u8]) -> io::Result<()>;
-}
+pub use crate::room_optimization::{FinalizationDiagnosticSink, FinalizationDiagnosticTrial};
 
-/// Exact finalization trial selected for opt-in diagnostic capture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FinalizationDiagnosticTrial {
-    /// Capture the unmodified-strength, output-safety candidate before fallback selection.
-    ZeroStrengthOutput,
-    /// Capture the full-strength output-safety candidate before fallback selection.
-    FullStrengthOutput,
-}
-
-/// Application-owned data accompanying an in-memory engine request.
-pub struct WorkflowContext<'a> {
-    /// Optional destination for generated artifacts.
-    pub output_dir: Option<&'a Path>,
-    /// Artifact persistence selected by the application.
-    pub artifact_store: &'a dyn ArtifactStore,
-    /// Measurements excluded from optimization and reserved for validation.
-    pub validation_measurements: &'a HashMap<String, Vec<Curve>>,
-}
+pub use crate::room_optimization::WorkflowContext;
 
 /// Request data for a RoomEQ workflow run.
 #[derive(Clone, Copy)]
@@ -223,4 +196,58 @@ mod tests {
         assert!(result.is_err(), "empty config should fail validation");
         assert!(event_count.load(Ordering::Relaxed) > 0);
     }
+}
+
+/// Optimize a complete room configuration
+///
+/// Processes all speakers in parallel and returns DSP chains for each channel.
+///
+/// # Arguments
+/// * `config` - Complete room configuration
+/// * `sample_rate` - Sample rate for filter design (e.g., 48000.0)
+/// * `callback` - Optional progress callback
+/// * `output_dir` - Optional directory for writing intermediate artifacts
+///
+/// # Returns
+/// * `RoomOptimizationResult` containing DSP chains and optimization results
+pub fn optimize_room(
+    config: &RoomConfig,
+    sample_rate: f64,
+    callback: Option<RoomOptimizationCallback>,
+    output_dir: Option<&Path>,
+) -> Result<RoomOptimizationResult> {
+    if !sample_rate.is_finite() || sample_rate <= 0.0 {
+        return Err(roomeq_model::AutoeqError::InvalidConfiguration {
+            message: format!("sample rate must be finite and positive, got {sample_rate}"),
+        });
+    }
+    RoomPipeline::new(RoomPipelineRequest {
+        config,
+        sample_rate,
+        output_dir,
+        probe_arrival_overrides: None,
+    })
+    .run(callback.map(callback_pipeline_observer))
+}
+
+/// Same as [`optimize_room`] but accepts per-channel probe-based arrival times.
+///
+/// When the delay-detection UI step has measured arrival times with a tone
+/// burst probe, pass them here so the channel workflow uses the measured
+/// values instead of falling back to WAV-onset detection. Channels absent from
+/// `probe_arrival_ms` still use the WAV-onset fallback.
+pub fn optimize_room_with_probe_arrivals(
+    config: &RoomConfig,
+    sample_rate: f64,
+    callback: Option<RoomOptimizationCallback>,
+    output_dir: Option<&Path>,
+    probe_arrival_ms: &HashMap<String, f64>,
+) -> Result<RoomOptimizationResult> {
+    RoomPipeline::new(RoomPipelineRequest {
+        config,
+        sample_rate,
+        output_dir,
+        probe_arrival_overrides: Some(probe_arrival_ms),
+    })
+    .run(callback.map(callback_pipeline_observer))
 }

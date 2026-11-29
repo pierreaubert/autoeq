@@ -76,7 +76,7 @@ pub fn preprocess_channel(
         // Band-limited bass measurements often contain deep internal room
         // nulls. Use the final useful tail, not the first peak's threshold
         // crossing, for both the correction ceiling and level reference.
-        let bounded = crate::group_processing::sub_optimizer_config(
+        let bounded = crate::config_adapter::sub_optimizer_config(
             std::slice::from_ref(usable_curve.as_ref()),
             &room_config.optimizer,
         );

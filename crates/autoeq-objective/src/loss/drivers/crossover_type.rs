@@ -1,6 +1,3 @@
-use super::drivers_loss_data::DriversLossData;
-use crate::Curve;
-
 /// Crossover filter type for multi-driver optimization
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CrossoverType {
@@ -79,58 +76,6 @@ impl std::str::FromStr for CrossoverType {
 impl std::fmt::Display for CrossoverType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.to_plugin_string())
-    }
-}
-
-/// Interpolate and prepare driver curves on a common frequency grid
-///
-/// For every topology, including crossovers, the measured absolute
-/// and relative SPL is preserved: each driver is only resampled to the common
-/// grid. Normalizing each driver separately would erase the calibrated level
-/// relationship between subs before interference is computed (a flat 80 dB
-/// sub and a flat 70 dB sub must still sum to ~82.4 dB in phase, not 6 dB).
-/// Flatness normalization belongs to the combined-sum loss, not the inputs.
-pub(super) fn prepare_driver_curves(
-    data: &DriversLossData,
-    _crossover_freqs: &[f64],
-) -> Vec<Curve> {
-    data.drivers
-        .iter()
-        .map(|driver| {
-            let curve = Curve {
-                freq: driver.freq.clone(),
-                spl: driver.spl.clone(),
-                phase: driver.phase.clone(),
-                ..Default::default()
-            };
-            // Crossover DSP acts on calibrated measurements. Independent passband
-            // normalization changes relative source levels without exporting those
-            // hidden trims, so the predicted response no longer matches playback.
-            //
-            // Edges hold instead of slope-extrapolating: a band-limited driver
-            // (e.g. a subwoofer measured to 200 Hz on a grid spanning to 20 kHz)
-            // must not invent hundreds of dB from one noisy edge bin. The held
-            // level is then shaped by that driver's crossover low-pass, which
-            // attenuates it to negligibility outside its passband.
-            autoeq_core::interpolate_log_space_hold_edges(&data.freq_grid, &curve)
-        })
-        .collect()
-}
-
-/// Validate driver arguments (shared by combined and per-driver functions)
-pub(super) fn validate_driver_args(
-    data: &DriversLossData,
-    gains: &[f64],
-    crossover_freqs: &[f64],
-    delays: Option<&[f64]>,
-) {
-    let n_drivers = data.drivers.len();
-    assert_eq!(gains.len(), n_drivers);
-    if !matches!(data.crossover_type, CrossoverType::None) {
-        assert_eq!(crossover_freqs.len(), n_drivers - 1);
-    }
-    if let Some(d) = delays {
-        assert_eq!(d.len(), n_drivers);
     }
 }
 

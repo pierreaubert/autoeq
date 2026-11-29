@@ -432,7 +432,7 @@ pub fn config_identity_digest<'a>(parts: impl IntoIterator<Item = &'a str>) -> S
 /// Resolve a requested algorithm name to the concrete backend identity saved
 /// in a warm-start checkpoint.
 pub fn canonical_optimizer_identity(requested: &str) -> Result<String, String> {
-    autoeq_optim::optim::backend::resolve(requested)
+    autoeq_optim::optim::registry::resolve(requested)
         .map(|backend| backend.name().to_owned())
         .ok_or_else(|| format!("unknown optimizer backend: {requested}"))
 }

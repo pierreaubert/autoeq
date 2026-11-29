@@ -9,7 +9,6 @@
 //! This module replaces the old per-library `match` dispatchers in
 //! [`super::optimize_filters`] and the parallel `AlgorithmInfo` table.
 
-use super::optimize::OptimizerBackendCompletion;
 use super::params::OptimParams;
 use super::run_control::OptimizerBudgetProfile;
 use super::{ObjectiveData, OptimProgressCallback, PenaltyMode};
@@ -27,6 +26,27 @@ pub enum BackendSearchStopCause {
     /// The objective accepted its configured maximum number of fitness calls.
     ObjectiveBudgetLimit,
 }
+
+/// Typed completion reported by a backend whose API can distinguish outcomes.
+///
+/// Legacy backends return a status string only. Their text remains diagnostic
+/// and is not treated as proof of convergence or user cancellation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OptimizerBackendCompletion {
+    /// The solver reached its declared convergence condition.
+    Converged,
+    /// The solver stopped because its configured evaluation or iteration cap ran out.
+    EvaluationLimit,
+    /// The solver returned a usable result without claiming convergence.
+    NonConverged,
+}
+
+/// Resolves an algorithm name to a backend instance.
+///
+/// The registry is the composition root; composite backends (BO with a
+/// local refinement stage) receive this at construction instead of
+/// reaching up into the registry themselves.
+pub type BackendResolver = fn(&str) -> Option<Box<dyn FilterOptimizer>>;
 
 /// Search statistics captured by the backend that performed this invocation.
 #[derive(Debug, Clone, PartialEq)]
@@ -231,10 +251,7 @@ pub trait FilterOptimizer: Send + Sync {
         objective: ObjectiveData,
         params: &OptimParams,
         callback: Option<OptimProgressCallback>,
-    ) -> (
-        FilterOptimizerOutput,
-        Option<super::optimize::OptimizerBackendCompletion>,
-    ) {
+    ) -> (FilterOptimizerOutput, Option<OptimizerBackendCompletion>) {
         (
             self.optimize_with_report(x, lower, upper, objective, params, callback),
             None,
@@ -272,14 +289,4 @@ pub struct NativeConstraint {
     /// Numerical tolerance for native-constraint registration (NLopt).
     /// DE ignores this and uses its own per-helper weighting.
     pub tol: f64,
-}
-
-/// Resolve an algorithm name (prefixed or legacy unprefixed) to its backend.
-pub fn resolve(name: &str) -> Option<Box<dyn FilterOptimizer>> {
-    super::registry::resolve(name)
-}
-
-/// All algorithms currently exposed by autoeq, in registration order.
-pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
-    super::registry::all_algorithms()
 }

@@ -4,7 +4,7 @@
 //! the original captures establish it. These predictions exclude subsequent
 //! workflow trims, global routing, limiting, and acoustic playback verification.
 
-use crate::{ChannelDspChain, CurveData};
+use crate::CurveData;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -106,30 +106,4 @@ pub struct JointSubDiagnostics {
     pub channel_processing_matches: bool,
 }
 
-/// Fingerprint the channel controls relevant to a joint-sub stage prediction.
-///
-/// # Errors
-///
-/// Returns a serialization error if channel plugin parameters cannot serialize.
-pub fn joint_sub_processing_identity(chain: &ChannelDspChain) -> Result<String, serde_json::Error> {
-    let drivers = chain.drivers.as_ref().map(|drivers| {
-        drivers
-            .iter()
-            .map(|driver| (&driver.name, driver.index, &driver.plugins))
-            .collect::<Vec<_>>()
-    });
-    let value = serde_json::to_value((&chain.plugins, drivers))?;
-    Ok(crate::decision_ledger::canonical_value_identity(&value).fingerprint)
-}
-
-/// Refresh the channel-control binding without discarding historical stage predictions.
-pub fn refresh_joint_sub_binding(chain: &mut ChannelDspChain) {
-    if chain.joint_sub.is_none() {
-        return;
-    }
-    let identity = joint_sub_processing_identity(chain).ok();
-    if let Some(report) = &mut chain.joint_sub {
-        report.channel_processing_matches =
-            identity.as_ref() == Some(&report.assessed_channel_processing);
-    }
-}
+pub use crate::output::{joint_sub_processing_identity, refresh_joint_sub_binding};

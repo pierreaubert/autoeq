@@ -94,7 +94,7 @@ pub struct OptimizerConfig {
     /// keyed by physical output. Never inferred from candidate response tails.
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub upper_band_acoustic_bounds:
-        std::collections::HashMap<String, Vec<crate::UpperBandAcousticBound>>,
+        std::collections::HashMap<String, Vec<super::UpperBandAcousticBound>>,
     /// Optional explicit frequency support for active correction. The
     /// observation/evaluation band remains `min_freq..=max_freq`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

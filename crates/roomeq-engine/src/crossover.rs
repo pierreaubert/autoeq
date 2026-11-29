@@ -391,7 +391,9 @@ fn optimize_crossover_impl(
     let combined_phase = combined_complex.mapv(|z| z.arg().to_degrees());
 
     let combined_curve = Curve {
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(&drivers),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            drivers.iter().map(|c| c.retained_resolution()),
+        ),
         freq: drivers_data.freq_grid.clone(),
         spl: combined_spl,
         phase: Some(combined_phase),

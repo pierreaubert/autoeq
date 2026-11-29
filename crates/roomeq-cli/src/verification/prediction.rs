@@ -6,7 +6,9 @@
 
 use super::{
     BundleRequest,
-    ir::{IR_ANALYSIS_METHOD, IrAnalysisSettings, IrComparisonPlan, MAX_DTFT_WORK, decode_ir},
+    ir::{
+        IR_ANALYSIS_METHOD, IrAnalysisSettings, IrComparisonPlan, MAX_DTFT_WORK, decode_ir, known,
+    },
     sha256_bytes_hex,
 };
 use anyhow::{Context, Result, anyhow, bail};
@@ -93,13 +95,6 @@ impl ConvolutionIrProvider for IrResources {
             }
         })
     }
-}
-
-pub(super) fn known(value: &str) -> bool {
-    !value.trim().is_empty()
-        && !["unknown", "uncalibrated", "unavailable"]
-            .iter()
-            .any(|sentinel| value.trim().eq_ignore_ascii_case(sentinel))
 }
 
 /// Check generated plans against their bound graph, provenance, and resource list.

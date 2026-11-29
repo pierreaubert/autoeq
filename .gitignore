@@ -3,6 +3,7 @@ target
 /coverage
 mutants.out
 fuzzer_output
+*.bak
 
 # generated data
 /data

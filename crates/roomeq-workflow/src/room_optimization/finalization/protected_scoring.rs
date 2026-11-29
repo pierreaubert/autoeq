@@ -75,7 +75,7 @@ pub(super) fn score_shortlist(
     incumbent: &RoomOptimizationResult,
     shortlist: &[(f64, RoomOptimizationResult)],
 ) -> Result<ProtectedScoringDecision> {
-    let seats = seat_replay::training_logical_seats(context.captures);
+    let seats = crate::evidence_intake::training_logical_seats(context.captures);
     if seats.is_empty() {
         return Err(failed(
             "protected preset scoring has no fitting seats to replay",

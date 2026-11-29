@@ -218,3 +218,31 @@ fn enable_gd_measurements(
 
     Ok(())
 }
+
+pub(super) fn prepare_option_measurement_paths(
+    config: &mut RoomConfig,
+    fem_dir: &Path,
+    fem_subdir: &str,
+    needs_multi_measurement: bool,
+    needs_gd_trusted_measurements: bool,
+    needs_multisub_multi_seat: bool,
+    gd_profile: Option<GroupDelayQaProfile>,
+) -> Result<()> {
+    if needs_multisub_multi_seat {
+        enable_multisub_multi_seat_paths(config, fem_dir, fem_subdir);
+    }
+    if gd_profile == Some(GroupDelayQaProfile::MissingCoherenceDelayOnly) {
+        enable_gd_missing_coherence_measurements(config, fem_dir, fem_subdir)?;
+    } else if needs_gd_trusted_measurements {
+        enable_gd_trusted_measurements(
+            config,
+            fem_dir,
+            fem_subdir,
+            needs_multi_measurement,
+            gd_profile,
+        )?;
+    } else if needs_multi_measurement {
+        enable_multi_measurement_paths(config, fem_dir, fem_subdir);
+    }
+    Ok(())
+}

@@ -361,7 +361,7 @@ mod tests {
             .push(roomeq_engine::topology::mark_route_owned_plugin(
                 roomeq_engine::output::create_crossover_plugin("LR24", 80.0, "high"),
             ));
-        let routed = super::super::room_optimization_result::apply_logical_channel_chain(
+        let routed = crate::chain_realization::apply_logical_channel_chain(
             chain,
             &initial,
             48_000.0,

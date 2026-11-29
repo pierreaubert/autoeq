@@ -49,7 +49,7 @@ pub(in super::super) fn post_generate_fir(
     let fir_input = match config.processing_mode {
         ProcessingMode::Hybrid => {
             hybrid_input = chain.map(|chain| {
-                super::super::room_optimization_result::hybrid_fir_design_input(
+                crate::chain_realization::hybrid_fir_design_input(
                     chain,
                     initial_curve,
                     final_curve,
@@ -71,15 +71,16 @@ pub(in super::super) fn post_generate_fir(
         None => fir::resolve_fir_target_curve(initial_curve, config, target_curve),
     };
     let coefficients = prepared_target.and_then(|target| {
+        let settings = roomeq_engine::fir::FirDesignSettings::from_optimizer_config(config)?;
         if chain.is_some_and(|chain| chain.drivers.is_some()) {
             roomeq_engine::fir::generate_group_residual_fir_prepared(
                 fir_input,
-                config,
+                &settings,
                 &target,
                 sample_rate,
             )
         } else {
-            fir::generate_fir_correction_prepared(fir_input, config, &target, sample_rate)
+            fir::generate_fir_correction_prepared(fir_input, &settings, &target, sample_rate)
         }
     });
     match coefficients {

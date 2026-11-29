@@ -1,6 +1,5 @@
 use super::consts::MSO_MAX_MEAN_OUTPUT_LOSS_DB;
 use super::consts::MSO_OUTPUT_LOSS_WEIGHT;
-use super::mso_objective_context::MsoObjectiveContext;
 
 pub(super) fn mean_response_curve(responses: &[Vec<f64>]) -> Vec<f64> {
     let num_freqs = responses[0].len();
@@ -31,12 +30,9 @@ pub(super) fn mean_level(spl: &[f64]) -> f64 {
     spl.iter().sum::<f64>() / spl.len().max(1) as f64
 }
 
-pub(super) fn mean_output_loss_penalty(
-    responses: &[Vec<f64>],
-    context: &MsoObjectiveContext,
-) -> f64 {
+pub(super) fn mean_output_loss_penalty(responses: &[Vec<f64>], baseline_mean_level_db: f64) -> f64 {
     let avg_spl = mean_response_curve(responses);
     let candidate_mean = mean_level(&avg_spl);
-    let mean_loss = context.baseline_mean_level_db - candidate_mean;
+    let mean_loss = baseline_mean_level_db - candidate_mean;
     (mean_loss - MSO_MAX_MEAN_OUTPUT_LOSS_DB).max(0.0) * MSO_OUTPUT_LOSS_WEIGHT
 }

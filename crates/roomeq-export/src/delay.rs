@@ -1,24 +1,8 @@
 //! Backend delay realization. Padding belongs to a parallel stage, never an
 //! individual branch: every path through that stage receives the same latency.
-use super::conformance::{ExportArtifactManifest, ExportNodeKind};
+use super::types::{CamillaDspDelayRealization, ExportArtifactManifest, ExportNodeKind};
 use roomeq_model::PluginConfigWrapper;
 use std::fmt::Write;
-
-/// Additional latency introduced solely by backend fractional-delay support.
-/// This excludes requested delays, pre-existing FIR latency and device buffers.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CamillaDspDelayRealization {
-    pub sample_rate_hz: u32,
-    pub serial_padding_samples: usize,
-    pub pre_route_padding_samples: usize,
-    pub route_padding_samples: usize,
-    pub post_route_padding_samples: usize,
-    pub common_padding_samples: usize,
-    pub additional_latency_ms: f64,
-    pub fractional_delay_present: bool,
-    pub usable_band_upper_hz: f64,
-    pub magnitude_tolerance_db: f64,
-}
 
 pub(super) fn report(graph: &roomeq_model::DspGraph, rate: f64) -> CamillaDspDelayRealization {
     let mut groups = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];

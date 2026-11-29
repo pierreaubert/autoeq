@@ -1,12 +1,12 @@
 //! Read the graph and FIR data used to deliver a stored correction.
 
 // Rust guideline compliant 2026-10-09
+use super::external_journal::{external_export_journal_path, load_convolution_resources_with};
 use super::{
     BUNDLE_DIRECTORY_LOCK_FILE_NAME, OutputBundleVerification, assets_dir_for,
     bundle_transaction_path, load_output_bundle_frozen_snapshot, lock_output_bundle_paths,
     native_output_sha256, recover_output_bundle_transactions_locked,
 };
-use crate::export::{external_export_journal_path, load_convolution_resources_with};
 use anyhow::{Context, Result, anyhow, ensure};
 use roomeq_export::ConvolutionResource;
 use roomeq_model::DspGraph;

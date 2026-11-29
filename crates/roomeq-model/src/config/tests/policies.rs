@@ -240,7 +240,7 @@ fn all_default_functions_return_sane_values() {
     let _ = super::default::default_sub_headroom_margin_db();
     let _ = super::default::default_max_sub_boost_db();
     let _ = super::default::default_optimize_bass_groups();
-    let _ = super::default::default_bass_headroom_model_kind();
+    let _ = super::bass_headroom_model_config::default_bass_headroom_model_kind();
     let _ = super::default::default_lr_correlation();
     let _ = super::default::default_lcr_correlation();
     let _ = super::default::default_surround_height_correlation();

@@ -42,6 +42,8 @@ pub(super) fn optimize(
             request.sample_rate,
         )
         .map_err(|error| fail(format!("Spatial FIR objective preparation: {error}")))?;
+    let settings = crate::fir::FirDesignSettings::from_optimizer_config(&effective)
+        .map_err(|error| fail(format!("Spatial FIR design settings: {error}")))?;
     let bank = &objective.multi_objective.as_ref().unwrap().objectives;
     let iir: Vec<_> = bank
         .iter()
@@ -69,7 +71,7 @@ pub(super) fn optimize(
         candidates.push(
             crate::fir::generate_fir_correction_prepared(
                 &input,
-                &effective,
+                &settings,
                 &target,
                 request.sample_rate,
             )
@@ -84,7 +86,7 @@ pub(super) fn optimize(
     candidates.push(
         crate::fir::generate_fir_correction_prepared(
             &neutral,
-            &effective,
+            &settings,
             &neutral,
             request.sample_rate,
         )

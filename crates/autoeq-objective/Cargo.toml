@@ -1,6 +1,6 @@
 [package]
 name = "autoeq-objective"
-version = "0.5.2"
+version = "0.5.3"
 edition = "2024"
 description = "AutoEQ objective-function evaluation: losses, objective data, and evaluation budgets"
 license = "GPL-3.0-or-later"

@@ -1,6 +1,6 @@
 //! Electrical evidence must be captured while final convolution sidecars exist.
+use super::types::ElectricalAssessment;
 use roomeq_engine::room_result::RoomOptimizationResult;
-use roomeq_quality::electrical_headroom::SampledElectricalOutputPeak;
 use roomeq_workflow::electrical_headroom::{
     SerializedElectricalPath, canonical_electrical_routing, expand_independent_electrical_paths,
     expand_routed_electrical_paths, independent_graph_output_ports,
@@ -11,7 +11,6 @@ use std::{
     path::Path,
 };
 
-pub(super) type ElectricalAssessment = Result<Vec<SampledElectricalOutputPeak>, String>;
 static EVIDENCE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub(super) fn append_execution_failure(

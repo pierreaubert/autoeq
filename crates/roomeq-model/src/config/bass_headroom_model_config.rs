@@ -1,10 +1,18 @@
-use super::default::default_bass_headroom_model_kind;
 use super::default::default_lcr_correlation;
 use super::default::default_lr_correlation;
 use super::default::default_surround_height_correlation;
-use super::types::BassHeadroomModelKind;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum BassHeadroomModelKind {
+    CinemaCorrelated,
+}
+
+pub(super) fn default_bass_headroom_model_kind() -> BassHeadroomModelKind {
+    BassHeadroomModelKind::CinemaCorrelated
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq)]
 pub struct BassHeadroomModelConfig {

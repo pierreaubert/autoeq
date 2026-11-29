@@ -1,45 +1,83 @@
-use crate::loss::{LossType, PreparedAsymmetricLoss, PreparedFlatLoss};
-use crate::optim::{ObjectiveData, SmoothnessPenaltyConfig};
+use crate::loss::{AsymmetricLossConfig, LossType, PreparedAsymmetricLoss, PreparedFlatLoss};
+use crate::optim::SmoothnessPenaltyConfig;
+use ndarray::Array1;
+use std::sync::Arc;
 
-/// Candidate-independent data derived from an [`ObjectiveData`] frequency grid.
+/// Borrowed specification fields a [`PreparedObjective`] is compiled from.
+///
+/// This is the raw-specification side of the layering: the compiled kernel
+/// below is built from plain grids and configs and does not know the
+/// aggregate objective type that caches it.
+pub(crate) struct PreparedObjectiveInputs<'a> {
+    pub freqs: &'a Array1<f64>,
+    pub deviation: &'a Array1<f64>,
+    pub min_freq: f64,
+    pub max_freq: f64,
+    pub loss_type: LossType,
+    pub null_suppression: Option<&'a Arc<Array1<f64>>>,
+    pub asymmetric_loss_config: &'a AsymmetricLossConfig,
+    pub audibility_deadband: Option<&'a crate::roomeq::AudibilityDeadbandConfig>,
+    pub smooth: bool,
+    pub smooth_n: usize,
+    pub smoothness_penalty: Option<&'a SmoothnessPenaltyConfig>,
+    pub epa_config: Option<&'a crate::loss::epa::score::EpaConfig>,
+    pub epa_flatness_regression_weight: f64,
+}
+
+/// Candidate-independent data derived from an objective frequency grid.
 #[derive(Debug, Clone)]
 pub struct PreparedObjective {
-    pub(crate) run_control: Option<super::run_control::OptimizerRunControl>,
-    pub(crate) evaluation_stage: super::run_control::EvaluationStage,
-    pub(crate) flat: Option<PreparedFlatLoss>,
-    pub(crate) asymmetric: Option<PreparedAsymmetricLoss>,
-    pub(crate) null_boost: Option<PreparedFlatLoss>,
-    pub(crate) epa_regression: Option<PreparedEpaRegression>,
-    pub(crate) deadband_thresholds: Option<Vec<f64>>,
+    run_control: Option<super::run_control::OptimizerRunControl>,
+    evaluation_stage: super::run_control::EvaluationStage,
+    flat: Option<PreparedFlatLoss>,
+    asymmetric: Option<PreparedAsymmetricLoss>,
+    null_boost: Option<PreparedFlatLoss>,
+    epa_regression: Option<PreparedEpaRegression>,
+    deadband_thresholds: Option<Vec<f64>>,
     #[allow(dead_code)]
-    pub(crate) smoothing_rows: Option<Vec<Vec<(usize, f64)>>>,
-    pub(crate) smoothness: Option<PreparedSmoothnessPenalty>,
+    smoothing_rows: Option<Vec<Vec<(usize, f64)>>>,
+    smoothness: Option<PreparedSmoothnessPenalty>,
+}
+
+/// Named summands of the prepared flat response evaluation.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct PreparedFlatSummands {
+    pub(crate) base: f64,
+    pub(crate) epa_regression: f64,
+    pub(crate) null_boost_penalty: f64,
+    pub(crate) smoothness_penalty: f64,
+}
+
+impl PreparedFlatSummands {
+    pub(crate) fn total(&self) -> f64 {
+        self.base + self.epa_regression + self.null_boost_penalty + self.smoothness_penalty
+    }
 }
 
 impl PreparedObjective {
-    pub(crate) fn new(data: &ObjectiveData) -> Self {
+    pub(crate) fn new(data: &PreparedObjectiveInputs<'_>) -> Self {
         let flat = matches!(
             data.loss_type,
             LossType::SpeakerFlat | LossType::HeadphoneFlat
         )
-        .then(|| match data.null_suppression.clone() {
+        .then(|| match data.null_suppression.cloned() {
             Some(mask) if matches!(data.loss_type, LossType::SpeakerFlat) => {
                 PreparedFlatLoss::new_with_null_suppression(
-                    &data.freqs,
+                    data.freqs,
                     data.min_freq,
                     data.max_freq,
                     mask,
                 )
             }
-            _ => PreparedFlatLoss::new(&data.freqs, data.min_freq, data.max_freq),
+            _ => PreparedFlatLoss::new(data.freqs, data.min_freq, data.max_freq),
         });
         let asymmetric = matches!(data.loss_type, LossType::SpeakerFlatAsymmetric).then(|| {
             PreparedAsymmetricLoss::new(
-                &data.freqs,
+                data.freqs,
                 data.min_freq,
                 data.max_freq,
-                &data.asymmetric_loss_config,
-                data.null_suppression.as_deref(),
+                data.asymmetric_loss_config,
+                data.null_suppression.map(|mask| mask.as_ref()),
             )
         });
         // Unit weight preserves the flat loss's dB scale and perceptual
@@ -49,11 +87,11 @@ impl PreparedObjective {
             data.loss_type,
             LossType::SpeakerFlat | LossType::SpeakerFlatAsymmetric
         )
-        .then(|| data.null_suppression.clone())
+        .then(|| data.null_suppression.cloned())
         .flatten()
         .map(|mask| {
             PreparedFlatLoss::new_with_null_suppression(
-                &data.freqs,
+                data.freqs,
                 data.min_freq,
                 data.max_freq,
                 mask,
@@ -61,7 +99,6 @@ impl PreparedObjective {
         });
         let deadband_thresholds = data
             .audibility_deadband
-            .as_ref()
             .filter(|config| config.enabled)
             .map(|config| {
                 data.freqs
@@ -83,7 +120,6 @@ impl PreparedObjective {
             .then(|| prepare_smoothing_rows(data.freqs.as_slice().unwrap_or(&[]), data.smooth_n));
         let smoothness = data
             .smoothness_penalty
-            .as_ref()
             .filter(|config| config.tv2_weight > 0.0)
             .map(|config| {
                 PreparedSmoothnessPenalty::new(
@@ -99,8 +135,16 @@ impl PreparedObjective {
             flat,
             asymmetric,
             null_boost,
-            epa_regression: (data.epa_flatness_regression_weight != 0.0)
-                .then(|| PreparedEpaRegression::new(data)),
+            epa_regression: (data.epa_flatness_regression_weight != 0.0).then(|| {
+                PreparedEpaRegression::new(
+                    data.freqs,
+                    data.deviation,
+                    data.min_freq,
+                    data.max_freq,
+                    data.epa_config,
+                    data.epa_flatness_regression_weight,
+                )
+            }),
             deadband_thresholds,
             smoothing_rows,
             smoothness,
@@ -113,6 +157,84 @@ impl PreparedObjective {
     ) -> Self {
         self.run_control = Some(run_control);
         self
+    }
+
+    pub(crate) fn evaluate_flat_response_detailed(
+        &self,
+        response: &Array1<f64>,
+        error: &mut Array1<f64>,
+        loss_type: LossType,
+    ) -> PreparedFlatSummands {
+        let prepared = self;
+        // Score the unsuppressed signed error before deadband mutates the scratch.
+        let epa_regression = prepared
+            .epa_regression
+            .as_ref()
+            .map_or(0.0, |cost| cost.evaluate(error));
+        prepared.apply_deadband(error.as_slice_mut().expect("contiguous error scratch"));
+        let base = match loss_type {
+            LossType::SpeakerFlat | LossType::HeadphoneFlat => prepared
+                .flat
+                .as_ref()
+                .expect("prepared flat loss")
+                .evaluate(error),
+            LossType::SpeakerFlatAsymmetric => prepared
+                .asymmetric
+                .as_ref()
+                .expect("prepared asymmetric loss")
+                .evaluate(error),
+            _ => unreachable!("prepared flat path only handles flat objectives"),
+        };
+        PreparedFlatSummands {
+            base,
+            epa_regression,
+            null_boost_penalty: prepared.evaluate_null_boost(response).unwrap_or(0.0),
+            smoothness_penalty: prepared
+                .smoothness
+                .as_ref()
+                .map(|penalty| {
+                    penalty.evaluate(response.as_slice().expect("contiguous response scratch"))
+                })
+                .unwrap_or(0.0),
+        }
+    }
+
+    pub(crate) fn with_evaluation_stage(
+        mut self,
+        stage: super::run_control::EvaluationStage,
+    ) -> Self {
+        self.evaluation_stage = stage;
+        self
+    }
+
+    pub(crate) fn shared_run_control(&self) -> Option<super::run_control::OptimizerRunControl> {
+        self.run_control.clone()
+    }
+
+    pub(crate) fn begin_controlled_evaluation(
+        &self,
+        component_count: usize,
+    ) -> Result<Option<super::run_control::ObjectiveEvaluationGuard>, ()> {
+        let Some(control) = self.run_control.as_ref() else {
+            return Ok(None);
+        };
+        control
+            .begin_evaluation(self.evaluation_stage, component_count)
+            .map(Some)
+            .ok_or(())
+    }
+
+    pub(crate) fn terminal_stop_requested(&self) -> bool {
+        self.run_control.as_ref().is_some_and(|control| {
+            let snapshot = control.snapshot();
+            snapshot.cancellation_requested || snapshot.deadline_reached
+        })
+    }
+
+    pub(crate) fn evaluate_null_boost(&self, response: &Array1<f64>) -> Option<f64> {
+        self.null_boost
+            .as_ref()
+            .map(|penalty| penalty.evaluate_null_boost(response))
     }
 
     pub(crate) fn apply_deadband(&self, error: &mut [f64]) {
@@ -159,8 +281,15 @@ pub(crate) struct PreparedEpaRegression {
 }
 
 impl PreparedEpaRegression {
-    fn new(data: &ObjectiveData) -> Self {
-        let config = data.epa_config.clone().unwrap_or_default();
+    fn new(
+        freqs: &Array1<f64>,
+        deviation: &Array1<f64>,
+        min_freq: f64,
+        max_freq: f64,
+        epa_config: Option<&crate::loss::epa::score::EpaConfig>,
+        weight: f64,
+    ) -> Self {
+        let config = epa_config.cloned().unwrap_or_default();
         let valid_band_weights = [
             config.flatness_band_weights.bass_weight,
             config.flatness_band_weights.mid_weight,
@@ -169,22 +298,22 @@ impl PreparedEpaRegression {
         .into_iter()
         .all(|weight| weight.is_finite() && weight >= 0.0);
         let kernel = crate::loss::enhanced_weights::PreparedWeightedLoss::new(
-            &data.freqs,
-            data.min_freq,
-            data.max_freq,
+            freqs,
+            min_freq,
+            max_freq,
             config.flatness_band_weights,
         );
         // The uncorrected response has residual -deviation. This norm is sign
         // symmetric, so no baseline allocation is needed beyond preparation.
         let baseline = kernel.evaluate(
-            &data.deviation,
+            deviation,
             config.flatness_erb_weight,
             config.flatness_band_weight,
         );
         Self {
             kernel,
             baseline,
-            weight: data.epa_flatness_regression_weight,
+            weight,
             erb_weight: config.flatness_erb_weight,
             band_weight: config.flatness_band_weight,
             valid_band_weights,

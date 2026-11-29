@@ -158,7 +158,7 @@ impl LfeTargetReference {
         );
         let mut wide_target = roomeq_engine::fir::prepared_fir_target_curve(
             &wide_raw.curve,
-            &reference_optimizer,
+            reference_optimizer.active_correction_band(),
             resources,
         );
         roomeq_engine::fir::apply_neutral_target_tilt(
@@ -292,7 +292,7 @@ mod tests {
         let (raw, _) = replay(&reference.unfiltered, &physical, "LFE", 0, false, &context).unwrap();
         let raw_target = roomeq_engine::fir::prepared_fir_target_curve(
             &raw.curve,
-            &config.optimizer,
+            config.optimizer.active_correction_band(),
             &resources,
         );
         let bin = target
@@ -446,7 +446,7 @@ mod tests {
         let (raw, _) = replay(&reference.unfiltered, &physical, "LFE", 0, false, &context).unwrap();
         let raw_target = roomeq_engine::fir::prepared_fir_target_curve(
             &raw.curve,
-            &config.optimizer,
+            config.optimizer.active_correction_band(),
             &resources,
         );
         let bin = target

@@ -59,7 +59,7 @@ pub(super) fn output_preservation_penalty(
     responses: &[Vec<f64>],
     context: &MsoObjectiveContext,
 ) -> f64 {
-    mean_output_loss_penalty(responses, context)
+    mean_output_loss_penalty(responses, context.baseline_mean_level_db)
         + null_deficit_penalty_from_responses(responses, context)
 }
 

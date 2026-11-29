@@ -6,8 +6,8 @@ use super::loss::{
     HeadphoneScoreStrategy, Objective, ObjectiveContext, SpeakerScoreStrategy,
 };
 use super::penalty_mode::PenaltyMode;
+use super::prepared_objective::PreparedObjectiveInputs;
 use super::smoothness_penalty_config::SmoothnessPenaltyConfig;
-use super::types::MultiObjectiveData;
 use crate::Curve;
 use crate::PeqModel;
 use ndarray::Array1;
@@ -143,7 +143,7 @@ pub struct ObjectiveData {
     pub q_rail_penalty: Option<(f64, f64)>,
     /// Optional measurement-derived peak bandwidth guard for RoomEQ.
     /// Search and final emission project peak Q using the same retained grids.
-    pub peak_resolution_guard: Option<super::resolution_guard::PeakResolutionGuard>,
+    pub peak_resolution_guard: Option<PeakResolutionGuard>,
     /// Captured one-RMS perturbation bound for this prepared scalar loss.
     ///
     /// Runtime RoomEQ evidence for adaptive stopping, not statistical confidence.
@@ -161,10 +161,60 @@ pub struct ObjectiveData {
     pub audibility_deadband: Option<crate::roomeq::AudibilityDeadbandConfig>,
 }
 
+/// Data for multi-objective optimization across multiple measurements
+#[derive(Debug, Clone)]
+pub struct MultiObjectiveData {
+    /// One ObjectiveData per measurement curve. For
+    /// `MultiMeasurementStrategy::MinimaxUncertainty`, this holds B
+    /// bootstrap-resampled objectives generated once at setup time.
+    pub objectives: Vec<ObjectiveData>,
+    /// Strategy for combining per-measurement losses
+    pub strategy: crate::roomeq::MultiMeasurementStrategy,
+    /// Normalized weights (len == objectives.len()), used by WeightedSum
+    pub weights: Vec<f64>,
+    /// Lambda for VariancePenalized strategy
+    pub variance_lambda: f64,
+    /// CVaR tail fraction in (0, 1], used by `MinimaxUncertainty` when its
+    /// scalarisation is `Cvar`. `None` means pure worst-case (max).
+    pub uncertainty_cvar_alpha: Option<f64>,
+}
+
+/// Measurement support and limits for Q-controlled biquad bandwidth.
+#[derive(Debug, Clone)]
+pub struct PeakResolutionGuard {
+    /// Original grids and smoothing widths retained through conditioning.
+    pub support: Arc<autoeq_core::resolution::MeasurementResolution>,
+    /// Configured minimum Q; projection must never cross this lower bound.
+    pub minimum_q: f64,
+    /// Configured global Q ceiling, also used by model-specific box bounds.
+    pub maximum_q: f64,
+    /// Additional objective smoothing width, in octaves (`0` disables).
+    pub smoothing_octaves: f64,
+}
+
 impl ObjectiveData {
+    fn prepared_inputs(&self) -> PreparedObjectiveInputs<'_> {
+        PreparedObjectiveInputs {
+            freqs: &self.freqs,
+            deviation: &self.deviation,
+            min_freq: self.min_freq,
+            max_freq: self.max_freq,
+            loss_type: self.loss_type,
+            null_suppression: self.null_suppression.as_ref(),
+            asymmetric_loss_config: &self.asymmetric_loss_config,
+            audibility_deadband: self.audibility_deadband.as_ref(),
+            smooth: self.smooth,
+            smooth_n: self.smooth_n,
+            smoothness_penalty: self.smoothness_penalty.as_ref(),
+            epa_config: self.epa_config.as_ref(),
+            epa_flatness_regression_weight: self.epa_flatness_regression_weight,
+        }
+    }
+
     pub(crate) fn prepared(&self) -> &super::prepared_objective::PreparedObjective {
-        self.prepared
-            .get_or_init(|| super::prepared_objective::PreparedObjective::new(self))
+        self.prepared.get_or_init(|| {
+            super::prepared_objective::PreparedObjective::new(&self.prepared_inputs())
+        })
     }
 
     pub fn with_run_control(&self, run_control: super::run_control::OptimizerRunControl) -> Self {
@@ -184,18 +234,15 @@ impl ObjectiveData {
 
     /// Preserve shared accounting while moving post-search scores to validation.
     pub fn post_search_validation_view(&self) -> Self {
-        self.prepared().run_control.as_ref().map_or_else(
+        self.prepared().shared_run_control().map_or_else(
             || self.clone(),
-            |control| self.with_validation_tracking(control.clone()),
+            |control| self.with_validation_tracking(control),
         )
     }
 
     /// Check explicit terminal requests independently of search-cap exhaustion.
     pub fn terminal_stop_requested(&self) -> bool {
-        self.prepared().run_control.as_ref().is_some_and(|control| {
-            let snapshot = control.snapshot();
-            snapshot.cancellation_requested || snapshot.deadline_reached
-        })
+        self.prepared().terminal_stop_requested()
     }
 
     fn with_evaluation_tracking(
@@ -207,9 +254,10 @@ impl ObjectiveData {
         // every controlled run gets candidate-independent data tied to this
         // ObjectiveData and its own accounting gate.
         let prepared = std::sync::OnceLock::new();
-        let mut prepared_objective =
-            super::prepared_objective::PreparedObjective::new(self).with_run_control(run_control);
-        prepared_objective.evaluation_stage = stage;
+        let prepared_objective =
+            super::prepared_objective::PreparedObjective::new(&self.prepared_inputs())
+                .with_run_control(run_control)
+                .with_evaluation_stage(stage);
         let _ = prepared.set(prepared_objective);
         let mut controlled = self.clone();
         controlled.prepared = Arc::new(prepared);

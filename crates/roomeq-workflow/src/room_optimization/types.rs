@@ -1,17 +1,47 @@
-use super::misc::pipeline_stopped_error;
 use super::phase::*;
-use super::room_optimization_progress::RoomOptimizationProgress;
 use super::room_optimization_progress::send_progress;
+use super::room_optimization_progress::{RoomOptimizationProgress, SharedPipelineObserver};
+use autoeq_artifacts::ArtifactStore;
 use math_audio_iir_fir::Biquad;
-use roomeq_engine::pipeline::{
-    PipelineControl, PipelineEvent, PipelineObserver, PipelineStepId, PipelineStepStatus,
-};
+use roomeq_engine::pipeline::{PipelineStepId, PipelineStepStatus};
 use roomeq_model::Curve;
 use roomeq_model::{AutoeqError, Result};
 use roomeq_model::{ChannelDspChain, ProcessingMode, RoomConfig};
 use std::collections::HashMap;
+use std::io;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+
+/// Receives immutable JSON events from an explicitly enabled finalization trace.
+pub trait FinalizationDiagnosticSink {
+    /// Persist one named event without changing optimization behavior.
+    ///
+    /// Implementations should reject duplicate event names and use atomic,
+    /// no-overwrite file publication when writing to disk.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the event cannot be serialized or durably stored.
+    fn write_event(&self, name: &str, json: &[u8]) -> io::Result<()>;
+}
+
+/// Exact finalization trial selected for opt-in diagnostic capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinalizationDiagnosticTrial {
+    /// Capture the unmodified-strength, output-safety candidate before fallback selection.
+    ZeroStrengthOutput,
+    /// Capture the full-strength output-safety candidate before fallback selection.
+    FullStrengthOutput,
+}
+
+/// Application-owned data accompanying an in-memory engine request.
+pub struct WorkflowContext<'a> {
+    /// Optional destination for generated artifacts.
+    pub output_dir: Option<&'a Path>,
+    /// Artifact persistence selected by the application.
+    pub artifact_store: &'a dyn ArtifactStore,
+    /// Measurements excluded from optimization and reserved for validation.
+    pub validation_measurements: &'a HashMap<String, Vec<Curve>>,
+}
 
 /// Internal result type for speaker processing to reduce type complexity
 /// Returns: (channel_name, chain, pre_score, post_score, initial_curve, final_curve, biquads, mean_spl, arrival_time_ms, fir_coeffs)
@@ -84,8 +114,6 @@ pub type SpeakerOptimizationCallback =
 
 pub use roomeq_engine::room_result::{ChannelOptimizationResult, SpeakerOptimizationResult};
 
-pub(super) type SharedPipelineObserver = Arc<Mutex<Option<Box<dyn PipelineObserver>>>>;
-
 /// Selected high-level Room EQ topology route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum TopologyRoute {
@@ -94,20 +122,6 @@ pub(super) enum TopologyRoute {
     HomeCinema,
     /// Fallback when no specific workflow applies (Custom layout or speaker groups).
     Generic,
-}
-
-pub(super) fn emit_pipeline_event(
-    observer: &SharedPipelineObserver,
-    event: PipelineEvent,
-) -> Result<()> {
-    let step_id = event.step_id;
-    let mut guard = observer.lock().unwrap();
-    if let Some(observer) = guard.as_mut()
-        && observer.on_event(&event) == PipelineControl::Stop
-    {
-        return Err(pipeline_stopped_error(step_id));
-    }
-    Ok(())
 }
 
 pub(super) fn collect_generic_channel_results(

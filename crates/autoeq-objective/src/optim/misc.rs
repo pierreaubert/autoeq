@@ -90,6 +90,66 @@ pub fn audibility_deadband_threshold(
     }
 }
 
+/// Compute second-difference L1 (or Lp) penalty on cascaded magnitude in
+/// log-frequency. Returns 0.0 when disabled or under-sampled.
+pub fn compute_smoothness_penalty(
+    y: &Array1<f64>,
+    freqs: &Array1<f64>,
+    min_freq: f64,
+    max_freq: f64,
+    cfg: &crate::SmoothnessPenaltyConfig,
+) -> f64 {
+    if cfg.tv2_weight <= 0.0 || y.len() < 3 || freqs.len() != y.len() {
+        return 0.0;
+    }
+
+    let mut acc = 0.0_f64;
+    let mut active_terms = 0usize;
+    for i in 1..(y.len() - 1) {
+        let f_c = freqs[i];
+        if f_c < min_freq
+            || f_c > max_freq
+            || f_c <= 0.0
+            || freqs[i - 1] <= 0.0
+            || freqs[i + 1] <= 0.0
+        {
+            continue;
+        }
+
+        let lf_p = freqs[i + 1].log10();
+        let lf_c = f_c.log10();
+        let lf_m = freqs[i - 1].log10();
+        let dx_fwd = lf_p - lf_c;
+        let dx_bwd = lf_c - lf_m;
+        if dx_fwd <= 0.0 || dx_bwd <= 0.0 {
+            continue;
+        }
+
+        let slope_fwd = (y[i + 1] - y[i]) / dx_fwd;
+        let slope_bwd = (y[i] - y[i - 1]) / dx_bwd;
+        let curvature = (slope_fwd - slope_bwd) / (0.5 * (dx_fwd + dx_bwd));
+        let w = match cfg.schroeder_hz {
+            Some(fs) if f_c < fs => cfg.modal_weight_scale,
+            _ => 1.0,
+        };
+        let term = if (cfg.exponent - 1.0).abs() < 1e-9 {
+            curvature.abs()
+        } else if (cfg.exponent - 2.0).abs() < 1e-9 {
+            curvature * curvature
+        } else {
+            curvature.abs().powf(cfg.exponent)
+        };
+        acc += w * term;
+        active_terms += 1;
+    }
+
+    if active_terms == 0 {
+        0.0
+    } else {
+        cfg.tv2_weight * acc / active_terms as f64
+    }
+}
+
 #[cfg(test)]
 mod audibility_deadband_tests {
 

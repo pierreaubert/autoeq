@@ -38,7 +38,10 @@ pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
     algos.push(Box::new(AutoeqCmaEsBackend::new("autoeq:cmaes")));
 
     use super::bo::AutoeqBoBackend;
-    algos.push(Box::new(AutoeqBoBackend::new("autoeq:bo")));
+    algos.push(Box::new(AutoeqBoBackend::with_resolver(
+        "autoeq:bo",
+        resolve,
+    )));
 
     use super::nsga::AutoeqNsgaBackend;
     algos.push(Box::new(AutoeqNsgaBackend::new_nsga2("autoeq:nsga2")));

@@ -2,8 +2,7 @@ use super::consts::CSV_HEADER;
 use super::consts::tied_best_mask;
 use super::misc::extract_pref_from_metadata_value;
 use super::misc::finite_diff;
-use super::misc::mean_std;
-use super::types::distribution_summary;
+use super::types::{distribution_summary, mean_std};
 use serde_json::json;
 
 #[test]

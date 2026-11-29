@@ -1,7 +1,7 @@
+use super::super::flat::flat_loss;
 use super::build::build_crossover_filters_for_driver;
 use super::build::build_fir_crossover_coefficients_for_driver;
-use super::crossover_type::prepare_driver_curves;
-use super::crossover_type::validate_driver_args;
+use super::crossover_type::CrossoverType;
 use super::drivers_loss_data::DriversLossData;
 use super::misc::biquad_complex_response;
 use super::misc::fir_complex_response;
@@ -9,6 +9,55 @@ use crate::Curve;
 use ndarray::Array1;
 use num_complex::Complex64;
 use std::f64::consts::PI;
+
+/// Interpolate and prepare driver curves on a common frequency grid
+///
+/// For every topology, including crossovers, the measured absolute
+/// and relative SPL is preserved: each driver is only resampled to the common
+/// grid. Normalizing each driver separately would erase the calibrated level
+/// relationship between subs before interference is computed (a flat 80 dB
+/// sub and a flat 70 dB sub must still sum to ~82.4 dB in phase, not 6 dB).
+/// Flatness normalization belongs to the combined-sum loss, not the inputs.
+fn prepare_driver_curves(data: &DriversLossData, _crossover_freqs: &[f64]) -> Vec<Curve> {
+    data.drivers
+        .iter()
+        .map(|driver| {
+            let curve = Curve {
+                freq: driver.freq.clone(),
+                spl: driver.spl.clone(),
+                phase: driver.phase.clone(),
+                ..Default::default()
+            };
+            // Crossover DSP acts on calibrated measurements. Independent passband
+            // normalization changes relative source levels without exporting those
+            // hidden trims, so the predicted response no longer matches playback.
+            //
+            // Edges hold instead of slope-extrapolating: a band-limited driver
+            // (e.g. a subwoofer measured to 200 Hz on a grid spanning to 20 kHz)
+            // must not invent hundreds of dB from one noisy edge bin. The held
+            // level is then shaped by that driver's crossover low-pass, which
+            // attenuates it to negligibility outside its passband.
+            autoeq_core::interpolate_log_space_hold_edges(&data.freq_grid, &curve)
+        })
+        .collect()
+}
+
+/// Validate driver arguments (shared by combined and per-driver functions)
+fn validate_driver_args(
+    data: &DriversLossData,
+    gains: &[f64],
+    crossover_freqs: &[f64],
+    delays: Option<&[f64]>,
+) {
+    let n_drivers = data.drivers.len();
+    assert_eq!(gains.len(), n_drivers);
+    if !matches!(data.crossover_type, CrossoverType::None) {
+        assert_eq!(crossover_freqs.len(), n_drivers - 1);
+    }
+    if let Some(d) = delays {
+        assert_eq!(d.len(), n_drivers);
+    }
+}
 
 /// Compute the complex response of a single driver at all frequency points
 fn compute_single_driver_complex(
@@ -216,4 +265,46 @@ pub fn compute_per_driver_responses(
     }
 
     results
+}
+
+/// Compute the loss for multi-driver crossover optimization
+///
+/// # Arguments
+/// * `data` - DriversLossData containing driver measurements
+/// * `gains` - Gain in dB for each driver
+/// * `crossover_freqs` - Crossover frequencies between successive driver pairs
+/// * `sample_rate` - Sample rate for filter design
+/// * `min_freq` - Minimum frequency for loss evaluation
+/// * `max_freq` - Maximum frequency for loss evaluation
+///
+/// # Returns
+/// * Loss value (lower is better)
+pub fn drivers_flat_loss(
+    data: &DriversLossData,
+    gains: &[f64],
+    crossover_freqs: &[f64],
+    delays: Option<&[f64]>,
+    sample_rate: f64,
+    min_freq: f64,
+    max_freq: f64,
+) -> f64 {
+    // Compute combined response
+    let combined_response =
+        compute_drivers_combined_response(data, gains, crossover_freqs, delays, sample_rate);
+
+    // Normalize the response (subtract the mean in the evaluation range)
+    let mut sum = 0.0;
+    let mut count = 0;
+    for i in 0..data.freq_grid.len() {
+        let freq = data.freq_grid[i];
+        if freq >= min_freq && freq <= max_freq {
+            sum += combined_response[i];
+            count += 1;
+        }
+    }
+    let mean = if count > 0 { sum / count as f64 } else { 0.0 };
+    let normalized = &combined_response - mean;
+
+    // Compute flatness loss (RMS deviation from zero)
+    flat_loss(&data.freq_grid, &normalized, min_freq, max_freq)
 }

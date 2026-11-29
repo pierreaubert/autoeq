@@ -263,7 +263,11 @@ fn extension_penalty_is_grid_density_independent() {
     let coarse_freqs = Array1::from(vec![20.0, 80.0, 200.0]);
     let coarse_ctx =
         MsoObjectiveContext::from_baseline_with_freqs(&coarse_baseline, Some(&coarse_freqs));
-    let coarse = extension_preservation_penalty(&coarse_candidate, &coarse_ctx);
+    let coarse = extension_preservation_penalty(
+        &coarse_candidate,
+        &coarse_ctx.extension_indices,
+        &coarse_ctx.baseline_avg_spl,
+    );
 
     let fine_baseline = vec![vec![90.0; 6], vec![90.0; 6]];
     let mut fine_row = vec![90.0; 6];
@@ -271,7 +275,11 @@ fn extension_penalty_is_grid_density_independent() {
     let fine_candidate = vec![fine_row.clone(), fine_row];
     let fine_freqs = Array1::from(vec![20.0, 25.0, 30.0, 80.0, 100.0, 200.0]);
     let fine_ctx = MsoObjectiveContext::from_baseline_with_freqs(&fine_baseline, Some(&fine_freqs));
-    let fine = extension_preservation_penalty(&fine_candidate, &fine_ctx);
+    let fine = extension_preservation_penalty(
+        &fine_candidate,
+        &fine_ctx.extension_indices,
+        &fine_ctx.baseline_avg_spl,
+    );
 
     assert!(
         coarse > 0.0,

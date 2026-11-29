@@ -3,7 +3,6 @@ use super::conformance::{
 };
 use roomeq_model::{DspGraph, RoomConfig};
 use serde::Serialize;
-use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 mod limiter_tests {
@@ -129,34 +128,7 @@ mod limiter_tests {
     }
 }
 
-/// Supported export formats for DSP chain output
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum ExportFormat {
-    /// CamillaDSP YAML configuration
-    #[serde(rename = "camilladsp")]
-    CamillaDsp,
-    /// Equalizer APO / Peace GUI text format (also works with PipeWire parametric-equalizer module)
-    #[serde(rename = "apo")]
-    EqualizerApo,
-    /// EasyEffects JSON preset
-    #[serde(rename = "easyeffects")]
-    EasyEffects,
-    /// Relative magnitude profile for Wavelet's normalizing AutoEq importer.
-    #[serde(rename = "wavelet")]
-    Wavelet,
-    /// PipeWire filter-chain SPA-JSON configuration
-    #[serde(rename = "pipewire")]
-    PipeWire,
-    /// Roon DSP Engine preset (JSON)
-    #[serde(rename = "roon")]
-    RoonDsp,
-    /// REW Generic EQ reference text for manual entry; REW cannot reload this text.
-    #[serde(rename = "rew")]
-    Rew,
-    /// Raw normalized biquad coefficients with channel/order metadata
-    #[serde(rename = "coefficients")]
-    BiquadCoefficients,
-}
+pub use super::types::ExportFormat;
 
 /// Strongest independent observation recorded for a format, weakest first.
 ///
@@ -552,76 +524,6 @@ pub fn query_export_capability_at_sample_rate(
         );
     }
     capability
-}
-
-impl ExportFormat {
-    pub fn default_extension(&self) -> &'static str {
-        match self {
-            ExportFormat::CamillaDsp => "yaml",
-            ExportFormat::EqualizerApo => "txt",
-            ExportFormat::EasyEffects => "json",
-            ExportFormat::Wavelet => "txt",
-            ExportFormat::PipeWire => "conf",
-            ExportFormat::RoonDsp => "json",
-            ExportFormat::Rew => "txt",
-            ExportFormat::BiquadCoefficients => "json",
-        }
-    }
-
-    pub fn default_file_name(&self) -> &'static str {
-        match self {
-            ExportFormat::CamillaDsp => "room_eq_cdsp.yaml",
-            ExportFormat::EqualizerApo => "room_eq.txt",
-            ExportFormat::EasyEffects => "room_eq.easyeffects.json",
-            ExportFormat::Wavelet => "room_eq.wavelet.txt",
-            ExportFormat::PipeWire => "room_eq.conf",
-            ExportFormat::RoonDsp => "room_eq.roon.json",
-            ExportFormat::Rew => "room_eq_rew.txt",
-            ExportFormat::BiquadCoefficients => "room_eq_biquads.json",
-        }
-    }
-
-    /// Choose a filename that preserves the native graph and its other exports.
-    pub fn default_conversion_path(&self, native_path: &Path) -> PathBuf {
-        let extension = self.default_extension();
-        let needs_target_name = matches!(
-            self,
-            Self::Wavelet
-                | Self::Rew
-                | Self::EasyEffects
-                | Self::RoonDsp
-                | Self::BiquadCoefficients
-        );
-        let would_replace_native = native_path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case(std::ffi::OsStr::new(extension)));
-        if needs_target_name || would_replace_native {
-            let qualified = match self {
-                Self::EasyEffects => "easyeffects.json",
-                Self::RoonDsp => "roon.json",
-                Self::BiquadCoefficients => "biquads.json",
-                Self::CamillaDsp => "cdsp.yaml",
-                Self::EqualizerApo => "apo.txt",
-                Self::Wavelet => "wavelet.txt",
-                Self::Rew => "rew.txt",
-                Self::PipeWire => "pipewire.conf",
-            };
-            return native_path.with_extension(qualified);
-        }
-        native_path.with_extension(extension)
-    }
-
-    pub fn default_export_path(&self, output_path: &Path) -> PathBuf {
-        if matches!(self, ExportFormat::CamillaDsp)
-            && let Some(stem) = output_path.file_stem().and_then(|stem| stem.to_str())
-        {
-            let mut path = output_path.to_path_buf();
-            path.set_file_name(format!("{stem}_cdsp.{}", self.default_extension()));
-            return path;
-        }
-
-        self.default_conversion_path(output_path)
-    }
 }
 
 pub fn external_export_supported(output: &DspGraph, format: ExportFormat) -> anyhow::Result<()> {

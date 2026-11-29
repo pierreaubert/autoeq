@@ -16,21 +16,7 @@ pub mod early_late;
 pub mod noise;
 mod time_frequency;
 
-/// A separately captured baseline under the same source, seat, and stimulus.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BaselineIrCapture {
-    /// Absolute path or path relative to the candidate WAV's directory.
-    pub path: String,
-    pub file_sha256: String,
-    pub graph_id: String,
-    pub source: String,
-    pub seat: String,
-    pub stimulus_hash: String,
-    pub settings: ir::IrAnalysisSettings,
-    pub valid_band_hz: [f64; 2],
-    pub synthetic: bool,
-}
+pub use super::ir::BaselineIrCapture;
 
 /// Capture-derived views with explicit scope and unavailable evidence.
 #[derive(Debug, Clone, Serialize, Deserialize)]

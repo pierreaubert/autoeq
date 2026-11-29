@@ -1,5 +1,3 @@
-use super::consts::ALL_SUB_TOPOS;
-use super::types::SubTopology;
 use roomeq_model::SystemModel;
 
 #[derive(Debug, Clone, Copy)]
@@ -17,14 +15,5 @@ impl ChannelLayout {
         } else {
             SystemModel::HomeCinema
         }
-    }
-}
-
-/// Get applicable sub topologies for a layout
-pub(super) fn sub_topos_for_layout(layout: &ChannelLayout) -> &'static [SubTopology] {
-    if !layout.has_lfe {
-        &[] // no LFE → no sub topology dimension, just mains
-    } else {
-        ALL_SUB_TOPOS
     }
 }

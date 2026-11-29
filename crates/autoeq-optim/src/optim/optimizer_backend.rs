@@ -13,26 +13,10 @@ use super::run_control::{OptimizerBudgetProfile, OptimizerRunControl};
 use super::{ControlledOptimizerRun, ObjectiveData, OptimProgressCallback, OptimizerRunEvidence};
 use crate::OptimParams;
 
-/// Legacy backend result paired with its optional DE completion counters.
-pub type OptimizerBackendDeCompletion = (
-    Result<(String, f64), (String, f64)>,
-    Option<super::de::DECompletion>,
-);
-
-/// Legacy backend result paired with its optional DE and search evidence.
-pub type OptimizerBackendCompletionEvidence = (
-    Result<(String, f64), (String, f64)>,
-    Option<super::de::DECompletion>,
-    Option<super::backend::BackendSearchEvidence>,
-);
-
-/// Backend result and all same-run typed completion evidence.
-pub type OptimizerBackendTypedCompletionEvidence = (
-    Result<(String, f64), (String, f64)>,
-    Option<super::de::DECompletion>,
-    Option<super::backend::BackendSearchEvidence>,
-    Option<super::optimize::OptimizerBackendCompletion>,
-);
+pub use super::optimize::{
+    OptimizerBackendCompletionEvidence, OptimizerBackendDeCompletion,
+    OptimizerBackendTypedCompletionEvidence,
+};
 
 /// Effective registered backend and native budget profile for a dispatch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -315,7 +299,7 @@ impl OptimizerBackend for RealOptimizerBackend {
         Result<(String, f64), (String, f64)>,
         Option<super::de::DECompletion>,
         Option<super::backend::BackendSearchEvidence>,
-        Option<super::optimize::OptimizerBackendCompletion>,
+        Option<super::backend::OptimizerBackendCompletion>,
     ) {
         super::optimize_filters_with_typed_completion_evidence(
             x,

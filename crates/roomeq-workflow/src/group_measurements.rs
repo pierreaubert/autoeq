@@ -1,29 +1,10 @@
 //! Measurement-source preparation for multi-sub and group workflows.
 
+use crate::evidence_intake::seat_labels;
 use crate::measurement::load_source_individual_with_frequency_samples;
 use roomeq_engine::Curve;
 use roomeq_engine::error::{AutoeqError, Result};
 use roomeq_model::{MeasurementSource, MultiSubGroup};
-
-/// Seat labels declared by one subwoofer source, in seat order.
-///
-/// Returns `None` when any seat is unnamed (plain paths, in-memory curves):
-/// without a complete label vector there is nothing to compare against, and
-/// the legacy positional (index-order) correspondence applies. Callers must
-/// keep unnamed inputs in identical seat order across subwoofers.
-pub(crate) fn seat_labels(source: &MeasurementSource) -> Option<Vec<String>> {
-    match source {
-        MeasurementSource::Single(single) => {
-            single.measurement.name().map(|name| vec![name.to_string()])
-        }
-        MeasurementSource::Multiple(multiple) => multiple
-            .measurements
-            .iter()
-            .map(|measurement| measurement.name().map(str::to_string))
-            .collect(),
-        MeasurementSource::InMemory(_) | MeasurementSource::InMemoryMultiple(_) => None,
-    }
-}
 
 /// Derive common timing scopes from labeled stationary acquisition records.
 ///
@@ -264,10 +245,7 @@ pub(crate) fn validate_source_seat_bindings(
     let labels = seat_labels(source).ok_or("missing_physical_seat_identity")?;
     let provenance = source.provenance();
     let verified = match source {
-        MeasurementSource::Multiple(multiple) => provenance
-            .verified_fixed_projection
-            .as_ref()
-            .is_some_and(|receipt| receipt.matches_snapshot(multiple)),
+        MeasurementSource::Multiple(multiple) => multiple.has_matching_projection(),
         _ => false,
     };
     if provenance.verified_fixed_projection.is_some() && !verified {
@@ -380,12 +358,7 @@ pub(crate) fn routed_seat_identity_order(
             let MeasurementSource::Multiple(multiple) = source else {
                 return Err("fixed_projection_identity_requires_verified_multiple_capture".into());
             };
-            if !multiple
-                .provenance
-                .verified_fixed_projection
-                .as_ref()
-                .is_some_and(|receipt| receipt.matches_snapshot(multiple))
-            {
+            if !multiple.has_matching_projection() {
                 return Err(
                     "fixed_projection_identity_requires_verified_ref_path_take_receipt".into(),
                 );

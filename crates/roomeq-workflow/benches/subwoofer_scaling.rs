@@ -185,13 +185,15 @@ fn benchmark_dba_and_fir(criterion: &mut Criterion) {
             }),
             ..Default::default()
         };
+        let settings =
+            roomeq_engine::fir::FirDesignSettings::from_optimizer_config(&config).unwrap();
         group.bench_function(
             format!("residual_fir_{phase}_{taps}taps_{}hz", fs as usize),
             |bencher| {
                 bencher.iter(|| {
                     let coefficients = roomeq_engine::fir::generate_fir_correction_prepared(
                         black_box(&measurement),
-                        black_box(&config),
+                        black_box(&settings),
                         black_box(&target),
                         fs,
                     )

@@ -242,12 +242,16 @@ fn process_phase_linear(mut request: FirChannelRequest<'_>) -> Result<ChannelPro
     let input_curve = subtract_target_tilt(&usable_curve, request.target);
     let design_target = crate::fir::prepared_fir_target_curve(
         &input_curve,
-        request.optimizer,
+        request.optimizer.active_correction_band(),
         request.eq_resources,
     );
+    let settings = crate::fir::FirDesignSettings::from_optimizer_config(request.optimizer)
+        .map_err(|error| AutoeqError::OptimizationFailed {
+            message: format!("FIR generation failed: {error}"),
+        })?;
     let coefficients = crate::fir::generate_fir_correction_prepared(
         &input_curve,
-        request.optimizer,
+        &settings,
         &design_target,
         request.sample_rate,
     )
@@ -259,22 +263,12 @@ fn process_phase_linear(mut request: FirChannelRequest<'_>) -> Result<ChannelPro
     // A representative can hide opposing seat responses. Honor the declared
     // spatial objective using the same finite-tap searches as hybrid FIR,
     // with no preceding IIR response in this mode.
-    let coefficients = if request.optimizer.multi_measurement.is_some()
-        && request
-            .optimizer
-            .fir
-            .as_ref()
-            .is_some_and(|fir| fir.phase.eq_ignore_ascii_case("linear"))
-    {
+    let coefficients = if request.optimizer.multi_measurement.is_some() && settings.is_linear() {
         let (taps, run) =
             spatial_linear::optimize(&request, &input_curve, &[], coefficients, &progress)?;
         evidence.push(run);
         taps
-    } else if request.optimizer.multi_measurement.is_some()
-        && request.optimizer.fir.as_ref().is_some_and(|fir| {
-            fir.phase.eq_ignore_ascii_case("minimum") || fir.phase.eq_ignore_ascii_case("kirkeby")
-        })
-    {
+    } else if request.optimizer.multi_measurement.is_some() && settings.is_minimum_or_kirkeby() {
         let (taps, run) = spatial_realized::optimize(&request, &input_curve, &[], &progress)?;
         evidence.push(run);
         taps
@@ -305,24 +299,19 @@ fn process_hybrid(mut request: FirChannelRequest<'_>) -> Result<ChannelProcessin
     // acoustic phase the excess-phase request degrades to magnitude-only
     // inversion instead of failing the channel. Measured phase is never
     // synthesized; it is only skipped.
-    let magnitude_only_optimizer;
-    let optimizer = if request
-        .optimizer
-        .fir
-        .as_ref()
-        .is_some_and(|fir| fir.phase.eq_ignore_ascii_case("kirkeby") && fir.correct_excess_phase)
-        && optimization_curve.phase.is_none()
+    let fir_settings = crate::fir::FirDesignSettings::from_optimizer_config(request.optimizer)
+        .map_err(|error| AutoeqError::OptimizationFailed {
+            message: format!("FIR generation failed: {error}"),
+        })?;
+    let fir_settings = if fir_settings.corrects_excess_phase() && optimization_curve.phase.is_none()
     {
         warn!(
             "Kirkeby excess-phase correction requested for '{}' but the measurement has no phase data; falling back to magnitude-only FIR",
             request.channel_name
         );
-        let mut fallback = request.optimizer.clone();
-        fallback.fir.as_mut().unwrap().correct_excess_phase = false;
-        magnitude_only_optimizer = fallback;
-        &magnitude_only_optimizer
+        fir_settings.magnitude_only()
     } else {
-        request.optimizer
+        fir_settings
     };
     // The Hybrid IIR stage must honour the configured multi-measurement
     // objective exactly like the mixed-phase path (F04); optimizing only the
@@ -350,24 +339,19 @@ fn process_hybrid(mut request: FirChannelRequest<'_>) -> Result<ChannelProcessin
     // to that fixed reference (subject to the existing FIR boost limits).
     let residual_target = crate::fir::prepared_fir_target_curve(
         &optimization_curve,
-        request.optimizer,
+        request.optimizer.active_correction_band(),
         request.eq_resources,
     );
     let coefficients = crate::fir::generate_fir_correction_prepared(
         &residual_curve,
-        optimizer,
+        &fir_settings,
         &residual_target,
         request.sample_rate,
     )
     .map_err(|error| AutoeqError::OptimizationFailed {
         message: format!("FIR generation failed: {error}"),
     })?;
-    let coefficients = if request.optimizer.multi_measurement.is_some()
-        && request
-            .optimizer
-            .fir
-            .as_ref()
-            .is_some_and(|fir| fir.phase.eq_ignore_ascii_case("linear"))
+    let coefficients = if request.optimizer.multi_measurement.is_some() && fir_settings.is_linear()
     {
         let (coefficients, evidence) = spatial_linear::optimize(
             &request,
@@ -378,10 +362,7 @@ fn process_hybrid(mut request: FirChannelRequest<'_>) -> Result<ChannelProcessin
         )?;
         eq_result.optimizer_evidence.push(evidence);
         coefficients
-    } else if request.optimizer.multi_measurement.is_some()
-        && request.optimizer.fir.as_ref().is_some_and(|fir| {
-            fir.phase.eq_ignore_ascii_case("minimum") || fir.phase.eq_ignore_ascii_case("kirkeby")
-        })
+    } else if request.optimizer.multi_measurement.is_some() && fir_settings.is_minimum_or_kirkeby()
     {
         let (coefficients, evidence) = spatial_realized::optimize(
             &request,

@@ -2,22 +2,9 @@
 
 use super::{ObjectiveData, QAdjustment};
 use autoeq_core::param_utils::PeqLayout;
-use autoeq_core::resolution::MeasurementResolution;
 use std::borrow::Cow;
-use std::sync::Arc;
 
-/// Measurement support and limits for Q-controlled biquad bandwidth.
-#[derive(Debug, Clone)]
-pub struct PeakResolutionGuard {
-    /// Original grids and smoothing widths retained through conditioning.
-    pub support: Arc<MeasurementResolution>,
-    /// Configured minimum Q; projection must never cross this lower bound.
-    pub minimum_q: f64,
-    /// Configured global Q ceiling, also used by model-specific box bounds.
-    pub maximum_q: f64,
-    /// Additional objective smoothing width, in octaves (`0` disables).
-    pub smoothing_octaves: f64,
-}
+pub use super::objective_data::PeakResolutionGuard;
 
 fn local_cap(
     data: &ObjectiveData,
@@ -252,7 +239,9 @@ mod tests {
     use super::*;
     use crate::PeqModel;
     use crate::optim::ObjectiveDataBuilder;
+    use autoeq_core::resolution::MeasurementResolution;
     use ndarray::Array1;
+    use std::sync::Arc;
 
     fn objective() -> ObjectiveData {
         let grid = Array1::linspace(20.0, 160.0, 512);

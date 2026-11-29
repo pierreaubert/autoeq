@@ -97,9 +97,9 @@ pub(super) fn corrected_realisation_to_gd_input(
         phase,
         coherence,
         resolution: autoeq_core::resolution::MeasurementResolution::combine([
-            raw_curve,
-            initial_curve,
-            final_curve,
+            raw_curve.retained_resolution(),
+            initial_curve.retained_resolution(),
+            final_curve.retained_resolution(),
         ]),
     })
 }

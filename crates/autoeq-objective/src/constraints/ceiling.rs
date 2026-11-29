@@ -22,13 +22,12 @@ pub fn constraint_ceiling(
     _grad: Option<&mut [f64]>,
     data: &CeilingConstraintData,
 ) -> f64 {
-    crate::optim::compute_ceiling_violation_into(
-        &data.freqs,
-        x,
-        data.srate,
-        data.peq_model,
-        data.max_db,
-    )
+    // The ceiling violation is a constraint-layer quantity: cascaded PEQ
+    // response, then maximum excess over the ceiling. The `optim` layer
+    // keeps a scratch-cached variant for its penalty path; this callback
+    // computes the same value directly so `constraints` stays below `optim`.
+    let peq_spl = crate::x2peq::x2spl(&data.freqs, x, data.srate, data.peq_model);
+    viol_ceiling_from_spl(&peq_spl, data.max_db, data.peq_model)
 }
 
 /// Compute ceiling constraint violation from frequency response

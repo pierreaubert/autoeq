@@ -45,10 +45,14 @@ pub(super) fn mso_objective_breakdown(
         .zip(modal_basis)
         .map(|(complex, basis)| modal_projection_loss(complex, basis))
         .unwrap_or(0.0);
-    let mean_output_loss = mean_output_loss_penalty(responses, context);
+    let mean_output_loss = mean_output_loss_penalty(responses, context.baseline_mean_level_db);
     let null_deficit = null_deficit_penalty_from_responses(responses, context);
     let headroom_pressure = headroom_pressure_penalty(responses, context);
-    let extension_deficit = extension_preservation_penalty(responses, context);
+    let extension_deficit = extension_preservation_penalty(
+        responses,
+        &context.extension_indices,
+        &context.baseline_avg_spl,
+    );
     let resource_penalty = mean_output_loss + null_deficit + headroom_pressure + extension_deficit;
     let selected_objective = match config.strategy {
         MultiSeatStrategy::MinimizeVariance => seat_variance,
@@ -78,12 +82,9 @@ pub(super) fn mso_objective_breakdown(
     }
 }
 
-pub(super) fn mso_params_per_optimized_sub(options: MsoSearchOptions) -> usize {
-    2 + usize::from(options.optimize_polarity) + options.allpass_filters_per_sub * 2
-}
-
 pub(super) fn mso_bounds(num_subs: usize, options: MsoSearchOptions) -> (Vec<f64>, Vec<f64>) {
-    let dims = num_subs.saturating_sub(1) * mso_params_per_optimized_sub(options);
+    let dims = num_subs.saturating_sub(1)
+        * super::mso_search_options::mso_params_per_optimized_sub(options);
     let mut lower = Vec::with_capacity(dims);
     let mut upper = Vec::with_capacity(dims);
 

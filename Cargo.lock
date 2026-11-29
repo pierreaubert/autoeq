@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-cli"
-version = "0.5.5"
+version = "0.5.6"
 dependencies = [
  "anyhow",
  "assert_fs",
@@ -351,7 +351,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-core"
-version = "0.5.14"
+version = "0.5.15"
 dependencies = [
  "libm",
  "log",
@@ -382,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-measurements"
-version = "0.5.6"
+version = "0.5.7"
 dependencies = [
  "async-trait",
  "autoeq-core",
@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-objective"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -427,7 +427,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-optim"
-version = "0.5.67"
+version = "0.5.68"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-wasm"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "autoeq-core",
  "base64",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-workflow"
-version = "0.5.7"
+version = "0.5.8"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -3822,7 +3822,7 @@ checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
 name = "roomeq-analysis"
-version = "0.5.11"
+version = "0.5.12"
 dependencies = [
  "autoeq-core",
  "hound",
@@ -3844,7 +3844,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-cli"
-version = "0.5.12"
+version = "0.5.13"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -3884,7 +3884,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-engine"
-version = "0.5.86"
+version = "0.5.87"
 dependencies = [
  "autoeq-core",
  "autoeq-fir",
@@ -3917,7 +3917,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-export"
-version = "0.5.10"
+version = "0.5.11"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-model"
-version = "0.5.18"
+version = "0.5.19"
 dependencies = [
  "autoeq-core",
  "autoeq-optim-types",
@@ -3950,7 +3950,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-qa"
-version = "0.5.71"
+version = "0.5.72"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -4009,7 +4009,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-workflow"
-version = "0.5.38"
+version = "0.5.39"
 dependencies = [
  "anyhow",
  "autoeq-artifacts",

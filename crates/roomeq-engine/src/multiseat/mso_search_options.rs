@@ -1,5 +1,4 @@
 use super::consts::{MSO_ALLPASS_Q_MAX, MSO_ALLPASS_Q_MIN};
-use super::mso::mso_params_per_optimized_sub;
 use super::multi_seat_measurements::MultiSeatMeasurements;
 use super::types::MsoSolution;
 use roomeq_model::MultiSeatConfig;
@@ -50,7 +49,11 @@ impl MsoSearchOptions {
             return self;
         }
         let cap = autoeq_core::resolution::MeasurementResolution::combine(
-            measurements.measurements.iter().flatten(),
+            measurements
+                .measurements
+                .iter()
+                .flatten()
+                .map(|c| c.retained_resolution()),
         )
         .and_then(|support| {
             let width =
@@ -109,6 +112,10 @@ pub(super) fn decode_mso_params(
     }
 
     (gains, delays, polarities, allpass_filters)
+}
+
+pub(super) fn mso_params_per_optimized_sub(options: MsoSearchOptions) -> usize {
+    2 + usize::from(options.optimize_polarity) + options.allpass_filters_per_sub * 2
 }
 
 #[cfg(test)]

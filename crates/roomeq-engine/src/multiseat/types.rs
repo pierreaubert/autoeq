@@ -96,5 +96,9 @@ pub(super) type MsoSolution = (Vec<f64>, Vec<f64>, Vec<bool>, Vec<Vec<(f64, f64)
 pub(super) fn mso_resource_penalty(responses: &[Vec<f64>], context: &MsoObjectiveContext) -> f64 {
     output_preservation_penalty(responses, context)
         + headroom_pressure_penalty(responses, context)
-        + extension_preservation_penalty(responses, context)
+        + extension_preservation_penalty(
+            responses,
+            &context.extension_indices,
+            &context.baseline_avg_spl,
+        )
 }

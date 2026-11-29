@@ -28,12 +28,28 @@ use std::sync::Arc;
 /// Pure-Rust Bayesian-optimisation `FilterOptimizer`.
 pub struct AutoeqBoBackend {
     name: &'static str,
+    resolver: Option<super::backend::BackendResolver>,
 }
 
 impl AutoeqBoBackend {
     /// Create a backend with a canonical registry name.
+    ///
+    /// Without a resolver the local refinement stage cannot run; the
+    /// registry constructs BO with [`Self::with_resolver`].
     pub fn new(name: &'static str) -> Self {
-        Self { name }
+        Self {
+            name,
+            resolver: None,
+        }
+    }
+
+    /// Create a backend whose local refinement stage resolves its local
+    /// algorithm through `resolver` (injected by the registry).
+    pub fn with_resolver(name: &'static str, resolver: super::backend::BackendResolver) -> Self {
+        Self {
+            name,
+            resolver: Some(resolver),
+        }
     }
 }
 
@@ -181,6 +197,7 @@ impl FilterOptimizer for AutoeqBoBackend {
                 let mut fun = report.fun;
                 if should_refine(params, report.posterior_std) {
                     let (refine_status, refine_fun) = match refine_from_bo(
+                        self.resolver,
                         self.name,
                         x,
                         lower,
@@ -311,6 +328,7 @@ impl AutoeqBoBackend {
                     let lower = bounds.iter().map(|(lo, _)| *lo).collect::<Vec<_>>();
                     let upper = bounds.iter().map(|(_, hi)| *hi).collect::<Vec<_>>();
                     let (refine_status, refine_fun) = match refine_from_bo(
+                        self.resolver,
                         self.name,
                         x,
                         &lower,
@@ -474,7 +492,12 @@ fn should_refine(params: &OptimParams, posterior_std: f64) -> bool {
     params.bo_posterior_std_threshold <= 0.0 || posterior_std <= params.bo_posterior_std_threshold
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors the backend optimize boundary plus the injected resolver"
+)]
 fn refine_from_bo(
+    resolver: Option<super::backend::BackendResolver>,
     bo_name: &str,
     x: &mut [f64],
     lower: &[f64],
@@ -484,7 +507,7 @@ fn refine_from_bo(
     global_fun: f64,
 ) -> Result<(String, f64), (String, f64)> {
     let local_algo = params.local_algo.as_str();
-    let Some(local) = super::registry::resolve(local_algo) else {
+    let Some(local) = resolver.and_then(|resolve| resolve(local_algo)) else {
         return Err((
             format!("Unknown local algorithm: {}", local_algo),
             f64::INFINITY,
@@ -781,7 +804,7 @@ mod bo_branch_tests {
         let mut params = small_params();
         params.refine = true;
         params.local_algo = "autoeq:bo".to_string();
-        let backend = AutoeqBoBackend::new("autoeq:bo");
+        let backend = AutoeqBoBackend::with_resolver("autoeq:bo", super::super::registry::resolve);
         let result = backend.optimize(&mut x, &lower, &upper, obj, &params, None);
         assert!(result.is_ok());
         let (status, loss) = result.unwrap();
@@ -799,7 +822,7 @@ mod bo_branch_tests {
         let mut params = small_params();
         params.refine = true;
         params.local_algo = "not-a-real-algo".to_string();
-        let backend = AutoeqBoBackend::new("autoeq:bo");
+        let backend = AutoeqBoBackend::with_resolver("autoeq:bo", super::super::registry::resolve);
         let result = backend.optimize(&mut x, &lower, &upper, obj, &params, None);
         assert!(result.is_err());
         let (msg, _loss) = result.unwrap_err();

@@ -3,6 +3,7 @@ use super::super::*;
 use super::misc::lcr_timing_advisory;
 use super::misc::spread;
 use super::misc::surround_or_height_precedence_risk;
+use crate::chain_realization::{time_alignment_chain_delay_ms, total_chain_delay_ms};
 
 pub(super) fn build_perceptual_policy_report(
     config: &RoomConfig,

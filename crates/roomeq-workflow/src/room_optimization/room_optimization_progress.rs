@@ -1,7 +1,25 @@
-use super::types::SharedPipelineObserver;
-use super::types::emit_pipeline_event;
-use roomeq_engine::pipeline::{PipelineEvent, PipelineStepId, PipelineStepStatus};
+use super::misc::pipeline_stopped_error;
+use roomeq_engine::pipeline::{
+    PipelineControl, PipelineEvent, PipelineObserver, PipelineStepId, PipelineStepStatus,
+};
 use roomeq_model::Result;
+use std::sync::{Arc, Mutex};
+
+pub(super) type SharedPipelineObserver = Arc<Mutex<Option<Box<dyn PipelineObserver>>>>;
+
+pub(super) fn emit_pipeline_event(
+    observer: &SharedPipelineObserver,
+    event: PipelineEvent,
+) -> Result<()> {
+    let step_id = event.step_id;
+    let mut guard = observer.lock().unwrap();
+    if let Some(observer) = guard.as_mut()
+        && observer.on_event(&event) == PipelineControl::Stop
+    {
+        return Err(pipeline_stopped_error(step_id));
+    }
+    Ok(())
+}
 
 /// Progress update for room optimization.
 ///

@@ -3,6 +3,7 @@
 pub mod arrival;
 pub mod capture_handoff;
 pub mod cea2034;
+pub(crate) mod chain_realization;
 pub mod channel;
 pub mod channel_acoustics;
 pub mod channel_measurements;
@@ -78,12 +79,12 @@ pub use output_bundle::{
 };
 pub use pipeline::{
     FinalizationDiagnosticSink, FinalizationDiagnosticTrial, RoomPipeline, RoomPipelineRequest,
-    WorkflowContext,
+    WorkflowContext, optimize_room, optimize_room_with_probe_arrivals,
 };
 pub use room_optimization::{
     CallbackAction, ChannelOptimizationResult, RoomOptimizationCallback, RoomOptimizationProgress,
-    RoomOptimizationResult, SpeakerOptimizationCallback, SpeakerOptimizationResult, optimize_room,
-    optimize_room_with_probe_arrivals, optimize_speaker,
+    RoomOptimizationResult, SpeakerOptimizationCallback, SpeakerOptimizationResult,
+    optimize_speaker,
 };
 pub use room_recovery::{RoomRecoveryOpen, RoomRecoverySession, RoomRecoveryStatus};
 pub use roomeq_export::{

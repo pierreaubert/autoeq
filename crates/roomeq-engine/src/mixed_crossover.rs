@@ -175,13 +175,22 @@ pub fn process_mixed_crossover(
     // then interpolate that same absolute target onto the design band.
     let full_target = crate::fir::prepared_fir_target_curve(
         &optimization_curve,
-        request.optimizer,
+        request.optimizer.active_correction_band(),
         request.eq_resources,
     );
     let fir_target = autoeq_core::interpolate_log_space(&fir_curve.freq, &full_target);
+    let fir_settings =
+        crate::fir::FirDesignSettings::from_optimizer_config(&fir_config).map_err(|error| {
+            AutoeqError::OptimizationFailed {
+                message: format!(
+                    "FIR generation failed for {} band: {error}",
+                    if fir_uses_low { "low" } else { "high" }
+                ),
+            }
+        })?;
     let fir_coefficients = crate::fir::generate_fir_correction_prepared(
         fir_curve,
-        &fir_config,
+        &fir_settings,
         &fir_target,
         request.sample_rate,
     )

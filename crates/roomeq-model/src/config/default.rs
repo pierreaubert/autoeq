@@ -1,5 +1,4 @@
-use super::types::BassHeadroomModelKind;
-use super::types::MultiMeasurementStrategy;
+use crate::optimizer_settings::MultiMeasurementStrategy;
 
 /// Current configuration version.
 // 3.0 separates logical programme inputs from measured physical outputs.
@@ -66,10 +65,6 @@ pub(super) fn default_max_sub_boost_db() -> f64 {
 
 pub(super) fn default_optimize_bass_groups() -> bool {
     true
-}
-
-pub(super) fn default_bass_headroom_model_kind() -> BassHeadroomModelKind {
-    BassHeadroomModelKind::CinemaCorrelated
 }
 
 pub(super) fn default_lr_correlation() -> f64 {

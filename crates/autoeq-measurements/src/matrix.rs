@@ -299,7 +299,9 @@ fn power_average(curves: &[Curve]) -> Curve {
         spl: average.mapv(|power| 10.0 * power.log10()),
         phase: None,
         coherence: None,
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(curves),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            curves.iter().map(|c| c.retained_resolution()),
+        ),
         ..Default::default()
     }
 }
@@ -321,7 +323,9 @@ fn decibel_average(curves: &[Curve]) -> Curve {
         spl: sum / curves.len() as f64,
         phase: None,
         coherence: None,
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(curves),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            curves.iter().map(|c| c.retained_resolution()),
+        ),
         ..Default::default()
     }
 }

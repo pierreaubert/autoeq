@@ -5,13 +5,6 @@ use autoeq_plot::param_utils::{PeqLayout, params_per_filter};
 use std::{error::Error, path::Path};
 use tokio::fs;
 
-/// Warn threshold for the APO round-trip objective gap (absolute, in the
-/// scalar objective's units). Integer-Hz serialization of typical filters
-/// shifts the objective by ~1e-9..1e-6; larger gaps (low-frequency,
-/// high-Q filters near the rounding grid) deserve a warning so the
-/// reported evidence is never silently detached from the shipped preset.
-pub(super) const APO_ROUNDTRIP_WARN_THRESHOLD: f64 = 1e-6;
-
 /// One Pareto candidate with labeled objectives for preset export.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(super) struct ParetoExportCandidate {
@@ -360,36 +353,6 @@ impl ParetoExport {
             candidates,
         }
     }
-}
-
-/// Re-evaluate the scalar objective on the integer-Hz APO serialization of
-/// `x` and return the absolute gap vs the optimizer response.
-///
-/// Mirrors the rounding in [`save_peq_to_file`] exactly (`x2peq` →
-/// round frequencies → `peq2x`), so the reported optimization evidence
-/// stays aligned with the shipped preset — most visible for
-/// low-frequency/high-Q filters where a sub-Hz rounding step moves the
-/// response most. Returns `None` when either evaluation is non-finite.
-pub(super) fn apo_roundtrip_objective_gap(
-    x: &[f64],
-    sample_rate: f64,
-    peq_model: autoeq::PeqModel,
-    objective_data: &autoeq::optim::ObjectiveData,
-) -> Option<f64> {
-    let before = autoeq::optim::compute_fitness_penalties_ref(x, objective_data);
-    if !before.is_finite() {
-        return None;
-    }
-    let mut apo_peq = autoeq::x2peq::x2peq(x, sample_rate, peq_model);
-    for (_, filter) in &mut apo_peq {
-        filter.freq = filter.freq.round();
-    }
-    let reconstructed = autoeq::x2peq::peq2x(&apo_peq, peq_model);
-    let after = autoeq::optim::compute_fitness_penalties_ref(&reconstructed, objective_data);
-    if !after.is_finite() {
-        return None;
-    }
-    Some((after - before).abs())
 }
 
 /// Save PEQ settings to APO format file

@@ -49,7 +49,9 @@ pub fn try_rms_average_weighted(
         freq: curves[0].freq.clone(),
         spl: avg_spl,
         phase: None,
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(curves),
+        resolution: autoeq_core::resolution::MeasurementResolution::combine(
+            curves.iter().map(|c| c.retained_resolution()),
+        ),
         ..Default::default()
     })
 }

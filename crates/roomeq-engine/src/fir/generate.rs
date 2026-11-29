@@ -8,6 +8,67 @@ use std::error::Error;
 use std::sync::Once;
 
 static EXCESS_PHASE_IDENTITY_WARNING: Once = Once::new();
+/// The slice of optimizer configuration the FIR design lane consumes.
+///
+/// FIR design functions take this instead of the whole
+/// [`OptimizerConfig`]: the FIR settings, the resolved correction band,
+/// and the magnitude-smoothing denominator are all they read. Callers at
+/// the workflow boundary extract it once via
+/// [`Self::from_optimizer_config`].
+#[derive(Debug, Clone)]
+pub struct FirDesignSettings<'a> {
+    fir: std::borrow::Cow<'a, roomeq_model::FirConfig>,
+    /// Active correction band `[low, high]` in Hz.
+    pub band_hz: [f64; 2],
+    /// Smoothing denominator (`1/smooth_n` octave) for magnitude bases.
+    pub smooth_n: usize,
+}
+
+impl<'a> FirDesignSettings<'a> {
+    /// Extract the FIR design slice from a full optimizer configuration.
+    ///
+    /// # Errors
+    /// Returns an error when the configuration carries no FIR section,
+    /// matching the historical FIR-generation failure.
+    pub fn from_optimizer_config(config: &'a OptimizerConfig) -> Result<Self, Box<dyn Error>> {
+        Ok(Self {
+            fir: std::borrow::Cow::Borrowed(
+                config.fir.as_ref().ok_or("FIR configuration missing")?,
+            ),
+            band_hz: config.active_correction_band(),
+            smooth_n: config.smooth_n,
+        })
+    }
+
+    /// The borrowed FIR configuration section.
+    pub fn fir(&self) -> &roomeq_model::FirConfig {
+        &self.fir
+    }
+
+    /// Whether the configured FIR phase is linear-phase.
+    pub fn is_linear(&self) -> bool {
+        self.fir.phase.eq_ignore_ascii_case("linear")
+    }
+
+    /// Whether the configured FIR phase is minimum-phase or Kirkeby.
+    pub fn is_minimum_or_kirkeby(&self) -> bool {
+        self.fir.phase.eq_ignore_ascii_case("minimum")
+            || self.fir.phase.eq_ignore_ascii_case("kirkeby")
+    }
+
+    /// Whether Kirkeby excess-phase correction was requested.
+    pub fn corrects_excess_phase(&self) -> bool {
+        self.fir.phase.eq_ignore_ascii_case("kirkeby") && self.fir.correct_excess_phase
+    }
+
+    /// The same settings with excess-phase correction disabled
+    /// (magnitude-only fallback); other fields are preserved.
+    pub fn magnitude_only(mut self) -> Self {
+        self.fir.to_mut().correct_excess_phase = false;
+        self
+    }
+}
+
 static MISSING_PHASE_FALLBACK_WARNING: Once = Once::new();
 
 /// Fit the realized finite FIR, not just the pre-window inversion spectrum.
@@ -15,19 +76,16 @@ static MISSING_PHASE_FALLBACK_WARNING: Once = Once::new();
 /// when the requested magnitude was correct. Retain only improving candidates.
 pub fn generate_group_residual_fir_prepared(
     measurement: &Curve,
-    config: &OptimizerConfig,
+    settings: &FirDesignSettings<'_>,
     target: &Curve,
     sample_rate: f64,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
-    let [active_min_freq, active_max_freq] = config.active_correction_band();
-    let mut best = generate_fir_correction_prepared(measurement, config, target, sample_rate)?;
-    let Some(fir) = config
-        .fir
-        .as_ref()
-        .filter(|fir| fir.phase.eq_ignore_ascii_case("kirkeby") && fir.correct_excess_phase)
-    else {
+    let [active_min_freq, active_max_freq] = settings.band_hz;
+    let mut best = generate_fir_correction_prepared(measurement, settings, target, sample_rate)?;
+    if !settings.corrects_excess_phase() {
         return Ok(best);
-    };
+    }
+    let fir = settings.fir();
     let evaluate = |coeffs: &[f64]| {
         let response =
             crate::response::compute_fir_complex_response(coeffs, &measurement.freq, sample_rate);
@@ -51,7 +109,7 @@ pub fn generate_group_residual_fir_prepared(
             }
         }
         let candidate =
-            generate_fir_correction_prepared(measurement, config, &design_target, sample_rate)?;
+            generate_fir_correction_prepared(measurement, settings, &design_target, sample_rate)?;
         let (score, candidate_curve) = evaluate(&candidate);
         // Keep the existing Kirkeby boost limit (or a stricter explicit cap).
         let boost_limit = fir.max_boost_db.unwrap_or(15.0);
@@ -77,10 +135,10 @@ pub fn generate_group_residual_fir_prepared(
 /// Resolve a workflow-prepared FIR target on the measurement grid.
 pub fn prepared_fir_target_curve(
     measurement: &Curve,
-    config: &OptimizerConfig,
+    band_hz: [f64; 2],
     resources: &EqResources,
 ) -> Curve {
-    let [active_min_freq, active_max_freq] = config.active_correction_band();
+    let [active_min_freq, active_max_freq] = band_hz;
     let mut target = match resources.target.as_ref() {
         Some(PreparedEqTarget::Curve(target)) => {
             autoeq_core::normalize_and_interpolate_response(&measurement.freq, target)
@@ -182,8 +240,9 @@ pub fn generate_fir_correction_with_resources(
     resources: &EqResources,
     sample_rate: f64,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
-    let target = prepared_fir_target_curve(measurement, config, resources);
-    generate_fir_correction_prepared(measurement, config, &target, sample_rate)
+    let target = prepared_fir_target_curve(measurement, config.active_correction_band(), resources);
+    let settings = FirDesignSettings::from_optimizer_config(config)?;
+    generate_fir_correction_prepared(measurement, &settings, &target, sample_rate)
 }
 
 fn correction_rms_db(measurement: &Curve, target: &Curve, min_freq: f64, max_freq: f64) -> f64 {
@@ -248,7 +307,7 @@ pub(super) fn recover_excess_phase_identity(
 ///
 /// # Arguments
 /// * `measurement` - The room measurement curve
-/// * `config` - Optimizer configuration (contains FIR settings)
+/// * `settings` - FIR design slice (FIR config, correction band, smoothing)
 /// * `target_curve` - Prepared target curve on the measurement frequency grid
 /// * `sample_rate` - Sample rate in Hz
 ///
@@ -256,18 +315,13 @@ pub(super) fn recover_excess_phase_identity(
 /// * Vector of FIR coefficients on success
 pub fn generate_fir_correction_prepared(
     measurement: &Curve,
-    config: &OptimizerConfig,
+    settings: &FirDesignSettings<'_>,
     target_curve: &Curve,
     sample_rate: f64,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
     let requested =
-        generate_fir_correction_prepared_raw(measurement, config, target_curve, sample_rate)?;
-    if !config
-        .fir
-        .as_ref()
-        .is_some_and(|fir| fir.phase.eq_ignore_ascii_case("kirkeby") && fir.correct_excess_phase)
-        || measurement.phase.is_none()
-    {
+        generate_fir_correction_prepared_raw(measurement, settings, target_curve, sample_rate)?;
+    if !settings.corrects_excess_phase() || measurement.phase.is_none() {
         return Ok(requested);
     }
 
@@ -275,15 +329,14 @@ pub fn generate_fir_correction_prepared(
     // not necessarily afterwards. In particular, long acoustic delays can put
     // its energy outside the available taps. Do not sacrifice magnitude EQ to
     // an unrealizable excess-phase request.
-    let mut magnitude_config = config.clone();
-    magnitude_config.fir.as_mut().unwrap().correct_excess_phase = false;
+    let magnitude_settings = settings.clone().magnitude_only();
     let magnitude = generate_fir_correction_prepared_raw(
         measurement,
-        &magnitude_config,
+        &magnitude_settings,
         target_curve,
         sample_rate,
     )?;
-    let [low, high] = config.active_correction_band();
+    let [low, high] = settings.band_hz;
     let score = |coefficients: &[f64]| {
         let transfer = crate::response::compute_fir_complex_response(
             coefficients,
@@ -326,7 +379,7 @@ fn checked_coefficients(
 pub(super) fn generate_resolved_kirkeby(
     measurement: &Curve,
     target: &Curve,
-    optimizer: &OptimizerConfig,
+    settings: &FirDesignSettings<'_>,
     design: &math_audio_iir_fir::FirDesignConfig,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
     let support = measurement.retained_resolution();
@@ -340,7 +393,7 @@ pub(super) fn generate_resolved_kirkeby(
     if band[0] >= band[1] {
         return Err("Kirkeby correction band has no measurement resolution support".into());
     }
-    let upper_envelope = fir_boost_envelope(measurement, optimizer);
+    let upper_envelope = fir_boost_envelope(measurement, settings.fir().max_boost_db);
     let mut context = math_audio_iir_fir::FirDesignContext::new();
     context.generate_kirkeby_correction_with_magnitude_projection(
         &measurement.freq.to_vec(),
@@ -362,7 +415,7 @@ pub(super) fn generate_resolved_kirkeby(
             let mut basis = autoeq_core::curve_transforms::ResolutionMagnitudeBasis::new(
                 &spectrum,
                 &spectrum.spl,
-                1.0 / optimizer.smooth_n.max(1) as f64,
+                1.0 / settings.smooth_n.max(1) as f64,
                 band,
             )?;
             basis.cap_positive_support(&measurement.freq, &upper_envelope)?;
@@ -377,12 +430,8 @@ pub(super) fn generate_resolved_kirkeby(
     )
 }
 
-fn fir_boost_envelope(measurement: &Curve, config: &OptimizerConfig) -> Array1<f64> {
-    let cap = config
-        .fir
-        .as_ref()
-        .and_then(|fir| fir.max_boost_db)
-        .unwrap_or(f64::MAX / 4.0);
+fn fir_boost_envelope(measurement: &Curve, max_boost_db: Option<f64>) -> Array1<f64> {
+    let cap = max_boost_db.unwrap_or(f64::MAX / 4.0);
     Array1::from_iter(
         super::fir_null_mask(measurement)
             .into_iter()
@@ -392,12 +441,12 @@ fn fir_boost_envelope(measurement: &Curve, config: &OptimizerConfig) -> Array1<f
 
 fn generate_fir_correction_prepared_raw(
     measurement: &Curve,
-    config: &OptimizerConfig,
+    settings: &FirDesignSettings<'_>,
     target_curve: &Curve,
     sample_rate: f64,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
-    let [active_min_freq, active_max_freq] = config.active_correction_band();
-    let fir_config = config.fir.as_ref().ok_or("FIR configuration missing")?;
+    let [active_min_freq, active_max_freq] = settings.band_hz;
+    let fir_config = settings.fir();
     let n_taps = fir_config.taps;
 
     // Library entry points also accept programmatically constructed configs;
@@ -492,11 +541,13 @@ fn generate_fir_correction_prepared_raw(
     let mut magnitude_basis = autoeq_core::curve_transforms::ResolutionMagnitudeBasis::new(
         measurement,
         &correction,
-        1.0 / config.smooth_n.max(1) as f64,
+        1.0 / settings.smooth_n.max(1) as f64,
         supported_band,
     )?;
-    magnitude_basis
-        .cap_positive_support(&measurement.freq, &fir_boost_envelope(measurement, config))?;
+    magnitude_basis.cap_positive_support(
+        &measurement.freq,
+        &fir_boost_envelope(measurement, fir_config.max_boost_db),
+    )?;
     let mut resolved_target = target_curve.clone();
     resolved_target.spl = &measurement.spl + &magnitude_basis.evaluate(&measurement.freq);
     let target_curve = &resolved_target;
@@ -529,7 +580,7 @@ fn generate_fir_correction_prepared_raw(
                 );
             });
         }
-        let coeffs = generate_resolved_kirkeby(measurement, target_curve, config, &design)?;
+        let coeffs = generate_resolved_kirkeby(measurement, target_curve, settings, &design)?;
         let correction_rms =
             correction_rms_db(measurement, target_curve, active_min_freq, active_max_freq);
         let coeffs = if design.correct_excess_phase
@@ -541,7 +592,7 @@ fn generate_fir_correction_prepared_raw(
                 ..design
             };
             let fallback =
-                generate_resolved_kirkeby(measurement, target_curve, config, &magnitude_design)?;
+                generate_resolved_kirkeby(measurement, target_curve, settings, &magnitude_design)?;
             recover_excess_phase_identity(coeffs, true, correction_rms, || fallback)
         } else {
             coeffs
@@ -611,14 +662,14 @@ fn generate_fir_correction_prepared_raw(
 /// Consumers must include that padding in their absolute latency report.
 pub fn generate_fir_correction_with_gd_target_prepared(
     measurement: &Curve,
-    config: &OptimizerConfig,
+    settings: &FirDesignSettings<'_>,
     target_curve: &Curve,
     sample_rate: f64,
     gd_target: Option<&crate::gd_opt::GdAlignmentTarget>,
     channel_index: usize,
 ) -> Result<Vec<f64>, Box<dyn Error>> {
     let mut coeffs =
-        generate_fir_correction_prepared(measurement, config, target_curve, sample_rate)?;
+        generate_fir_correction_prepared(measurement, settings, target_curve, sample_rate)?;
     if let Some(target) = gd_target {
         let delay_ms = target
             .per_channel_delay_ms

@@ -375,8 +375,10 @@ fn fir(taps: usize, fs: f64, phase: &str) -> Result<Value> {
         }),
         ..Default::default()
     };
+    let settings = roomeq_engine::fir::FirDesignSettings::from_optimizer_config(&config)
+        .map_err(|error| anyhow::anyhow!(error.to_string()))?;
     let (coefficients, resources) = measure(|| {
-        roomeq_engine::fir::generate_fir_correction_prepared(&measurement, &config, &target, fs)
+        roomeq_engine::fir::generate_fir_correction_prepared(&measurement, &settings, &target, fs)
             .map_err(|error| anyhow::anyhow!(error.to_string()))
     })?;
     ensure!(

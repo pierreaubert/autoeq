@@ -1,5 +1,3 @@
-use super::super::flat::flat_loss;
-use super::compute::compute_drivers_combined_response;
 use super::crossover_type::CrossoverType;
 use super::driver_measurement::DriverMeasurement;
 use ndarray::Array1;
@@ -133,50 +131,9 @@ impl DriversLossData {
     }
 }
 
-/// Compute the loss for multi-driver crossover optimization
-///
-/// # Arguments
-/// * `data` - DriversLossData containing driver measurements
-/// * `gains` - Gain in dB for each driver
-/// * `crossover_freqs` - Crossover frequencies between successive driver pairs
-/// * `sample_rate` - Sample rate for filter design
-/// * `min_freq` - Minimum frequency for loss evaluation
-/// * `max_freq` - Maximum frequency for loss evaluation
-///
-/// # Returns
-/// * Loss value (lower is better)
-pub fn drivers_flat_loss(
-    data: &DriversLossData,
-    gains: &[f64],
-    crossover_freqs: &[f64],
-    delays: Option<&[f64]>,
-    sample_rate: f64,
-    min_freq: f64,
-    max_freq: f64,
-) -> f64 {
-    // Compute combined response
-    let combined_response =
-        compute_drivers_combined_response(data, gains, crossover_freqs, delays, sample_rate);
-
-    // Normalize the response (subtract the mean in the evaluation range)
-    let mut sum = 0.0;
-    let mut count = 0;
-    for i in 0..data.freq_grid.len() {
-        let freq = data.freq_grid[i];
-        if freq >= min_freq && freq <= max_freq {
-            sum += combined_response[i];
-            count += 1;
-        }
-    }
-    let mean = if count > 0 { sum / count as f64 } else { 0.0 };
-    let normalized = &combined_response - mean;
-
-    // Compute flatness loss (RMS deviation from zero)
-    flat_loss(&data.freq_grid, &normalized, min_freq, max_freq)
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::compute::compute_drivers_combined_response;
     use super::*;
 
     fn measurement(offset: f64) -> DriverMeasurement {

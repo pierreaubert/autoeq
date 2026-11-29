@@ -55,7 +55,9 @@ impl ChannelMeasurementInput {
                 ..Default::default()
             })
             .collect();
-        autoeq_core::resolution::MeasurementResolution::combine(&curves)
+        autoeq_core::resolution::MeasurementResolution::combine(
+            curves.iter().map(|c| c.retained_resolution()),
+        )
     }
 }
 

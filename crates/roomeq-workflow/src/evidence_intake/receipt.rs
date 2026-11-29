@@ -1,21 +1,20 @@
 //! Retained parsed inputs used by final-seat replay, without acquisition claims.
 
-use super::{Capture, invalid};
-use crate::evidence_intake::{
-    RawCaptureRef, WorkflowIntake, provenance_capture_kind, validate_intake_grids,
-};
+use super::Capture;
+use super::capture_invalid as invalid;
+use crate::evidence_intake::{RawCaptureRef, WorkflowIntake, provenance_capture_kind};
 use autoeq_core::MeasurementProvenance;
 use autoeq_measurements::{Take, TakeDecision};
 use roomeq_model::decision_ledger::canonical_value_identity;
 use roomeq_model::{Result, StageCheck, StageCheckKind, StageOutcome, StageStatus};
 
 #[derive(Debug, Default)]
-pub(super) struct Receipt {
+pub(crate) struct Receipt {
     checks: Vec<StageCheck>,
 }
 
 impl Receipt {
-    pub(super) fn record(
+    pub(crate) fn record(
         &mut self,
         partition: &str,
         config_key: Option<&str>,
@@ -73,7 +72,7 @@ impl Receipt {
                 )
                 .map_err(invalid)?;
         }
-        validate_intake_grids(&intake.raw_refs).map_err(invalid)?;
+        intake.validate_grids().map_err(invalid)?;
         let payload = serde_json::json!({
             "version": 1,
             "evidence_kind": "loaded_response_snapshot",
@@ -103,7 +102,7 @@ impl Receipt {
         Ok(())
     }
 
-    pub(super) fn into_stage(self) -> StageOutcome {
+    pub(crate) fn into_stage(self) -> StageOutcome {
         StageOutcome {
             stage: "final_seat_input_retention".into(),
             status: StageStatus::Applied,
@@ -186,7 +185,8 @@ mod tests {
             ..Default::default()
         };
         let (captures, stage) =
-            super::super::capture_with_receipt(&config, &HashMap::new()).unwrap();
+            crate::room_optimization::seat_replay::capture_with_receipt(&config, &HashMap::new())
+                .unwrap();
         let payload: serde_json::Value =
             serde_json::from_str(stage.checks[0].diagnostic.as_ref().unwrap()).unwrap();
         assert_eq!(
@@ -220,7 +220,9 @@ mod tests {
             serde_json::json!([])
         );
         assert_eq!(stage.checks[0].kind, StageCheckKind::Structural);
-        let (_, second) = super::super::capture_with_receipt(&config, &HashMap::new()).unwrap();
+        let (_, second) =
+            crate::room_optimization::seat_replay::capture_with_receipt(&config, &HashMap::new())
+                .unwrap();
         assert_eq!(stage.checks[0].diagnostic, second.checks[0].diagnostic);
     }
 }

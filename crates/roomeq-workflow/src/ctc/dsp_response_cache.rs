@@ -120,15 +120,7 @@ pub fn apply_channel_dsp_chain_to_curve_with_embedded_irs(
 ) -> Result<Curve> {
     let mut cache =
         DspResponseCache::with_sidecar_dir(checked_sample_rate(sample_rate)?, sidecar_dir);
-    for (ir_file, taps) in embedded_irs {
-        let path = Path::new(ir_file);
-        let resolved_path = if path.is_relative() {
-            sidecar_dir.join(path)
-        } else {
-            path.to_path_buf()
-        };
-        cache.convolution_ir.insert(resolved_path, taps.clone());
-    }
+    cache.seed_embedded_irs(embedded_irs);
     RealizedDsp::new(chain, sample_rate, &mut cache)?.apply_to_curve(curve)
 }
 
@@ -143,15 +135,7 @@ pub fn channel_electrical_response_with_embedded_irs(
 ) -> Result<Vec<Complex64>> {
     let mut cache =
         DspResponseCache::with_sidecar_dir(checked_sample_rate(sample_rate)?, sidecar_dir);
-    for (ir_file, taps) in embedded_irs {
-        let path = Path::new(ir_file);
-        let resolved = if path.is_relative() {
-            sidecar_dir.join(path)
-        } else {
-            path.to_path_buf()
-        };
-        cache.convolution_ir.insert(resolved, taps.clone());
-    }
+    cache.seed_embedded_irs(embedded_irs);
     let mut realized = RealizedDsp::new(chain, sample_rate, &mut cache)?;
     realized.response_grid(frequencies)
 }
@@ -173,6 +157,18 @@ impl DspResponseCache {
             sample_rate,
             sidecar_dir: sidecar_dir.to_path_buf(),
             convolution_ir: HashMap::new(),
+        }
+    }
+
+    fn seed_embedded_irs(&mut self, embedded_irs: &HashMap<String, Vec<f64>>) {
+        for (ir_file, taps) in embedded_irs {
+            let path = Path::new(ir_file);
+            let resolved_path = if path.is_relative() {
+                self.sidecar_dir.join(path)
+            } else {
+                path.to_path_buf()
+            };
+            self.convolution_ir.insert(resolved_path, taps.clone());
         }
     }
 

@@ -65,3 +65,15 @@ pub struct MultiSubAllPassResult {
     /// Machine-readable advisories raised while selecting the optimization mode.
     pub advisories: Vec<String>,
 }
+
+/// In-memory measurements for a multi-sub group and its optional seat matrix.
+pub struct PreparedMultiSubGroup {
+    pub subwoofers: Vec<Curve>,
+    pub seat_measurements: Option<Vec<Vec<Curve>>>,
+    /// Verified shared-timing labels per `[sub][seat]`; every sub must
+    /// agree within each seat before coherent joint or legacy multi-seat optimization.
+    /// `None` is unknown: coherent dispatch refuses it without substituting
+    /// another optimizer. The measurement adapter derives these labels from
+    /// stationary capture provenance; phase columns alone do not authorize timing.
+    pub reference_scope: Option<Vec<Vec<String>>>,
+}

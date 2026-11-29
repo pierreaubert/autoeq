@@ -3,7 +3,7 @@ use super::types::CallbackAction;
 use super::types::RoomOptimizationCallback;
 use roomeq_engine::pipeline::{PipelineControl, PipelineEvent, PipelineObserver};
 
-pub(super) fn callback_pipeline_observer(
+pub(crate) fn callback_pipeline_observer(
     callback: RoomOptimizationCallback,
 ) -> Box<dyn PipelineObserver> {
     Box::new(RoomOptimizationCallbackObserver { callback })

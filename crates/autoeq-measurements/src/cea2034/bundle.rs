@@ -126,9 +126,9 @@ impl SpinoramaBundleBuilder {
                     spl: pir_spl,
                     phase: None,
                     resolution: autoeq_core::resolution::MeasurementResolution::combine([
-                        &listening_window,
-                        &early_reflections,
-                        &sound_power,
+                        listening_window.retained_resolution(),
+                        early_reflections.retained_resolution(),
+                        sound_power.retained_resolution(),
                     ]),
                     ..Default::default()
                 }

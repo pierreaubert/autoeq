@@ -5,11 +5,11 @@
 //! not support native AutoEQ constraints, so ceiling/spacing/min-gain are
 //! folded into the scalar objective as penalties.
 
+use super::backend::OptimizerBackendCompletion;
 use super::backend::{
     AlgorithmType, ConstraintCapabilities, FilterOptimizer, FilterOptimizerOutput,
 };
 use super::constraints_install::install_constraints;
-use super::optimize::OptimizerBackendCompletion;
 use super::params::OptimParams;
 use super::run_control::OptimizerBudgetProfile;
 use super::{ObjectiveData, OptimProgressCallback, PenaltyMode, compute_fitness_penalties_ref};
@@ -264,10 +264,7 @@ impl FilterOptimizer for AutoeqCmaEsBackend {
         objective: ObjectiveData,
         params: &OptimParams,
         callback: Option<OptimProgressCallback>,
-    ) -> (
-        FilterOptimizerOutput,
-        Option<super::optimize::OptimizerBackendCompletion>,
-    ) {
+    ) -> (FilterOptimizerOutput, Option<OptimizerBackendCompletion>) {
         let (result, completion) =
             self.optimize_with_completion(x, lower, upper, objective, params, callback);
         (

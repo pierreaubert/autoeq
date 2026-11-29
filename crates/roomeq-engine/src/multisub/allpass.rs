@@ -37,7 +37,9 @@ pub(super) fn allpass_q_bounds(
     {
         return None;
     }
-    let support = autoeq_core::resolution::MeasurementResolution::combine(measurements)?;
+    let support = autoeq_core::resolution::MeasurementResolution::combine(
+        measurements.iter().map(|c| c.retained_resolution()),
+    )?;
     let width = support
         .max_width_octaves([band.0, band.1])?
         .max(1.0 / config.smooth_n.max(1) as f64);

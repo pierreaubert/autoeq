@@ -36,7 +36,7 @@ pub(super) struct OptimizationResult {
     /// Absolute objective gap between the optimizer parameters and their
     /// integer-Hz APO serialization (`None` for non-PEQ layouts).
     /// Keeps the reported evidence aligned with the shipped preset; see
-    /// [`super::save::apo_roundtrip_objective_gap`].
+    /// [`apo_roundtrip_objective_gap`].
     pub(super) apo_roundtrip_gap: Option<f64>,
 }
 
@@ -223,6 +223,43 @@ impl EffectiveOptimizationEnvelope {
     }
 }
 
+/// Warn threshold for the APO round-trip objective gap (absolute, in the
+/// scalar objective's units). Integer-Hz serialization of typical filters
+/// shifts the objective by ~1e-9..1e-6; larger gaps (low-frequency,
+/// high-Q filters near the rounding grid) deserve a warning so the
+/// reported evidence is never silently detached from the shipped preset.
+pub(super) const APO_ROUNDTRIP_WARN_THRESHOLD: f64 = 1e-6;
+
+/// Re-evaluate the scalar objective on the integer-Hz APO serialization of
+/// `x` and return the absolute gap vs the optimizer response.
+///
+/// Mirrors the rounding in the saver's `save_peq_to_file` exactly (`x2peq` →
+/// round frequencies → `peq2x`), so the reported optimization evidence
+/// stays aligned with the shipped preset — most visible for
+/// low-frequency/high-Q filters where a sub-Hz rounding step moves the
+/// response most. Returns `None` when either evaluation is non-finite.
+pub(super) fn apo_roundtrip_objective_gap(
+    x: &[f64],
+    sample_rate: f64,
+    peq_model: autoeq::PeqModel,
+    objective_data: &autoeq::optim::ObjectiveData,
+) -> Option<f64> {
+    let before = autoeq::optim::compute_fitness_penalties_ref(x, objective_data);
+    if !before.is_finite() {
+        return None;
+    }
+    let mut apo_peq = autoeq::x2peq::x2peq(x, sample_rate, peq_model);
+    for (_, filter) in &mut apo_peq {
+        filter.freq = filter.freq.round();
+    }
+    let reconstructed = autoeq::x2peq::peq2x(&apo_peq, peq_model);
+    let after = autoeq::optim::compute_fitness_penalties_ref(&reconstructed, objective_data);
+    if !after.is_finite() {
+        return None;
+    }
+    Some((after - before).abs())
+}
+
 pub(super) fn perform_optimization(
     params: &autoeq::OptimParams,
     objective_data: &ObjectiveData,
@@ -268,7 +305,7 @@ pub(super) fn perform_optimization_with_progress_callback(
     initial_candidate: Option<&[f64]>,
     callback: CandidateProgressCallback,
 ) -> Result<OptimizationResult, Box<dyn Error>> {
-    let backend = autoeq::optim::backend::resolve(&params.algo)
+    let backend = autoeq::optim::registry::resolve(&params.algo)
         .ok_or_else(|| std::io::Error::other(format!("unknown optimizer: {}", params.algo)))?;
     if !backend.name().eq_ignore_ascii_case("autoeq:de") {
         return Err(std::io::Error::other(format!(
@@ -378,7 +415,7 @@ fn perform_optimization_with_backend_and_candidate_and_progress_callback(
         direct_de_warm_start,
         exact_checkpoint,
     } = options;
-    let resolved_backend = autoeq::optim::backend::resolve(&params.algo)
+    let resolved_backend = autoeq::optim::registry::resolve(&params.algo)
         .ok_or_else(|| std::io::Error::other(format!("unknown optimizer: {}", params.algo)))?;
     if initial_candidate.is_some() && !resolved_backend.supports_initial_candidate() {
         return Err(std::io::Error::other(format!(
@@ -737,12 +774,7 @@ fn perform_optimization_with_backend_and_candidate_and_progress_callback(
     {
         None
     } else {
-        super::save::apo_roundtrip_objective_gap(
-            &x,
-            params.sample_rate,
-            params.peq_model,
-            objective_data,
-        )
+        apo_roundtrip_objective_gap(&x, params.sample_rate, params.peq_model, objective_data)
     };
 
     Ok(OptimizationResult {

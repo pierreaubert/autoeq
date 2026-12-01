@@ -443,7 +443,7 @@ fn normalized_biquad_export_drives_partitioned_pcm_at_supported_rates() {
     for sample_rate_hz in [44_100_u32, 48_000, 96_000] {
         let graph = normalized_biquad_test_graph(sample_rate_hz);
         let emitted =
-            super::super::export_normalized_biquad_coefficients(&graph, f64::from(sample_rate_hz))
+            crate::export::export_normalized_biquad_coefficients(&graph, f64::from(sample_rate_hz))
                 .unwrap();
         // Read the exact serialized bytes; the downstream contract test never
         // constructs or asks production code for a Biquad.

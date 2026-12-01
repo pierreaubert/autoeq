@@ -29,6 +29,7 @@ _site
 !artifacts.md
 !docs/CRATE_PARTITION_PLAN.md
 !docs/EXECUTION_PROTOCOL.md
+!docs/PLAYBACK_MATRIX.md
 !docs/ROOMEQ_INCREMENTAL_PLAN.md
 !docs/ARCHITECTURE.md
 !crates/*/ARCHITECTURE.md

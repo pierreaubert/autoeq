@@ -267,3 +267,31 @@ parked pending a line-diff equivalence review as their own step.
 - Status: **closed**. Budgets (targets) unchanged; violations are now
   visible, dated, and frozen — future steps fail on any growth beyond
   the baselined ceilings.
+
+### S8 — Playback matrix + acoustic triage (2026-12-01)
+
+- Brief: First-Ten rows 1+3. Prerequisite found en route: the
+  `roomeq-export` test target did not compile at base; the parked
+  batch's five test-import fixes were cherry-picked (+19/−12) and the
+  S6 internal hoists dropped in their favor.
+- Deliverable: `docs/PLAYBACK_MATRIX.md` — six homogeneous PipeWire
+  layouts with matrices, mixed `height_aux` refused with CamillaDSP
+  advice, per-format strongest observations typed Observed vs
+  Recorded, named slope/resonance/sub checks, and the eight-case
+  triage (owner, first violated condition, competing explanation,
+  smallest distinguishing intervention).
+- Observed lanes: `just qa-export-portable` exit 0 (167 tests);
+  ignored CamillaDSP PCM contracts 12/12 against stock 4.1.3;
+  camilladsp nextest filter 23/23; `just qa-export-wavelet` exit 0;
+  `just test-cli` 65/65; `just qa-roomeq-acoustic-pr` exit 1 by design
+  (3 enforced scenarios, 12 violations, reproducing the frozen
+  diagnoses on main). PipeWire daemon/EasyEffects/APO/REW-live/Roon
+  lanes not runnable on this host.
+- Blocked lanes (base defect, recorded in the matrix §3):
+  `just qa-export-camilladsp` and `just qa-roomeq-escaped-defects`
+  build `roomeq-workflow` lib tests under feature combinations that
+  fail at base with 802 errors. Fixing that is its own step (candidate
+  fixes sit in the parked batch); no gate was weakened and no acoustic
+  baseline was updated in S8.
+- Status: **closed** (publication + triage; no solver change decided —
+  cases 7–8 need the dual-contract re-score before any conclusion).

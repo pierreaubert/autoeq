@@ -80,8 +80,15 @@ mod types_mod;
 #[path = "lib/write_mod.rs"]
 mod write_mod;
 
-pub use camilladsp::*;
-pub use export::*;
+pub use camilladsp::camilladsp_delay_realization;
+pub use export::{build_export_package, render_dsp_graph};
+// Internal names previously hoisted by the export glob for sibling test modules.
+use apo::export_equalizer_apo;
+use export::{
+    export_camilladsp, export_normalized_biquad_coefficients, export_pipewire, export_roon,
+    export_wavelet,
+};
+use rew::export_rew;
 
 use camilladsp::camilladsp_routing_graph;
 use misc_mod::plugins_for_stage;

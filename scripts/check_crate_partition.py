@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import difflib
 import hashlib
 import io
@@ -359,20 +360,82 @@ def owner_size_metrics(package: dict[str, Any]) -> dict[str, int]:
             'source_files': len(source_files), 'external_test_files': len(rust_files(root / 'tests'))}
 
 
+OWNER_SIZE_BASELINE_CLASSIFICATIONS = {
+    'file-split-inflation', 'pre-existing-growth', 'unsplit-large-file',
+}
+
+
+def owner_size_baseline_map(policy: dict, budgets: dict) -> tuple[dict, list[str]]:
+    """Validate dated owner-size baseline exceptions (S6-lite, 2026-12-01).
+
+    A baseline records a measured overage against an unchanged target
+    budget: growth up to the baselined ceiling passes, growth beyond it
+    fails, and an entry whose metric falls back within budget is stale
+    and must be removed. Budgets themselves are never raised here.
+    """
+    entries = policy.get('owner_size_baseline_exceptions', [])
+    errors: list[str] = []
+    baselines: dict[tuple[str, str], dict] = {}
+    if not isinstance(entries, list):
+        return {}, ['owner_size_baseline_exceptions must be a list']
+    valid_metrics = {
+        'source_tree_lines', 'external_test_tree_lines',
+        'largest_source_file_lines', 'source_files', 'external_test_files',
+    }
+    for entry in entries:
+        if not isinstance(entry, dict):
+            errors.append('owner size baseline exception must be an object')
+            continue
+        package = entry.get('package', '')
+        metric = entry.get('metric', '')
+        ceiling = entry.get('ceiling')
+        key = (package, metric)
+        label = f'{package}/{metric}'
+        if package not in budgets or metric not in valid_metrics:
+            errors.append(f'invalid owner size baseline: {label}')
+            continue
+        if key in baselines:
+            errors.append(f'duplicate owner size baseline: {label}')
+            continue
+        budget = budgets[package].get(metric)
+        if not isinstance(ceiling, int) or not isinstance(budget, int) or ceiling <= budget:
+            errors.append(f'owner size baseline must exceed its budget: {label}')
+            continue
+        if entry.get('classification') not in OWNER_SIZE_BASELINE_CLASSIFICATIONS:
+            errors.append(f'owner size baseline has invalid classification: {label}')
+            continue
+        if not str(entry.get('reason', '')).strip():
+            errors.append(f'owner size baseline has no reason: {label}')
+            continue
+        try:
+            datetime.date.fromisoformat(str(entry.get('baselined_on', '')))
+        except ValueError:
+            errors.append(f'owner size baseline has invalid baselined_on date: {label}')
+            continue
+        baselines[key] = entry
+    return baselines, errors
+
+
 def check_owner_size_budgets(packages: dict, policy: dict) -> list[str]:
     budgets = policy.get('owner_size_budgets')
     if budgets is None:
         return []
-    errors = []
+    baselines, errors = owner_size_baseline_map(policy, budgets)
     if set(budgets) != set(packages):
         errors.append('owner size budgets must cover exactly the workspace packages')
     for name in sorted(set(packages) & set(budgets)):
         for metric, value in owner_size_metrics(packages[name]).items():
             ceiling = budgets[name].get(metric)
+            baseline = baselines.get((name, metric))
             if not isinstance(ceiling, int) or ceiling < 0:
                 errors.append(f'invalid owner size budget: {name}/{metric}')
+            elif baseline is not None and value <= ceiling:
+                errors.append(f'stale owner size baseline must be removed: {name}/{metric}={value}, budget={ceiling}')
             elif value > ceiling:
-                errors.append(f'owner size increased: {name}/{metric}={value}, budget={ceiling}; review ownership before raising the ratchet')
+                if baseline is None:
+                    errors.append(f'owner size increased: {name}/{metric}={value}, budget={ceiling}; review ownership before raising the ratchet')
+                elif value > baseline['ceiling']:
+                    errors.append(f'owner size increased beyond baseline: {name}/{metric}={value}, budget={ceiling}, baseline={baseline["ceiling"]} (baselined {baseline["baselined_on"]}); review ownership before raising the ratchet')
     return errors
 
 
@@ -781,6 +844,17 @@ def check_monotonic_ratchets(
         for metric, ceiling in ceilings.items():
             if proposed.get(metric, ceiling + 1) > ceiling:
                 errors.append(f'owner size budget may only shrink: {owner}/{metric} {ceiling} -> {proposed.get(metric)}')
+    def baseline_ceilings(policy: dict[str, Any]) -> dict[tuple[str, str], int]:
+        result = {}
+        for entry in policy.get('owner_size_baseline_exceptions', []):
+            if isinstance(entry, dict) and isinstance(entry.get('ceiling'), int):
+                result[(entry.get('package', ''), entry.get('metric', ''))] = entry['ceiling']
+        return result
+    current_baselines = baseline_ceilings(current)
+    for (owner, metric), ceiling in baseline_ceilings(baseline).items():
+        proposed = current_baselines.get((owner, metric))
+        if proposed is not None and proposed > ceiling:
+            errors.append(f'owner size baseline may only shrink: {owner}/{metric} {ceiling} -> {proposed}')
     return errors
 
 

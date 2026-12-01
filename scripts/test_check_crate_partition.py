@@ -306,6 +306,64 @@ class RatchetTests(unittest.TestCase):
         )
 
 
+class OwnerSizeBaselineTests(unittest.TestCase):
+    def _setup(self, tmp: str, source_lines: int, baselines: list) -> tuple[dict, dict]:
+        root = pathlib.Path(tmp) / "core"
+        (root / "src").mkdir(parents=True)
+        (root / "src" / "lib.rs").write_text("\n".join("// x" for _ in range(source_lines)) + "\n")
+        packages = {"core": {"name": "core", "manifest_path": str(root / "Cargo.toml")}}
+        current = policy()
+        current["owner_size_budgets"] = {
+            "core": {
+                "source_tree_lines": 10,
+                "external_test_tree_lines": 25,
+                "largest_source_file_lines": 10_000,
+                "source_files": 4,
+                "external_test_files": 2,
+            }
+        }
+        current["owner_size_baseline_exceptions"] = baselines
+        return packages, current
+
+    def _baseline(self, ceiling: int = 15, metric: str = "source_tree_lines") -> dict:
+        return {
+            "package": "core", "metric": metric, "ceiling": ceiling,
+            "classification": "pre-existing-growth",
+            "reason": "baselined for test", "baselined_on": "2026-12-01",
+        }
+
+    def test_overage_within_baseline_passes_and_beyond_it_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            packages, current = self._setup(tmp, 14, [self._baseline(15)])
+            self.assertEqual(checker.check_owner_size_budgets(packages, current), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            packages, current = self._setup(tmp, 16, [self._baseline(15)])
+            errors = checker.check_owner_size_budgets(packages, current)
+            self.assertTrue(any("beyond baseline" in error for error in errors), errors)
+
+    def test_stale_and_invalid_baselines_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            packages, current = self._setup(tmp, 9, [self._baseline(15)])
+            errors = checker.check_owner_size_budgets(packages, current)
+            self.assertTrue(any("stale owner size baseline" in error for error in errors), errors)
+        with tempfile.TemporaryDirectory() as tmp:
+            packages, current = self._setup(tmp, 14, [self._baseline(10)])
+            errors = checker.check_owner_size_budgets(packages, current)
+            self.assertTrue(any("must exceed its budget" in error for error in errors), errors)
+        with tempfile.TemporaryDirectory() as tmp:
+            packages, current = self._setup(tmp, 14, [self._baseline(15), self._baseline(15)])
+            errors = checker.check_owner_size_budgets(packages, current)
+            self.assertTrue(any("duplicate owner size baseline" in error for error in errors), errors)
+
+    def test_baseline_ceilings_only_shrink_under_ratchet(self) -> None:
+        baseline = policy()
+        baseline["owner_size_baseline_exceptions"] = [self._baseline(15)]
+        current = policy()
+        current["owner_size_baseline_exceptions"] = [self._baseline(16)]
+        errors = checker.check_monotonic_ratchets(current, baseline, {"root_rust_loc": 100})
+        self.assertTrue(any("owner size baseline may only shrink" in error for error in errors), errors)
+
+
 class BuildLaneTests(unittest.TestCase):
     def lanes_policy(self) -> dict:
         current = policy()

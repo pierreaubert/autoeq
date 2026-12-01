@@ -43,8 +43,11 @@ mod tests;
 pub(crate) use misc::QA_SEED_OFFSETS;
 pub(crate) use qa::qa_seed_values;
 
-pub use optimize::*;
-pub use qa::*;
+pub(crate) use optimize::{
+    optimize_room, optimize_room_single_seed, optimize_room_with_selected_seed,
+};
+#[cfg(test)]
+pub(crate) use qa::qa_evidence_dir;
 
 use append::append_seed_record;
 use append::append_seed_record_at_rate;

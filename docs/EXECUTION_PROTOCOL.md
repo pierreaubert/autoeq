@@ -237,3 +237,33 @@ parked pending a line-diff equivalence review as their own step.
   pass.
 - Status: **closed for wiring/staged-import repair; captured fixture deferred
   to S7.** Size gate after S2.1–S5: 56 violations (unchanged).
+
+### S6-lite — Size-gate truth on main (2026-12-01)
+
+- Brief: main's checker failed with 60 errors (56 owner-size + 4 wildcard
+  exports) before any new code, making §3.4 unusable. Freeze measured
+  overages as dated baselines against unchanged target budgets; do not
+  consolidate code in this step. The 63-module consolidation from the
+  original S6 is moot: those modules are on the parked branch.
+- Change (5 files, +207/−7 before this record): new
+  `owner_size_baseline_exceptions` in `scripts/crate_partition_policy.json`
+  (56 entries: 31 pre-existing-growth, 22 file-split-inflation, 3
+  unsplit-large-file; ceilings measured at close, including this step's
+  +7/+3-line explicit-export expansions); checker support in
+  `scripts/check_crate_partition.py` (overage ≤ ceiling passes, beyond
+  fails, stale entries fail, ceilings shrink-only under the monotonic
+  ratchet) with 3 new unit tests; the 4 wildcard public exports in
+  `roomeq-export`/`roomeq-qa` library roots expanded to explicit names
+  (public surface unchanged, compiler-verified).
+- Observed: `python3 scripts/check_crate_partition.py` **exit 0**;
+  `just test-crate-partition-checker` 42 tests OK; focused baseline +
+  ratchet tests 8 OK; `cargo check` and `cargo clippy --no-deps` for
+  `roomeq-export` + `roomeq-qa` exit 0.
+- Known pre-existing breakage found, not fixed here: `roomeq-export`
+  `--tests` target fails at base too (scope errors in r2factor-extracted
+  test modules: Arc/HashMap/DspGraph et al.). Verified identical error
+  classes with the original globs restored; candidate fixes live in the
+  parked batch's test edits. Library targets are unaffected.
+- Status: **closed**. Budgets (targets) unchanged; violations are now
+  visible, dated, and frozen — future steps fail on any growth beyond
+  the baselined ceilings.

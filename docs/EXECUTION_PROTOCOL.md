@@ -102,6 +102,13 @@ parked branch unless a later step cherry-picks them under this protocol.
 The unstaged calibration-costs continuation was archived
 (`removal-archive-20261201/unstaged-continuation-before-park.patch`) and
 discarded. This protocol file is the first keep-set landing on main.
+Exp1 extraction was assessed and declined: the `protected_preset_scoring`
+flag (default false) and scorer already exist at the base commit; the
+parked gain-fit delta alone is +1,510/−218 over 9 files before dragged
+dependencies (`proposal_origin`, `response_inventory`, `GateObservation`),
+and it is the variant whose combined corpus went 40→29 — it stays parked
+with the branch. Gate/baseline decision-path refactors likewise stay
+parked pending a line-diff equivalence review as their own step.
 
 ### S2 — Compile on pins (2026-12-01, first step under this protocol)
 

@@ -28,6 +28,7 @@ _site
 !/next-20261121.md
 !artifacts.md
 !docs/CRATE_PARTITION_PLAN.md
+!docs/EXECUTION_PROTOCOL.md
 !docs/ROOMEQ_INCREMENTAL_PLAN.md
 !docs/ARCHITECTURE.md
 !crates/*/ARCHITECTURE.md

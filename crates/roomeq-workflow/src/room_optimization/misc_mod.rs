@@ -6,6 +6,9 @@ use roomeq_model::{
     AutoeqError, ChannelDspChain, Curve, ProcessingMode, Result, RoomConfig, SpeakerConfig, StageOutcome, StageStatus, SystemModel,
 };
 use std::collections::HashMap;
+#[cfg(test)]
+use std::path::Path;
+
 pub use super::room_optimization_result::*;
 pub use super::types::*;
 use super::misc::is_subwoofer_channel;

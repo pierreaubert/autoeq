@@ -1,11 +1,11 @@
 {
   "id": "pipewire_sub_position_case",
   "runner": "check.py",
-  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "test_source": "crates/roomeq-export/src/tests/conformance/misc.rs",
   "regression_test": {
     "package": "roomeq-export",
     "target": "roomeq_export",
-    "name": "tests::conformance::pipewire_sub_position_aliases_and_collisions"
+    "name": "tests::conformance::misc::pipewire_sub_position_aliases_and_collisions"
   },
   "mutation": {
     "kind": "source_replacement",

@@ -9,7 +9,7 @@
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-export/src/lib.rs",
+    "file": "crates/roomeq-export/src/apo.rs",
     "find": "if gain != 0.0 {\n        writeln!(out, \"Preamp: {gain:+} dB\")?;",
     "replace": "if gain.abs() > 0.01 {\n        writeln!(out, \"Preamp: {gain:+.9} dB\")?;",
     "expected_failure": "APO channel trim 0.01 dB"

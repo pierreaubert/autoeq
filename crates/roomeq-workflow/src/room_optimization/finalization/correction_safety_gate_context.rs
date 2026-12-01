@@ -2,6 +2,10 @@
 
 use super::super::*;
 use super::apply::apply_safety_gate_with_level_recalibration;
+#[cfg(test)]
+use super::apply::apply_trial_output_attenuation_and_safety_gate;
+#[cfg(test)]
+use super::types::prepare_candidate;
 use super::failed::refresh_responses;
 use super::misc::preserve_safety_reversion_decision;
 use super::misc::temporal_replay_inputs;

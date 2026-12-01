@@ -295,3 +295,37 @@ parked pending a line-diff equivalence review as their own step.
   baseline was updated in S8.
 - Status: **closed** (publication + triage; no solver change decided —
   cases 7–8 need the dual-contract re-score before any conclusion).
+
+### Move 1 — Restore broken test targets and blocked QA lanes (2026-12-01)
+
+- Brief: repair the r2factor split's lost test imports in
+  `roomeq-workflow`, `roomeq-engine`, `autoeq-measurements`,
+  `autoeq-optim`, and `autoeq-workflow` test modules without changing
+  production logic; then re-run the lanes blocked at S8. This is a
+  labelled budget exception: 63 staged files before this record, almost
+  exclusively one-purpose `use` lines, parent-module re-exports for
+  test-module `super::` references, escaped-defect registry/manifest
+  path repairs, and one test harness deadlock fix imported from the
+  parked batch.
+- Root causes repaired: split test modules lost their monolith imports;
+  parent modules no longer hoisted sibling names used via `super::`;
+  the admission Python harness wrote its payload to a pipe while the
+  producer build could emit diagnostics, deadlocking four tests (now
+  file-backed stdin, as on the parked branch); the CamillaDSP runner's
+  required-test names and the biquad round-trip mutant still used
+  pre-split module paths.
+- Observed: `cargo check`/`cargo clippy --no-deps` for the touched
+  crates exit 0 (pre-existing warnings only); full `just test`
+  **4,375 run, 4,375 passed, 36 skipped**; the previously hanging
+  admission test now passes in 3.6 s alone; `just qa-export-camilladsp`
+  passes end-to-end (artifact status `passed`, CamillaDSP 4.1.3);
+  `just qa-roomeq-escaped-defects` resolves and executes all 30 healthy
+  regressions; `just qa-roomeq-escaped-defect-mutants` completes with
+  every registered mutant caught.
+- Size gate: import restoration necessarily adds lines to four owners
+  already over target budgets, so their dated baseline ceilings were
+  re-frozen at the measured Move-1 close values (+4 measurements, +5
+  autoeq-workflow, +22 engine, +231 roomeq-workflow) in this same commit.
+  This is a one-time repair exception recorded here; target budgets are
+  unchanged and the checker again exits 0.
+- Status: **closed**. The two lanes called blocked in S8 are green.

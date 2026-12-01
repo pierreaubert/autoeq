@@ -1,15 +1,15 @@
 {
   "id": "pipewire_mixed_aux_silence",
   "runner": "check.py",
-  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "test_source": "crates/roomeq-export/src/tests/conformance/misc.rs",
   "regression_test": {
     "package": "roomeq-export",
     "target": "roomeq_export",
-    "name": "tests::conformance::pipewire_mixed_aux_map_is_refused_before_delivery"
+    "name": "tests::conformance::misc::pipewire_mixed_aux_map_is_refused_before_delivery"
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-export/src/conformance.rs",
+    "file": "crates/roomeq-export/src/conformance/validate.rs",
     "find": "auxiliary == 0 || auxiliary == positions.len()",
     "replace": "true",
     "expected_failure": "the mixed PipeWire serial layout was offered for playback"

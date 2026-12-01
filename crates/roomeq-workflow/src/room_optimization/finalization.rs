@@ -13,9 +13,27 @@ use super::room_optimization_result::configured_acceptance_graph;
 # [cfg (test)]
 pub(super) use correction_safety_gate_context::run_full_strength_output_attenuation_trial_for_test;
 pub(super) use correction_safety_gate_context::rebuild;
+#[cfg(test)]
+use misc::{dedup_trial_parameters, is_identity_correction, training_seats_show_benefit};
 pub(super) use misc::assess_delivered_epa;
 pub(super) use misc::same_correction_kernels;
 pub(super) use publish::publish_baseline;
+#[cfg(test)]
+use apply::apply_trial_output_attenuation_and_safety_gate;
+#[cfg(test)]
+use evaluate::evaluate_prepared_trial;
+#[cfg(test)]
+use finalization_diagnostic_capture::FinalizationDiagnosticCapture;
+#[cfg(test)]
+use install::install_output_attenuation_requirements;
+#[cfg(test)]
+use misc::{negligible_correction_gain, physical_requirements_value};
+#[cfg(test)]
+use types::prepare_candidate;
+#[cfg(test)]
+use verify::verify_delivered_channel_alignment;
+pub(super) use failed::initialize_pending_native_acceptance;
+
 pub(super) use select::select;
 pub(super) use select::select_with_diagnostic_sink;
 pub(super) use verify::verify_declared_physical_drive;

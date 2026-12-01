@@ -1,6 +1,9 @@
 //! Compare whole standalone candidates under the requested Hybrid safety policy.
 
 use super::*;
+#[cfg(test)]
+use roomeq_engine::pipeline::{PipelineStepId, PipelineStepStatus};
+
 use roomeq_engine::PipelineControl;
 
 pub(super) struct Observers {

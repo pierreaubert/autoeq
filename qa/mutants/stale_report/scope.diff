@@ -1,5 +1,5 @@
---- a/crates/roomeq-workflow/src/room_optimization.rs
-+++ b/crates/roomeq-workflow/src/room_optimization.rs
-@@ -2907 +2907 @@
+--- a/crates/roomeq-workflow/src/room_optimization/misc_mod.rs
++++ b/crates/roomeq-workflow/src/room_optimization/misc_mod.rs
+@@ -345 +345 @@
 -    match post_safety_deployed {
 +    match post_safety_deployed {

@@ -47,6 +47,11 @@ pub use optimize::optimize_speaker;
 
 mod finalization;
 mod gd;
+#[cfg(test)]
+use assemble::assemble_generic_result_with_frequency_samples;
+#[cfg(test)]
+use prepare::prepare_room_optimization_with_frequency_samples;
+
 mod hybrid_parts;
 pub(crate) mod input_snapshot;
 mod parallel_timing;

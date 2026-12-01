@@ -1,15 +1,15 @@
 {
   "id": "apo_fixed_shelf",
   "runner": "check.py",
-  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "test_source": "crates/roomeq-export/src/tests/conformance/misc.rs",
   "regression_test": {
     "package": "roomeq-export",
     "target": "roomeq_export",
-    "name": "tests::conformance::equalizer_apo_shelves_preserve_center_frequency_and_fixed_slope"
+    "name": "tests::conformance::misc::equalizer_apo_shelves_preserve_center_frequency_and_fixed_slope"
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-export/src/lib.rs",
+    "file": "crates/roomeq-export/src/apo.rs",
     "find": "\"Filter {:2}: ON {kind} 12 dB Fc {:.9} Hz Gain {:+.9} dB\",\n                *filter_index, filter.freq, filter.gain_db",
     "replace": "\"Filter {:2}: ON {kind} Fc {:.9} Hz Gain {:+.9} dB Q {:.9}\",\n                *filter_index, filter.freq, filter.gain_db, filter.q",
     "expected_failure": "APO shelf slope differs from the fixed native shelf"

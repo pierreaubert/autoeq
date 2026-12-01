@@ -8,7 +8,7 @@ use super::misc::finalize_bound;
 use super::misc::test_temp_root;
 
 pub(super) fn assert_python_report(output: &roomeq_model::DspChainOutput, script: &str) {
-    use std::io::Write;
+    use std::io::Seek;
     use std::process::{Command, Stdio};
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let python = std::env::var_os("ROOMEQ_REPORT_PYTHON").unwrap_or_else(|| {
@@ -33,7 +33,12 @@ pub(super) fn assert_python_report(output: &roomeq_model::DspChainOutput, script
             .args(["--profile", "dev", "--"])
             .arg(&python);
     }
-    let mut child = command
+    // The producer may emit build diagnostics before Python reads its payload.
+    // File-backed stdin lets wait_with_output drain those diagnostics immediately.
+    let mut input = tempfile::tempfile_in(test_temp_root()).unwrap();
+    serde_json::to_writer(&mut input, output).unwrap();
+    input.rewind().unwrap();
+    let child = command
         .arg("-c")
         .arg(script)
         .env("PYTHONDONTWRITEBYTECODE", "1")
@@ -42,17 +47,11 @@ pub(super) fn assert_python_report(output: &roomeq_model::DspChainOutput, script
         .env("PYTHONUTF8", "1")
         .env("ROOMEQ_TEST_TMP_ROOT", test_temp_root())
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-        .stdin(Stdio::piped())
+        .stdin(Stdio::from(input))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("Python 3 with report dependencies is required (ROOMEQ_REPORT_PYTHON)");
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&serde_json::to_vec(&output).unwrap())
-        .unwrap();
     let checked = child.wait_with_output().unwrap();
     assert!(
         checked.status.success(),

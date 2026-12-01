@@ -1,5 +1,8 @@
 //! Topology workflow orchestration over prepared engine operations.
 
+#[cfg(test)]
+use roomeq_engine::bass_management as engine_bass_management;
+
 mod bass_management;
 #[cfg(test)]
 mod executor_tests;

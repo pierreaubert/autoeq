@@ -1,11 +1,11 @@
 {
   "id": "rew_shelf_controls",
   "runner": "check.py",
-  "test_source": "crates/roomeq-export/src/tests/conformance.rs",
+  "test_source": "crates/roomeq-export/src/tests/conformance/misc.rs",
   "regression_test": {
     "package": "roomeq-export",
     "target": "roomeq_export",
-    "name": "tests::conformance::rew_shelf_sheet_matches_the_generic_equaliser_controls"
+    "name": "tests::conformance::misc::rew_shelf_sheet_matches_the_generic_equaliser_controls"
   },
   "mutation": {
     "kind": "source_replacement",

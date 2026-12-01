@@ -9,7 +9,7 @@
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-export/src/lib.rs",
+    "file": "crates/roomeq-export/src/apo.rs",
     "find": "for q in peq_linkwitzriley_q(order) {",
     "replace": "for q in vec![0.7071; order / 2] {",
     "expected_failure": "APO LR48 LPQ crossover gain"

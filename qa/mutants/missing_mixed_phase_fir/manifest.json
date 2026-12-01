@@ -9,7 +9,7 @@
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-workflow/src/room_optimization.rs",
+    "file": "crates/roomeq-workflow/src/room_optimization/misc_mod.rs",
     "find": "ProcessingMode::MixedPhase => (\n            \"mixed_phase_fir_safety_reverted\",\n            \"mixed_phase_fir_generation\",\n        ),",
     "replace": "ProcessingMode::MixedPhase => return,",
     "expected_failure": "mixed-phase acceptance must reflect whether a FIR was delivered"

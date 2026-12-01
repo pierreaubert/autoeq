@@ -28,7 +28,7 @@ pub(super) mod nsga_front_report_tests {
     use super :: super :: super :: loss :: { Objective , ObjectiveContext } ;
     use super :: super :: super :: params :: OptimParams ;
     use super :: super :: super :: run_control :: OptimizerRunControl ;
-    use super :: super :: { autoeq_nsga_backend :: AutoeqNsgaBackend , NsgaConfig , NsgaVariant , ObjectiveData , ParetoSolution , build :: build_nsga_front_report , compromise :: choose_compromise , types :: judge_front_members , nsga_front_report_json , } ;
+    use super :: super :: { autoeq_nsga_backend :: AutoeqNsgaBackend , ParetoSolution , build :: build_nsga_front_report , compromise :: choose_compromise , types :: judge_front_members , nsga_front_report_json , } ;
     use crate :: loss :: LossType ;
     use crate :: roomeq :: MultiMeasurementStrategy ;
     use crate :: { MultiObjectiveData , ObjectiveDataBuilder , PeqModel } ;

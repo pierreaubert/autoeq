@@ -11,7 +11,7 @@
     "kind": "source_replacement",
     "file": "crates/roomeq-export/src/roundtrip.rs",
     "find": "super::render_dsp_graph(graph, super::ExportFormat::BiquadCoefficients, sample_rate)?",
-    "replace": "super::export_normalized_biquad_coefficients(graph, sample_rate)?",
+    "replace": "super::export::export_normalized_biquad_coefficients(graph, sample_rate)?",
     "expected_failure": "round trip verified a serial projection of routed bass"
   }
 }

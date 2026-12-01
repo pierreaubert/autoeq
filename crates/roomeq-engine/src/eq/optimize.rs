@@ -21,6 +21,8 @@ use crate::Curve;
 use autoeq_optim::optim::run_control::OptimizerRunControl;
 use autoeq_optim::optim::{OptimizerBackend, RealOptimizerBackend};
 use math_audio_iir_fir::Biquad;
+#[cfg(test)]
+use roomeq_model::MultiMeasurementStrategy;
 use roomeq_model::{MultiMeasurementConfig, OptimizerConfig};
 use std::collections::HashMap;
 use std::error::Error;

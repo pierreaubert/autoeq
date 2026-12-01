@@ -9,7 +9,7 @@
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-export/src/export_format.rs",
+    "file": "crates/roomeq-export/src/types.rs",
     "find": "return native_path.with_extension(qualified);",
     "replace": "return native_path.with_extension(extension);",
     "expected_failure": "the default conversion destination must preserve the native graph"

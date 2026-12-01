@@ -9,7 +9,7 @@
   },
   "mutation": {
     "kind": "source_replacement",
-    "file": "crates/roomeq-export/src/lib.rs",
+    "file": "crates/roomeq-export/src/apo.rs",
     "find": "write_equalizer_apo_delay(&mut out, route.delay_ms, sample_rate)?;",
     "replace": "if route.delay_ms.abs() > 0.001 { writeln!(out, \"Delay: {:.3} ms\", route.delay_ms)?; }",
     "expected_failure": "APO routed delay settings"

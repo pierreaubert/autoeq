@@ -329,3 +329,44 @@ parked pending a line-diff equivalence review as their own step.
   This is a one-time repair exception recorded here; target budgets are
   unchanged and the checker again exits 0.
 - Status: **closed**. The two lanes called blocked in S8 are green.
+
+### S9 — Field prerequisites: executable examples, session resume, intake (2026-12-01)
+
+- Brief: prove the downloadable example path from a clean extraction,
+  prove saved commissioning sessions resume/relocate through the real
+  CLI, and validate pilot-intake machinery without fabricating field data.
+- Observed quickstart: `just qa-roomeq-quickstart camilladsp` exits 0.
+  The lane extracts the committed ZIP fresh, executes exactly the README
+  commands for stereo and 2.1 (dry-run, solve, graph check, CamillaDSP
+  export), verifies the distributed report against the fresh solve,
+  checks protected-bundle refusal/recovery and incomplete-handoff
+  refusals, then relocates the solved bundle with measurements removed
+  and reproduces byte-identical exports. Software-output playback passes
+  for both stereo (`left/right -30.1 dBFS`, opposite mains silent) and
+  2.1 (L/R `-38.1 dBFS`, Sub1 `-87.8 dBFS`, equal feeds add and
+  opposite-polarity feeds cancel). The committed ZIP inventory and
+  bytes also match `examples/roomeq/` exactly in an independent check.
+- Observed session resume: only
+  `commissioning_session_resumes_relocates_and_detects_stale_take`,
+  run through `scripts/run_with_report_producer.py` on the qa profile:
+  **1 passed** (1.29 s; 24 other capture-verification tests filtered
+  out). This covers resumed coverage, wrong-seat and wrong-rate refusal,
+  copied-session relocation, stale-take detection/repair, and idempotent
+  re-import.
+- Observed intake: `scripts.test_roomeq_pilot_inventory` **13 tests OK**.
+  The committed empty template inventories as version
+  `roomeq.pilot-inventory/v1` with 0 attempts. A local generated-origin
+  exercise in the session archive (not committed) inventories as
+  `generated_test_attempts=1`, with its three preregistered sources
+  honestly `insufficient_or_stale` for missing reports and
+  `known_attempted_rooms=0`.
+- Blocker unchanged and external: **no field room is registered.** The
+  committed template stays empty per `qa/pilot/README.md`; registering
+  room 1 requires user/operator-supplied pseudonymous `room_id` and
+  `rig_id`, target, observed playback endpoint, complete source
+  inventory, and reserved seats chosen before tuning. Software accepts
+  and validates that shape today; inventing those values would be false
+  field evidence.
+- Status: **software prerequisites closed; field registration pending
+  user-supplied room/rig/operator data.** No source change was needed
+  in S9; this record is the S9 commit's only repository change.

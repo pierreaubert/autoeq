@@ -2698,8 +2698,8 @@ dependencies = [
 
 [[package]]
 name = "math-optimisation"
-version = "0.5.16"
-source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
+version = "0.6.0"
+source = "git+https://github.com/pierreaubert/math-audio?rev=39487574616e2a8f6a54d41056f101c81e06d7aa#39487574616e2a8f6a54d41056f101c81e06d7aa"
 dependencies = [
  "chacha20",
  "clap",
@@ -2727,10 +2727,9 @@ dependencies = [
 [[package]]
 name = "math-test-functions"
 version = "0.5.4"
-source = "git+https://github.com/pierreaubert/math-audio?rev=d974e7fa65368fdc436713c73e997ea63a416cc9#d974e7fa65368fdc436713c73e997ea63a416cc9"
+source = "git+https://github.com/pierreaubert/math-audio?rev=39487574616e2a8f6a54d41056f101c81e06d7aa#39487574616e2a8f6a54d41056f101c81e06d7aa"
 dependencies = [
  "clap",
- "directories",
  "ndarray",
 ]
 

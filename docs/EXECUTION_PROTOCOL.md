@@ -370,3 +370,27 @@ parked pending a line-diff equivalence review as their own step.
 - Status: **software prerequisites closed; field registration pending
   user-supplied room/rig/operator data.** No source change was needed
   in S9; this record is the S9 commit's only repository change.
+
+### Pin 0.6 — Reapply held DE evaluation cap (2026-12-02)
+
+- Brief: `math-audio` published `math-optimisation` 0.6.0 at
+  `39487574616e2a8f6a54d41056f101c81e06d7aa`, satisfying the S2 gate.
+  Bump only that workspace pin and reapply the AutoEQ-owned portion of
+  the held patch; the downstream RoomEQ hard-cap test remains held
+  because its adaptive-observation infrastructure is on the parked
+  branch, not on main.
+- Change: `math-optimisation` requirement `0.5` at `d974e7fa` →
+  `0.6` at `39487574`, minimal lock update (including the same-revision
+  `math-test-functions` source), AutoEQ DE builder now sets
+  `maxeval`/`lshade`, and the three L-SHADE budget regression tests are
+  restored. The pre-existing broad `Cargo.lock` worktree updates were
+  preserved and are not part of this commit's staged lock hunks.
+- Observed: `cargo check` and `cargo clippy --no-deps` pass for
+  `autoeq-optim`, `roomeq-engine`, and `roomeq-workflow`; focused
+  L-SHADE nextest selection **4 passed**; full `just test` after the
+  pin and reapply: **4,378 run, 4,378 passed, 36 skipped** in 57.3 s
+  of test execution.
+- Status: **closed**. The combined held patch's remaining
+  `roomeq-engine` hard-cap test stays in the session archive for the
+  parked adaptive-observation work; it was deliberately not revived
+  without its supporting types.

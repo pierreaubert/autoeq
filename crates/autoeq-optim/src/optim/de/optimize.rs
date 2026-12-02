@@ -494,6 +494,24 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         Strategy::CurrentToBest1Bin
     });
 
+    let mut lshade = crate::de::LShadeConfig::default();
+    if matches!(strategy, Strategy::LShadeBin | Strategy::LShadeExp) {
+        let free_dimensions = super::misc::count_free_dimensions(lower_bounds, upper_bounds);
+        let minimum_population = (4 * free_dimensions).max(10);
+        let minimum_evaluations = 2 * minimum_population + 1;
+        if maxeval < minimum_evaluations {
+            return Err((
+                format!(
+                    "autoeq:de requires at least {minimum_evaluations} objective evaluations for one complete L-SHADE search unit; requested budget is {maxeval}"
+                ),
+                f64::INFINITY,
+            ));
+        }
+        // Preserve the native population schedule whenever its initial unit fits.
+        // The independent native cap stops later unaffordable generations.
+        lshade.np_init = lshade.np_init.min((maxeval - 1) / 2 / free_dimensions);
+    }
+
     // Set up adaptive configuration if using adaptive strategies
     let adaptive_config = if matches!(strategy, Strategy::AdaptiveBin | Strategy::AdaptiveExp) {
         Some(crate::de::AdaptiveConfig {
@@ -529,6 +547,8 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     // Use constraint helpers for nonlinear constraints
     let mut config_builder = DEConfigBuilder::new()
         .maxiter(setup.max_iter)
+        .maxeval(maxeval)
+        .lshade(lshade)
         // Speaker-score searches can have a narrow population-fitness spread
         // before the scored preference has improved. Use the existing
         // generation/evaluation cap before accepting population convergence.

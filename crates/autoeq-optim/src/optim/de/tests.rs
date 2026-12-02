@@ -53,6 +53,126 @@ fn seed_pool_reaches_initial_population() {
 }
 
 #[test]
+fn lshade_complete_search_respects_small_evaluation_budget() {
+    for strategy in ["lshadebin", "lshadeexp"] {
+        let mut params = crate::OptimParams::from(&crate::OptimizationConfig::speaker_defaults());
+        params.strategy = strategy.into();
+        params.maxeval = 40;
+        params.population = 6;
+        params.seed = Some(1);
+        params.quiet = true;
+        params.no_parallel = true;
+        let mut x = [2.7, 1.0, 0.0];
+        let (result, completion) = super::optimize::optimize_filters_autoeq_with_completion(
+            &mut x,
+            &[1.3, 0.3, -6.0],
+            &[4.3, 10.0, 6.0],
+            test_objective_data(),
+            "autoeq:de",
+            &params,
+        );
+        assert!(result.is_ok(), "{strategy}: {result:?}");
+        let completion = completion.expect("native completion report");
+        assert!(completion.generations >= 1, "{strategy}: {completion:?}");
+        assert!(
+            completion.evaluations <= params.maxeval,
+            "{strategy}: {} evaluations exceeded budget {}",
+            completion.evaluations,
+            params.maxeval,
+        );
+    }
+}
+
+#[test]
+fn lshade_population_reduction_stays_within_the_evaluation_cap() {
+    for strategy in ["lshadebin", "lshadeexp"] {
+        for budget in [113, 200, 300] {
+            let mut params =
+                crate::OptimParams::from(&crate::OptimizationConfig::speaker_defaults());
+            params.strategy = strategy.into();
+            params.maxeval = budget;
+            params.population = 6;
+            params.seed = Some(1);
+            params.tolerance = 0.0;
+            params.atolerance = 0.0;
+            params.quiet = true;
+            params.no_parallel = true;
+            let mut x = [2.7, 1.0, 0.0];
+            let (result, completion) = super::optimize::optimize_filters_autoeq_with_completion(
+                &mut x,
+                &[1.3, 0.3, -6.0],
+                &[4.3, 10.0, 6.0],
+                test_objective_data(),
+                "autoeq:de",
+                &params,
+            );
+            assert!(result.is_ok(), "{strategy}/{budget}: {result:?}");
+            let completion = completion.expect("native completion report");
+            if budget == 113 {
+                // The native population starts at 54: initialization and x0
+                // cost 55, then the first generation costs 54. The remaining
+                // four calls cannot fund the next generation's 41 members.
+                assert_eq!(completion.generations, 1, "{strategy}: {completion:?}");
+                assert_eq!(completion.evaluations, 109);
+                assert_eq!(
+                    completion.termination,
+                    crate::de::DETermination::EvaluationLimit
+                );
+            } else {
+                assert!(
+                    completion.generations >= 2,
+                    "{strategy}/{budget}: {completion:?}"
+                );
+            }
+            assert!(completion.generations <= completion.generation_limit);
+            assert!(
+                completion.evaluations <= budget,
+                "{strategy}/{budget}: {completion:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn lshade_minimum_population_is_charged_with_fixed_parameters() {
+    for strategy in ["lshadebin", "lshadeexp"] {
+        for budget in [20, 21] {
+            let mut params =
+                crate::OptimParams::from(&crate::OptimizationConfig::speaker_defaults());
+            params.strategy = strategy.into();
+            params.maxeval = budget;
+            params.population = 4;
+            params.quiet = true;
+            params.no_parallel = true;
+            let mut x = [2.7, 1.0, 0.0];
+            let (result, completion) = super::optimize::optimize_filters_autoeq_with_completion(
+                &mut x,
+                &[2.7, 1.0, -6.0],
+                &[2.7, 1.0, 6.0],
+                test_objective_data(),
+                "autoeq:de",
+                &params,
+            );
+            if budget == 20 {
+                let error =
+                    result.expect_err("cannot afford L-SHADE's complete minimum population");
+                assert!(
+                    error
+                        .0
+                        .contains("requires at least 21 objective evaluations")
+                );
+                assert!(completion.is_none(), "refused before starting the solver");
+            } else {
+                assert!(result.is_ok(), "{strategy}: {result:?}");
+                let completion = completion.expect("native completion report");
+                assert_eq!(completion.generations, 1);
+                assert_eq!(completion.evaluations, budget);
+            }
+        }
+    }
+}
+
+#[test]
 fn setup_de_common_clamps_to_maxeval_when_budget_is_small() {
     // B6 — when maxeval is smaller than MIN_DE_GENERATIONS × pop_size,
     // the floor is disabled so user intent is honoured.

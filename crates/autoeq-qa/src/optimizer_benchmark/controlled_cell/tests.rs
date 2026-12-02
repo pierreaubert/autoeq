@@ -205,7 +205,7 @@
         // spec, fixture, registry, or optimizer-version change.
         assert_eq!(
             first.spec_inventory_sha256,
-            "1d84a089f59932584308d236036603806c3dad7d688347ede746886bbfdb20c9"
+            "5686ebd455f784565b73eb34ff42755d61084296bdec28b2ca7a128c3890c80a"
         );
         assert_eq!(first.spec_inventory_sha256, second.spec_inventory_sha256);
         assert_eq!(first.cells, second.cells);

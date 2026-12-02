@@ -13,7 +13,7 @@ use crate::config::{
     TargetShape,
 };
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[path = "validate/measurement.rs"]
 mod measurement;

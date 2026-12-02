@@ -2,8 +2,6 @@
 
 use crate::Curve;
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use super::log_frequency_integral::LogFrequencyIntegral;
 use super::misc::mean_over_log_frequency;
 use super::psychoacoustic_smoothing_config::PsychoacousticSmoothingConfig;

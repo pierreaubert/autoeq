@@ -147,6 +147,10 @@
     ]
   },
   "allowed_dev_dependencies": {
+    "autoeq-qa": [
+      "autoeq-workflow",
+      "roomeq-qa"
+    ],
     "roomeq-qa": [
       "autoeq-measurements",
       "roomeq-analysis"
@@ -592,7 +596,7 @@
     {"package": "autoeq-objective", "metric": "source_files", "ceiling": 72, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
     {"package": "autoeq-objective", "metric": "source_tree_lines", "ceiling": 13880, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
     {"package": "autoeq-optim", "metric": "source_files", "ceiling": 82, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-optim", "metric": "source_tree_lines", "ceiling": 21305, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
+    {"package": "autoeq-optim", "metric": "source_tree_lines", "ceiling": 21360, "classification": "pre-existing-growth", "reason": "ceiling re-frozen 2026-12-02 after clippy cleanup added explicit test imports", "baselined_on": "2026-12-02"},
     {"package": "autoeq-optim-types", "metric": "source_tree_lines", "ceiling": 1619, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
     {"package": "autoeq-plot", "metric": "source_tree_lines", "ceiling": 1623, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
     {"package": "autoeq-qa", "metric": "external_test_files", "ceiling": 158, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},

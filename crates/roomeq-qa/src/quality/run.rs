@@ -7,7 +7,6 @@ use super::apply::apply_option_override;
 use super::apply::apply_qa_overrides;
 use super::apply::clamp_strict_measured_maxeval;
 use super::apply::disable_option;
-use super::consts::CORRECTION_OUT_OF_BAND_SPREAD_DB;
 use super::consts::CROSS_MODE_BASS_MAX_RMS_DB;
 use super::consts::CROSS_MODE_BASS_MEDIAN_RMS_DB;
 use super::consts::CROSS_MODE_FR_MAX_DIFF_DB;
@@ -28,7 +27,6 @@ use super::metric_scorecard::compare_scorecards;
 use super::metric_scorecard::evaluate_scorecard;
 use super::metric_scorecard::placeholder_scorecard;
 use super::misc::convergence_epsilon;
-use super::misc::level_matched_rms_curve_difference_db;
 use super::misc::load_config_for_generic_path;
 use super::misc::load_config_for_path;
 use super::misc::max_curve_difference_db;
@@ -57,10 +55,11 @@ mod assessed_optimization;
 mod cross_mode_band_comparison;
 #[path = "run/misc.rs"]
 mod misc;
+pub(super) use misc::deployed_final_curve;
 
-pub use assessed_optimization::*;
-pub use cross_mode_band_comparison::*;
-pub use misc::*;
+pub(super) use assessed_optimization::*;
+pub(super) use cross_mode_band_comparison::*;
+pub(super) use misc::*;
 
 use misc::correction_passband_violations;
 use misc::median;

@@ -2,16 +2,9 @@
 
 use super::super::consts::POSITIVE_ROUTED_INPUT_PEAK;
 use super::super::consts::SEED;
-use autoeq_core::MeasurementProvenance;
-use autoeq_core::ProvenanceCaptureKind;
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::CrossoverConfig;
 use roomeq_model::Curve;
-use roomeq_model::InlineMeasurement;
-use roomeq_model::MeasurementMultiple;
-use roomeq_model::MeasurementRef;
-use roomeq_model::MeasurementSingle;
-use roomeq_model::MeasurementSource;
 use roomeq_model::RoomConfig;
 use roomeq_model::SpeakerConfig;
 use roomeq_model::SubwooferStrategy;
@@ -21,7 +14,6 @@ use roomeq_model::SystemModel;
 use roomeq_model::default_config_version;
 use roomeq_synthetic::RoundtripCase;
 use std::collections::HashMap;
-use std::time::Instant;
 use super::roundtrip_multi_source;
 use super::roundtrip_source;
 use super::consts::ROUNDTRIP_MAX_ITER;

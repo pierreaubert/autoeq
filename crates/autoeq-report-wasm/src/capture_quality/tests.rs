@@ -15,8 +15,10 @@ use super::types::CaptureQualityFinding;
 use super::types::CaptureQualitySource;
 use super::types::CaptureQualityThreshold;
 use super::types::CaptureStimulusMetadata;
+use crate::ReportPayload;
+use crate::Section;
 
-    use super :: * ;
+    
 
     fn source_with_findings(findings: Vec<CaptureQualityFinding>) -> CaptureQualitySource {
         CaptureQualitySource {

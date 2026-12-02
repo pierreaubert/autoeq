@@ -17,10 +17,10 @@ mod types;
 #[path = "misc/tests.rs"]
 mod tests;
 
-pub use optimization_pass_context::*;
-pub use prepare::*;
-pub use run::*;
-pub use types::*;
+pub(in crate::eq) use optimization_pass_context::*;
+pub(in crate::eq) use prepare::*;
+pub(in crate::eq) use run::*;
+pub(in crate::eq) use types::*;
 
 /// Seed a larger model with compatible previous filters and neutral additions.
 /// Returns whether the initial transfer is preserved without bounding changes.

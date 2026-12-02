@@ -16,7 +16,7 @@ mod types;
 #[path = "routed_pruning/tests.rs"]
 mod tests;
 
-pub use location::*;
-pub use misc::*;
+pub(super) use location::*;
+pub(super) use misc::*;
 
 

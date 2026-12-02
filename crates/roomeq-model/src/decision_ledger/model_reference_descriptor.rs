@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::AssessmentConfidence;
 
 /// Reference to a model-reference protocol artifact, by identity.
 ///

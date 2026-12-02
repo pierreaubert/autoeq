@@ -3,7 +3,6 @@
 use std :: collections :: BTreeMap ;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::Digest;
 use super::measurement_record::MeasurementRecord;
 use super::types::SetProvenance;
 use super::types::ValidationMode;

@@ -56,14 +56,12 @@ mod tests;
 pub use capture::*;
 pub use physical::*;
 pub use replay::*;
-pub use restore::*;
+pub(super) use restore::*;
 pub use types::*;
 pub use validate::*;
 
 use misc::MONO_BASS_MAX_HZ;
 use misc::invalid;
-# [cfg (test)]
-use misc::sum;
 use physical::physical_captures;
 use replay::replay;
 use types::ReplayContext;

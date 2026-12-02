@@ -17,7 +17,7 @@ use super::types::JointSubRequest;
 use super::types::SeatRow;
 use super::types::render_combined_field;
 
-    use super :: * ;
+    
     use autoeq_optim :: loss :: JointSubWeights ;
     use ndarray :: array ;
 

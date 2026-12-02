@@ -3,7 +3,6 @@
 use std::time::{Duration, Instant};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::budget_ledger::BudgetLedger;
 use super::loss_pin::LossPin;
 use super::rerank_cache::RerankCache;

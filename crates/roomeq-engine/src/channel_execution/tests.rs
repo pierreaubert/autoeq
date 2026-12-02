@@ -13,7 +13,7 @@ use super::prepared_channel_execution::prepare_channel_execution;
     use ndarray :: Array1 ;
     use roomeq_model :: { ExcursionProtectionConfig , FirConfig , MixedModeConfig , SubOptimizerConfig } ;
 
-    use super :: * ;
+    
 
     fn bounded_prepared_measurement() -> PreparedChannelInput {
         let curve = Curve {

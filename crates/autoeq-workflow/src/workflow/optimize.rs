@@ -22,8 +22,6 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-# [cfg (test)]
-pub(crate) use misc::classify_driver_outcome;
 pub use types::DriverOptimizationTiming;
 pub use types::PreparedMultisubObjective;
 pub use types::prepare_multisub_objective;
@@ -37,8 +35,6 @@ mod workflow;
 
 
 use misc::candidate_within_bounds;
-# [cfg (test)]
-use misc::driver_smoothness_tests;
 use misc::validate_workflow_sample_rate;
 use misc::with_driver_smoothness;
 use types::BestCheckpoint;
@@ -46,8 +42,6 @@ use types::CheckpointIdentity;
 use types::CheckpointProgressContext;
 use types::SharedBestCheckpoint;
 use types::checkpoint_progress_callback;
-# [cfg (test)]
-use types::checkpoint_progress_tests;
 use workflow::workflow_config_identity;
 use workflow::workflow_lineage;
 

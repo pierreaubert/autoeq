@@ -2,10 +2,7 @@
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use super::super::{QaTier, QualityBaselineMetrics};
 
 pub(super) fn response_content_hash(path: &Path) -> io::Result<[u8; 32]> {
     let mut file = std::fs::File::open(path)?;

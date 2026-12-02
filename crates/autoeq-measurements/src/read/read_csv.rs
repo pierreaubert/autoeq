@@ -22,6 +22,4 @@ pub use load::*;
 pub use read::*;
 pub use stereo_curves::*;
 
-# [cfg (test)]
-use tests::gd_v2_tests;
 

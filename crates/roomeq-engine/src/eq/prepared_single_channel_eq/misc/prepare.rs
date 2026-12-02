@@ -17,154 +17,6 @@ use roomeq_model::OptimizerConfig;
 use std::collections::HashMap;
 use std::error::Error;
 
-#[cfg(test)]
-mod level_reference_tests {
-    use super::*;
-    use super :: super :: * ;
-    use ndarray :: Array1 ;
-
-    #[test]
-    fn normalization_receipt_records_actual_gain_and_unsmoothed_identities() {
-        let curve = Curve {
-            freq: vec![100.0, 200.0, 400.0].into(),
-            spl: vec![80.0, 82.0, 84.0].into(),
-            ..Default::default()
-        };
-        let config = OptimizerConfig {
-            min_freq: 100.0,
-            max_freq: 400.0,
-            ..Default::default()
-        };
-        for (supplied, expected_gain, expected_policy) in [
-            (
-                None,
-                -82.0,
-                roomeq_model::NormalizationReferencePolicy::CorrectionBandArithmeticMean,
-            ),
-            (
-                Some(77.0),
-                -77.0,
-                roomeq_model::NormalizationReferencePolicy::ProvidedSharedReference,
-            ),
-        ] {
-            let prep = prepare_single_channel_eq_with_spin(
-                &curve, &config, None, 48_000.0, None, supplied,
-            )
-            .unwrap();
-            let evidence = &prep.input_normalization;
-            assert_eq!(evidence.applied_gain_db, expected_gain);
-            assert_eq!(evidence.reference_policy, expected_policy);
-            assert_eq!(evidence.correction_band_hz, [100.0, 400.0]);
-            let normalized = Curve {
-                spl: &curve.spl + expected_gain,
-                ..curve.clone()
-            };
-            let fingerprint = |curve: &Curve| {
-                roomeq_model::decision_ledger::canonical_value_identity(
-                    &serde_json::to_value(curve).unwrap(),
-                )
-                .fingerprint
-            };
-            assert_eq!(evidence.input_curve_identity, fingerprint(&curve));
-            assert_eq!(evidence.normalized_curve_identity, fingerprint(&normalized));
-            assert!(evidence.reference_target_identity.is_none());
-        }
-        for invalid in [f64::NAN, f64::INFINITY] {
-            assert!(
-                prepare_single_channel_eq_with_normalization(
-                    &curve,
-                    &config,
-                    None,
-                    48_000.0,
-                    Some(invalid)
-                )
-                .is_err()
-            );
-        }
-    }
-
-    #[test]
-    fn limited_band_preparation_does_not_normalize_away_bass_excess() {
-        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 512);
-        let target_spl = freq.mapv(|f| -8.0 * (f / 20.0).log10() / 3.0);
-        let target = Curve {
-            freq: freq.clone(),
-            spl: target_spl.clone(),
-            ..Curve::default()
-        };
-        let curve = Curve {
-            spl: &target_spl + &freq.mapv(|f| 80.0 + if f < 190.0 { 10.0 } else { 0.0 }),
-            freq,
-            ..Curve::default()
-        };
-        let config = OptimizerConfig {
-            min_freq: 20.0,
-            max_freq: 200.0,
-            psychoacoustic: false,
-            ..OptimizerConfig::default()
-        };
-        let resources = EqResources {
-            target: Some(resources::PreparedEqTarget::Curve(Box::new(target))),
-            ..EqResources::default()
-        };
-        let target = resources::target_curve(&curve, Some(&resources));
-        let corrected = Curve {
-            freq: curve.freq.clone(),
-            spl: &target_spl + 80.0,
-            ..Curve::default()
-        };
-        let (before, after) =
-            crate::eq::group_upper_reference_scores(&curve, &corrected, &config, Some(&resources))
-                .unwrap();
-        assert!(before > 9.0, "baseline must include the bass level error");
-        assert!(after < 1e-6, "an aligned response must not be rejected");
-        let reference =
-            crate::spectral_align::upper_band_target_reference(&curve, &target, config.max_freq);
-        for reference in [reference, None] {
-            let prepared = prepare_single_channel_eq_with_normalization(
-                &curve,
-                &config,
-                Some(&resources),
-                48_000.0,
-                reference,
-            )
-            .unwrap();
-            let data = &prepared.objective_data;
-            if let Some(reference) = reference {
-                assert_eq!(prepared.input_normalization.applied_gain_db, -reference);
-            } else {
-                assert!(
-                    prepared
-                        .input_normalization
-                        .reference_target_identity
-                        .is_some()
-                );
-            }
-            assert_eq!(
-                prepared.input_normalization.reference_policy,
-                if reference.is_some() {
-                    roomeq_model::NormalizationReferencePolicy::ProvidedSharedReference
-                } else {
-                    roomeq_model::NormalizationReferencePolicy::LimitedCorrectionTargetReference
-                }
-            );
-            let bass: Vec<_> = data
-                .freqs
-                .iter()
-                .zip(data.deviation.iter())
-                .filter(|(f, _)| **f >= 30.0 && **f <= 150.0)
-                .map(|(_, d)| *d)
-                .collect();
-            assert!(!bass.is_empty());
-            let mean = bass.iter().sum::<f64>() / bass.len() as f64;
-            assert!(
-                (mean + 10.0).abs() < 0.1,
-                "bass must demand -10 dB, got {mean}"
-            );
-        }
-    }
-}
-
 /// Prepare shared data for single-channel EQ optimization.
 ///
 /// Handles normalization, psychoacoustic smoothing, target curve, deviation,
@@ -732,5 +584,153 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         peq_model: mapped_model,
         sample_rate,
     })
+}
+
+#[cfg(test)]
+mod level_reference_tests {
+    use super::*;
+    
+    use ndarray :: Array1 ;
+
+    #[test]
+    fn normalization_receipt_records_actual_gain_and_unsmoothed_identities() {
+        let curve = Curve {
+            freq: vec![100.0, 200.0, 400.0].into(),
+            spl: vec![80.0, 82.0, 84.0].into(),
+            ..Default::default()
+        };
+        let config = OptimizerConfig {
+            min_freq: 100.0,
+            max_freq: 400.0,
+            ..Default::default()
+        };
+        for (supplied, expected_gain, expected_policy) in [
+            (
+                None,
+                -82.0,
+                roomeq_model::NormalizationReferencePolicy::CorrectionBandArithmeticMean,
+            ),
+            (
+                Some(77.0),
+                -77.0,
+                roomeq_model::NormalizationReferencePolicy::ProvidedSharedReference,
+            ),
+        ] {
+            let prep = prepare_single_channel_eq_with_spin(
+                &curve, &config, None, 48_000.0, None, supplied,
+            )
+            .unwrap();
+            let evidence = &prep.input_normalization;
+            assert_eq!(evidence.applied_gain_db, expected_gain);
+            assert_eq!(evidence.reference_policy, expected_policy);
+            assert_eq!(evidence.correction_band_hz, [100.0, 400.0]);
+            let normalized = Curve {
+                spl: &curve.spl + expected_gain,
+                ..curve.clone()
+            };
+            let fingerprint = |curve: &Curve| {
+                roomeq_model::decision_ledger::canonical_value_identity(
+                    &serde_json::to_value(curve).unwrap(),
+                )
+                .fingerprint
+            };
+            assert_eq!(evidence.input_curve_identity, fingerprint(&curve));
+            assert_eq!(evidence.normalized_curve_identity, fingerprint(&normalized));
+            assert!(evidence.reference_target_identity.is_none());
+        }
+        for invalid in [f64::NAN, f64::INFINITY] {
+            assert!(
+                prepare_single_channel_eq_with_normalization(
+                    &curve,
+                    &config,
+                    None,
+                    48_000.0,
+                    Some(invalid)
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn limited_band_preparation_does_not_normalize_away_bass_excess() {
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 512);
+        let target_spl = freq.mapv(|f| -8.0 * (f / 20.0).log10() / 3.0);
+        let target = Curve {
+            freq: freq.clone(),
+            spl: target_spl.clone(),
+            ..Curve::default()
+        };
+        let curve = Curve {
+            spl: &target_spl + &freq.mapv(|f| 80.0 + if f < 190.0 { 10.0 } else { 0.0 }),
+            freq,
+            ..Curve::default()
+        };
+        let config = OptimizerConfig {
+            min_freq: 20.0,
+            max_freq: 200.0,
+            psychoacoustic: false,
+            ..OptimizerConfig::default()
+        };
+        let resources = EqResources {
+            target: Some(resources::PreparedEqTarget::Curve(Box::new(target))),
+            ..EqResources::default()
+        };
+        let target = resources::target_curve(&curve, Some(&resources));
+        let corrected = Curve {
+            freq: curve.freq.clone(),
+            spl: &target_spl + 80.0,
+            ..Curve::default()
+        };
+        let (before, after) =
+            crate::eq::group_upper_reference_scores(&curve, &corrected, &config, Some(&resources))
+                .unwrap();
+        assert!(before > 9.0, "baseline must include the bass level error");
+        assert!(after < 1e-6, "an aligned response must not be rejected");
+        let reference =
+            crate::spectral_align::upper_band_target_reference(&curve, &target, config.max_freq);
+        for reference in [reference, None] {
+            let prepared = prepare_single_channel_eq_with_normalization(
+                &curve,
+                &config,
+                Some(&resources),
+                48_000.0,
+                reference,
+            )
+            .unwrap();
+            let data = &prepared.objective_data;
+            if let Some(reference) = reference {
+                assert_eq!(prepared.input_normalization.applied_gain_db, -reference);
+            } else {
+                assert!(
+                    prepared
+                        .input_normalization
+                        .reference_target_identity
+                        .is_some()
+                );
+            }
+            assert_eq!(
+                prepared.input_normalization.reference_policy,
+                if reference.is_some() {
+                    roomeq_model::NormalizationReferencePolicy::ProvidedSharedReference
+                } else {
+                    roomeq_model::NormalizationReferencePolicy::LimitedCorrectionTargetReference
+                }
+            );
+            let bass: Vec<_> = data
+                .freqs
+                .iter()
+                .zip(data.deviation.iter())
+                .filter(|(f, _)| **f >= 30.0 && **f <= 150.0)
+                .map(|(_, d)| *d)
+                .collect();
+            assert!(!bass.is_empty());
+            let mean = bass.iter().sum::<f64>() / bass.len() as f64;
+            assert!(
+                (mean + 10.0).abs() < 0.1,
+                "bass must demand -10 dB, got {mean}"
+            );
+        }
+    }
 }
 

@@ -21,7 +21,7 @@ use super::consts::wavelet_report;
 use super::grid::grid_sample_rate_hz;
 use super::types::load_measured_ir;
 
-    use super :: * ;
+    
     use std :: io :: Write ;
 
     #[test]

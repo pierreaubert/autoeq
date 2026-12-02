@@ -2,17 +2,13 @@
 
 use super::super::metric_scorecard::compare_scorecards;
 use super::super::misc::level_matched_rms_curve_difference_db;
-use super::super::option_override::OptionOverride;
 use super::super :: run :: { compare_cross_mode_band , expected_parity_main_channels } ;
 use super::super::types::MetricScorecard;
-use super::super::types::TestResult;
-use super::super :: validate :: { TargetTiltValidationOptions } ;
 use roomeq_model::{
-    ChannelDspChain, Curve, MultiMeasurementConfig, OptimizationMetadata, RoomConfig, StageOutcome,
-    StageStatus,
+    ChannelDspChain, Curve, RoomConfig, 
+    
 };
 use std::collections::HashMap;
-use roomeq_engine::room_result::{ChannelOptimizationResult, RoomOptimizationResult};
 
 pub(super) fn diagnostic_workspace_root() -> anyhow::Result<std::path::PathBuf> {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -2,8 +2,6 @@
 
 use crate::Curve;
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 /// Low frequency bound for the default response normalization band.
 pub const NORMALIZE_LOW_FREQ: f64 = 1000.0;

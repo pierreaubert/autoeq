@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::AssessmentConfidence;
 use super::misc::PLAYBACK_POLICY_VERSION;
 use super::misc::playback_policy_version_default;
 use super::types::CaptureKind;

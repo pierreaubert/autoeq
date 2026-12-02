@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::types::Refinement;
 
 /// Pinned loss definition. Recorded at nomination and re-checked at every

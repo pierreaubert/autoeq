@@ -5,7 +5,6 @@ use crate :: output_bundle :: external_journal :: { ensure_no_symlink_parent , r
 use anyhow::Context;
 use roomeq_export :: { ConvolutionResource , ExportFormat , ExportPackage , ExportPackageMember , build_export_package } ;
 use roomeq_model::DspGraph;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use super::consts::MAX_EXPORT_MEMBER_BYTES;
 use super::consts::MAX_EXPORT_MEMBER_PATH_BYTES;

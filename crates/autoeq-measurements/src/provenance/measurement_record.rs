@@ -7,7 +7,6 @@ use std::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::Digest;
 use crate::Curve;
 /// How the underlying acoustic data was captured.
 ///

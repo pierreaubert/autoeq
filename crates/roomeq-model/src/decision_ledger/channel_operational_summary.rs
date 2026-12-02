@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::AssessmentConfidence;
 use super::decision_record::DecisionRecord;
 use super::decision_status::DecisionStatus;
 use super::types::DecisionAction;

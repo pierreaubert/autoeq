@@ -15,7 +15,6 @@ use super::measurement_rig_identity::MeasurementRigIdentity;
 use super::measurement_set::MeasurementSet;
 use super::read::read_sidecar;
 use super::read::read_sidecar_file;
-use super::schema::schema_version;
 use super::types::AcousticMeasurementHardware;
 use super::types::Determinism;
 use super::types::MeasurementRigKind;
@@ -25,7 +24,6 @@ use super::types::SourceArtifact;
 use super::types::ToolIdentity;
 use super::types::ValidationMode;
 
-    use super :: * ;
     use ndarray :: Array1 ;
     use tempfile :: tempdir ;
 

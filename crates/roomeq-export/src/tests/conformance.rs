@@ -3,13 +3,8 @@
 
 use super::super::export_format::ExportFormat;
 use super::super::render_dsp_graph as render_dsp_chain;
-use super::make::{make_routed_bass_output, make_test_output};
-use roomeq_model::{ChannelDspChain, DspGraph, PluginConfigWrapper};
-use serde_json::json;
-use std::collections::HashMap;
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use super::make::make_routed_bass_output;
+use roomeq_model::{DspGraph, PluginConfigWrapper};
 
 mod equalizer_apo;
 mod mixed_playback;
@@ -21,7 +16,7 @@ mod misc;
 #[path = "conformance/tests.rs"]
 mod tests;
 
-pub use misc::*;
+use misc::*;
 
 use misc::channel;
 use misc::output_with_plugins;

@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::io::{self};
 use std::sync::Arc;
 use autoeq_artifacts :: sha256_hex ;
-use sha2::Digest;
 use roomeq_export::checked_convolution_resource_references;
 use roomeq_model::{
     DspGraph, decision_ledger::GraphIdentity,

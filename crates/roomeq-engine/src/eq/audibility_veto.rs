@@ -54,6 +54,4 @@ pub use veto_adjudication_summary::*;
 use consts::approximate_level_matched_loudness_sones;
 use erb::erb_positions;
 use erb::erb_weights;
-# [cfg (test)]
-use tests::audibility_veto_tests;
 

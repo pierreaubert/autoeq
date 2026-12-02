@@ -18,7 +18,7 @@ use super::verify::verify_audio_metadata;
 use super::verify::verify_capture_handoff;
 use super::verify::verify_file;
 
-    use super :: * ;
+    
     use autoeq_core :: capture_handoff :: CaptureTakeIdentity ;
     use autoeq_core :: capture_provenance :: { CaptureCorrection , CaptureGeometry , CaptureProvenance , CaptureTakeProvenance , } ;
     use autoeq_core :: { MeasurementProvenance , ProvenanceCaptureKind } ;

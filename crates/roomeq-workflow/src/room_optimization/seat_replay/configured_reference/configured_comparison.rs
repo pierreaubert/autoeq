@@ -10,8 +10,6 @@ use super::restore::reference_graph;
 use super::restore::restore_configured_excursion;
 use super::super::misc::invalid;
 use super::super::misc::measured;
-# [cfg (test)]
-use super::super::misc::sum;
 use super::super::physical::physical_captures;
 use super::super::replay::replay;
 use super::super::types::ReplayContext;

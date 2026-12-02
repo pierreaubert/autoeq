@@ -12,7 +12,7 @@ use super::export_package_member::ExportPackageMember;
 use super::validate::validate_member_path;
 use super::validate::validate_source_ledger;
 
-    use super :: * ;
+    
     use roomeq_model :: ChannelDspChain ;
 
     fn convolution_chain(name: &str, ir_file: &str) -> (String, ChannelDspChain) {

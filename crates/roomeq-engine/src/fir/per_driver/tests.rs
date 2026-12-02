@@ -11,7 +11,7 @@ use super::magnitude_basis::magnitude_basis;
 use super::misc::fir_null_mask;
 use super::misc::sum;
 
-    use super :: * ;
+    
     fn flat(level: f64) -> Curve {
         let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20000.0_f64.log10(), 160);
         Curve {

@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::types::StageBudgets;
 
 /// Ledger enforcing [`StageBudgets`]. Evaluation counts, cache hits, and

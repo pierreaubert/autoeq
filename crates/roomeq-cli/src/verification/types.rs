@@ -2,8 +2,6 @@
 
 use anyhow :: { Context , Result , bail } ;
 use std::path::{Path, PathBuf};
-use super::ir;
-use super::ir_compare;
 use super::capture_source::CaptureSource;
 
 /// One operator-supplied capture entry in a verification manifest.

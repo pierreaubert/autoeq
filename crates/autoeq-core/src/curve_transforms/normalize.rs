@@ -2,8 +2,6 @@
 
 use crate::Curve;
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use super::interpolate::interpolate_log_space;
 use super::misc::NORMALIZE_HIGH_FREQ;
 use super::misc::NORMALIZE_LOW_FREQ;

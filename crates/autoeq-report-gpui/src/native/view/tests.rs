@@ -3,8 +3,11 @@
 use super::chart_view::ChartView;
 use super::native_report::NativeReport;
 use super::types::SurfaceAction;
+use autoeq_report_wasm::{draw::{DrawMeta, PlotGeometry}, report_document::ReportSection, schema::Section};
+use gpui::{Bounds, px};
+use autoeq_report_wasm::grid::DEFAULT_SURFACE_ROTATION;
+use std::sync::Arc;
 
-    use super :: * ;
     use serde_json :: json ;
 
     #[test]

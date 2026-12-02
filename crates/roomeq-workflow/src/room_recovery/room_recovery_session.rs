@@ -3,9 +3,8 @@
 use autoeq_core::{MeasurementRef, MeasurementSource};
 use roomeq_engine::eq::exact_recovery::{ExactDERecoveryOptions, ExactDERecoveryState};
 use roomeq_model::RoomConfig;
-use sha2::Digest;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use super::add::config_and_input_identity;

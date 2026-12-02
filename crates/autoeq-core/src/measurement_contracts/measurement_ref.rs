@@ -3,7 +3,6 @@
 use crate::Curve;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use super::inline_measurement::InlineMeasurement;
 

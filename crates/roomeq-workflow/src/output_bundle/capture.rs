@@ -5,7 +5,6 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use autoeq_artifacts :: { safe_artifact_path , sha256_hex } ;
-use sha2::Digest;
 use super::consts::ARTIFACT_BUNDLE_MANIFEST_FILENAME;
 use super::consts::MAX_BUNDLE_MANIFEST_BYTES;
 use super::consts::MAX_BUNDLE_MANIFEST_FILES;

@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::temporal_masking_config::TemporalMaskingConfig;
 
 /// Proposal for a new loss/schema option. Accepted only after its

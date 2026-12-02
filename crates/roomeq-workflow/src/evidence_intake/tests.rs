@@ -30,7 +30,7 @@ use super::types::build_channel_evidence;
 use super::workflow_intake::WorkflowIntake;
 use super::workflow_outcome::WorkflowOutcome;
 
-    use super :: * ;
+    
     use autoeq_measurements :: AverageKind ;
     use ndarray :: Array1 ;
 

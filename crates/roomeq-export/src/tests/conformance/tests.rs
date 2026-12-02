@@ -3,11 +3,6 @@
 use super::super::super::export_format::ExportFormat;
 use super::super::super::render_dsp_graph as render_dsp_chain;
 use super::super::make::{make_routed_bass_output, make_test_output};
-use roomeq_model::{ChannelDspChain, DspGraph, PluginConfigWrapper};
-use std::collections::HashMap;
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
 
 #[test]
 fn generic_renderer_accepts_supported_camilladsp_fixture_in_source_order() {

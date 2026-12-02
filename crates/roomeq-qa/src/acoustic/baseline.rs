@@ -4,6 +4,7 @@ use super::*;
 use roomeq_quality::{
     AcousticBaselineInput, AcousticBaselineRecalibration, AcousticBaselineReplayPartition,
 };
+use std::path::Path;
 
 fn partition_metrics(
     scorecard: &AcousticQualityScorecard,
@@ -239,6 +240,7 @@ pub(super) fn merge_baseline_entries(
 
 #[cfg(test)]
 mod tests {
+    use roomeq_model::DspIdentityVersion;
     use super::*;
 
     fn input(role: &str, path: &str, sha: &str) -> InputFileIdentity {

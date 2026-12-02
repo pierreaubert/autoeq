@@ -15,7 +15,6 @@ autoeq-core = { workspace = true }
 autoeq-optim-types = { workspace = true }
 log = { workspace = true }
 ndarray = { workspace = true }
-num_cpus = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

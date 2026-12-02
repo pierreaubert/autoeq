@@ -14,6 +14,4 @@ mod types;
 pub use process::*;
 pub use types::*;
 
-# [cfg (test)]
-use misc::tests;
 

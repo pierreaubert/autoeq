@@ -2,8 +2,8 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use super::super :: listening :: { ChainStimulusBinding , ListeningSetup } ;
-use super::super :: protocol :: { AbxAnswer , BlindedProtocol , ComparisonIntent , DecisionRule } ;
+use super::super :: listening :: ChainStimulusBinding ;
+use super::super :: protocol :: { AbxAnswer , ComparisonIntent } ;
 
 /// One imported listener trial row.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

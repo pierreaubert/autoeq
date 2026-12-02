@@ -14,22 +14,12 @@ use crate::OptimizationConfig as Args;
 mod misc;
 
 #[cfg(test)]
-use misc::build_target_curve_respects_smoothing_flag;
-use misc::make_two_drivers;
 #[cfg(test)]
-use misc::optimize_drivers_crossover_fixed_freqs_runs;
 #[cfg(test)]
-use misc::optimize_drivers_crossover_runs;
 #[cfg(test)]
-use misc::optimize_headphone_inadequate_budget_is_refused;
 #[cfg(test)]
-use misc::optimize_headphone_with_csv_runs;
 #[cfg(test)]
-use misc::public_driver_workflows_reject_invalid_sample_rates;
 #[cfg(test)]
-use misc::setup_objective_data_sets_use_cea_when_expected;
-use misc::write_headphone_csv;
-use misc::zero_curve;
 
 #[test]
 fn test_args_speaker_defaults() {

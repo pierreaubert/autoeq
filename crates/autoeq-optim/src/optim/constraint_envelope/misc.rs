@@ -4,9 +4,6 @@ use super::super::misc::interpolate_boost_envelope;
 use crate::PeqModel;
 use crate::iir::BiquadFilterType;
 use crate::param_utils;
-use crate::param_utils::PeqLayout;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 /// Subdivisions per coarse optimization bin for the validated composite grid.
 ///

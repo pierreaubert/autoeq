@@ -18,7 +18,7 @@ mod verify;
 mod tests;
 
 pub use consts::*;
-pub use misc::*;
+pub(crate) use misc::*;
 pub use verify::*;
 
 

@@ -27,7 +27,7 @@ mod types;
 #[path = "export/tests.rs"]
 mod tests;
 
-pub use misc::*;
+pub(crate) use misc::*;
 pub use persist::*;
 pub use publish::*;
 

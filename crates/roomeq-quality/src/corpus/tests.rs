@@ -11,8 +11,11 @@ use super::types::CorpusRobustnessConfig;
 use super::types::HeldOutEvidenceClass;
 use super::types::HeldOutMeasurement;
 use super::types::QualityGateMode;
+use crate::QaTier;
+use std::path::Path;
+use std::path::PathBuf;
 
-    use super :: * ;
+    
 
     fn workspace_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

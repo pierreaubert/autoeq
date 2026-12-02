@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self};
 use std::path::Path;
 use autoeq_artifacts :: write_file_atomically ;
-use sha2::Digest;
 use roomeq_model::{
     CurveData, IrWaveform,
 };

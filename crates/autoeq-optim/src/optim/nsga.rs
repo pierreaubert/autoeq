@@ -30,8 +30,6 @@ pub use autoeq_nsga_backend::*;
 pub use build::*;
 pub use types::*;
 
-# [cfg (test)]
-use tests::nsga_front_report_tests;
 use types::JudgedNsgaFront;
 
 #[expect(

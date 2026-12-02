@@ -3,7 +3,6 @@
 use std::io::{self};
 use std::path::Path;
 use autoeq_artifacts :: { ArtifactBundleStaging , sha256_hex , write_file_atomically } ;
-use sha2::Digest;
 use roomeq_model::DspGraph;
 use super::consts::ARTIFACT_BUNDLE_MANIFEST_FILENAME;
 use super::consts::BUNDLE_MANIFEST_SCHEMA_VERSION;

@@ -17,7 +17,6 @@ default = []
 
 [dependencies]
 autoeq-optim-types = { workspace = true }
-anyhow = { workspace = true }
 autoeq-core = { workspace = true }
 autoeq-measurements = { workspace = true }
 autoeq-optim = { workspace = true }

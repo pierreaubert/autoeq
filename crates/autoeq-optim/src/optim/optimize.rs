@@ -5,8 +5,6 @@ use super::de::run_autoeq_de_with_epa_callback;
 use super::objective_data::ObjectiveData;
 use super::run_control::OptimizerRunControl;
 use super::types::OptimProgressCallback;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 pub use super::backend::OptimizerBackendCompletion;
 
 #[path = "optimize/classified_outcome.rs"]
@@ -31,10 +29,6 @@ use misc::budget_with_stop_units;
 use misc::finalize_dispatch_winner;
 use misc::validation_refusal_caused_by_stop;
 use normalize::normalize_backend_output_with_completion;
-# [cfg (test)]
-use tests::evidence_validation_tests;
-# [cfg (test)]
-use tests::staged_run_control_tests;
 use types::ControlledOptimizationDispatch;
 use types::NormalizedBackendOutput;
 use types::RunControlDispatchOptions;

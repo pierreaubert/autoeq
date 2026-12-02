@@ -78,6 +78,23 @@ pub(crate) fn protect_shared_eq_seats(
     Ok(Some(reason))
 }
 
+/// Re-evaluate the scalar objective for a changed filter set so the reported
+/// loss stays honest after veto/elimination removals.
+pub(super) fn recompiled_loss(filters: &[Biquad], prep: &super::super::types::PreparedSingleChannelEq) -> f64 {
+    let peq: math_audio_iir_fir::Peq = filters.iter().map(|biquad| (1.0, biquad.clone())).collect();
+    let x = autoeq_core::x2peq::peq2x(&peq, prep.peq_model);
+    autoeq_optim::optim::compute_base_fitness(&x, &prep.objective_data)
+}
+
+pub(super) fn recompiled_objective_loss(
+    filters: &[Biquad],
+    objective_data: &autoeq_optim::optim::ObjectiveData,
+) -> f64 {
+    let peq: math_audio_iir_fir::Peq = filters.iter().map(|biquad| (1.0, biquad.clone())).collect();
+    let x = autoeq_core::x2peq::peq2x(&peq, objective_data.peq_model);
+    autoeq_optim::optim::compute_base_fitness(&x, objective_data)
+}
+
 #[cfg(test)]
 pub(super) mod shared_eq_acceptance_tests {
     use super::*;
@@ -182,22 +199,5 @@ pub(super) mod shared_eq_acceptance_tests {
         assert_eq!(result.loss, recompiled_loss(&[], &prep));
         assert_ne!(result.loss, 42.0);
     }
-}
-
-/// Re-evaluate the scalar objective for a changed filter set so the reported
-/// loss stays honest after veto/elimination removals.
-pub(super) fn recompiled_loss(filters: &[Biquad], prep: &super::super::types::PreparedSingleChannelEq) -> f64 {
-    let peq: math_audio_iir_fir::Peq = filters.iter().map(|biquad| (1.0, biquad.clone())).collect();
-    let x = autoeq_core::x2peq::peq2x(&peq, prep.peq_model);
-    autoeq_optim::optim::compute_base_fitness(&x, &prep.objective_data)
-}
-
-pub(super) fn recompiled_objective_loss(
-    filters: &[Biquad],
-    objective_data: &autoeq_optim::optim::ObjectiveData,
-) -> f64 {
-    let peq: math_audio_iir_fir::Peq = filters.iter().map(|biquad| (1.0, biquad.clone())).collect();
-    let x = autoeq_core::x2peq::peq2x(&peq, objective_data.peq_model);
-    autoeq_optim::optim::compute_base_fitness(&x, objective_data)
 }
 

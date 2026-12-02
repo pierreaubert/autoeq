@@ -7,10 +7,6 @@
 #[path = "per_driver_fir/misc.rs"]
 mod misc;
 
-pub use misc::*;
+pub(super) use misc::*;
 
-# [cfg (test)]
-use misc::generate;
-# [cfg (test)]
-use misc::tests;
 

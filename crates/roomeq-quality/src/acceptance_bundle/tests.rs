@@ -28,7 +28,7 @@ use super::types::ViewProvenance;
 use super::types::evaluate_bundle_gate;
 use super::view_settings::ViewSettings;
 
-    use super :: * ;
+    
 
     fn provenance() -> ViewProvenance {
         ViewProvenance {

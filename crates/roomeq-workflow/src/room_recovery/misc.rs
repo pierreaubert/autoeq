@@ -2,7 +2,6 @@
 
 use autoeq_core::{Curve, MeasurementRef, MeasurementSource};
 use roomeq_model::{RoomConfig, SpeakerConfig};
-use sha2::Digest;
 use std::path::{Path, PathBuf};
 
 pub(super) fn only_channel_name(config: &RoomConfig) -> Result<&str, String> {

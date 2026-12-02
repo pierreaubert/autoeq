@@ -2,7 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use crate::report_table::ReportTable;
-use crate::schema::{ReportPayload, ReportProvenance, Section};
 use super::capture_quality_section::CaptureQualitySection;
 use super::consts::CAPTURE_QUALITY_INPUT_VERSION;
 use super::consts::CAPTURE_QUALITY_SUBHEAD;

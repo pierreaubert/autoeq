@@ -5,7 +5,7 @@ use super::optimize::optimize_bounded_scalar_with_callback;
 use super::optimize::optimize_bounded_scalar_with_control;
 use super::scalar_optim_config::ScalarOptimConfig;
 
-    use super :: * ;
+    
 
     #[test]
     fn strict_scalar_evaluation_caps_are_independent_of_backend_population_floors() {

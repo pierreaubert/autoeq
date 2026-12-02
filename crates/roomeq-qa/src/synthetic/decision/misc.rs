@@ -3,17 +3,15 @@
 use super::super::consts::SAMPLE_RATE;
 use super::super::misc::make_multiseat_qa_curve;
 use super::super::types::TestResult;
-use crate::registry::{DecisionCaseKind, DecisionCaseSpec, QaGatePurpose, QaTier, load_registry};
+use crate::registry::{QaTier, load_registry};
 use autoeq_optim :: optim :: pareto :: { ParetoFilter } ;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use roomeq_engine :: multiseat :: { MsoSearchBudget , MultiSeatMeasurements } ;
 use roomeq_model::{
-    AreaPriorKind, AreaQuadratureKind, AreaScalarisationKind, ContinuousListeningAreaConfig, Curve,
+    Curve,
     MultiSeatConfig, MultiSeatStrategy,
 };
 use std::sync::OnceLock;
-use std::time::Instant;
 
 /// Canonical shared 2-sub x 2-seat phase-bearing fixture. Built once,
 /// immutable, and reused by every engine-backed decision test so the matrix

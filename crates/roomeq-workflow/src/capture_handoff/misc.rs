@@ -3,7 +3,6 @@
 use anyhow::{Context, Result, bail};
 use autoeq_core :: capture_handoff :: { CaptureArtifactIdentity , CaptureArtifactRole , CaptureHandoff } ;
 use roomeq_model::RoomConfig;
-use sha2::Digest;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 

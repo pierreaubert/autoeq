@@ -3,7 +3,6 @@
 use std::io::{self};
 use std::path::{Path, PathBuf};
 use autoeq_artifacts :: safe_artifact_path ;
-use sha2::Digest;
 use roomeq_model::IrWaveform;
 use super::collect::collect_previous_measurement_files;
 use super::misc::assets_dir_for;

@@ -3,7 +3,6 @@
 use crate :: output_bundle :: external_journal :: { EXTERNAL_EXPORT_JOURNAL_SCHEMA_VERSION , ExternalExportJournalMember , ExternalExportTransactionJournal , MAX_EXTERNAL_EXPORT_JOURNAL_BYTES , current_path_platform , encode_native_path , external_export_journal_path , is_sha256_hex , sync_directory } ;
 use anyhow::Context;
 use roomeq_export :: ExportPackageMember ;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use super::consts::MAX_EXTERNAL_DIRECTORY_PATH_BYTES;
 

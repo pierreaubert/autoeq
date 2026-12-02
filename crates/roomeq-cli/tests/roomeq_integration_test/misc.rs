@@ -4,15 +4,10 @@
 use std::collections::BTreeMap;
 use std::fs;
 #[cfg(unix)]
-use std::io::{self, Read};
+use std::io::{self};
 #[cfg(unix)]
 use std::path::Path;
 use std::path::PathBuf;
-#[cfg(unix)]
-use std::process::{Child, Command, ExitStatus, Stdio};
-# [cfg (unix)] use std :: sync :: { Arc , Mutex } ;
-#[cfg(unix)]
-use std::time::{Duration, Instant};
 use super::common :: binary_runner :: { BinaryRunner , ProcessBinaryRunner } ;
 
 fn accepted_conversion_graph() -> roomeq_model::DspGraph {

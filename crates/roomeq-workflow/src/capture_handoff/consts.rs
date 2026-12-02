@@ -3,14 +3,13 @@
 use anyhow::{Context, Result, bail};
 use autoeq_core :: capture_handoff :: { CaptureArtifactRole , CaptureHandoff } ;
 use roomeq_model::{MeasurementRef, MeasurementSource, RoomConfig, SpeakerConfig};
-use sha2::Digest;
-use std::io::{Read, Write};
 use std::path::Path;
 use super::misc::phase_on_grid;
 use super::misc::read_bounded;
 use super::misc::regular_local_file;
 use super::misc::stimulus_artifact;
 use super::misc::sweep_capture_declared;
+use std::io::Write;
 
 pub(super) const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
 

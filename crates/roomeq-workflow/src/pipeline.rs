@@ -161,43 +161,6 @@ impl<'a> RoomPipeline<'a> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-    use std::sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    };
-
-    use autoeq_artifacts::MemoryArtifactStore;
-    use roomeq_engine::{PipelineControl, PipelineEvent};
-
-    use super::*;
-
-    #[test]
-    fn root_free_pipeline_composes_store_observer_and_engine() {
-        let config = RoomConfig::default();
-        let store = MemoryArtifactStore::new();
-        let event_count = Arc::new(AtomicUsize::new(0));
-        let observer_count = Arc::clone(&event_count);
-        let observer = move |_: &PipelineEvent| {
-            observer_count.fetch_add(1, Ordering::Relaxed);
-            PipelineControl::Continue
-        };
-        let request = RoomPipelineRequest {
-            config: &config,
-            sample_rate: 48_000.0,
-            output_dir: Some(Path::new("artifacts")),
-            probe_arrival_overrides: None,
-        };
-
-        let result = RoomPipeline::new(request).run_with_store(&store, Some(Box::new(observer)));
-
-        assert!(result.is_err(), "empty config should fail validation");
-        assert!(event_count.load(Ordering::Relaxed) > 0);
-    }
-}
-
 /// Optimize a complete room configuration
 ///
 /// Processes all speakers in parallel and returns DSP chains for each channel.
@@ -250,4 +213,41 @@ pub fn optimize_room_with_probe_arrivals(
         probe_arrival_overrides: Some(probe_arrival_ms),
     })
     .run(callback.map(callback_pipeline_observer))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use autoeq_artifacts::MemoryArtifactStore;
+    use roomeq_engine::{PipelineControl, PipelineEvent};
+
+    use super::*;
+
+    #[test]
+    fn root_free_pipeline_composes_store_observer_and_engine() {
+        let config = RoomConfig::default();
+        let store = MemoryArtifactStore::new();
+        let event_count = Arc::new(AtomicUsize::new(0));
+        let observer_count = Arc::clone(&event_count);
+        let observer = move |_: &PipelineEvent| {
+            observer_count.fetch_add(1, Ordering::Relaxed);
+            PipelineControl::Continue
+        };
+        let request = RoomPipelineRequest {
+            config: &config,
+            sample_rate: 48_000.0,
+            output_dir: Some(Path::new("artifacts")),
+            probe_arrival_overrides: None,
+        };
+
+        let result = RoomPipeline::new(request).run_with_store(&store, Some(Box::new(observer)));
+
+        assert!(result.is_err(), "empty config should fail validation");
+        assert!(event_count.load(Ordering::Relaxed) > 0);
+    }
 }

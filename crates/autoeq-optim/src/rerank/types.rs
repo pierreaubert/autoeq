@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::auditory_evaluator::AuditoryEvaluator;
 use super::budget_ledger::BudgetLedger;
 use super::loss_pin::LossPin;

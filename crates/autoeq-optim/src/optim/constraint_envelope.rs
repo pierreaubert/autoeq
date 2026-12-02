@@ -66,6 +66,4 @@ pub use misc::*;
 pub use owned_constraint_spec::*;
 pub use types::*;
 
-# [cfg (test)]
-use tests::constraint_envelope_tests;
 

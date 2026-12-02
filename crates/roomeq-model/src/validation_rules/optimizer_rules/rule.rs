@@ -1480,7 +1480,7 @@ pub fn run_optimizer_validation_rules(ctx: &mut ValidationContext<'_>) {
 #[cfg(test)]
 pub(super) mod optimizer_rule_tests {
     use super::*;
-    use super :: super :: * ;
+    
     use crate :: config :: OptimizerConfig ;
     use crate :: validation_rules :: validation_result :: { ValidationContext , ValidationResult } ;
 

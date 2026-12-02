@@ -2,7 +2,6 @@
 
 use anyhow::{Context, Result, anyhow, bail};
 use std::path::{Path, PathBuf};
-use super::prediction;
 use super::consts::VERIFICATION_COMPARISON_POLICY;
 use super::misc::decode_wav_frames;
 use super::types::BundleRequest;

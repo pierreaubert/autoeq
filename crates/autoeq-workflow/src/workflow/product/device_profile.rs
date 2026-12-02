@@ -2,7 +2,6 @@
 
 use crate :: OptimParams ;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::device_range::DeviceRange;
 use super::misc::is_supported_profiled_apo_filter_kind;
 use super::product_renderer::ProductRenderer;

@@ -3,14 +3,7 @@
 use autoeq::cea2034 as score;
 use autoeq::optim::ObjectiveData;
 use autoeq::read;
-use ndarray::Array1;
-use serde_json::Value;
-use std::collections::HashMap;
-use std::error::Error;
 use std::num::NonZeroUsize;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
-use tokio::task::JoinHandle;
 use super::super::ShutdownSignal;
 use super::build_target_curve;
 use super::load_input_curve;

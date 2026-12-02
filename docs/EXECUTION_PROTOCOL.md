@@ -394,3 +394,30 @@ parked pending a line-diff equivalence review as their own step.
   `roomeq-engine` hard-cap test stays in the session archive for the
   parked adaptive-observation work; it was deliberately not revived
   without its supporting types.
+
+### Clippy zero — Remove workspace warnings without suppressions (2026-12-02)
+
+- Brief: `cargo clippy --workspace --all-targets --all-features`
+  reported 3,355 warnings (overwhelmingly split-generated unused
+  imports, glob re-exports that re-export nothing public, two test-only
+  functions dead in the lib target, and unused manifest dependencies).
+  Remove them by fixing code; **no `#[allow]`/`#[expect]`
+  lint-suppression attribute was added** (verified in the diff).
+- Method: per crate, `clippy --fix` plus compiler-guided explicit
+  imports in the files that actually use a name (the Move-1 pattern),
+  facade glob visibilities reduced to the widest legal scope
+  (`pub(crate)`/`pub(super)`/`pub(in …)`), two test modules moved after
+  the items they test, test-only functions and their imports gated
+  with `#[cfg(test)]`, and genuinely unused dependencies removed
+  (`num_cpus`, `anyhow`, duplicated QA deps, four unused workspace
+  dependency declarations; two test-only QA deps moved to
+  `[dev-dependencies]` and allowlisted in the partition policy).
+- Observed: `cargo clippy --workspace --all-targets` **0 warnings**;
+  `cargo clippy --workspace --all-targets --all-features` **0
+  warnings**; `just test` **4,378 passed, 36 skipped**; `just test-cli`
+  **65 passed**; `scripts/check_crate_partition.py` passes (one
+  autoeq-optim ceiling re-frozen +55 lines for the explicit test
+  imports added by this cleanup, recorded in the policy entry).
+  Footprint: ~540 files, net −3,200 lines, almost all import lines.
+- Status: **closed**. Future steps keep the zero-warning gate: a new
+  warning fails the step until fixed in code, not suppressed.

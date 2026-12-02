@@ -3,7 +3,6 @@
 use autoeq_measurements::{
     MeasurementRecord, MeasurementRigIdentity, ValidationMode,
 };
-use sha2::Digest;
 use std::collections::BTreeSet;
 use super::types::TargetCompatibility;
 use super::types::TargetCompatibilityStatus;

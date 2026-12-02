@@ -48,8 +48,8 @@ mod types;
 #[path = "optimize/tests.rs"]
 mod tests;
 
-pub use group::*;
-pub use prepare::*;
+pub(crate) use group::*;
+pub(crate) use prepare::*;
 pub use recompiled::*;
 
 use adaptive::adaptive_filter_search;
@@ -59,20 +59,6 @@ use apply::apply_total_boost_postpass_for_objective;
 use apply::apply_veto_postpass;
 use apply::apply_veto_postpass_for_objective;
 use misc::uncertainty_scaled_optimizer_config;
-# [cfg (test)]
-use recompiled::shared_eq_acceptance_tests;
-# [cfg (test)]
-use tests::adaptive_noise_tests;
-# [cfg (test)]
-use tests::multi_eq_tests;
-# [cfg (test)]
-use tests::processing_mode_tests;
-# [cfg (test)]
-use tests::pruning_workflow_tests;
-# [cfg (test)]
-use tests::spacing_feasibility_preflight_tests;
-# [cfg (test)]
-use types::total_boost_budget_tests;
 
 /// Optimize EQ filters for a single channel using autoeq's workflow
 ///

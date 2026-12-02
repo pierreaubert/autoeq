@@ -9,7 +9,6 @@ use super::append::append_summary;
 use super::consts::TARGET_MATCH_HIGH_HZ;
 use super::consts::TARGET_MATCH_LOW_HZ;
 use super::misc::nonnull;
-use super::misc::series;
 use super::types::ChannelCurves;
 use super::types::ModeInput;
 

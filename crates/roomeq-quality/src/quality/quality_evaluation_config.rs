@@ -2,16 +2,8 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use super::super :: metrics :: { weighted_mean } ;
 use autoeq_core::Curve;
-pub use super::frozen_output_loss :: { FrozenOutputLoss , OutputLossRms } ;
-# [doc (inline)] pub use super::frozen_residual_samples :: { FrozenResidualSamples } ;
-#[doc(inline)]
-pub use roomeq_model::{
-    AcousticQualityScorecard, CoherentTimingEvidence, QualityPartitionMetrics,
-    TemporalQualityEvidence,
-};
 use super::misc::center;
 use super::misc::curve_max_freq;
 use super::misc::group_delay_ripple_rms_ms;

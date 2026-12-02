@@ -9,7 +9,7 @@ pub use crate::IrWaveform;
 #[doc(inline)]
 pub use autoeq_core::serialized_plugins::PluginConfigWrapper;
 pub use crate::report_contracts::LevelMatchedEpaMetrics;
-pub use crate :: report_contracts :: { StageCheck , StageCheckKind , StageStatus } ;
+pub use crate :: report_contracts :: { StageCheck , StageStatus } ;
 use super::dsp_graph::DspGraph;
 use super::physical_correction_target::PhysicalCorrectionTarget;
 

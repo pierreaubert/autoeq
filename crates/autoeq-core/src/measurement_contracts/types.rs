@@ -2,7 +2,7 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std :: path :: { Path , PathBuf } ;
+use std :: path :: PathBuf ;
 use super::inline_measurement::InlineMeasurement;
 use super::measurement_provenance::MeasurementProvenance;
 use super::measurement_ref::MeasurementRef;

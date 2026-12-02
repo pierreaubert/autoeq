@@ -3,8 +3,7 @@
 use super::super::*;
 use autoeq_core::response::try_compute_peq_complex_response;
 use autoeq_core::x2peq::peq2x;
-use autoeq_optim::optim::run_control::{OptimizerRunSnapshot, OptimizerStageSnapshot};
-use autoeq_optim::optim::{OptimizerDispatchOutcome, OptimizerRunEvidence, OptimizerTermination};
+use autoeq_optim::optim::{OptimizerDispatchOutcome, OptimizerTermination};
 use roomeq_engine::eq::optimize_channel_eq_multi_controlled_detailed;
 use roomeq_model::{MultiMeasurementConfig, MultiMeasurementStrategy, OptimizerConfig};
 use std::collections::BTreeSet;
@@ -31,7 +30,6 @@ use super::super::misc::repository_root;
 use super::super::misc::sha256_hex;
 use super::super::types::FixtureDeclaration;
 use super::super::types::LoadedCase;
-use super::super::types::delivered_decision;
 use super::super::types::fixture_provenance;
 use super::super::types::worst_metric;
 use super::super::validate::validate_sample_rate_support;

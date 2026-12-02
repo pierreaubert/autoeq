@@ -17,9 +17,9 @@ pub(super) use correction_safety_gate_context::rebuild;
 use misc::{dedup_trial_parameters, is_identity_correction, training_seats_show_benefit};
 pub(super) use misc::assess_delivered_epa;
 pub(super) use misc::same_correction_kernels;
-pub(super) use publish::publish_baseline;
 #[cfg(test)]
-use apply::apply_trial_output_attenuation_and_safety_gate;
+pub(super) use failed::initialize_pending_native_acceptance;
+pub(super) use publish::publish_baseline;
 #[cfg(test)]
 use evaluate::evaluate_prepared_trial;
 #[cfg(test)]
@@ -32,7 +32,6 @@ use misc::{negligible_correction_gain, physical_requirements_value};
 use types::prepare_candidate;
 #[cfg(test)]
 use verify::verify_delivered_channel_alignment;
-pub(super) use failed::initialize_pending_native_acceptance;
 
 pub(super) use select::select;
 pub(super) use select::select_with_diagnostic_sink;
@@ -89,13 +88,7 @@ mod verify;
 mod tests;
 
 
-# [cfg (test)]
-use configured::configured_fallback_classification_tests;
 use diagnostic::diagnostic_graph_hashes;
 use failed::failed;
-# [cfg (test)]
-use install::install_output_attenuation;
-#[cfg(test)]
-use tests::runtime_sub_output_protection_is_terminal_and_keeps_linear_overload_evidence;
 use types::TrialEvaluationContext;
 

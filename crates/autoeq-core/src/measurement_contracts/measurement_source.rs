@@ -3,8 +3,7 @@
 use crate::Curve;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use super::estimated_position::EstimatedPosition;
 use super::measurement_multiple::MeasurementMultiple;
 use super::measurement_provenance::MeasurementProvenance;

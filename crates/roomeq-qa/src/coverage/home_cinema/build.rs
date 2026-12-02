@@ -4,11 +4,6 @@ use super::super::processing_method::ProcessingMethod;
 use super::super::solver::Solver;
 use super::super::test_case::TestCase;
 use crate::registry::{QaGatePurpose, QaTier, load_registry};
-use roomeq_engine::room_result::RoomOptimizationResult;
-use roomeq_model::{
-    BassManagementReport, CorrectionDecision, MultiSeatStrategy, RoomConfig, StageOutcome,
-    StageStatus,
-};
 use std::path::PathBuf;
 use super::types::BassRoutingExpectation;
 use super::types::HomeCinemaExpectations;

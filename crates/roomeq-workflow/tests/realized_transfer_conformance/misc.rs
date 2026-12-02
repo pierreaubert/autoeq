@@ -6,7 +6,6 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
 use num_complex::Complex64;
-use roomeq_export::ExportFormat;
 use roomeq_export::parse_biquad_filter_type;
 use roomeq_model::{
     BassManagementReport, BassManagementRoute, BassManagementRoutingGraph,

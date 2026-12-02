@@ -2,8 +2,6 @@
 
 use std::collections::BTreeSet;
 use serde_json::{Value, json};
-use crate::{PreparedReportData, report_dataset::ReportDatasetOptions};
-use super::playback_scores;
 use super::consts::BASS_MAX_HZ;
 use super::consts::BASS_MIN_HZ;
 use super::consts::DEFAULT_SMOOTHING_OCTAVES;

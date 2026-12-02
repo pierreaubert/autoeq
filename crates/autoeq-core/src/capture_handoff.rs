@@ -357,6 +357,151 @@ impl CaptureHandoff {
     }
 }
 
+/// Verify original fixed-microphone references and retained sample bindings.
+///
+/// The complete handoff must already pass acquisition-file verification.
+/// This factory independently checks every response file hash and original
+/// path/name/take association. It does not authenticate capture hardware.
+///
+/// # Errors
+/// Rejects contradictory projections, changed files, or unfrozen samples.
+pub fn verify_fixed_capture_projection(
+    root: &std::path::Path,
+    source: &crate::MeasurementMultiple,
+    source_id: &str,
+    handoff: &CaptureHandoff,
+) -> Result<crate::measurement_contracts::VerifiedFixedCaptureProjection, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    handoff.validate()?;
+    let capture = source
+        .provenance
+        .capture
+        .as_ref()
+        .ok_or("fixed projection has no capture provenance")?;
+    if source.measurements.len() != handoff.microphone_ids.len()
+        || capture.takes.len() != source.measurements.len()
+    {
+        return Err("fixed projection measurement/provenance count mismatch".into());
+    }
+    for (index, microphone_id) in handoff.microphone_ids.iter().enumerate() {
+        let take = handoff
+            .takes
+            .iter()
+            .find(|take| {
+                take.source_id == source_id
+                    && take.provenance.microphone_id == *microphone_id
+                    && handoff
+                        .selected_take_ids
+                        .as_ref()
+                        .map_or(take.repeat_index == 0, |selected| {
+                            selected.iter().any(|id| id == &take.take_id)
+                        })
+            })
+            .ok_or("fixed projection selected take is unavailable")?;
+        let file = take
+            .response_file
+            .as_deref()
+            .ok_or("fixed projection response is unavailable")?;
+        let reference = &source.measurements[index];
+        if !portable_capture_filename(file)
+            || reference.path().and_then(|path| path.to_str()) != Some(file)
+            || reference.name() != Some(microphone_id.as_str())
+            || capture.takes[index] != take.provenance
+            || !matches!(reference, crate::MeasurementRef::Loaded { .. })
+        {
+            return Err("fixed projection original reference/name/take contradiction".into());
+        }
+        let asset = handoff
+            .artifacts
+            .iter()
+            .find(|asset| asset.file == file)
+            .ok_or("fixed projection response is unbound")?;
+        let path = root.join(file);
+        let metadata = std::fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
+        if !metadata.file_type().is_file() || metadata.len() > 16 * 1024 * 1024 {
+            return Err("fixed projection response must be a bounded regular file".into());
+        }
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)
+            .map_err(|error| error.to_string())?
+            .take(16 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        if bytes.len() > 16 * 1024 * 1024 {
+            return Err("fixed projection response exceeds size bound".into());
+        }
+        if bytes.len() as u64 != asset.bytes
+            || Sha256::digest(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+                != asset.sha256
+        {
+            return Err("fixed projection response changed before receipt".into());
+        }
+        let parsed = parse_fixed_capture_response(&bytes)?;
+        let crate::MeasurementRef::Loaded {
+            loaded_response, ..
+        } = reference
+        else {
+            return Err("fixed projection samples are not frozen".into());
+        };
+        if parsed.content_hash().map_err(|error| error.to_string())?
+            != loaded_response
+                .content_hash()
+                .map_err(|error| error.to_string())?
+        {
+            return Err("retained_samples_do_not_match_verified_response_bytes".into());
+        }
+    }
+    Ok(
+        crate::measurement_contracts::VerifiedFixedCaptureProjection::from_verified(
+            source_id.into(),
+            handoff.session_id.clone(),
+            source.fixed_projection_fingerprint()?,
+        ),
+    )
+}
+
+/// Parse the two numerical CSV formats emitted by SOTF Capture.
+fn parse_fixed_capture_response(bytes: &[u8]) -> Result<crate::Curve, String> {
+    let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+    let mut lines = text.lines();
+    let columns = match lines.next().map(str::trim) {
+        Some("frequency_hz,spl_db") => 2,
+        Some("frequency_hz,spl_db,phase_deg") => 3,
+        _ => return Err("unsupported_fixed_capture_response_format".into()),
+    };
+    let mut rows = Vec::new();
+    for line in lines.filter(|line| !line.trim().is_empty()) {
+        let values = line
+            .split(',')
+            .map(|value| {
+                value
+                    .trim()
+                    .parse::<f64>()
+                    .map_err(|error| error.to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if values.len() != columns {
+            return Err("fixed capture response column count mismatch".into());
+        }
+        rows.push(values);
+    }
+    rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let curve = crate::Curve {
+        freq: rows.iter().map(|row| row[0]).collect::<Vec<_>>().into(),
+        spl: rows.iter().map(|row| row[1]).collect::<Vec<_>>().into(),
+        phase: (columns == 3).then(|| rows.iter().map(|row| row[2]).collect::<Vec<_>>().into()),
+        ..Default::default()
+    };
+    curve
+        .validate("fixed capture response bytes")
+        .map_err(|error| error.to_string())?;
+    Ok(curve)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,149 +760,4 @@ mod tests {
         });
         handoff.validate().unwrap();
     }
-}
-
-/// Verify original fixed-microphone references and retained sample bindings.
-///
-/// The complete handoff must already pass acquisition-file verification.
-/// This factory independently checks every response file hash and original
-/// path/name/take association. It does not authenticate capture hardware.
-///
-/// # Errors
-/// Rejects contradictory projections, changed files, or unfrozen samples.
-pub fn verify_fixed_capture_projection(
-    root: &std::path::Path,
-    source: &crate::MeasurementMultiple,
-    source_id: &str,
-    handoff: &CaptureHandoff,
-) -> Result<crate::measurement_contracts::VerifiedFixedCaptureProjection, String> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    handoff.validate()?;
-    let capture = source
-        .provenance
-        .capture
-        .as_ref()
-        .ok_or("fixed projection has no capture provenance")?;
-    if source.measurements.len() != handoff.microphone_ids.len()
-        || capture.takes.len() != source.measurements.len()
-    {
-        return Err("fixed projection measurement/provenance count mismatch".into());
-    }
-    for (index, microphone_id) in handoff.microphone_ids.iter().enumerate() {
-        let take = handoff
-            .takes
-            .iter()
-            .find(|take| {
-                take.source_id == source_id
-                    && take.provenance.microphone_id == *microphone_id
-                    && handoff
-                        .selected_take_ids
-                        .as_ref()
-                        .map_or(take.repeat_index == 0, |selected| {
-                            selected.iter().any(|id| id == &take.take_id)
-                        })
-            })
-            .ok_or("fixed projection selected take is unavailable")?;
-        let file = take
-            .response_file
-            .as_deref()
-            .ok_or("fixed projection response is unavailable")?;
-        let reference = &source.measurements[index];
-        if !portable_capture_filename(file)
-            || reference.path().and_then(|path| path.to_str()) != Some(file)
-            || reference.name() != Some(microphone_id.as_str())
-            || capture.takes[index] != take.provenance
-            || !matches!(reference, crate::MeasurementRef::Loaded { .. })
-        {
-            return Err("fixed projection original reference/name/take contradiction".into());
-        }
-        let asset = handoff
-            .artifacts
-            .iter()
-            .find(|asset| asset.file == file)
-            .ok_or("fixed projection response is unbound")?;
-        let path = root.join(file);
-        let metadata = std::fs::symlink_metadata(&path).map_err(|error| error.to_string())?;
-        if !metadata.file_type().is_file() || metadata.len() > 16 * 1024 * 1024 {
-            return Err("fixed projection response must be a bounded regular file".into());
-        }
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .map_err(|error| error.to_string())?
-            .take(16 * 1024 * 1024 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| error.to_string())?;
-        if bytes.len() > 16 * 1024 * 1024 {
-            return Err("fixed projection response exceeds size bound".into());
-        }
-        if bytes.len() as u64 != asset.bytes
-            || Sha256::digest(&bytes)
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()
-                != asset.sha256
-        {
-            return Err("fixed projection response changed before receipt".into());
-        }
-        let parsed = parse_fixed_capture_response(&bytes)?;
-        let crate::MeasurementRef::Loaded {
-            loaded_response, ..
-        } = reference
-        else {
-            return Err("fixed projection samples are not frozen".into());
-        };
-        if parsed.content_hash().map_err(|error| error.to_string())?
-            != loaded_response
-                .content_hash()
-                .map_err(|error| error.to_string())?
-        {
-            return Err("retained_samples_do_not_match_verified_response_bytes".into());
-        }
-    }
-    Ok(
-        crate::measurement_contracts::VerifiedFixedCaptureProjection::from_verified(
-            source_id.into(),
-            handoff.session_id.clone(),
-            source.fixed_projection_fingerprint()?,
-        ),
-    )
-}
-
-/// Parse the two numerical CSV formats emitted by SOTF Capture.
-fn parse_fixed_capture_response(bytes: &[u8]) -> Result<crate::Curve, String> {
-    let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
-    let mut lines = text.lines();
-    let columns = match lines.next().map(str::trim) {
-        Some("frequency_hz,spl_db") => 2,
-        Some("frequency_hz,spl_db,phase_deg") => 3,
-        _ => return Err("unsupported_fixed_capture_response_format".into()),
-    };
-    let mut rows = Vec::new();
-    for line in lines.filter(|line| !line.trim().is_empty()) {
-        let values = line
-            .split(',')
-            .map(|value| {
-                value
-                    .trim()
-                    .parse::<f64>()
-                    .map_err(|error| error.to_string())
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if values.len() != columns {
-            return Err("fixed capture response column count mismatch".into());
-        }
-        rows.push(values);
-    }
-    rows.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    let curve = crate::Curve {
-        freq: rows.iter().map(|row| row[0]).collect::<Vec<_>>().into(),
-        spl: rows.iter().map(|row| row[1]).collect::<Vec<_>>().into(),
-        phase: (columns == 3).then(|| rows.iter().map(|row| row[2]).collect::<Vec<_>>().into()),
-        ..Default::default()
-    };
-    curve
-        .validate("fixed capture response bytes")
-        .map_err(|error| error.to_string())?;
-    Ok(curve)
 }

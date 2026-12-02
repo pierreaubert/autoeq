@@ -77,8 +77,4 @@ mod types;
 mod tests;
 
 
-# [cfg (test)]
-use is::splice_revert_tests;
-# [cfg (test)]
-use tests::post_dsp_level_tests;
 

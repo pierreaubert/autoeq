@@ -16,7 +16,6 @@ use super::misc::ensure_curve_covers_band;
 use super::prepared_product::PreparedProduct;
 use super::product_renderer::ProductRenderer;
 use super::product_renderer_refusal_code::ProductRendererRefusalCode;
-use super::profiled::profiled_apo_shelf_contract;
 use super::publish::publish_apo_preset_pair;
 use super::publish::publish_apo_preset_pair_with_hook;
 use super::target_profile::TargetProfile;
@@ -32,7 +31,6 @@ use super::types::TargetCompatibilityStatus;
 use super::validate::validate_source_mode;
 use super::write::write_product_output;
 
-    use super :: * ;
     use autoeq_measurements :: { MeasurementRigIdentity , MeasurementRigKind , read :: { InMemoryMeasurementCache , MockMeasurementBackend } , } ;
     use ndarray :: Array1 ;
 

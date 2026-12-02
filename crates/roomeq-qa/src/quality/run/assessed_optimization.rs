@@ -2,7 +2,6 @@
 
 use super::super::types::MetricScorecard;
 use roomeq_engine::room_result::RoomOptimizationResult;
-use std :: fmt :: Write as _ ;
 
 pub(in super::super) struct AssessedOptimization {
     pub(super) result: RoomOptimizationResult,

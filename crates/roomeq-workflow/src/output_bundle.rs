@@ -81,7 +81,7 @@ mod write;
 #[path = "output_bundle/tests.rs"]
 mod tests;
 
-pub use capture::*;
+pub(crate) use capture::*;
 pub use consts::*;
 pub use extract::*;
 pub use frozen_bundle_resource::*;
@@ -97,14 +97,8 @@ pub use types::*;
 use consts::BUNDLE_DIRECTORY_LOCK_FILE_NAME;
 use consts::bundle_transaction_path;
 use load::load_output_bundle_frozen_snapshot;
-# [cfg (test)]
-use load::load_output_bundle_with_hook;
-# [cfg (test)]
-use misc::pause_after_test_publication_phase;
 use output_bundle_locks::lock_output_bundle_paths;
 use recover::recover_output_bundle_transactions_locked;
 # [cfg (not (unix))]
 use sync::sync_directory;
-# [cfg (test)]
-use tests::publish_output_bundle_from_with_hook;
 

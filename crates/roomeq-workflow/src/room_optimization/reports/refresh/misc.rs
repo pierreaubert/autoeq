@@ -2,8 +2,6 @@
 
 use super::super::super::room_optimization_result::RoomOptimizationResult;
 use super::super::super::*;
-#[cfg(test)]
-use roomeq_model::SpeakerConfig;
 
 /// Return a channel's phase-bearing reference measurement, when available.
 ///

@@ -2,7 +2,6 @@
 
 use autoeq_core::{MeasurementRef, MeasurementSource};
 use roomeq_model::{RoomConfig, SpeakerConfig, TargetCurveConfig};
-use sha2::Digest;
 use std::collections::BTreeMap;
 use std::path::Path;
 use super::misc::configured_measurement_curve_sha256;

@@ -3,7 +3,6 @@
 use std::io::{self};
 use std::path::Path;
 use autoeq_artifacts :: sha256_hex ;
-use sha2::Digest;
 use super::consts::BUNDLE_MANIFEST_SCHEMA_VERSION;
 use super::consts::MAX_BUNDLE_JOURNAL_BYTES;
 use super::consts::bundle_transaction_path;

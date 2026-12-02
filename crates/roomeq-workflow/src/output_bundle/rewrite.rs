@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use autoeq_artifacts::{
     safe_artifact_path, sha256_hex, write_file_atomically,
 };
-use sha2::Digest;
 use roomeq_export::checked_convolution_resource_references;
 use roomeq_model::DspGraph;
 use super::misc::io_invalid;

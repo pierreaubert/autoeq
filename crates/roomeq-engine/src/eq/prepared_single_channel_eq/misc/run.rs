@@ -5,7 +5,6 @@ use super::super::super::run_control::{
 };
 use super::super::super::run_control::{OptimizerStopped, latch_observer_stop};
 use super::super::super::types::PreparedSingleChannelEq;
-use autoeq_core::param_utils::PeqLayout;
 use autoeq_optim::optim::OptimizerBackend;
 use math_audio_iir_fir::Biquad;
 use roomeq_model::OptimizerConfig;

@@ -10,7 +10,6 @@ use super::fmt::fmt_num;
 use super::log::log_domain;
 use super::log::log_grid_ticks;
 use super::misc::decimate;
-use super::misc::domain;
 use super::misc::spl_db_ticks;
 use super::types::TextAlign;
 

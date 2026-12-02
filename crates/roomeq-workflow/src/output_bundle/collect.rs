@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::io::{self};
 use std::path::{Path, PathBuf};
-use sha2::Digest;
 use super::consts::ARTIFACT_BUNDLE_MANIFEST_FILENAME;
 use super::consts::RUN_LOG_FILENAME;
 use super::consts::RUN_MANIFEST_FILENAME;

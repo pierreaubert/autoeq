@@ -34,7 +34,6 @@ use roomeq_model::decision_ledger::{
     DECISION_LEDGER_VERSION, DecisionAction, DecisionRecord,
     DecisionStage, DecisionStatus,
 };
-use serde::{Deserialize, Serialize};
 /// Canonical delivered-payload identity lives with the ledger contract in
 /// the model so the export lane can rebind carried ledgers after
 /// reference rewriting without depending on workflow.

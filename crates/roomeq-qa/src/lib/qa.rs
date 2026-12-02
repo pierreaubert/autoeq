@@ -2,10 +2,9 @@
 
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::{
-    CorrectionDecision, QaSeedDistribution, QaSeedOutcome, RoomConfig, RoomOptimizerEvidence,
+    QaSeedOutcome, RoomConfig,
     StageOutcome, StageStatus,
 };
-use std::path::Path;
 use super::misc::QA_SEED_OFFSETS;
 use super::misc::seed_distribution;
 

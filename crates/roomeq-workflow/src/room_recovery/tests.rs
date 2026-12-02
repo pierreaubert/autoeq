@@ -27,7 +27,7 @@ use super::types::make_run_identity;
 use super::types::preserves_failure_status;
 use super::types::read_journal;
 
-    use super :: * ;
+    
     use roomeq_model :: { OptimizerConfig , ProcessingMode } ;
 
     fn config() -> RoomConfig {

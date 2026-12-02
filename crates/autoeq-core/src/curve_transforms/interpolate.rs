@@ -3,8 +3,6 @@
 use crate::Curve;
 use crate::phase_utils::unwrap_phase_degrees;
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 pub(crate) fn interpolate_log_space_values(
     transformed_output_frequencies: &[f64],

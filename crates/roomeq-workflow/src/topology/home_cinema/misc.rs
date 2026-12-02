@@ -2,7 +2,6 @@
 
 use super::super::bass_management::*;
 use crate :: measurement :: { load_source_individual_with_frequency_samples } ;
-use rayon::prelude::*;
 use roomeq_engine::error::{AutoeqError, Result};
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_engine :: topology :: { apply_crossover_response_to_curve , apply_delay_and_polarity_to_curve , complex_sum_mains , curve_has_usable_phase } ;

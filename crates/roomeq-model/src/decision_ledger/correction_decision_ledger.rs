@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::AssessmentConfidence;
 use super::channel_operational_summary::ChannelOperationalSummary;
 use super::decision_record::DecisionRecord;
 use super::misc::DECISION_LEDGER_VERSION;

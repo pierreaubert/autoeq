@@ -23,8 +23,6 @@ mod tests;
 use misc::deployed_fir_coefficients;
 use misc::stamp_convolution_identities;
 use misc::waveform_basis_curve;
-# [cfg (test)]
-use tests::serialized_waveform_tests;
 
 pub(in super::super) fn refresh_final_reports(
     result: &mut RoomOptimizationResult,

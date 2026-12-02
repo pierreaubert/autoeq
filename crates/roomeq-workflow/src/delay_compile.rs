@@ -45,7 +45,7 @@ mod types;
 mod tests;
 
 pub use misc::*;
-pub use standalone::*;
+pub(crate) use standalone::*;
 pub use types::*;
 
 

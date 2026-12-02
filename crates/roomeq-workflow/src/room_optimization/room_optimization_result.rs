@@ -47,12 +47,4 @@ mod types;
 mod tests;
 
 
-#[cfg(test)]
-use refresh::combined_boost_limit_deselects_superseded_optimizer_candidate;
-#[cfg(test)]
-use refresh::combined_boost_limit_refreshes_biquad_coefficients_and_ir_report;
-#[cfg(test)]
-use refresh::combined_boost_replay_failure_does_not_mutate_the_chain;
-# [cfg (test)]
-use tests::per_driver_latency_tests;
 

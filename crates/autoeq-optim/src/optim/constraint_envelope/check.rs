@@ -4,7 +4,6 @@ use super::super::ObjectiveData;
 use super::super::types::ParetoFilter;
 use crate::LossType;
 use crate::PeqModel;
-use crate::param_utils::PeqLayout;
 /// Whether a loss uses the PEQ parameter layout.
 ///
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than

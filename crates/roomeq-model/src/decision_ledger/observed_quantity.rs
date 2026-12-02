@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::AssessmentConfidence;
 
 /// One observed or limiting quantity with explicit units.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

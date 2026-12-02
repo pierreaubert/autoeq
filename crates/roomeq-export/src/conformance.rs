@@ -20,10 +20,10 @@ mod validate;
 #[path = "conformance/tests.rs"]
 mod tests;
 
-pub use camilladsp::*;
-pub use misc::*;
-pub use routed::*;
-pub use types::*;
+pub(crate) use camilladsp::*;
+pub(crate) use misc::*;
+pub(crate) use routed::*;
+pub(crate) use types::*;
 pub use validate::*;
 
 

@@ -7,8 +7,11 @@ use super::capture::coherent_capture_clock_reason;
 use super::evidence::evidence_section;
 use super::resonance::resonance_summary_html;
 use super::waveform::waveform_status_html;
+use crate::report_document::DiagnosticBlock;
+use crate::report_document::section_fragment;
+use serde_json::{Value, json};
 
-    use super :: * ;
+    
 
     #[test]
     fn saved_evidence_sections_match_pre_port_python() {

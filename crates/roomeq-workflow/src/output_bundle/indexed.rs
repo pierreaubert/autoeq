@@ -5,7 +5,6 @@ use std::io::{self};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use autoeq_artifacts :: safe_artifact_path ;
-use sha2::Digest;
 use super::misc::checked_bundle_member;
 use super::misc::io_invalid;
 use super::types::BundleManifest;

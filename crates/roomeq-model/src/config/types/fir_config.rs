@@ -4,7 +4,7 @@ use super::super::default::default_fir_phase;
 use super::super::default::default_fir_taps;
 use super::super::default::default_phase_smoothing;
 use schemars::JsonSchema;
-use serde :: { Deserialize , Deserializer , Serialize } ;
+use serde :: { Deserialize , Serialize } ;
 use super::FirPlacement;
 use super::PreRingingSerdeConfig;
 

@@ -13,7 +13,7 @@ use super::replay::replay_sampled_electrical_assessment;
 use super::replay::replay_sampled_electrical_headroom;
 use super::types::SerializedElectricalPath;
 
-    use super :: * ;
+    
 
     #[test]
     fn electrical_replay_refuses_excess_response_storage_before_sidecar_access() {

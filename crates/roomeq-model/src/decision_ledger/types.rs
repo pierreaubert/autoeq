@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use crate::AssessmentConfidence;
 use super::misc::fnv1a_hex;
 use super::misc::sort_canonical;
 

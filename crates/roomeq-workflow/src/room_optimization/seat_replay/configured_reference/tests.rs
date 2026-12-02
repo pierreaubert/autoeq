@@ -9,12 +9,10 @@ use super::configured_comparison::ConfiguredComparison;
 use super::configured_comparison::attach_configured_comparison;
 use super::misc::graph_hash;
 use super::restore::reference_graph;
-use super::super::misc::measured;
 use super::super::replay::replay;
 use super::super::types::ReplayContext;
-use super::super::validate::validate_candidate_final_seats;
 
-    use super :: * ;
+    
 
     #[test]
     fn configured_excursion_reference_is_frozen_and_conditions_its_target() {

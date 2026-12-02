@@ -47,6 +47,4 @@ pub use rerank_cache::*;
 pub use temporal_masking_config::*;
 pub use types::*;
 
-# [cfg (test)]
-use tests::rerank_tests;
 

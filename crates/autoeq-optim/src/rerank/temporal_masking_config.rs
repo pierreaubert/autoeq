@@ -2,7 +2,6 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use super::types::MaskingStage;
 
 /// Temporal-masking configuration for a loss option.

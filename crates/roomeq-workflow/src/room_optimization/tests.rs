@@ -29,7 +29,7 @@ use roomeq_engine::pipeline::{
 use roomeq_model::MeasurementSource;
 use roomeq_model::{
     BassManagementConfig, ChannelDspChain, CrossoverConfig, MultiMeasurementConfig,
-    MultiMeasurementStrategy, MultiSubGroup, OptimizerConfig, ProcessingMode, RoomConfig,
+    MultiMeasurementStrategy, OptimizerConfig, ProcessingMode, RoomConfig,
     SpeakerConfig, SpeakerDriver, SpeakerDriverRole, SpeakerGroup, SpeakerTopology,
     SubwooferStrategy, SubwooferSystemConfig, SystemConfig, SystemModel,
 };
@@ -49,61 +49,10 @@ include!("tests/workflows.rs");
 mod misc;
 
 use misc::base_room_config;
-#[cfg(test)]
-use misc::bass_only_matching_preserves_upper_band_and_skips_broadband_shelves;
-#[cfg(test)]
-use misc::cinema_alignment_detects_whole_group_offsets_outside_bass_eq_band;
-#[cfg(test)]
-use misc::final_channel_level_caps_trim_and_accepts_residual_spread;
-#[cfg(test)]
-use misc::final_channel_level_uses_upper_band_after_unequal_headroom_gains;
-#[cfg(test)]
-use misc::final_role_level_alignment_corrects_broadband_lr_offset_down_only;
 use misc::flat_curve;
-#[cfg(test)]
-use misc::height_arrival_delay_updates_exported_chain_and_reported_phase;
-#[cfg(test)]
-use misc::home_cinema_input_alignment_delay_is_staged_before_routing;
 use misc::minimal_room_config;
-#[cfg(test)]
-use misc::mixed_phase_owns_phase_correction_stage;
 use misc::observer_none;
-#[cfg(test)]
-use misc::optimize_room_height_alignment_records_structured_stage;
-#[cfg(test)]
-use misc::optimize_room_pipeline_events_are_emitted;
-#[cfg(test)]
-use misc::optimize_room_pipeline_stop_request_halts;
-#[cfg(test)]
-use misc::optimize_room_progress_callback_receives_updates;
-#[cfg(test)]
-use misc::optimize_room_progress_callback_stop_halts;
-#[cfg(test)]
-use misc::optimize_room_result_has_channel_results;
-#[cfg(test)]
-use misc::optimize_room_single_speaker_low_latency_succeeds;
-#[cfg(test)]
-use misc::optimize_room_stereo_2_0_workflow;
-#[cfg(test)]
-use misc::optimize_room_with_probe_arrivals_uses_overrides;
-#[cfg(test)]
-use misc::phase_correction_precedes_downstream_phase_alignment_for_multisub;
-#[cfg(test)]
-use misc::refresh_builds_multi_seat_correction_report_when_missing;
-#[cfg(test)]
-use misc::refresh_leaves_multi_seat_correction_absent_without_config;
-#[cfg(test)]
-use misc::refreshed_topology_pre_score_uses_raw_curve_not_intermediate_score;
-#[cfg(test)]
-use misc::routed_correction_candidate_accepts_crossover_target_improvement;
-#[cfg(test)]
-use misc::routed_correction_candidate_detects_crossover_target_regression;
-use misc::routed_test_chain;
-#[cfg(test)]
-use misc::shared_alignment_fit_band_excludes_subwoofer_and_crossover_rolloff;
 use misc::stereo_speakers;
-#[cfg(test)]
-use misc::topology_stereo_route_records_probe_arrival_overrides;
 
 #[test]
 fn generic_group_final_level_uses_target_without_deployed_source_curves() {

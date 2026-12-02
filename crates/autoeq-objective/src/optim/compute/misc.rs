@@ -213,7 +213,6 @@ pub(super) fn objective_context(data: &ObjectiveData) -> ObjectiveContext<'_> {
 
 #[cfg(test)]
 pub(super) mod fractional_tail_cvar_tests {
-    use super::*;
     use super :: super :: misc :: fractional_tail_cvar_into ;
 
     fn cvar(losses: &[f64], alpha: f64) -> f64 {

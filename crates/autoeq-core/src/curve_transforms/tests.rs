@@ -6,8 +6,9 @@ use super::misc::mean_over_log_frequency;
 use super::psychoacoustic_smoothing_config::PsychoacousticSmoothingConfig;
 use super::smooth::smooth_one_over_n_octave;
 use super::smooth::smooth_psychoacoustic;
+use crate::Curve;
+use ndarray::Array1;
 
-    use super :: * ;
 
     fn curve(frequencies: Vec<f64>, spl: Vec<f64>) -> Curve {
         Curve {

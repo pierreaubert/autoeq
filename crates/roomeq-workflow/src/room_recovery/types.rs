@@ -3,7 +3,6 @@
 use roomeq_engine::eq::exact_recovery::ExactDERecoveryState;
 use roomeq_model::RoomConfig;
 use serde::{Deserialize, Serialize};
-use sha2::Digest;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read};

@@ -3,11 +3,8 @@
 use super::super::generate::FirDesignSettings;
 use std::error::Error;
 use crate::Curve;
-use crate::eq::{EqResources, PreparedEqTarget};
-use crate::gd_opt::GdAlignmentTarget;
-# [cfg (test)] pub use math_audio_iir_fir :: { WindowType } ;
 use ndarray::Array1;
-use roomeq_model::{FirConfig, OptimizerConfig, PreRingingSerdeConfig};
+use roomeq_model::{FirConfig, OptimizerConfig};
 
 pub(super) fn generate_fir_correction_prepared(
     measurement: &Curve,

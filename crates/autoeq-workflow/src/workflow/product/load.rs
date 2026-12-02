@@ -4,7 +4,6 @@ use crate::{Curve, read};
 use autoeq_measurements::{
     MeasurementOrigin, MeasurementRecord,
 };
-use sha2::Digest;
 use std::collections::HashMap;
 use std::error::Error;
 use super::target_profile::TargetProfile;

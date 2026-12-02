@@ -6,7 +6,6 @@ use super::super::types::{WorkflowAssembly, WorkflowExecutor};
 use super::super::workflow::{workflow_progress_callback, workflow_search_callback};
 use crate :: measurement :: { load_source_with_frequency_samples } ;
 use log::info;
-use rayon::prelude::*;
 use roomeq_engine::error::{AutoeqError, Result};
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_engine :: home_cinema as engine_home_cinema ;

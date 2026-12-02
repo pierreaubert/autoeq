@@ -2,8 +2,6 @@
 
 use crate::Curve;
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use super::log_frequency_integral::LogFrequencyIntegral;
 
 /// Broad log-frequency magnitude features on retained measurement support.
@@ -227,7 +225,6 @@ impl ResolutionMagnitudeBasis {
 #[cfg(test)]
 pub(super) mod magnitude_envelope_tests {
     use super::*;
-    use super :: super :: * ;
 
     #[test]
     fn positive_support_caps_preserve_cuts_and_broad_feature_widths() {

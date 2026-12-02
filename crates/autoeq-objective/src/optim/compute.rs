@@ -42,8 +42,6 @@ pub use types::*;
 use evaluation_scratch::EvaluationScratch;
 use misc::evaluate_prepared_flat_response;
 use misc::feasibility;
-# [cfg (test)]
-use misc::fractional_tail_cvar_tests;
 use misc::invalid_evaluation;
 use misc::objective_context;
 use misc::penalties_assessed;
@@ -51,10 +49,6 @@ use misc::record_response_computation;
 use misc::scalarise_losses;
 use penalty::penalty_breakdown;
 use penalty::penalty_terms;
-# [cfg (test)]
-use tests::multi_objective_and_base_fitness_tests;
-# [cfg (test)]
-use tests::smoothness_penalty_edge_tests;
 
 fn compute_multi_objective_fitness(x: &[f64], mo: &MultiObjectiveData) -> f64 {
     let mut losses =

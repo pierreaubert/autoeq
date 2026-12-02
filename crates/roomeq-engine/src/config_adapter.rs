@@ -265,6 +265,53 @@ pub fn to_optimizer_multi_measurement(
     }
 }
 
+/// Upper edge for sub alignment/shared EQ, using the final useful response
+/// before the measured stopband. Internal room nulls do not end the passband.
+pub(crate) fn bounded_sub_eq_max(combined: &Curve, config: &OptimizerConfig) -> f64 {
+    // A room null is not the end of a sub's passband. Find the last useful
+    // measured output before the final stopband, rather than the first
+    // threshold crossing after a room-mode peak. Keep native samples intact.
+    let peak = combined
+        .freq
+        .iter()
+        .zip(&combined.spl)
+        .filter(|(frequency, level)| {
+            **frequency >= config.min_freq && **frequency <= config.max_freq && level.is_finite()
+        })
+        .map(|(_, level)| *level)
+        .fold(f64::NEG_INFINITY, f64::max);
+    combined
+        .freq
+        .iter()
+        .zip(&combined.spl)
+        .filter(|(frequency, level)| {
+            frequency.is_finite()
+                && **frequency > config.min_freq
+                && level.is_finite()
+                && **level >= peak - 20.0
+        })
+        .map(|(frequency, _)| *frequency)
+        .next_back()
+        .unwrap_or(config.max_freq)
+        .min(config.max_freq)
+}
+
+/// Shared trustworthy-band policy for sub alignment and EQ. Mains retain their
+/// own measurement range; a short sub measurement never clips a main grid.
+pub fn sub_optimizer_config(curves: &[Curve], config: &OptimizerConfig) -> OptimizerConfig {
+    let mut bounded = config.clone();
+    for curve in curves {
+        if let (Some(&low), Some(&high)) = (curve.freq.first(), curve.freq.last()) {
+            bounded.min_freq = bounded.min_freq.max(low);
+            bounded.max_freq = bounded
+                .max_freq
+                .min(high)
+                .min(bounded_sub_eq_max(curve, config));
+        }
+    }
+    bounded
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,51 +484,4 @@ mod tests {
         assert_eq!(params.min_freq, 40.0);
         assert_eq!(params.max_freq, 16_000.0);
     }
-}
-
-/// Upper edge for sub alignment/shared EQ, using the final useful response
-/// before the measured stopband. Internal room nulls do not end the passband.
-pub(crate) fn bounded_sub_eq_max(combined: &Curve, config: &OptimizerConfig) -> f64 {
-    // A room null is not the end of a sub's passband. Find the last useful
-    // measured output before the final stopband, rather than the first
-    // threshold crossing after a room-mode peak. Keep native samples intact.
-    let peak = combined
-        .freq
-        .iter()
-        .zip(&combined.spl)
-        .filter(|(frequency, level)| {
-            **frequency >= config.min_freq && **frequency <= config.max_freq && level.is_finite()
-        })
-        .map(|(_, level)| *level)
-        .fold(f64::NEG_INFINITY, f64::max);
-    combined
-        .freq
-        .iter()
-        .zip(&combined.spl)
-        .filter(|(frequency, level)| {
-            frequency.is_finite()
-                && **frequency > config.min_freq
-                && level.is_finite()
-                && **level >= peak - 20.0
-        })
-        .map(|(frequency, _)| *frequency)
-        .next_back()
-        .unwrap_or(config.max_freq)
-        .min(config.max_freq)
-}
-
-/// Shared trustworthy-band policy for sub alignment and EQ. Mains retain their
-/// own measurement range; a short sub measurement never clips a main grid.
-pub fn sub_optimizer_config(curves: &[Curve], config: &OptimizerConfig) -> OptimizerConfig {
-    let mut bounded = config.clone();
-    for curve in curves {
-        if let (Some(&low), Some(&high)) = (curve.freq.first(), curve.freq.last()) {
-            bounded.min_freq = bounded.min_freq.max(low);
-            bounded.max_freq = bounded
-                .max_freq
-                .min(high)
-                .min(bounded_sub_eq_max(curve, config));
-        }
-    }
-    bounded
 }

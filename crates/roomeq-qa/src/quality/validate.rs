@@ -22,10 +22,7 @@ use super::peak::{measured_band, peak_dip_from_mean};
 use super::residual::residual_slope_to_curve;
 use super::residual::residual_slope_to_target;
 use autoeq_optim::loss::regression_slope_per_octave_in_range;
-use roomeq_engine::{
-    inter_channel_timbre_matching::pairwise_normalized_timbre_spread_db,
-    room_result::RoomOptimizationResult,
-};
+use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::{
     GroupDelayOptSummary, MeasurementSource, ProcessingMode, RoomConfig, SpeakerConfig,
 };
@@ -35,7 +32,7 @@ mod misc;
 #[path = "validate/types.rs"]
 mod types;
 
-pub use types::*;
+pub(super) use types::*;
 
 use misc::TIMBRE_MATCHING_PARALLEL_DRIFT_DB;
 use misc::normalized_room_timbre_spread;

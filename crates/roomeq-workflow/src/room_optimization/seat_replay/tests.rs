@@ -2,36 +2,26 @@
 
 use super::validate::validate_candidate_final_seats_with_diagnostic_trace;
 
-use crate::room_optimization::finalization::initialize_pending_native_acceptance;
 use roomeq_model::FinalSeatEvaluation;
 
-use crate::room_optimization::seat_replay::band::band_concealment_findings;
 use super::capture::capture_with_receipt;
-use super::misc::apply;
-use super::misc::correction;
-use crate::room_optimization::seat_replay::misc::correction_differs;
 use super::misc::excursion_supported_min_frequency;
 use super::misc::final_seat_overlap;
 use super::misc::independent_input_channels;
-use super::misc::invalid;
 use super::misc::measured;
 use super::misc::passband_observation_config;
-use super::misc::stage;
 # [cfg (test)]
 use super::misc::sum;
-use crate::room_optimization::seat_replay::misc::transplant_trial_safety;
 use super::physical::physical_captures;
 use super::physical::physical_main_quality;
 use super::replay::replay;
 use super::replay::replay_final_physical_seat;
 use super::replay::replay_output;
-use super::replay::replay_scorecard_temporal;
 use super::restore::restore_structural_baseline;
 use super::types::FinalSeatReplayContext;
 use super::types::PhysicalMainReplayContext;
 use super::types::ReplayContext;
 use super::types::UsefulOutputReplayCapture;
-use super::types::assess_mono_bass_sums;
 use super::validate::validate_candidate_final_seats;
 # [cfg (test)]
 use super::validate::validate_final_seats;

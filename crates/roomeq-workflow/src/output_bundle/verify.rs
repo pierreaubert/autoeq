@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::io::{self};
 use std::path::Path;
-use sha2::Digest;
 use super::capture::capture_bundle_content_identity_locked;
 use super::collect::collect_bundle_files;
 use super::load::load_manifest;

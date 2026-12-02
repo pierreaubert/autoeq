@@ -2,19 +2,17 @@
 
 use super::super::consts::SAMPLE_RATE;
 use super::super::types::TestResult;
-use crate::registry::{DecisionCaseKind, DecisionCaseSpec, QaGatePurpose, QaTier, load_registry};
+use crate::registry::{DecisionCaseKind, DecisionCaseSpec, QaTier, load_registry};
 use autoeq_optim :: optim :: pareto :: { ParetoFilter } ;
-use rand::{RngExt, SeedableRng};
-use rand_chacha::ChaCha8Rng;
 use roomeq_engine::multiseat::{
-    MsoSearchBudget, MultiSeatMeasurements, optimize_multiseat,
+    MultiSeatMeasurements, optimize_multiseat,
     optimize_multiseat_continuous_area_with_budget,
 };
+use super::report::report_continuous_case;
 use roomeq_model::{
-    AreaPriorKind, AreaQuadratureKind, AreaScalarisationKind, ContinuousListeningAreaConfig, Curve,
+    AreaPriorKind, AreaQuadratureKind, ContinuousListeningAreaConfig, Curve,
     MultiSeatConfig, MultiSeatStrategy,
 };
-use std::sync::OnceLock;
 use std::time::Instant;
 use super::candidate::nsga2_pool;
 use super::candidate::nsga_decision;
@@ -31,7 +29,6 @@ use super::misc::modal_fixture;
 use super::misc::seat_positions_1d;
 use super::misc::sized_fixture;
 use super::misc::validate_front;
-use super::report::report_continuous_case;
 use super::report::report_modal_phase_result;
 use super::types::MatrixCaps;
 use super::types::matrix_caps;

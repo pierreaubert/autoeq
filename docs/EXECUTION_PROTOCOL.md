@@ -421,3 +421,32 @@ parked pending a line-diff equivalence review as their own step.
   Footprint: ~540 files, net −3,200 lines, almost all import lines.
 - Status: **closed**. Future steps keep the zero-warning gate: a new
   warning fails the step until fixed in code, not suppressed.
+
+### DE budget retune — regressions from the 0.6 pin (2026-12-02, open)
+
+- Reported failures: `inventory_declares_the_full_matrix_and_is_deterministic`
+  (fixed separately: inventory digest re-pinned to the regenerated
+  841-cell inventory, `5686ebd4…`), plus two regressions bisected to
+  the 0.6 pin commit `c7127836` — both pass at `a65ccfd8` (pre-pin)
+  and fail at `c7127836` and HEAD:
+  `public_workflow_contract_runner` (CTC positive: correction channels
+  delivered empty) and `roundtrip_2_2_mso_reconstructs_bass`
+  (pre=1.759 → post=0.717 pre-pin; post=1.759, no filters, at HEAD).
+- Mechanism: budgets in the RoomEQ run-control/per-pass wiring
+  (`crates/roomeq-engine/src/eq/prepared_single_channel_eq/misc/run.rs:158`,
+  `optim_params.maxeval = max_iter`) and the seed/stage ladder were
+  calibrated to the old soft behavior, where the solver overshot
+  `maxeval` (final generation plus polishing). The 0.6 hard cap stops
+  before a generation it cannot fully fund and caps polishing to the
+  remainder, so the same declared budgets now deliver materially worse
+  candidates, which finalization then rejects to identity.
+- Owner decision (2026-12-02): keep the hard cap; retune budgets.
+  Retune step, in order: (1) measure actual evaluation consumption
+  per ladder rung at the pre-pin commit for the two scenarios;
+  (2) raise the stage/per-pass budgets to those measured numbers
+  (no assertion or threshold changes); (3) re-run
+  `qa-roomeq-roundtrip`, the qa_contract public-workflow runner, and
+  the acoustic PR tier to confirm no other scenario's runtime or
+  quality moved unintentionally. Do not ship a guessed multiplier.
+- Status: **open — diagnosis and decision recorded; retune not yet
+  implemented.**

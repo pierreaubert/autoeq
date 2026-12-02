@@ -104,7 +104,7 @@
       "sample_rate_hz": 48000.0,
       "seed": 30801,
       "controls": {
-        "optimizer": { "algorithm": "autoeq:de", "max_iter": 64, "population": 6, "num_filters": 1, "min_freq_hz": 80.0, "max_freq_hz": 8000.0, "min_gain_db": -12.0, "max_gain_db": 12.0 },
+        "optimizer": { "algorithm": "autoeq:de", "max_iter": 6000, "population": 6, "num_filters": 1, "min_freq_hz": 80.0, "max_freq_hz": 8000.0, "min_gain_db": -12.0, "max_gain_db": 12.0 },
         "ctc": { "fir_taps": 64, "minimax_iterations": 8 }
       },
       "expected_positive_artifact": "ctc_workflow_artifact_with_finite_reported_diagnostic",

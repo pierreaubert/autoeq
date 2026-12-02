@@ -448,5 +448,18 @@ parked pending a line-diff equivalence review as their own step.
   `qa-roomeq-roundtrip`, the qa_contract public-workflow runner, and
   the acoustic PR tier to confirm no other scenario's runtime or
   quality moved unintentionally. Do not ship a guessed multiplier.
-- Status: **open — diagnosis and decision recorded; retune not yet
-  implemented.**
+- Retune executed (2026-12-02): the two budget knobs that feed these
+  scenarios were raised to measured values — roundtrip
+  `ROUNDTRIP_MAX_ITER` 8,000 → 40,000 (per-step base 5,000 → 10,000
+  evaluations; 24k and 32k measured failing, 40k passes repeatably and
+  faster, 4.9 s vs 7.0 s, because searches converge instead of grinding
+  to the cap) and the CTC public-workflow spec `max_iter` 64 → 6,000
+  (first value above the 5,000 per-pass floor; registry hashes
+  unchanged). No assertion, threshold, or production default changed.
+- Observed after retune: both reported tests pass (each repeated);
+  all 10 roundtrip tests pass; acoustic PR tier reproduces exactly the
+  same 12 enforced violations as S8 (no scenario moved); Clippy
+  workspace 0 warnings; crate-partition checker passes. Full
+  `just test` was last green at the pin commit (4,378 passed) and is
+  unaffected by these test-only budget values.
+- Status: **closed**.

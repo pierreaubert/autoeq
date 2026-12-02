@@ -70,7 +70,11 @@ pub(super) fn project_scalar_ceiling(
 /// against an upper bound of `0.7`). That is the bound, not an
 /// infeasible candidate. Overshoots beyond the epsilon stay untouched
 /// and refuse in the bounds check. Returns whether anything changed.
-pub(super) fn clamp_epsilon_overshoot(params: &mut [f64], lower_bounds: &[f64], upper_bounds: &[f64]) -> bool {
+pub(super) fn clamp_epsilon_overshoot(
+    params: &mut [f64],
+    lower_bounds: &[f64],
+    upper_bounds: &[f64],
+) -> bool {
     let mut clamped = false;
     for (value, (&lower, &upper)) in params.iter_mut().zip(lower_bounds.iter().zip(upper_bounds)) {
         if !value.is_finite() {
@@ -249,7 +253,11 @@ pub(super) fn contains_status_word(status: &str, word: &str) -> bool {
         .any(|part| part == word)
 }
 
-pub(super) fn max_bound_violation(parameters: &[f64], lower_bounds: &[f64], upper_bounds: &[f64]) -> f64 {
+pub(super) fn max_bound_violation(
+    parameters: &[f64],
+    lower_bounds: &[f64],
+    upper_bounds: &[f64],
+) -> f64 {
     if parameters.len() != lower_bounds.len() || parameters.len() != upper_bounds.len() {
         return f64::INFINITY;
     }
@@ -346,4 +354,3 @@ pub(super) fn budget_with_stop_units(
     }
     Some(resolved)
 }
-

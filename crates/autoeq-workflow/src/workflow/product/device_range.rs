@@ -25,4 +25,3 @@ impl DeviceRange {
         range.minimum >= self.minimum && range.maximum <= self.maximum
     }
 }
-

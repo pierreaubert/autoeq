@@ -1230,4 +1230,3 @@ pub(super) fn validate_multi_measurement_variance(
         ),
     )
 }
-

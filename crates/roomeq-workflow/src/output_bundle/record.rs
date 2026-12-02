@@ -38,4 +38,3 @@ pub(super) fn record_curve_files(
         metadata_file_name,
     );
 }
-

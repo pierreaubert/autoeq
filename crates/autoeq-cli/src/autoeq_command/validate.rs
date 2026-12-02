@@ -57,4 +57,3 @@ pub(super) fn validate_checkpoint_mode(args: &crate::cli::Args) -> Result<()> {
     }
     Ok(())
 }
-

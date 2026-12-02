@@ -41,4 +41,3 @@ pub(super) fn has_eq_filter_type(result: &RoomOptimizationResult, filter_type: &
             })
     })
 }
-

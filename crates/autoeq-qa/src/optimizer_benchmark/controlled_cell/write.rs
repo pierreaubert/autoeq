@@ -38,4 +38,3 @@ pub fn write_rate_canary_cell_specs() -> Result<(), String> {
     serde_json::to_writer(std::io::stdout(), &inventory)
         .map_err(|error| format!("cannot write rate-canary cell specs: {error}"))
 }
-

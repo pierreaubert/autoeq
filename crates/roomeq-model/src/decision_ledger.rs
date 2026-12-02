@@ -32,11 +32,11 @@ mod model_reference_descriptor;
 mod observed_quantity;
 #[path = "decision_ledger/playback_comparison.rs"]
 mod playback_comparison;
-#[path = "decision_ledger/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "decision_ledger/tests.rs"]
 mod tests;
+#[path = "decision_ledger/types.rs"]
+mod types;
 
 pub use channel_operational_summary::*;
 pub use correction_decision_ledger::*;
@@ -47,5 +47,3 @@ pub use model_reference_descriptor::*;
 pub use observed_quantity::*;
 pub use playback_comparison::*;
 pub use types::*;
-
-

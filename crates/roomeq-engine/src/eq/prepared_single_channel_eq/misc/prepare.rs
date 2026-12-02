@@ -514,7 +514,11 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     )?;
 
     apply_q_rail_penalty(&mut objective_data, config);
-    super::super::super::misc::apply_resolution_guard(&mut objective_data, &normalized_curve, config);
+    super::super::super::misc::apply_resolution_guard(
+        &mut objective_data,
+        &normalized_curve,
+        config,
+    );
 
     // Propagate frequency-dependent boost/cut envelopes for per-filter gain clamping
     objective_data.max_boost_envelope = config.max_boost_envelope.clone();
@@ -589,8 +593,8 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
 #[cfg(test)]
 mod level_reference_tests {
     use super::*;
-    
-    use ndarray :: Array1 ;
+
+    use ndarray::Array1;
 
     #[test]
     fn normalization_receipt_records_actual_gain_and_unsmoothed_identities() {
@@ -733,4 +737,3 @@ mod level_reference_tests {
         }
     }
 }
-

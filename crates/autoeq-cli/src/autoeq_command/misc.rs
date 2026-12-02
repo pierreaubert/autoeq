@@ -13,4 +13,3 @@ pub(super) fn product_renderer_capabilities_json(arguments: &[OsString]) -> Resu
     serde_json::to_string(&autoeq::workflow::product_renderer_capabilities())
         .context("Failed to serialize product renderer capabilities")
 }
-

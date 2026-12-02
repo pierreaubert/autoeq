@@ -4,7 +4,10 @@
 #[doc(inline)]
 pub use autoeq_core::serialized_plugins::PluginConfigWrapper;
 
-pub(super) fn validate_plugins(context: &str, plugins: &[PluginConfigWrapper]) -> Result<(), String> {
+pub(super) fn validate_plugins(
+    context: &str,
+    plugins: &[PluginConfigWrapper],
+) -> Result<(), String> {
     if plugins
         .iter()
         .any(|plugin| plugin.plugin_type.trim().is_empty())
@@ -15,4 +18,3 @@ pub(super) fn validate_plugins(context: &str, plugins: &[PluginConfigWrapper]) -
     }
     Ok(())
 }
-

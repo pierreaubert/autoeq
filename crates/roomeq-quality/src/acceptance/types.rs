@@ -54,4 +54,3 @@ pub enum BoostLimitAgreement {
     /// clear it (curve-only or unevaluable graph): fail-closed violation.
     UnevaluableViolation { acoustic_db: f64, ceiling_db: f64 },
 }
-

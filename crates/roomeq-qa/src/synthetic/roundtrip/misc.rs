@@ -139,7 +139,11 @@ pub(super) fn unmatched_injected(
 /// Post-EQ filters in `channel_results` and the DE-optimized Pre-EQ pass as
 /// EQ plugins on the delivered chain; both are delivered per-channel PEQs,
 /// so attribution recovers from both places.
-pub(super) fn channel_biquads_for(result: &RoomOptimizationResult, key: &str, role: &str) -> Vec<(f64, f64)> {
+pub(super) fn channel_biquads_for(
+    result: &RoomOptimizationResult,
+    key: &str,
+    role: &str,
+) -> Vec<(f64, f64)> {
     let biquads = |name: &str| {
         result
             .channel_results
@@ -193,4 +197,3 @@ pub(super) fn channel_biquads_for(result: &RoomOptimizationResult, key: &str, ro
     }
     recovered
 }
-

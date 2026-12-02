@@ -76,4 +76,3 @@ pub(super) fn decode_wav_frames(bytes: &[u8], label: &str) -> Result<usize> {
     }
     Ok(frames)
 }
-

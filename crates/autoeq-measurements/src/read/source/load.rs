@@ -14,11 +14,11 @@ mod coherent_average_contract;
 mod misc;
 #[path = "load/seat_provenance.rs"]
 mod seat_provenance;
-#[path = "load/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "load/tests.rs"]
 mod tests;
+#[path = "load/types.rs"]
+mod types;
 
 pub use coherent_average_contract::*;
 pub use types::*;
@@ -416,4 +416,3 @@ pub fn load_source_with_individual(
 pub fn load_source(source: &MeasurementSource) -> Result<Curve, Box<dyn Error>> {
     load_source_with_individual(source).map(|(representative, _)| representative)
 }
-

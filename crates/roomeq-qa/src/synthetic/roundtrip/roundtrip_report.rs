@@ -62,4 +62,3 @@ impl RoundtripReport {
         text
     }
 }
-

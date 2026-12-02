@@ -87,7 +87,8 @@ pub(super) fn apply_trial_output_attenuation_and_safety_gate(
     if attenuation_mode == "spectral" {
         // Large sub-only cuts must not consume the common spectral budget.
         // Preserve existing spectral trials within budget.
-        let sub_cuts = super::attenuation_budget::sub_requirements(candidate, context.config, required);
+        let sub_cuts =
+            super::attenuation_budget::sub_requirements(candidate, context.config, required);
         install_output_attenuation_requirements(candidate, &sub_cuts)?;
         install_spectral_attenuation(
             candidate,
@@ -111,4 +112,3 @@ pub(super) fn apply_trial_output_attenuation_and_safety_gate(
     refresh_responses(candidate, context.sample_rate, context.sidecar_dir)?;
     Ok(())
 }
-

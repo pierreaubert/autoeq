@@ -148,4 +148,3 @@ pub(super) fn record_final_electrical_stage(
     });
     Ok(())
 }
-

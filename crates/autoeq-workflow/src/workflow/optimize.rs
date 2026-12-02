@@ -12,8 +12,7 @@ use crate::iir::Biquad;
 pub use crate::optim::setup::*;
 use crate::read;
 use crate::workflow::resume::{
-    OptimizerState, WarmStartIdentity, load_optimizer_state,
-    save_optimizer_state,
+    OptimizerState, WarmStartIdentity, load_optimizer_state, save_optimizer_state,
 };
 use crate::x2peq;
 use autoeq_measurements::{MeasurementOrigin, MeasurementRecord};
@@ -32,7 +31,6 @@ mod misc;
 mod types;
 #[path = "optimize/workflow.rs"]
 mod workflow;
-
 
 use misc::candidate_within_bounds;
 use misc::validate_workflow_sample_rate;
@@ -880,4 +878,3 @@ pub fn optimize_multisub(
         converged,
     })
 }
-

@@ -2,10 +2,10 @@
 
 use super::super::area_quadrature_kind::AreaQuadratureKind;
 use super::super::default::default_idw_power;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use super::AreaPriorKind;
 use super::AreaScalarisationKind;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 /// Serializable continuous listening-area configuration for JSON config files.
 ///
@@ -147,4 +147,3 @@ impl ContinuousListeningAreaConfig {
         errors
     }
 }
-

@@ -51,4 +51,3 @@ pub struct SeatScore {
     /// Bins supporting the value.
     pub support_bins: usize,
 }
-

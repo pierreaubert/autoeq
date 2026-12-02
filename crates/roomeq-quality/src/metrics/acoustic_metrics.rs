@@ -30,4 +30,3 @@ impl AcousticMetrics {
         ORACLE_FREQUENCY_MEASURE_VERSION
     }
 }
-

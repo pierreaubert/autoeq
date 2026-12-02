@@ -10,4 +10,3 @@ pub(super) fn subwoofer_count(
 ) -> usize {
     subwoofers.outputs.len()
 }
-

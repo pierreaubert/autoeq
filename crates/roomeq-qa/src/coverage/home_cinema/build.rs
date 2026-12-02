@@ -3,10 +3,10 @@
 use super::super::processing_method::ProcessingMethod;
 use super::super::solver::Solver;
 use super::super::test_case::TestCase;
-use crate::registry::{QaGatePurpose, QaTier, load_registry};
-use std::path::PathBuf;
 use super::types::BassRoutingExpectation;
 use super::types::HomeCinemaExpectations;
+use crate::registry::{QaGatePurpose, QaTier, load_registry};
+use std::path::PathBuf;
 
 pub(in super::super) fn build_home_cinema_matrix(
     tier: QaTier,
@@ -92,4 +92,3 @@ pub(in super::super) fn build_quick_home_cinema_matrix(
         })
         .collect()
 }
-

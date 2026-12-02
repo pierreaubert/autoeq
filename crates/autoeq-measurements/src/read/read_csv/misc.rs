@@ -116,4 +116,3 @@ pub(super) fn interpolate_coherence(grid: &[f64], gamma: &[f64], frequency: f64)
     let weight = (frequency - grid[lower]) / span;
     gamma[lower] + weight * (gamma[upper] - gamma[lower])
 }
-

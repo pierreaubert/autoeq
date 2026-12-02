@@ -2,10 +2,6 @@
 
 use super::super::misc::camilladsp_crossover_filter_type;
 use super::super::types::ExportFormat;
-use roomeq_model::{
-    BassManagementRoutingGraph, DspGraph, PluginConfigWrapper,
-};
-use std::collections::{BTreeMap, BTreeSet};
 use super::camilladsp::camilladsp_capabilities;
 use super::camilladsp::camilladsp_physical_routing;
 use super::consts::CAMILLADSP_ROUTED_STAGES;
@@ -17,6 +13,8 @@ use super::required::required_str;
 use super::routed::routed_bass_management_declared;
 use super::routed::routed_channel_names;
 use super::types::ExportCapabilities;
+use roomeq_model::{BassManagementRoutingGraph, DspGraph, PluginConfigWrapper};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub fn validate_camilladsp_input(
     output: &DspGraph,
@@ -887,4 +885,3 @@ pub(super) fn validate_frequency(
     }
     Ok(())
 }
-

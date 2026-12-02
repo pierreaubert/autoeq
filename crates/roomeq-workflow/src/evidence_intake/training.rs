@@ -33,4 +33,3 @@ pub fn training_logical_seats(captures: &[Capture]) -> Vec<(String, usize)> {
     }
     seats
 }
-

@@ -977,4 +977,3 @@ pub(super) fn run_option_effect_test(
 
     Ok((out, results))
 }
-

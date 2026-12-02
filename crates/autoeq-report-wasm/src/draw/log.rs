@@ -35,4 +35,3 @@ pub(crate) fn log_grid_ticks(lo: f64, hi: f64) -> Vec<f64> {
     }
     ticks
 }
-

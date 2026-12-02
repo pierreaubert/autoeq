@@ -16,4 +16,3 @@ pub(super) fn read_recovery_journal(directory: &Path) -> serde_json::Value {
 pub(super) fn read_exact_checkpoint(directory: &Path) -> serde_json::Value {
     read_recovery_journal(directory)["checkpoint"]["checkpoint"].clone()
 }
-

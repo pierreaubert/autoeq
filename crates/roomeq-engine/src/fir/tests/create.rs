@@ -64,4 +64,3 @@ fn test_kirkeby_without_phase_data() {
 
     assert_eq!(coeffs.len(), 4096);
 }
-

@@ -3,24 +3,27 @@
 use super::super::backend::{
     AlgorithmType, ConstraintCapabilities, FilterOptimizer, FilterOptimizerOutput,
 };
-use super::super :: constraint_envelope :: { OwnedConstraintSpec , ParetoValidationError } ;
+use super::super::constraint_envelope::{OwnedConstraintSpec, ParetoValidationError};
 use super::super::constraints_install::install_constraints;
 use super::super::params::OptimParams;
 use super::super::run_control::OptimizerBudgetProfile;
-use super::super :: { ObjectiveData , OptimProgressCallback , PenaltyMode , ValidationScoreRefusal , compute_pareto_objectives , try_compute_fitness_penalties_ref } ;
-use math_audio_optimisation::{NsgaConfig, NsgaVariant, nsga};
-use ndarray::Array1;
-use std::sync::Arc;
-use super::nsga_dispatch_report;
-use super::nsga_front_report_json;
+use super::super::{
+    ObjectiveData, OptimProgressCallback, PenaltyMode, ValidationScoreRefusal,
+    compute_pareto_objectives, try_compute_fitness_penalties_ref,
+};
 use super::build::build_nsga_front_report_with_scores;
 use super::compromise::choose_compromise;
 use super::misc_mod::failed_output;
 use super::misc_mod::log_pareto_front;
 use super::misc_mod::stopped_output;
 use super::misc_mod::variant_label;
+use super::nsga_dispatch_report;
+use super::nsga_front_report_json;
 use super::objective::objective_vectors_are_finite;
 use super::types::judge_front_members;
+use math_audio_optimisation::{NsgaConfig, NsgaVariant, nsga};
+use ndarray::Array1;
+use std::sync::Arc;
 
 /// Pure-Rust NSGA-II/III `FilterOptimizer`.
 pub struct AutoeqNsgaBackend {
@@ -308,4 +311,3 @@ impl FilterOptimizer for AutoeqNsgaBackend {
         }
     }
 }
-

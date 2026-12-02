@@ -110,4 +110,3 @@ pub fn score_abx_condition_under_protocol(
     }
     score_abx_condition_with_alpha(condition, correct, trials, min_correct, rule_trials, alpha)
 }
-

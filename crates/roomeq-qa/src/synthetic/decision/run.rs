@@ -2,20 +2,8 @@
 
 use super::super::consts::SAMPLE_RATE;
 use super::super::types::TestResult;
-use crate::registry::{DecisionCaseKind, DecisionCaseSpec, QaTier, load_registry};
-use autoeq_optim :: optim :: pareto :: { ParetoFilter } ;
-use roomeq_engine::multiseat::{
-    MultiSeatMeasurements, optimize_multiseat,
-    optimize_multiseat_continuous_area_with_budget,
-};
-use super::report::report_continuous_case;
-use roomeq_model::{
-    AreaPriorKind, AreaQuadratureKind, ContinuousListeningAreaConfig, Curve,
-    MultiSeatConfig, MultiSeatStrategy,
-};
-use std::time::Instant;
-use super::candidate::nsga2_pool;
 use super::candidate::nsga_decision;
+use super::candidate::nsga2_pool;
 use super::candidate::pareto_knee_decision;
 use super::candidate::to_pareto_filters;
 use super::continuous::continuous_expected_fixture;
@@ -29,9 +17,20 @@ use super::misc::modal_fixture;
 use super::misc::seat_positions_1d;
 use super::misc::sized_fixture;
 use super::misc::validate_front;
+use super::report::report_continuous_case;
 use super::report::report_modal_phase_result;
 use super::types::MatrixCaps;
 use super::types::matrix_caps;
+use crate::registry::{DecisionCaseKind, DecisionCaseSpec, QaTier, load_registry};
+use autoeq_optim::optim::pareto::ParetoFilter;
+use roomeq_engine::multiseat::{
+    MultiSeatMeasurements, optimize_multiseat, optimize_multiseat_continuous_area_with_budget,
+};
+use roomeq_model::{
+    AreaPriorKind, AreaQuadratureKind, ContinuousListeningAreaConfig, Curve, MultiSeatConfig,
+    MultiSeatStrategy,
+};
+use std::time::Instant;
 
 pub(super) fn run_nsga_case(spec: &DecisionCaseSpec, three_objective: bool) -> TestResult {
     let variant = if three_objective { "nsga3" } else { "nsga2" };
@@ -351,4 +350,3 @@ pub(in super::super) fn run_release_decision_matrix_for(tier: QaTier) -> Vec<Tes
 pub(in super::super) fn run_release_decision_matrix() -> Vec<TestResult> {
     run_release_decision_matrix_for(QaTier::Pr)
 }
-

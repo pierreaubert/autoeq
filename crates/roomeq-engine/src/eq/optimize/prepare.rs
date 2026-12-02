@@ -2,16 +2,6 @@
 
 use super::super::misc::build_optim_params;
 use super::super::resources::{self, EqResources};
-use crate::Curve;
-use crate::PeqModel;
-use autoeq_optim::loss::LossType;
-use autoeq_optim::optim::setup::setup_objective_data;
-use autoeq_optim::optim::MultiObjectiveData;
-use roomeq_analysis::rir_prototype::build_weighted_prototype_with_capture;
-use roomeq_analysis::spatial_robustness::{self, SpatialRobustnessConfig};
-use roomeq_model::{MultiMeasurementConfig, MultiMeasurementStrategy, OptimizerConfig};
-use std::error::Error;
-use std::sync::Arc;
 use super::apply::apply_noise_aware_filter_threshold;
 use super::misc::align_multi_measurement_curves;
 use super::misc::bootstrap_uncertainty_depth;
@@ -19,6 +9,16 @@ use super::misc::captured_loss_noise_floor;
 use super::misc::mode_proximity_evidence_for_curve;
 use super::misc::power_average_loss_noise_floor;
 use super::misc::uncertainty_scaled_optimizer_config;
+use crate::Curve;
+use crate::PeqModel;
+use autoeq_optim::loss::LossType;
+use autoeq_optim::optim::MultiObjectiveData;
+use autoeq_optim::optim::setup::setup_objective_data;
+use roomeq_analysis::rir_prototype::build_weighted_prototype_with_capture;
+use roomeq_analysis::spatial_robustness::{self, SpatialRobustnessConfig};
+use roomeq_model::{MultiMeasurementConfig, MultiMeasurementStrategy, OptimizerConfig};
+use std::error::Error;
+use std::sync::Arc;
 
 /// Prepare the shared per-seat objective independently of its PEQ solver.
 /// FIR consumers must evaluate these same targets, masks and risk policy.
@@ -547,4 +547,3 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
         },
     ))
 }
-

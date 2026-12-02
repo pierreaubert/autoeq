@@ -54,4 +54,3 @@ pub(in super::super) fn weighted_mean(frequencies_hz: &[f64], values: &[f64]) ->
         .map(|(value, weight)| value * weight)
         .sum()
 }
-

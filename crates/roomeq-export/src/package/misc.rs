@@ -122,4 +122,3 @@ pub(super) fn is_reserved_windows_device_name(component: &str) -> bool {
             )
         })
 }
-

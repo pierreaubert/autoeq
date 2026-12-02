@@ -128,4 +128,3 @@ pub(super) fn render_cardioid_seat(
         drivers: Some(drivers),
     })
 }
-

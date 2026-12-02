@@ -25,7 +25,9 @@ pub fn profiled_apo_shelf_contract() -> ProfiledApoShelfContract {
     }
 }
 
-pub(super) fn profiled_apo_filter_kind(filter: &crate::iir::Biquad) -> Result<&'static str, String> {
+pub(super) fn profiled_apo_filter_kind(
+    filter: &crate::iir::Biquad,
+) -> Result<&'static str, String> {
     let kind = match filter.filter_type {
         crate::iir::BiquadFilterType::Peak => "PK",
         crate::iir::BiquadFilterType::Lowpass => {
@@ -74,4 +76,3 @@ pub(super) fn profiled_apo_filter_refusal(kind: &str) -> String {
         format!("profiled Equalizer APO export refuses unverified filter type '{kind}'")
     }
 }
-

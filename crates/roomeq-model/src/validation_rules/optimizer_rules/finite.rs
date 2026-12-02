@@ -53,4 +53,3 @@ pub(super) fn all_finite(ctx: &mut ValidationContext<'_>, fields: &[(&str, f64)]
         finite(ctx, path, *value);
     }
 }
-

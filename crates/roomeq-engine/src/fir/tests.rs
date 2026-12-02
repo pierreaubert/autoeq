@@ -1035,4 +1035,3 @@ fn retained_support_limits_fir_basis_without_rejecting_extrapolated_display_bins
     assert_eq!(measurement.freq[0], 20.0);
     assert_eq!(measurement.freq[511], 200.0);
 }
-

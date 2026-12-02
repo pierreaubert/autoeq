@@ -10,4 +10,3 @@ pub(super) fn schema_name() -> String {
 pub(super) fn schema_version() -> u32 {
     PROVENANCE_SCHEMA_VERSION
 }
-

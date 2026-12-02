@@ -41,12 +41,11 @@ mod misc;
 mod roundtrip_report;
 #[path = "roundtrip/run.rs"]
 mod run;
-#[path = "roundtrip/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "roundtrip/tests.rs"]
 mod tests;
-
+#[path = "roundtrip/types.rs"]
+mod types;
 
 use consts::ROUNDTRIP_TIMING_REF;
 
@@ -96,4 +95,3 @@ fn roundtrip_multi_source(curves: &[Curve], key: &str) -> MeasurementSource {
         estimated_position: None,
     })
 }
-

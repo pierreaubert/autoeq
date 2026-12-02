@@ -45,4 +45,3 @@ pub(super) fn executable_identity() -> Result<(String, String), String> {
         .collect();
     Ok((path.display().to_string(), sha256))
 }
-

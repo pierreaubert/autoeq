@@ -127,4 +127,3 @@ impl<'a> FinalizationDiagnosticCapture<'a> {
         Ok(())
     }
 }
-

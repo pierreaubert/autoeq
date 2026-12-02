@@ -13,7 +13,10 @@ pub(crate) fn rms(values: &[f64]) -> f64 {
 }
 
 /// Return whether two curves share the same usable frequency grid.
-pub(in super::super) fn same_frequency_grid(left: &autoeq_core::Curve, right: &autoeq_core::Curve) -> bool {
+pub(in super::super) fn same_frequency_grid(
+    left: &autoeq_core::Curve,
+    right: &autoeq_core::Curve,
+) -> bool {
     left.freq.len() >= 2
         && left.freq.len() == right.freq.len()
         && left
@@ -190,4 +193,3 @@ pub fn bootstrap_mean_ci95(values: &[f64], resamples: usize, seed: u64) -> Optio
     let upper_index = (((0.975 * resamples as f64).ceil() as usize).saturating_sub(1)) % resamples;
     Some((means[lower_index], means[upper_index]))
 }
-

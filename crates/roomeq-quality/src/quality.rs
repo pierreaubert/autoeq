@@ -25,11 +25,11 @@ mod quality_evaluation_config;
 mod quality_gate_policy;
 #[path = "quality/quality_regression_policy.rs"]
 mod quality_regression_policy;
-#[path = "quality/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "quality/tests.rs"]
 mod tests;
+#[path = "quality/types.rs"]
+mod types;
 
 pub use evaluate::*;
 pub use misc::*;
@@ -44,4 +44,3 @@ use misc::sample_log;
 use misc::validate_pairs;
 use quality_evaluation_config::aligned_samples;
 use types::Sample;
-

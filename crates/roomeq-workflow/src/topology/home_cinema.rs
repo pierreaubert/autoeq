@@ -6,14 +6,14 @@ use main::main_preeq_lower_bound;
 #[cfg(test)]
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
 #[cfg(test)]
+use misc::embedded_convolution_irs;
+#[cfg(test)]
 use misc::{
     configured_crossover_phase_advisories, protected_main_target_preservation,
     supporting_only_home_cinema_result, with_sub_crossover_alignment,
 };
 #[cfg(test)]
 use physical::physical_sub_speaker_config;
-#[cfg(test)]
-use misc::embedded_convolution_irs;
 #[cfg(test)]
 use roomeq_engine::topology::complex_sum_mains;
 
@@ -22,19 +22,21 @@ use roomeq_engine::bass_management as engine_bass_management;
 #[cfg(test)]
 use roomeq_engine::bass_management::joint_bass_management_report_from_parts;
 #[cfg(test)]
-use roomeq_engine::topology::{apply_crossover_response_to_curve, apply_delay_and_polarity_to_curve};
+use roomeq_engine::topology::{
+    apply_crossover_response_to_curve, apply_delay_and_polarity_to_curve,
+};
 
 pub(crate) use apply::recalibrate_post_dsp_levels;
 pub(crate) use consts::CROSSOVER_CANCELLATION_UNASSESSED_ADVISORY;
 pub(crate) use consts::crossover_timing_refused;
 pub(super) use home_cinema_executor::HomeCinemaExecutor;
 pub(crate) use main::main_level_alignment_band;
+pub(crate) use reconstruct::reconstruct_deployed_snapshot_best_effort;
 pub(crate) use reconstruct::reconstruct_deployed_source_curves;
 pub(crate) use reconstruct::reconstruct_deployed_source_curves_unenforced;
 pub(crate) use reconstruct::reconstruct_deployed_source_curves_with_evidence;
 pub use reconstruct::reconstruct_deployed_source_curves_with_ir_provider;
 pub use reconstruct::reconstruct_deployed_source_curves_with_ir_provider_and_evidence;
-pub(crate) use reconstruct::reconstruct_deployed_snapshot_best_effort;
 pub(crate) use role_splice_outcome::collect_routed_splice_outcomes;
 pub(crate) use types::RoleSpliceOutcome;
 
@@ -70,11 +72,8 @@ mod splice_safety;
 mod stage;
 #[path = "home_cinema/stereo.rs"]
 mod stereo;
-#[path = "home_cinema/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "home_cinema/tests.rs"]
 mod tests;
-
-
-
+#[path = "home_cinema/types.rs"]
+mod types;

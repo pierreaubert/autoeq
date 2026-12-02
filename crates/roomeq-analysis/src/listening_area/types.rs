@@ -38,4 +38,3 @@ pub struct InterpolatedResponse {
     /// or exclude them downstream instead of trusting the angle.
     pub phase_ambiguous: Vec<Array1<bool>>,
 }
-

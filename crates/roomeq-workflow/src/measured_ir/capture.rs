@@ -48,4 +48,3 @@ pub(super) fn capture_source_id(config: &RoomConfig, channel: &str) -> Option<St
         .map(|(_, measurement_key)| measurement_key.clone())
         .filter(|key| config.speakers.contains_key(key))
 }
-

@@ -65,4 +65,3 @@ impl<'a> LogFrequencyIntegral<'a> {
             .then(|| self.values[0] + (self.at(upper) - self.at(lower)) / (upper - lower))
     }
 }
-

@@ -16,14 +16,12 @@ mod consts;
 mod load;
 #[path = "measurement/misc.rs"]
 mod misc;
-#[path = "measurement/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "measurement/tests.rs"]
 mod tests;
+#[path = "measurement/types.rs"]
+mod types;
 
 pub use consts::*;
 pub use load::*;
 pub(crate) use misc::*;
-
-

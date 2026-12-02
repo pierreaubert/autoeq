@@ -69,4 +69,3 @@ pub fn count_lfe_gain_stages(routes: &[PlannedRoute], lfe_channel: &str) -> usiz
         .filter(|(channel, _)| channel == lfe_channel)
         .count()
 }
-

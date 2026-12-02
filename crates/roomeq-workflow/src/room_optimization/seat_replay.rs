@@ -6,19 +6,11 @@
 #[cfg(test)]
 use band::band_concealment_findings;
 #[cfg(test)]
-use misc::{correction_differs, transplant_trial_safety};
-#[cfg(test)]
 use misc::apply;
+#[cfg(test)]
+use misc::{correction_differs, transplant_trial_safety};
 
 use super::RoomOptimizationResult;
-#[cfg(test)]
-use roomeq_model::MeasurementSource;
-use roomeq_model::{
-    Curve,
-    PluginConfigWrapper, Result, RoomConfig, SpeakerConfig,
-};
-use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
 pub use crate::evidence_intake::{
     Capture, capture_training, training_logical_seats, training_seat_label,
 };
@@ -26,6 +18,11 @@ use bounded_sum::Summed;
 pub(super) use configured_reference::ConfiguredComparison;
 pub(super) use configured_reference::attach_configured_comparison;
 pub(super) use configured_reference::configured_selection_metrics;
+#[cfg(test)]
+use roomeq_model::MeasurementSource;
+use roomeq_model::{Curve, PluginConfigWrapper, Result, RoomConfig, SpeakerConfig};
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 #[cfg(test)]
 mod asymmetric;
@@ -45,13 +42,13 @@ mod physical;
 mod replay;
 #[path = "seat_replay/restore.rs"]
 mod restore;
+#[cfg(test)]
+#[path = "seat_replay/tests.rs"]
+mod tests;
 #[path = "seat_replay/types.rs"]
 mod types;
 #[path = "seat_replay/validate.rs"]
 mod validate;
-#[cfg(test)]
-#[path = "seat_replay/tests.rs"]
-mod tests;
 
 pub use capture::*;
 pub use physical::*;
@@ -65,4 +62,3 @@ use misc::invalid;
 use physical::physical_captures;
 use replay::replay;
 use types::ReplayContext;
-

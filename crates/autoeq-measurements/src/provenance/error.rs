@@ -17,4 +17,3 @@ pub enum ProvenanceError {
     #[error("invalid measurement rig identity: {0}")]
     InvalidRigIdentity(String),
 }
-

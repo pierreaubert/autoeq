@@ -5,7 +5,10 @@ use super::types::CurvePoints;
 use super::types::HeadphoneEarCurves;
 use super::validate::validate_curve_points;
 
-pub(super) fn read_headphone_csv(bytes: &[u8], source_label: &str) -> Result<HeadphoneEarCurves, String> {
+pub(super) fn read_headphone_csv(
+    bytes: &[u8],
+    source_label: &str,
+) -> Result<HeadphoneEarCurves, String> {
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
         .flexible(true)
@@ -55,4 +58,3 @@ pub(super) fn read_room_csv(bytes: &[u8], source_label: &str) -> Result<CurvePoi
     validate_curve_points(&points, source_label)?;
     Ok(points)
 }
-

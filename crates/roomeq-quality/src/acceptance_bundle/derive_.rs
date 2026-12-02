@@ -98,4 +98,3 @@ pub fn derive_headroom_verdict(view: &RoutedHeadroomView) -> (HeadroomVerdict, b
     consistent = consistent && (view.passes == (verdict == HeadroomVerdict::Pass));
     (verdict, consistent)
 }
-

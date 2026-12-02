@@ -31,4 +31,3 @@ pub(super) fn speaker_has_multi_measurement(speaker: &SpeakerConfig) -> bool {
         }
     }
 }
-

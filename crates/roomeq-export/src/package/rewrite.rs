@@ -68,4 +68,3 @@ pub(super) fn rewrite_plugins(
     }
     Ok(())
 }
-

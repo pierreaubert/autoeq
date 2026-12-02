@@ -207,4 +207,3 @@ pub fn qualifies_for_listening_claim(verdicts: &[ClaimVerdict]) -> Result<(), St
     }
     Ok(())
 }
-

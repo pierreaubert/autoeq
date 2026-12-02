@@ -7,25 +7,6 @@ use super::super::run::{run_post_eq, run_routed_training_post_eq};
 use super::super::types::WorkflowAssembly;
 use super::super::workflow::workflow_stage_event;
 use super::super::workflow::{workflow_progress_callback, workflow_search_callback};
-use crate :: measurement :: { load_source_individual_with_frequency_samples } ;
-use log::info;
-use math_audio_iir_fir::{Biquad, BiquadFilterType};
-use rayon::prelude::*;
-use roomeq_engine::error::{AutoeqError, Result};
-use roomeq_engine::room_result::{ChannelOptimizationResult, RoomOptimizationResult};
-use roomeq_engine :: topology :: { align_channels_to_lowest , all_curves_have_usable_phase , all_curves_share_frequency_grid , apply_crossover_response_to_curve , apply_delay_and_polarity_to_curve , average_mains_magnitude , bass_management_objective , complex_sum_mains , compute_flat_loss , mark_plugin_stage , mark_route_owned_plugin , normalize_crossover_delays , predict_bass_management_sum , select_bass_management_crossover_type } ;
-use roomeq_engine::{
-    Curve, OptimizerRunEvidence, PipelineStepId, PipelineStepStatus,
-    bass_management as engine_bass_management, crossover, home_cinema as engine_home_cinema,
-    output, response,
-};
-use roomeq_model::{
-    ChannelDspChain, CurveData,
-    DriverDspChain, MeasurementSource, OptimizationMetadata, PluginConfigWrapper,
-    RoomConfig, StageOutcome, StageStatus, StereoBassRoutingCandidateReport,
-    StereoBassRoutingReport, StereoBassTopology, SystemConfig, SystemModel,
-};
-use std::collections::HashMap;
 use super::apply::calibrate_post_dsp_input_levels;
 use super::consts::BASS_MANAGEMENT_LOG_TARGET;
 use super::consts::CROSSOVER_TIMING_REFUSED_ADVISORY_PREFIX;
@@ -56,6 +37,30 @@ use super::stage::stage_sub_correction_plugins;
 use super::stereo::stereo_candidate_serialized_replay_rejection;
 use super::stereo::stereo_route_headroom_margin_db;
 use super::stereo::stereo_route_objective;
+use crate::measurement::load_source_individual_with_frequency_samples;
+use log::info;
+use math_audio_iir_fir::{Biquad, BiquadFilterType};
+use rayon::prelude::*;
+use roomeq_engine::error::{AutoeqError, Result};
+use roomeq_engine::room_result::{ChannelOptimizationResult, RoomOptimizationResult};
+use roomeq_engine::topology::{
+    align_channels_to_lowest, all_curves_have_usable_phase, all_curves_share_frequency_grid,
+    apply_crossover_response_to_curve, apply_delay_and_polarity_to_curve, average_mains_magnitude,
+    bass_management_objective, complex_sum_mains, compute_flat_loss, mark_plugin_stage,
+    mark_route_owned_plugin, normalize_crossover_delays, predict_bass_management_sum,
+    select_bass_management_crossover_type,
+};
+use roomeq_engine::{
+    Curve, OptimizerRunEvidence, PipelineStepId, PipelineStepStatus,
+    bass_management as engine_bass_management, crossover, home_cinema as engine_home_cinema,
+    output, response,
+};
+use roomeq_model::{
+    ChannelDspChain, CurveData, DriverDspChain, MeasurementSource, OptimizationMetadata,
+    PluginConfigWrapper, RoomConfig, StageOutcome, StageStatus, StereoBassRoutingCandidateReport,
+    StereoBassRoutingReport, StereoBassTopology, SystemConfig, SystemModel,
+};
+use std::collections::HashMap;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn optimize_home_cinema_no_sub(
@@ -3268,4 +3273,3 @@ pub(super) fn optimize_home_cinema_with_sub(
         },
     })
 }
-

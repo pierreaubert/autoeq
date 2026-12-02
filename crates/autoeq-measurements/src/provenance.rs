@@ -36,13 +36,13 @@ mod misc;
 mod read;
 #[path = "provenance/schema.rs"]
 mod schema;
+#[cfg(test)]
+#[path = "provenance/tests.rs"]
+mod tests;
 #[path = "provenance/types.rs"]
 mod types;
 #[path = "provenance/validation_report.rs"]
 mod validation_report;
-#[cfg(test)]
-#[path = "provenance/tests.rs"]
-mod tests;
 
 pub use consts::*;
 pub use error::*;
@@ -55,5 +55,3 @@ pub use misc::*;
 pub use read::*;
 pub use types::*;
 pub use validation_report::*;
-
-

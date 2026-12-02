@@ -45,4 +45,3 @@ impl<'de> Deserialize<'de> for TargetCurveConfig {
         }
     }
 }
-

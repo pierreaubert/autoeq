@@ -2,6 +2,10 @@
 
 use super::super::consts::POSITIVE_ROUTED_INPUT_PEAK;
 use super::super::consts::SEED;
+use super::consts::ROUNDTRIP_MAX_ITER;
+use super::consts::ROUNDTRIP_POPULATION;
+use super::roundtrip_multi_source;
+use super::roundtrip_source;
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::CrossoverConfig;
 use roomeq_model::Curve;
@@ -14,10 +18,6 @@ use roomeq_model::SystemModel;
 use roomeq_model::default_config_version;
 use roomeq_synthetic::RoundtripCase;
 use std::collections::HashMap;
-use super::roundtrip_multi_source;
-use super::roundtrip_source;
-use super::consts::ROUNDTRIP_MAX_ITER;
-use super::consts::ROUNDTRIP_POPULATION;
 
 /// Sub topology for the round-trip config builder.
 pub(in super::super) enum RoundtripSubs {
@@ -304,4 +304,3 @@ pub(in super::super) struct ChannelVerdict {
     pub(in super::super) passed: bool,
     pub(in super::super) detail: String,
 }
-

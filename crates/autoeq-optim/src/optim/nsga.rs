@@ -20,11 +20,11 @@ mod compromise;
 mod misc_mod;
 #[path = "nsga/objective.rs"]
 mod objective;
-#[path = "nsga/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "nsga/tests.rs"]
 mod tests;
+#[path = "nsga/types.rs"]
+mod types;
 
 pub use autoeq_nsga_backend::*;
 pub use build::*;
@@ -158,4 +158,3 @@ fn nsga_dispatch_report(
 pub fn nsga_front_report_json(report: &NsgaFrontReport) -> String {
     serde_json::to_string(report).unwrap_or_else(|e| format!(r#"{{"error":{e:?}}}"#))
 }
-

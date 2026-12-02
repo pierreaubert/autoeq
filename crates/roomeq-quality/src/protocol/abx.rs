@@ -126,4 +126,3 @@ pub fn abx_trials_needed(p_alt: f64, alpha: f64, power: f64) -> Result<u32, Stri
     let trials = (numerator / (p_alt - 0.5)).powi(2).ceil() as u32;
     Ok(trials.clamp(8, 5_000))
 }
-

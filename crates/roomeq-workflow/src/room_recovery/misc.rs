@@ -50,7 +50,10 @@ pub(super) fn curve_sha256(curve: &Curve) -> Result<String, String> {
         .map_err(|error| format!("cannot hash exact-recovery measurement curve: {error}"))
 }
 
-pub(super) fn stage_paths(output_path: &Path, run_identity: &str) -> Result<(PathBuf, PathBuf), String> {
+pub(super) fn stage_paths(
+    output_path: &Path,
+    run_identity: &str,
+) -> Result<(PathBuf, PathBuf), String> {
     let parent = output_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -80,4 +83,3 @@ pub(super) fn hex_bytes(bytes: &[u8]) -> String {
     }
     encoded
 }
-

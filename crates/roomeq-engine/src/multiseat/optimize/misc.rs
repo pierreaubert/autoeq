@@ -49,4 +49,3 @@ pub(super) fn enforce_continuous_area_model_validation(config: &MultiSeatConfig)
         ),
     })
 }
-

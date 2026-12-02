@@ -2,7 +2,7 @@
 
 use super::super::MeasurementRef;
 use crate::Curve;
-use crate :: read :: { interpolate_log_space } ;
+use crate::read::interpolate_log_space;
 use ndarray::Array1;
 use std::error::Error;
 
@@ -150,4 +150,3 @@ pub(super) fn source_conditioning_entry(
         determinism: Some(crate::Determinism::PlatformSensitive),
     })
 }
-

@@ -11,11 +11,11 @@ mod optimization_pass_context;
 mod prepare;
 #[path = "misc/run.rs"]
 mod run;
-#[path = "misc/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "misc/tests.rs"]
 mod tests;
+#[path = "misc/types.rs"]
+mod types;
 
 pub(in crate::eq) use optimization_pass_context::*;
 pub(in crate::eq) use prepare::*;
@@ -716,4 +716,3 @@ mod combined_boost_tests {
         assert!((parameters[5] - 6.0).abs() < 1e-5);
     }
 }
-

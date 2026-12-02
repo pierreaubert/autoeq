@@ -76,4 +76,3 @@ pub(super) fn rew_facts_for_source(source: &MeasurementSource) -> Option<GateRew
         converted_from: facts.converted_from,
     })
 }
-

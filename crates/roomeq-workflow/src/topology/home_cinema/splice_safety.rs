@@ -17,4 +17,3 @@ impl SpliceSafety<'_> {
         }
     }
 }
-

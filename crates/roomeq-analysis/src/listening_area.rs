@@ -51,11 +51,11 @@ use ndarray::Array1;
 mod listening_area_interpolator_config;
 #[path = "listening_area/misc.rs"]
 mod misc;
-#[path = "listening_area/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "listening_area/tests.rs"]
 mod tests;
+#[path = "listening_area/types.rs"]
+mod types;
 
 pub use listening_area_interpolator_config::*;
 pub use misc::*;
@@ -609,4 +609,3 @@ impl<const D: usize> ListeningArea<D> {
         .next()
     }
 }
-

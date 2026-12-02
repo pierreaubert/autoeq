@@ -285,4 +285,3 @@ pub fn summarize_distribution(reports: &[AcceptanceReport]) -> DistributionSumma
         worst_tail_cvar_db: worst_tail_mean(&values, 0.05),
     }
 }
-

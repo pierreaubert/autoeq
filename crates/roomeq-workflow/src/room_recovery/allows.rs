@@ -24,4 +24,3 @@ pub(super) fn allows_mark_committed(status: RoomRecoveryStatus) -> bool {
         RoomRecoveryStatus::Publishing | RoomRecoveryStatus::Committed
     )
 }
-

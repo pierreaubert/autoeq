@@ -15,4 +15,3 @@ pub struct PerDriverFir {
     /// This is a search result, not a claim that every branch or bin changed.
     pub selected_phase_strength: f64,
 }
-

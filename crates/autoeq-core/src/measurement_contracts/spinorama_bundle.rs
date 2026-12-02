@@ -21,4 +21,3 @@ impl SpinoramaBundle {
         &self.estimated_in_room
     }
 }
-

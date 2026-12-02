@@ -289,4 +289,3 @@ pub fn interpolate_log_space_hold_edges(output_frequencies: &Array1<f64>, curve:
 pub fn interpolate_response_hold_edges(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
     interpolate_log_space_hold_edges(output_frequencies, curve)
 }
-

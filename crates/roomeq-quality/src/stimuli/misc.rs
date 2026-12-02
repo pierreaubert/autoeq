@@ -31,7 +31,11 @@ pub(super) fn ramp_gain(index: usize, frames: usize, ramp_frames: usize) -> f64 
 /// and upper-edge clearance to Nyquist. Stopbands are designed for >=40 dB
 /// attenuation relative to band center, not brick-wall confinement.
 /// Unsupported resolution is an error, never a silently widened stimulus.
-pub(super) fn bandpass_fir(low_hz: f64, high_hz: f64, sample_rate_hz: f64) -> Result<Vec<f64>, String> {
+pub(super) fn bandpass_fir(
+    low_hz: f64,
+    high_hz: f64,
+    sample_rate_hz: f64,
+) -> Result<Vec<f64>, String> {
     // F15: tap count follows the band specification. A fixed 127-tap FIR at
     // 8 kHz has ~200 Hz transitions, which swamps a 100 Hz band (mushy edges,
     // elevated skirts). Hamming transition bandwidth is ~3.3·fs/N, so N is
@@ -118,4 +122,3 @@ pub(super) fn write_wav_bytes(samples: &[f32], sample_rate_hz: f64) -> Result<Ve
     }
     Ok(cursor.into_inner())
 }
-

@@ -31,4 +31,3 @@ impl FrozenBundleResource {
         Arc::clone(&self.bytes)
     }
 }
-

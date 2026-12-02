@@ -56,4 +56,3 @@ pub(super) fn source_requires_acoustic_loading(source: &MeasurementSource) -> bo
         MeasurementSource::InMemory(_) | MeasurementSource::InMemoryMultiple(_) => false,
     }
 }
-

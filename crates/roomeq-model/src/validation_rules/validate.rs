@@ -1687,4 +1687,3 @@ mod validate_optimizer_tests {
         );
     }
 }
-

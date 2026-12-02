@@ -11,8 +11,8 @@ use super::write::write_results_sidecar_under_protocol;
 
 #[cfg(test)]
 pub(super) mod protocol_tests {
+    use super::super::*;
     use super::*;
-    use super :: super :: * ;
 
     fn comparison() -> ComparisonSpec {
         ComparisonSpec {
@@ -356,4 +356,3 @@ pub(super) mod protocol_tests {
         assert!(score_abx_condition("seat-1", 20, 31, 20, 30).is_err());
     }
 }
-

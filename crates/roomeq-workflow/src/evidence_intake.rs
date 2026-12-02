@@ -36,8 +36,8 @@ pub(crate) use conditioning_report::{
     attach_measurement_conditioning, attach_optimizer_conditioning,
 };
 
-pub(crate) mod receipt;
 mod conditioning_report;
+pub(crate) mod receipt;
 
 #[path = "evidence_intake/band_evidence.rs"]
 mod band_evidence;
@@ -57,6 +57,9 @@ mod misc;
 mod raw_capture_ref;
 #[path = "evidence_intake/source.rs"]
 mod source;
+#[cfg(test)]
+#[path = "evidence_intake/tests.rs"]
+mod tests;
 #[path = "evidence_intake/training.rs"]
 mod training;
 #[path = "evidence_intake/types.rs"]
@@ -65,9 +68,6 @@ mod types;
 mod workflow_intake;
 #[path = "evidence_intake/workflow_outcome.rs"]
 mod workflow_outcome;
-#[cfg(test)]
-#[path = "evidence_intake/tests.rs"]
-mod tests;
 
 pub use band_evidence::*;
 pub use boundary_budgets::*;
@@ -84,4 +84,3 @@ pub use workflow_intake::*;
 pub use workflow_outcome::*;
 
 use capture::capture_invalid;
-

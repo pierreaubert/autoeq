@@ -14,4 +14,3 @@ impl std::ops::Deref for AssessedOptimization {
         &self.result
     }
 }
-

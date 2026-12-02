@@ -72,4 +72,3 @@ pub(super) fn truncate_label(label: &str, ctx: &mut impl Ctx, max_w: f64) -> Str
     }
     out
 }
-

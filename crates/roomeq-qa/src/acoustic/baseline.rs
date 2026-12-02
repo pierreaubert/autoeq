@@ -240,8 +240,8 @@ pub(super) fn merge_baseline_entries(
 
 #[cfg(test)]
 mod tests {
-    use roomeq_model::DspIdentityVersion;
     use super::*;
+    use roomeq_model::DspIdentityVersion;
 
     fn input(role: &str, path: &str, sha: &str) -> InputFileIdentity {
         InputFileIdentity {

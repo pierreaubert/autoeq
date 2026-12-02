@@ -220,4 +220,3 @@ pub fn policy_local_q_knots(
         }
     }
 }
-

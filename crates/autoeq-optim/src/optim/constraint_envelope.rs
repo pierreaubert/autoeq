@@ -47,11 +47,11 @@ mod judge;
 mod misc;
 #[path = "constraint_envelope/owned_constraint_spec.rs"]
 mod owned_constraint_spec;
-#[path = "constraint_envelope/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "constraint_envelope/tests.rs"]
 mod tests;
+#[path = "constraint_envelope/types.rs"]
+mod types;
 
 pub use check::*;
 pub use composite_breach::*;
@@ -65,5 +65,3 @@ pub use judge::*;
 pub use misc::*;
 pub use owned_constraint_spec::*;
 pub use types::*;
-
-

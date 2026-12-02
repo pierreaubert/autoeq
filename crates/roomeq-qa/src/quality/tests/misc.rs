@@ -2,12 +2,9 @@
 
 use super::super::metric_scorecard::compare_scorecards;
 use super::super::misc::level_matched_rms_curve_difference_db;
-use super::super :: run :: { compare_cross_mode_band , expected_parity_main_channels } ;
+use super::super::run::{compare_cross_mode_band, expected_parity_main_channels};
 use super::super::types::MetricScorecard;
-use roomeq_model::{
-    ChannelDspChain, Curve, RoomConfig, 
-    
-};
+use roomeq_model::{ChannelDspChain, Curve, RoomConfig};
 use std::collections::HashMap;
 
 pub(super) fn diagnostic_workspace_root() -> anyhow::Result<std::path::PathBuf> {
@@ -292,7 +289,8 @@ pub(super) fn a09_genelec_iir_finalization_diagnostic() {
         std::process::id()
     ));
 
-    super::super::run::finalization_diagnostic::run_one_iir(&root, &diagnostic_root, 600_000).unwrap();
+    super::super::run::finalization_diagnostic::run_one_iir(&root, &diagnostic_root, 600_000)
+        .unwrap();
 }
 
 #[test]
@@ -306,4 +304,3 @@ pub(super) fn iir_diagnostic_root_resolves_from_workspace_manifest() {
             .is_file()
     );
 }
-

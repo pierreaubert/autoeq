@@ -17,18 +17,18 @@ mod active_run_control;
 mod controlled_optimization;
 #[path = "misc/run.rs"]
 mod run;
-#[path = "misc/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "misc/tests.rs"]
 mod tests;
+#[path = "misc/types.rs"]
+mod types;
 
+#[cfg(test)]
+pub(super) use super::types::ShutdownSignal;
 #[cfg(test)]
 pub(super) use active_run_control::{ActiveRunControl, await_blocking_worker};
 #[cfg(test)]
 pub(super) use types::BlockingOutcome;
-#[cfg(test)]
-pub(super) use super::types::ShutdownSignal;
 
 pub(super) use run::*;
 
@@ -315,4 +315,3 @@ mod qa_contract_tests {
         );
     }
 }
-

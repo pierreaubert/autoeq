@@ -39,4 +39,3 @@ impl ObservedQuantity {
         Ok(())
     }
 }
-

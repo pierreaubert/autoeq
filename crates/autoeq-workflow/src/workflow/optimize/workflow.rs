@@ -2,7 +2,7 @@
 
 use super::super::types::OptimizationLineage;
 use crate::Curve;
-use crate :: workflow :: resume :: config_identity_digest ;
+use crate::workflow::resume::config_identity_digest;
 use autoeq_measurements::{MeasurementRecord, OperationContext, ToolIdentity};
 use chrono::Utc;
 use serde_json::json;
@@ -90,4 +90,3 @@ pub(super) fn workflow_config_identity(
     }
     Ok(config_identity_digest(parts.iter().map(String::as_str)))
 }
-

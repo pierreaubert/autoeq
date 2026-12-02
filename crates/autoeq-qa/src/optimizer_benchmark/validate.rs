@@ -42,7 +42,10 @@ pub(super) fn validate_sample_rate_support(
     Ok(())
 }
 
-pub(super) fn validate_curve_points(points: &[(f64, f64)], source_label: &str) -> Result<(), String> {
+pub(super) fn validate_curve_points(
+    points: &[(f64, f64)],
+    source_label: &str,
+) -> Result<(), String> {
     if points.len() < 4
         || points
             .windows(2)
@@ -55,4 +58,3 @@ pub(super) fn validate_curve_points(points: &[(f64, f64)], source_label: &str) -
     }
     Ok(())
 }
-

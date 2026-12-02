@@ -1624,4 +1624,3 @@ mod tests {
         assert!(result.combined_curve.spl.iter().all(|v| v.is_finite()));
     }
 }
-

@@ -23,4 +23,3 @@ impl fmt::Display for CaptureQualityReportError {
 }
 
 impl std::error::Error for CaptureQualityReportError {}
-

@@ -75,4 +75,3 @@ pub fn aggregate_seat_bin(
         }
     }
 }
-

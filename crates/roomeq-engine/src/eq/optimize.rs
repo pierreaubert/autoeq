@@ -14,9 +14,12 @@ use super::prepared_single_channel_eq::{
     run_optimization_pass, run_optimization_pass_with_exact_checkpoint,
 };
 use super::resources::{self, EqResources};
+pub use super::run_control::EqOptimizationResult;
 use super::run_control::{
-    ControlledEqError, ControlledEqOptimizationResult, EqBudgetRefusal, EqRunControl, no_search_remaining, run_optimizer, validation_objective,
+    ControlledEqError, ControlledEqOptimizationResult, EqBudgetRefusal, EqRunControl,
+    no_search_remaining, run_optimizer, validation_objective,
 };
+use super::run_control::{OptimizerStopped, latch_observer_stop};
 use crate::Curve;
 use autoeq_optim::optim::run_control::OptimizerRunControl;
 use autoeq_optim::optim::{OptimizerBackend, RealOptimizerBackend};
@@ -27,8 +30,6 @@ use roomeq_model::{MultiMeasurementConfig, OptimizerConfig};
 use std::collections::HashMap;
 use std::error::Error;
 use std::num::NonZeroUsize;
-use super::run_control::{OptimizerStopped, latch_observer_stop};
-pub use super::run_control::EqOptimizationResult;
 
 #[path = "optimize/adaptive.rs"]
 mod adaptive;
@@ -42,11 +43,11 @@ mod misc;
 mod prepare;
 #[path = "optimize/recompiled.rs"]
 mod recompiled;
-#[path = "optimize/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "optimize/tests.rs"]
 mod tests;
+#[path = "optimize/types.rs"]
+mod types;
 
 pub(crate) use group::*;
 pub(crate) use prepare::*;
@@ -2040,4 +2041,3 @@ mod controlled_pipeline_tests {
         assert_eq!(error.snapshot().validation_evaluations_started, 0);
     }
 }
-

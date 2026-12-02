@@ -2,54 +2,51 @@
 
 use crate::ExportFormat;
 
+use crate::types::{ExportArtifactManifest, ExportNodeKind};
 
-    
-    use crate::types::{ExportArtifactManifest, ExportNodeKind};
+#[test]
+fn artifact_manifest_rejects_duplicate_definitions() {
+    let mut manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
+    manifest
+        .define_node(ExportNodeKind::Processor, "left_gain")
+        .unwrap();
+    let error = manifest
+        .define_node(ExportNodeKind::Processor, "left_gain")
+        .unwrap_err();
+    assert!(error.to_string().contains("duplicate processor"));
+}
 
-    #[test]
-    fn artifact_manifest_rejects_duplicate_definitions() {
-        let mut manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
-        manifest
-            .define_node(ExportNodeKind::Processor, "left_gain")
-            .unwrap();
-        let error = manifest
-            .define_node(ExportNodeKind::Processor, "left_gain")
-            .unwrap_err();
-        assert!(error.to_string().contains("duplicate processor"));
-    }
+#[test]
+fn artifact_manifest_rejects_dangling_references() {
+    let mut manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
+    manifest.reference_node(
+        ExportNodeKind::Processor,
+        "left_conv",
+        "left channel pipeline",
+    );
+    let error = manifest.validate().unwrap_err();
+    assert!(error.to_string().contains("missing processor 'left_conv'"));
+}
 
-    #[test]
-    fn artifact_manifest_rejects_dangling_references() {
-        let mut manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
-        manifest.reference_node(
-            ExportNodeKind::Processor,
-            "left_conv",
-            "left channel pipeline",
-        );
-        let error = manifest.validate().unwrap_err();
-        assert!(error.to_string().contains("missing processor 'left_conv'"));
-    }
+#[test]
+fn artifact_manifest_rejects_out_of_range_channels() {
+    let manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
+    let error = manifest
+        .reference_channel(2, 2, "left channel pipeline")
+        .unwrap_err();
+    assert!(error.to_string().contains("only 2 channels"));
+}
 
-    #[test]
-    fn artifact_manifest_rejects_out_of_range_channels() {
-        let manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
-        let error = manifest
-            .reference_channel(2, 2, "left channel pipeline")
-            .unwrap_err();
-        assert!(error.to_string().contains("only 2 channels"));
-    }
-
-    #[test]
-    fn artifact_manifest_rejects_unreferenced_definitions() {
-        let mut manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
-        manifest
-            .define_node(ExportNodeKind::Processor, "left_gain")
-            .unwrap();
-        let error = manifest.validate().unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("unreferenced processor 'left_gain'")
-        );
-    }
-
+#[test]
+fn artifact_manifest_rejects_unreferenced_definitions() {
+    let mut manifest = ExportArtifactManifest::new(ExportFormat::CamillaDsp);
+    manifest
+        .define_node(ExportNodeKind::Processor, "left_gain")
+        .unwrap();
+    let error = manifest.validate().unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("unreferenced processor 'left_gain'")
+    );
+}

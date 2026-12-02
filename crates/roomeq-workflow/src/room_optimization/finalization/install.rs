@@ -133,7 +133,10 @@ pub(super) fn install_spectral_attenuation(
     ))
 }
 
-pub(super) fn install_attenuation(result: &mut RoomOptimizationResult, attenuation: f64) -> Result<()> {
+pub(super) fn install_attenuation(
+    result: &mut RoomOptimizationResult,
+    attenuation: f64,
+) -> Result<()> {
     let routed_inputs = result
         .metadata
         .bass_management
@@ -163,7 +166,8 @@ pub(super) fn install_output_attenuation(
     outputs: &[roomeq_engine::quality::electrical_headroom::SampledElectricalOutputPeak],
     ceiling: f64,
 ) -> Result<()> {
-    let required = super::physical_drive::combined_attenuations(outputs, &Default::default(), ceiling);
+    let required =
+        super::physical_drive::combined_attenuations(outputs, &Default::default(), ceiling);
     install_output_attenuation_requirements(result, &required)
 }
 
@@ -224,4 +228,3 @@ pub(super) fn install_output_attenuation_requirements(
     }
     Ok(())
 }
-

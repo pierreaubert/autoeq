@@ -1037,4 +1037,3 @@ mod tests {
         assert!(saw_dba, "seed sweep must exercise at least one DBA fixture");
     }
 }
-

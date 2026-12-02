@@ -29,4 +29,3 @@ pub(super) fn normalized_room_timbre_spread(
         .collect::<Vec<_>>();
     (!spreads.is_empty()).then(|| spreads.iter().sum::<f64>() / spreads.len() as f64)
 }
-

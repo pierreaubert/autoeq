@@ -21,11 +21,11 @@ mod multi_seat_acceptance;
 mod runtime;
 #[path = "acceptance/seat_partition_acceptance.rs"]
 mod seat_partition_acceptance;
-#[path = "acceptance/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "acceptance/tests.rs"]
 mod tests;
+#[path = "acceptance/types.rs"]
+mod types;
 
 pub use boost_limit_agreement::*;
 pub use consts::*;
@@ -34,5 +34,3 @@ pub use multi_seat_acceptance::*;
 pub use runtime::*;
 pub use seat_partition_acceptance::*;
 pub use types::*;
-
-

@@ -33,4 +33,3 @@ pub(super) fn clamp_initial(initial: &[f64], bounds: &[(f64, f64)]) -> Array1<f6
             .collect::<Vec<_>>(),
     )
 }
-

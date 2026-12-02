@@ -31,4 +31,3 @@ pub fn worst_supported_seat(scores: &[SeatScore], min_support_bins: usize) -> Op
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
 }
-

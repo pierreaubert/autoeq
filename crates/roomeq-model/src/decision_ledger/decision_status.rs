@@ -40,4 +40,3 @@ impl DecisionStatus {
         DecisionStatus::Advisory,
     ];
 }
-

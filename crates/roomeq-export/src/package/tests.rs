@@ -3,7 +3,11 @@
 use crate::checked_convolution_resource_references;
 use crate::hash::sha256_hex;
 use roomeq_model::{DspGraph, PluginConfigWrapper};
-use std::{collections::{BTreeSet, HashMap}, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::Path,
+    sync::Arc,
+};
 
 use super::convolution_resource::ConvolutionResource;
 use super::convolution_resource::package_convolution_sidecars;
@@ -12,494 +16,497 @@ use super::export_package_member::ExportPackageMember;
 use super::validate::validate_member_path;
 use super::validate::validate_source_ledger;
 
-    
-    use roomeq_model :: ChannelDspChain ;
+use roomeq_model::ChannelDspChain;
 
-    fn convolution_chain(name: &str, ir_file: &str) -> (String, ChannelDspChain) {
-        (
-            name.to_string(),
-            ChannelDspChain {
-                physical_correction_target: None,
-                channel: name.to_string(),
-                plugins: vec![PluginConfigWrapper {
-                    plugin_type: "convolution".to_string(),
-                    parameters: serde_json::json!({"ir_file": ir_file}),
-                }],
-                drivers: None,
-                initial_curve: None,
-                final_curve: None,
-                eq_response: None,
-                target_curve: None,
-                pre_ir: None,
-                post_ir: None,
-                fir_temporal_masking: None,
-                direct_early_late_correction: None,
-                joint_sub: None,
-                early_reflections: None,
-                t60_octaves: None,
-                speech_transmission: None,
-                waterfall: None,
-                resonance_decays: None,
-                wavelet: None,
-                early_late_curves: None,
-            },
-        )
+fn convolution_chain(name: &str, ir_file: &str) -> (String, ChannelDspChain) {
+    (
+        name.to_string(),
+        ChannelDspChain {
+            physical_correction_target: None,
+            channel: name.to_string(),
+            plugins: vec![PluginConfigWrapper {
+                plugin_type: "convolution".to_string(),
+                parameters: serde_json::json!({"ir_file": ir_file}),
+            }],
+            drivers: None,
+            initial_curve: None,
+            final_curve: None,
+            eq_response: None,
+            target_curve: None,
+            pre_ir: None,
+            post_ir: None,
+            fir_temporal_masking: None,
+            direct_early_late_correction: None,
+            joint_sub: None,
+            early_reflections: None,
+            t60_octaves: None,
+            speech_transmission: None,
+            waterfall: None,
+            resonance_decays: None,
+            wavelet: None,
+            early_late_curves: None,
+        },
+    )
+}
+
+#[test]
+fn member_paths_reject_windows_traversal_and_reserved_names_on_unix() {
+    for path in [
+        r"..\\escape.wav",
+        r"C:\\escape.wav",
+        "nested/name?.wav",
+        "nested/name*.wav",
+        "nested/name<.wav",
+        "nested/name>.wav",
+        "nested/name|.wav",
+        "nested/name\".wav",
+        "nested/trailing-dot.",
+        "nested/trailing-space ",
+        "nested//empty.wav",
+        "CON.wav",
+        "aux",
+        "nested/COM1.wav",
+        "nested/LPT9.wav",
+        "nested/COM¹.wav",
+    ] {
+        assert!(
+            validate_member_path(Path::new(path)).is_err(),
+            "accepted non-portable member {path:?}"
+        );
+    }
+}
+
+#[test]
+fn package_member_names_sanitize_device_names_and_preserve_resource_bytes() {
+    let graph = DspGraph {
+        version: "1.3.0".into(),
+        artifact_bundle_schema_version: None,
+        global_plugins: Vec::new(),
+        channels: HashMap::from([
+            convolution_chain("left", "source/CON.wav"),
+            convolution_chain("right", "source/COM1.WAV"),
+        ]),
+        metadata: None,
+        correction_decisions: None,
+        deployed_source_curves: Default::default(),
+    };
+    let resources = vec![
+        ConvolutionResource {
+            reference: "source/CON.wav".into(),
+            bytes: Arc::from(b"convolution bytes one".as_slice()),
+        },
+        ConvolutionResource {
+            reference: "source/COM1.WAV".into(),
+            bytes: Arc::from(b"convolution bytes two".as_slice()),
+        },
+    ];
+
+    let (packaged, members) =
+        package_convolution_sidecars(&graph, &resources, &BTreeSet::new(), &HashMap::new())
+            .unwrap();
+    let left_name = packaged.channels["left"].plugins[0].parameters["ir_file"]
+        .as_str()
+        .unwrap();
+    let right_name = packaged.channels["right"].plugins[0].parameters["ir_file"]
+        .as_str()
+        .unwrap();
+
+    assert_eq!(left_name, "_CON.wav");
+    assert_eq!(right_name, "_COM1.WAV");
+    assert_eq!(members.len(), 2);
+    for (name, expected) in [
+        (left_name, resources[0].bytes.as_ref()),
+        (right_name, resources[1].bytes.as_ref()),
+    ] {
+        let member = members
+            .iter()
+            .find(|member| member.relative_path == Path::new(name))
+            .unwrap();
+        assert_eq!(member.bytes.as_ref(), expected);
+    }
+}
+
+#[test]
+fn package_member_names_avoid_case_insensitive_collisions() {
+    let graph = DspGraph {
+        version: "1.3.0".into(),
+        artifact_bundle_schema_version: None,
+        global_plugins: Vec::new(),
+        channels: HashMap::from([
+            convolution_chain("left", "source/fir.wav"),
+            convolution_chain("right", "source/FIR.WAV"),
+        ]),
+        metadata: None,
+        correction_decisions: None,
+        deployed_source_curves: Default::default(),
+    };
+    let resources = vec![
+        ConvolutionResource {
+            reference: "source/fir.wav".into(),
+            bytes: Arc::from(b"first impulse".as_slice()),
+        },
+        ConvolutionResource {
+            reference: "source/FIR.WAV".into(),
+            bytes: Arc::from(b"second impulse".as_slice()),
+        },
+    ];
+    let occupied = BTreeSet::from(["FIR.WAV".to_string()]);
+
+    let (packaged, members) =
+        package_convolution_sidecars(&graph, &resources, &occupied, &HashMap::new()).unwrap();
+    let names = members
+        .iter()
+        .map(|member| member.relative_path.to_string_lossy().to_lowercase())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(members.len(), 2);
+    assert_eq!(names.len(), 2);
+    assert!(!names.contains("fir.wav"));
+    for (channel, expected) in [
+        ("left", resources[0].bytes.as_ref()),
+        ("right", resources[1].bytes.as_ref()),
+    ] {
+        let name = packaged.channels[channel].plugins[0].parameters["ir_file"]
+            .as_str()
+            .unwrap();
+        let member = members
+            .iter()
+            .find(|member| member.relative_path == Path::new(name))
+            .unwrap();
+        assert_eq!(member.bytes.as_ref(), expected);
     }
 
-    #[test]
-    fn member_paths_reject_windows_traversal_and_reserved_names_on_unix() {
-        for path in [
-            r"..\\escape.wav",
-            r"C:\\escape.wav",
-            "nested/name?.wav",
-            "nested/name*.wav",
-            "nested/name<.wav",
-            "nested/name>.wav",
-            "nested/name|.wav",
-            "nested/name\".wav",
-            "nested/trailing-dot.",
-            "nested/trailing-space ",
-            "nested//empty.wav",
-            "CON.wav",
-            "aux",
-            "nested/COM1.wav",
-            "nested/LPT9.wav",
-            "nested/COM¹.wav",
+    let variants = ExportPackage::new(vec![
+        ExportPackageMember::new("Sound.wav", b"one".to_vec()).unwrap(),
+        ExportPackageMember::new("sound.WAV", b"two".to_vec()).unwrap(),
+    ]);
+    assert!(variants.is_err(), "case variants must collide on Windows");
+}
+
+#[test]
+fn malformed_convolution_stages_cannot_disappear_from_resource_inventory() {
+    for scope in ["global", "channel", "driver"] {
+        for parameters in [
+            serde_json::json!({}),
+            serde_json::json!({"ir_file": null}),
+            serde_json::json!({"ir_file": 42}),
+            serde_json::json!({"ir_file": ""}),
+            serde_json::json!({"ir_file": "  "}),
+            serde_json::json!({"ir_file": "bad\u{0}.wav"}),
         ] {
+            let plugin = PluginConfigWrapper {
+                plugin_type: "convolution".into(),
+                parameters,
+            };
+            let (name, mut chain) = convolution_chain("left", "valid.wav");
+            chain.plugins.clear();
+            let mut graph = DspGraph {
+                version: "1.3.0".into(),
+                artifact_bundle_schema_version: None,
+                global_plugins: Vec::new(),
+                channels: HashMap::new(),
+                metadata: None,
+                correction_decisions: None,
+                deployed_source_curves: Default::default(),
+            };
+            match scope {
+                "global" => graph.global_plugins.push(plugin),
+                "channel" => chain.plugins.push(plugin),
+                _ => {
+                    chain.drivers = Some(vec![roomeq_model::DriverDspChain {
+                        measured_acoustics: None,
+                        name: "woofer".into(),
+                        index: 0,
+                        plugins: vec![plugin],
+                        initial_curve: None,
+                        measured_band_hz: None,
+                    }])
+                }
+            }
+            graph.channels.insert(name, chain);
+            let error = checked_convolution_resource_references(&graph).unwrap_err();
+            assert!(error.to_string().contains(scope), "{error}");
+            // Legacy graphs also must not package a malformed stage.
             assert!(
-                validate_member_path(Path::new(path)).is_err(),
-                "accepted non-portable member {path:?}"
+                package_convolution_sidecars(&graph, &[], &BTreeSet::new(), &HashMap::new())
+                    .is_err()
             );
         }
     }
+}
 
-    #[test]
-    fn package_member_names_sanitize_device_names_and_preserve_resource_bytes() {
-        let graph = DspGraph {
-            version: "1.3.0".into(),
-            artifact_bundle_schema_version: None,
-            global_plugins: Vec::new(),
-            channels: HashMap::from([
-                convolution_chain("left", "source/CON.wav"),
-                convolution_chain("right", "source/COM1.WAV"),
-            ]),
-            metadata: None,
-            correction_decisions: None,
-            deployed_source_curves: Default::default(),
-        };
-        let resources = vec![
-            ConvolutionResource {
-                reference: "source/CON.wav".into(),
-                bytes: Arc::from(b"convolution bytes one".as_slice()),
-            },
-            ConvolutionResource {
-                reference: "source/COM1.WAV".into(),
-                bytes: Arc::from(b"convolution bytes two".as_slice()),
-            },
-        ];
-
-        let (packaged, members) =
-            package_convolution_sidecars(&graph, &resources, &BTreeSet::new(), &HashMap::new())
-                .unwrap();
-        let left_name = packaged.channels["left"].plugins[0].parameters["ir_file"]
-            .as_str()
-            .unwrap();
-        let right_name = packaged.channels["right"].plugins[0].parameters["ir_file"]
-            .as_str()
-            .unwrap();
-
-        assert_eq!(left_name, "_CON.wav");
-        assert_eq!(right_name, "_COM1.WAV");
-        assert_eq!(members.len(), 2);
-        for (name, expected) in [
-            (left_name, resources[0].bytes.as_ref()),
-            (right_name, resources[1].bytes.as_ref()),
-        ] {
-            let member = members
-                .iter()
-                .find(|member| member.relative_path == Path::new(name))
-                .unwrap();
-            assert_eq!(member.bytes.as_ref(), expected);
-        }
-    }
-
-    #[test]
-    fn package_member_names_avoid_case_insensitive_collisions() {
-        let graph = DspGraph {
-            version: "1.3.0".into(),
-            artifact_bundle_schema_version: None,
-            global_plugins: Vec::new(),
-            channels: HashMap::from([
-                convolution_chain("left", "source/fir.wav"),
-                convolution_chain("right", "source/FIR.WAV"),
-            ]),
-            metadata: None,
-            correction_decisions: None,
-            deployed_source_curves: Default::default(),
-        };
-        let resources = vec![
-            ConvolutionResource {
-                reference: "source/fir.wav".into(),
-                bytes: Arc::from(b"first impulse".as_slice()),
-            },
-            ConvolutionResource {
-                reference: "source/FIR.WAV".into(),
-                bytes: Arc::from(b"second impulse".as_slice()),
-            },
-        ];
-        let occupied = BTreeSet::from(["FIR.WAV".to_string()]);
-
-        let (packaged, members) =
-            package_convolution_sidecars(&graph, &resources, &occupied, &HashMap::new()).unwrap();
-        let names = members
-            .iter()
-            .map(|member| member.relative_path.to_string_lossy().to_lowercase())
-            .collect::<BTreeSet<_>>();
-        assert_eq!(members.len(), 2);
-        assert_eq!(names.len(), 2);
-        assert!(!names.contains("fir.wav"));
-        for (channel, expected) in [
-            ("left", resources[0].bytes.as_ref()),
-            ("right", resources[1].bytes.as_ref()),
-        ] {
-            let name = packaged.channels[channel].plugins[0].parameters["ir_file"]
-                .as_str()
-                .unwrap();
-            let member = members
-                .iter()
-                .find(|member| member.relative_path == Path::new(name))
-                .unwrap();
-            assert_eq!(member.bytes.as_ref(), expected);
-        }
-
-        let variants = ExportPackage::new(vec![
-            ExportPackageMember::new("Sound.wav", b"one".to_vec()).unwrap(),
-            ExportPackageMember::new("sound.WAV", b"two".to_vec()).unwrap(),
-        ]);
-        assert!(variants.is_err(), "case variants must collide on Windows");
-    }
-
-    #[test]
-    fn malformed_convolution_stages_cannot_disappear_from_resource_inventory() {
-        for scope in ["global", "channel", "driver"] {
-            for parameters in [
-                serde_json::json!({}),
-                serde_json::json!({"ir_file": null}),
-                serde_json::json!({"ir_file": 42}),
-                serde_json::json!({"ir_file": ""}),
-                serde_json::json!({"ir_file": "  "}),
-                serde_json::json!({"ir_file": "bad\u{0}.wav"}),
-            ] {
-                let plugin = PluginConfigWrapper {
-                    plugin_type: "convolution".into(),
-                    parameters,
-                };
-                let (name, mut chain) = convolution_chain("left", "valid.wav");
-                chain.plugins.clear();
-                let mut graph = DspGraph {
-                    version: "1.3.0".into(),
-                    artifact_bundle_schema_version: None,
-                    global_plugins: Vec::new(),
-                    channels: HashMap::new(),
-                    metadata: None,
-                    correction_decisions: None,
-                    deployed_source_curves: Default::default(),
-                };
-                match scope {
-                    "global" => graph.global_plugins.push(plugin),
-                    "channel" => chain.plugins.push(plugin),
-                    _ => {
-                        chain.drivers = Some(vec![roomeq_model::DriverDspChain {
-                            measured_acoustics: None,
-                            name: "woofer".into(),
-                            index: 0,
-                            plugins: vec![plugin],
-                            initial_curve: None,
-                            measured_band_hz: None,
-                        }])
-                    }
-                }
-                graph.channels.insert(name, chain);
-                let error = checked_convolution_resource_references(&graph).unwrap_err();
-                assert!(error.to_string().contains(scope), "{error}");
-                // Legacy graphs also must not package a malformed stage.
-                assert!(
-                    package_convolution_sidecars(&graph, &[], &BTreeSet::new(), &HashMap::new())
-                        .is_err()
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn identical_sidecars_are_hashed_and_copied_once() {
-        let shared: Arc<[u8]> = Arc::from(b"shared-impulse".as_slice());
-        let other: Arc<[u8]> = Arc::from(b"other-impulse".as_slice());
-        let graph = DspGraph {
-            deployed_source_curves: Default::default(),
-            version: "1.3.0".to_string(),
-            artifact_bundle_schema_version: None,
-            global_plugins: Vec::new(),
-            channels: HashMap::from([
-                convolution_chain("left", "a.wav"),
-                convolution_chain("right", "b.wav"),
-                convolution_chain("center", "c.wav"),
-            ]),
-            metadata: None,
-            correction_decisions: None,
-        };
-        let resources = vec![
-            ConvolutionResource {
-                reference: "a.wav".to_string(),
-                bytes: Arc::clone(&shared),
-            },
-            ConvolutionResource {
-                reference: "b.wav".to_string(),
-                bytes: Arc::clone(&shared),
-            },
-            ConvolutionResource {
-                reference: "c.wav".to_string(),
-                bytes: Arc::clone(&other),
-            },
-        ];
-
-        let (packaged, members) =
-            package_convolution_sidecars(&graph, &resources, &BTreeSet::new(), &HashMap::new())
-                .unwrap();
-
-        assert_eq!(members.len(), 2, "identical assets must share one sidecar");
-        for member in &members {
-            assert_eq!(member.sha256, sha256_hex(&member.bytes));
-        }
-        let rewritten: Vec<&str> = ["left", "right", "center"]
-            .iter()
-            .map(|channel| {
-                packaged.channels[*channel].plugins[0]
-                    .parameters
-                    .get("ir_file")
-                    .and_then(|value| value.as_str())
-                    .unwrap()
-            })
-            .collect();
-        assert_eq!(rewritten[0], rewritten[1]);
-        assert_ne!(rewritten[0], rewritten[2]);
-    }
-
-    /// A carried ledger survives packaging rebound to the packaged bytes:
-    /// Final rows bind the new fingerprint, provisional history is
-    /// untouched, and the rebound ledger validates.
-    #[test]
-    fn packaged_graph_rebinds_carried_ledger() {
-        use roomeq_model :: decision_ledger :: { CorrectionDecisionLedger , DECISION_LEDGER_VERSION , DecisionAction , DecisionRecord , DecisionStage , DecisionStatus , canonical_graph_identity , } ;
-        let impulse: Arc<[u8]> = Arc::from(b"rebind-impulse".as_slice());
-        let mut graph = DspGraph {
-            deployed_source_curves: Default::default(),
-            version: "1.3.0".to_string(),
-            artifact_bundle_schema_version: None,
-            global_plugins: Vec::new(),
-            channels: HashMap::from([convolution_chain("left", "a.wav")]),
-            metadata: None,
-            correction_decisions: None,
-        };
-        // Reference rewriting renames a.wav, so the pre-package binding
-        // would go stale if it were carried forward unchanged.
-        let stale_identity = canonical_graph_identity(&graph);
-        let evidence = roomeq_quality::graph_acceptance_evidence(&graph, 48_000.0).unwrap();
-        let provisional = DecisionRecord {
-            decision_id: "dec-history".to_string(),
-            ledger_version: DECISION_LEDGER_VERSION.to_string(),
-            stage: DecisionStage::Provisional,
-            logical_input: "left".to_string(),
-            physical_output: "left".to_string(),
-            measurement_refs: Vec::new(),
-            seat_refs: Vec::new(),
-            frequency_band_hz: Some([40.0, 400.0]),
-            filter_center_hz: None,
-            action: DecisionAction::Equalize,
-            status: DecisionStatus::InsufficientEvidence,
-            reason_codes: vec!["no_timing_reference".to_string()],
-            observed: Vec::new(),
-            limits: Vec::new(),
-            evidence_refs: Vec::new(),
-            confidence: roomeq_model::AssessmentConfidence::Low,
-            related_decision_ids: Vec::new(),
-            supersedes_ids: Vec::new(),
-            final_graph_identity: None,
-        };
-        let mut applied = provisional.clone();
-        applied.decision_id = "dec-eq-left".to_string();
-        applied.stage = DecisionStage::Final;
-        applied.status = DecisionStatus::Applied;
-        applied.final_graph_identity = Some(stale_identity.fingerprint.clone());
-        graph.correction_decisions = Some(CorrectionDecisionLedger {
-            acceptance_evidence: Some(evidence),
-            payload_binding: None,
-            ledger_version: DECISION_LEDGER_VERSION.to_string(),
-            decisions: vec![applied, provisional],
-            channel_summaries: Vec::new(),
-        });
-        let resources = vec![ConvolutionResource {
+#[test]
+fn identical_sidecars_are_hashed_and_copied_once() {
+    let shared: Arc<[u8]> = Arc::from(b"shared-impulse".as_slice());
+    let other: Arc<[u8]> = Arc::from(b"other-impulse".as_slice());
+    let graph = DspGraph {
+        deployed_source_curves: Default::default(),
+        version: "1.3.0".to_string(),
+        artifact_bundle_schema_version: None,
+        global_plugins: Vec::new(),
+        channels: HashMap::from([
+            convolution_chain("left", "a.wav"),
+            convolution_chain("right", "b.wav"),
+            convolution_chain("center", "c.wav"),
+        ]),
+        metadata: None,
+        correction_decisions: None,
+    };
+    let resources = vec![
+        ConvolutionResource {
             reference: "a.wav".to_string(),
-            bytes: Arc::clone(&impulse),
-        }];
-        // Occupy the original member name so packaging must rename the
-        // reference; otherwise the packaged bytes would equal the input.
-        let occupied = BTreeSet::from(["a.wav".to_string()]);
-        let (packaged, _) =
-            package_convolution_sidecars(&graph, &resources, &occupied, &HashMap::new()).unwrap();
-        let ledger = packaged
-            .correction_decisions
-            .as_ref()
-            .expect("packaged graph keeps its ledger");
-        assert!(ledger.validate().is_ok());
-        let fresh = canonical_graph_identity(&{
-            let mut cleared = packaged.clone();
-            cleared.correction_decisions = None;
-            cleared
-        });
-        assert_ne!(fresh.fingerprint, stale_identity.fingerprint);
-        let evidence = ledger.acceptance_evidence.as_ref().unwrap();
-        assert!(evidence.matches(&fresh.fingerprint));
-        assert!(!evidence.matches(&stale_identity.fingerprint));
-        assert_eq!(
-            evidence.payload["channels"]["left"]["bundle"]["disposition"]["channels"][0]["fir_references"]
-                [0],
-            packaged.channels["left"].plugins[0].parameters["ir_file"],
-        );
-        let mut payload = serde_json::to_value(&packaged).unwrap();
-        payload
-            .as_object_mut()
-            .unwrap()
-            .remove("correction_decisions");
-        assert!(
-            ledger
-                .payload_binding
-                .as_ref()
+            bytes: Arc::clone(&shared),
+        },
+        ConvolutionResource {
+            reference: "b.wav".to_string(),
+            bytes: Arc::clone(&shared),
+        },
+        ConvolutionResource {
+            reference: "c.wav".to_string(),
+            bytes: Arc::clone(&other),
+        },
+    ];
+
+    let (packaged, members) =
+        package_convolution_sidecars(&graph, &resources, &BTreeSet::new(), &HashMap::new())
+            .unwrap();
+
+    assert_eq!(members.len(), 2, "identical assets must share one sidecar");
+    for member in &members {
+        assert_eq!(member.sha256, sha256_hex(&member.bytes));
+    }
+    let rewritten: Vec<&str> = ["left", "right", "center"]
+        .iter()
+        .map(|channel| {
+            packaged.channels[*channel].plugins[0]
+                .parameters
+                .get("ir_file")
+                .and_then(|value| value.as_str())
                 .unwrap()
-                .matches(&payload, &fresh.fingerprint)
-        );
-        for record in &ledger.decisions {
-            if record.decision_id == "dec-eq-left" {
-                assert_eq!(record.stage, DecisionStage::Final);
-                assert_eq!(
-                    record.final_graph_identity.as_deref(),
-                    Some(fresh.fingerprint.as_str())
-                );
-            } else {
-                assert_eq!(record.stage, DecisionStage::Provisional);
-                assert!(record.final_graph_identity.is_none());
-            }
+        })
+        .collect();
+    assert_eq!(rewritten[0], rewritten[1]);
+    assert_ne!(rewritten[0], rewritten[2]);
+}
+
+/// A carried ledger survives packaging rebound to the packaged bytes:
+/// Final rows bind the new fingerprint, provisional history is
+/// untouched, and the rebound ledger validates.
+#[test]
+fn packaged_graph_rebinds_carried_ledger() {
+    use roomeq_model::decision_ledger::{
+        CorrectionDecisionLedger, DECISION_LEDGER_VERSION, DecisionAction, DecisionRecord,
+        DecisionStage, DecisionStatus, canonical_graph_identity,
+    };
+    let impulse: Arc<[u8]> = Arc::from(b"rebind-impulse".as_slice());
+    let mut graph = DspGraph {
+        deployed_source_curves: Default::default(),
+        version: "1.3.0".to_string(),
+        artifact_bundle_schema_version: None,
+        global_plugins: Vec::new(),
+        channels: HashMap::from([convolution_chain("left", "a.wav")]),
+        metadata: None,
+        correction_decisions: None,
+    };
+    // Reference rewriting renames a.wav, so the pre-package binding
+    // would go stale if it were carried forward unchanged.
+    let stale_identity = canonical_graph_identity(&graph);
+    let evidence = roomeq_quality::graph_acceptance_evidence(&graph, 48_000.0).unwrap();
+    let provisional = DecisionRecord {
+        decision_id: "dec-history".to_string(),
+        ledger_version: DECISION_LEDGER_VERSION.to_string(),
+        stage: DecisionStage::Provisional,
+        logical_input: "left".to_string(),
+        physical_output: "left".to_string(),
+        measurement_refs: Vec::new(),
+        seat_refs: Vec::new(),
+        frequency_band_hz: Some([40.0, 400.0]),
+        filter_center_hz: None,
+        action: DecisionAction::Equalize,
+        status: DecisionStatus::InsufficientEvidence,
+        reason_codes: vec!["no_timing_reference".to_string()],
+        observed: Vec::new(),
+        limits: Vec::new(),
+        evidence_refs: Vec::new(),
+        confidence: roomeq_model::AssessmentConfidence::Low,
+        related_decision_ids: Vec::new(),
+        supersedes_ids: Vec::new(),
+        final_graph_identity: None,
+    };
+    let mut applied = provisional.clone();
+    applied.decision_id = "dec-eq-left".to_string();
+    applied.stage = DecisionStage::Final;
+    applied.status = DecisionStatus::Applied;
+    applied.final_graph_identity = Some(stale_identity.fingerprint.clone());
+    graph.correction_decisions = Some(CorrectionDecisionLedger {
+        acceptance_evidence: Some(evidence),
+        payload_binding: None,
+        ledger_version: DECISION_LEDGER_VERSION.to_string(),
+        decisions: vec![applied, provisional],
+        channel_summaries: Vec::new(),
+    });
+    let resources = vec![ConvolutionResource {
+        reference: "a.wav".to_string(),
+        bytes: Arc::clone(&impulse),
+    }];
+    // Occupy the original member name so packaging must rename the
+    // reference; otherwise the packaged bytes would equal the input.
+    let occupied = BTreeSet::from(["a.wav".to_string()]);
+    let (packaged, _) =
+        package_convolution_sidecars(&graph, &resources, &occupied, &HashMap::new()).unwrap();
+    let ledger = packaged
+        .correction_decisions
+        .as_ref()
+        .expect("packaged graph keeps its ledger");
+    assert!(ledger.validate().is_ok());
+    let fresh = canonical_graph_identity(&{
+        let mut cleared = packaged.clone();
+        cleared.correction_decisions = None;
+        cleared
+    });
+    assert_ne!(fresh.fingerprint, stale_identity.fingerprint);
+    let evidence = ledger.acceptance_evidence.as_ref().unwrap();
+    assert!(evidence.matches(&fresh.fingerprint));
+    assert!(!evidence.matches(&stale_identity.fingerprint));
+    assert_eq!(
+        evidence.payload["channels"]["left"]["bundle"]["disposition"]["channels"][0]["fir_references"]
+            [0],
+        packaged.channels["left"].plugins[0].parameters["ir_file"],
+    );
+    let mut payload = serde_json::to_value(&packaged).unwrap();
+    payload
+        .as_object_mut()
+        .unwrap()
+        .remove("correction_decisions");
+    assert!(
+        ledger
+            .payload_binding
+            .as_ref()
+            .unwrap()
+            .matches(&payload, &fresh.fingerprint)
+    );
+    for record in &ledger.decisions {
+        if record.decision_id == "dec-eq-left" {
+            assert_eq!(record.stage, DecisionStage::Final);
+            assert_eq!(
+                record.final_graph_identity.as_deref(),
+                Some(fresh.fingerprint.as_str())
+            );
+        } else {
+            assert_eq!(record.stage, DecisionStage::Provisional);
+            assert!(record.final_graph_identity.is_none());
         }
     }
+}
 
-    #[test]
-    fn roadmap_correction_packaged_phase_references_follow_resources() {
-        use roomeq_model :: decision_ledger :: { CorrectionDecisionLedger , DECISION_LEDGER_VERSION , DecisionAction , DecisionRecord , DecisionStage , DecisionStatus , canonical_graph_identity , } ;
-        let mut graph = DspGraph::new("test");
-        let (_, mut chain) = convolution_chain("left", "source/a:phase.wav");
-        chain.drivers = Some(vec![roomeq_model::DriverDspChain {
-            measured_acoustics: None,
-            name: "woofer".into(),
-            index: 2,
-            plugins: chain.plugins.clone(),
-            initial_curve: None,
-            measured_band_hz: None,
-        }]);
-        chain.plugins.clear();
-        graph.channels.insert("left".into(), chain);
-        let mut record = DecisionRecord::example(DecisionStatus::Applied);
-        record.action = DecisionAction::PhaseCorrect;
-        record.logical_input = "left".into();
-        record.physical_output = "left".into();
-        record.stage = DecisionStage::Final;
-        record.final_graph_identity = Some(canonical_graph_identity(&graph).fingerprint);
-        record.evidence_refs = vec![
-            "phase-fir:source/a:phase.wav".into(),
-            "phase-fir-driver:2:source/a:phase.wav".into(),
-            "capture:source/a:phase.wav".into(),
-        ];
-        let mut history = record.clone();
-        history.decision_id = "history".into();
-        history.stage = DecisionStage::Provisional;
-        history.final_graph_identity = None;
-        graph.correction_decisions = Some(CorrectionDecisionLedger {
-            ledger_version: DECISION_LEDGER_VERSION.into(),
-            decisions: vec![record, history.clone()],
-            acceptance_evidence: None,
-            payload_binding: None,
-            channel_summaries: Vec::new(),
-        });
-        let resources = [ConvolutionResource {
-            reference: "source/a:phase.wav".into(),
-            bytes: Arc::from(b"resource-reference-fixture".as_slice()),
-        }];
-        let (packaged, members) = package_convolution_sidecars(
-            &graph,
-            &resources,
-            &BTreeSet::from(["a:phase.wav".into()]),
-            &HashMap::new(),
-        )
-        .unwrap();
-        let filename = packaged.channels["left"].drivers.as_ref().unwrap()[0].plugins[0].parameters
-            ["ir_file"]
+#[test]
+fn roadmap_correction_packaged_phase_references_follow_resources() {
+    use roomeq_model::decision_ledger::{
+        CorrectionDecisionLedger, DECISION_LEDGER_VERSION, DecisionAction, DecisionRecord,
+        DecisionStage, DecisionStatus, canonical_graph_identity,
+    };
+    let mut graph = DspGraph::new("test");
+    let (_, mut chain) = convolution_chain("left", "source/a:phase.wav");
+    chain.drivers = Some(vec![roomeq_model::DriverDspChain {
+        measured_acoustics: None,
+        name: "woofer".into(),
+        index: 2,
+        plugins: chain.plugins.clone(),
+        initial_curve: None,
+        measured_band_hz: None,
+    }]);
+    chain.plugins.clear();
+    graph.channels.insert("left".into(), chain);
+    let mut record = DecisionRecord::example(DecisionStatus::Applied);
+    record.action = DecisionAction::PhaseCorrect;
+    record.logical_input = "left".into();
+    record.physical_output = "left".into();
+    record.stage = DecisionStage::Final;
+    record.final_graph_identity = Some(canonical_graph_identity(&graph).fingerprint);
+    record.evidence_refs = vec![
+        "phase-fir:source/a:phase.wav".into(),
+        "phase-fir-driver:2:source/a:phase.wav".into(),
+        "capture:source/a:phase.wav".into(),
+    ];
+    let mut history = record.clone();
+    history.decision_id = "history".into();
+    history.stage = DecisionStage::Provisional;
+    history.final_graph_identity = None;
+    graph.correction_decisions = Some(CorrectionDecisionLedger {
+        ledger_version: DECISION_LEDGER_VERSION.into(),
+        decisions: vec![record, history.clone()],
+        acceptance_evidence: None,
+        payload_binding: None,
+        channel_summaries: Vec::new(),
+    });
+    let resources = [ConvolutionResource {
+        reference: "source/a:phase.wav".into(),
+        bytes: Arc::from(b"resource-reference-fixture".as_slice()),
+    }];
+    let (packaged, members) = package_convolution_sidecars(
+        &graph,
+        &resources,
+        &BTreeSet::from(["a:phase.wav".into()]),
+        &HashMap::new(),
+    )
+    .unwrap();
+    let filename =
+        packaged.channels["left"].drivers.as_ref().unwrap()[0].plugins[0].parameters["ir_file"]
             .as_str()
             .unwrap();
-        assert_ne!(filename, "source/a:phase.wav");
-        assert!(
-            !filename.contains(':'),
-            "package names stay portable across Windows"
-        );
-        assert_eq!(members[0].relative_path, Path::new(filename));
-        assert_eq!(members[0].bytes.as_ref(), resources[0].bytes.as_ref());
-        let ledger = packaged.correction_decisions.as_ref().unwrap();
-        assert_eq!(
-            ledger.decisions[0].evidence_refs,
-            vec![
-                format!("phase-fir:{filename}"),
-                format!("phase-fir-driver:2:{filename}"),
-                "capture:source/a:phase.wav".into(),
-            ]
-        );
-        assert_eq!(ledger.decisions[1], history);
-        validate_source_ledger(&packaged).unwrap();
-        assert_eq!(
-            graph.correction_decisions.as_ref().unwrap().decisions[0].evidence_refs[0],
-            "phase-fir:source/a:phase.wav"
-        );
-    }
+    assert_ne!(filename, "source/a:phase.wav");
+    assert!(
+        !filename.contains(':'),
+        "package names stay portable across Windows"
+    );
+    assert_eq!(members[0].relative_path, Path::new(filename));
+    assert_eq!(members[0].bytes.as_ref(), resources[0].bytes.as_ref());
+    let ledger = packaged.correction_decisions.as_ref().unwrap();
+    assert_eq!(
+        ledger.decisions[0].evidence_refs,
+        vec![
+            format!("phase-fir:{filename}"),
+            format!("phase-fir-driver:2:{filename}"),
+            "capture:source/a:phase.wav".into(),
+        ]
+    );
+    assert_eq!(ledger.decisions[1], history);
+    validate_source_ledger(&packaged).unwrap();
+    assert_eq!(
+        graph.correction_decisions.as_ref().unwrap().decisions[0].evidence_refs[0],
+        "phase-fir:source/a:phase.wav"
+    );
+}
 
-    #[test]
-    fn roadmap_correction_package_cannot_rebind_stale_delivery_claims() {
-        use roomeq_model :: decision_ledger :: { CorrectionDecisionLedger , DECISION_LEDGER_VERSION , DecisionRecord , DecisionStatus , canonical_graph_identity , } ;
-        let mut graph = DspGraph::new("test");
-        graph.add_channel("left", Vec::new());
-        let identity = canonical_graph_identity(&graph);
-        let payload = serde_json::to_value(&graph).unwrap();
-        let mut record = DecisionRecord::example(DecisionStatus::Applied);
-        record.stage = roomeq_model::decision_ledger::DecisionStage::Final;
-        record.final_graph_identity = Some(identity.fingerprint.clone());
-        for portable in [false, true] {
-            let mut changed = graph.clone();
-            changed.correction_decisions = Some(CorrectionDecisionLedger {
-                acceptance_evidence: None,
-                payload_binding: portable.then(|| {
-                    roomeq_model::payload_binding::PayloadBinding::new(
-                        &payload,
-                        &identity.fingerprint,
-                    )
-                }),
-                ledger_version: DECISION_LEDGER_VERSION.to_owned(),
-                decisions: vec![record.clone()],
-                channel_summaries: Vec::new(),
-            });
-            changed.global_plugins.push(PluginConfigWrapper {
-                plugin_type: "gain".to_owned(),
-                parameters: serde_json::json!({"gain_db": 12.0}),
-            });
-            let error =
-                package_convolution_sidecars(&changed, &[], &BTreeSet::new(), &HashMap::new())
-                    .expect_err("packaging must not bless preexisting stale claims");
-            assert!(error.to_string().contains("stale"), "{error}");
-        }
+#[test]
+fn roadmap_correction_package_cannot_rebind_stale_delivery_claims() {
+    use roomeq_model::decision_ledger::{
+        CorrectionDecisionLedger, DECISION_LEDGER_VERSION, DecisionRecord, DecisionStatus,
+        canonical_graph_identity,
+    };
+    let mut graph = DspGraph::new("test");
+    graph.add_channel("left", Vec::new());
+    let identity = canonical_graph_identity(&graph);
+    let payload = serde_json::to_value(&graph).unwrap();
+    let mut record = DecisionRecord::example(DecisionStatus::Applied);
+    record.stage = roomeq_model::decision_ledger::DecisionStage::Final;
+    record.final_graph_identity = Some(identity.fingerprint.clone());
+    for portable in [false, true] {
+        let mut changed = graph.clone();
+        changed.correction_decisions = Some(CorrectionDecisionLedger {
+            acceptance_evidence: None,
+            payload_binding: portable.then(|| {
+                roomeq_model::payload_binding::PayloadBinding::new(&payload, &identity.fingerprint)
+            }),
+            ledger_version: DECISION_LEDGER_VERSION.to_owned(),
+            decisions: vec![record.clone()],
+            channel_summaries: Vec::new(),
+        });
+        changed.global_plugins.push(PluginConfigWrapper {
+            plugin_type: "gain".to_owned(),
+            parameters: serde_json::json!({"gain_db": 12.0}),
+        });
+        let error = package_convolution_sidecars(&changed, &[], &BTreeSet::new(), &HashMap::new())
+            .expect_err("packaging must not bless preexisting stale claims");
+        assert!(error.to_string().contains("stale"), "{error}");
     }
-
+}

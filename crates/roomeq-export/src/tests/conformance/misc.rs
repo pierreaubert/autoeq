@@ -3,7 +3,7 @@
 
 use super::super::super::export_format::ExportFormat;
 use super::super::super::render_dsp_graph as render_dsp_chain;
-use super::super :: make :: { make_routed_bass_output } ;
+use super::super::make::make_routed_bass_output;
 use roomeq_model::{ChannelDspChain, DspGraph, PluginConfigWrapper};
 use serde_json::json;
 use std::collections::HashMap;
@@ -1198,4 +1198,3 @@ fn camilladsp_routed_export_validates_route_channel_indices() {
     let error = camilladsp_error(&output);
     assert!(error.contains("source index 1 names 'R', not 'L'"));
 }
-

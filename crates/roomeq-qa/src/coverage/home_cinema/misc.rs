@@ -105,7 +105,10 @@ pub(super) fn route_reconstructs_optimizer_metadata(
         && route_polarity_inverted == (source_polarity_inverted ^ output_polarity_inverted)
 }
 
-pub(super) fn hybrid_stage_was_atomically_reverted(result: &RoomOptimizationResult, channel: &str) -> bool {
+pub(super) fn hybrid_stage_was_atomically_reverted(
+    result: &RoomOptimizationResult,
+    channel: &str,
+) -> bool {
     let suffix = format!("{channel}:hybrid_crossover");
     result.metadata.stage_outcomes.iter().any(|outcome| {
         outcome.stage == format!("final_correction_safety_{channel}")
@@ -115,4 +118,3 @@ pub(super) fn hybrid_stage_was_atomically_reverted(result: &RoomOptimizationResu
                 .any(|advisory| advisory.ends_with(&suffix))
     })
 }
-

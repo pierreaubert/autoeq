@@ -1756,4 +1756,3 @@ fn portable_bound_coordinates_reach_the_owning_initial_guess() {
             .all(|(&value, (&lo, &hi))| value >= lo && value <= hi)
     );
 }
-

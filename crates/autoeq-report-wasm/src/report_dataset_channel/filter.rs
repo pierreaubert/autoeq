@@ -96,4 +96,3 @@ pub(super) fn filter_descriptor(filter: &Value) -> Value {
     }
     output
 }
-

@@ -3,10 +3,10 @@
 use super::super::default::default_fir_phase;
 use super::super::default::default_fir_taps;
 use super::super::default::default_phase_smoothing;
-use schemars::JsonSchema;
-use serde :: { Deserialize , Serialize } ;
 use super::FirPlacement;
 use super::PreRingingSerdeConfig;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 /// FIR filter configuration
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -50,4 +50,3 @@ impl Default for FirConfig {
         }
     }
 }
-

@@ -24,220 +24,219 @@ use super::types::SourceArtifact;
 use super::types::ToolIdentity;
 use super::types::ValidationMode;
 
-    use ndarray :: Array1 ;
-    use tempfile :: tempdir ;
+use ndarray::Array1;
+use tempfile::tempdir;
 
-    fn curve() -> Curve {
-        Curve {
-            freq: Array1::from_vec(vec![20.0, 1_000.0]),
-            spl: Array1::from_vec(vec![1.0, -2.0]),
-            ..Default::default()
-        }
+fn curve() -> Curve {
+    Curve {
+        freq: Array1::from_vec(vec![20.0, 1_000.0]),
+        spl: Array1::from_vec(vec![1.0, -2.0]),
+        ..Default::default()
     }
+}
 
-    #[test]
-    fn legacy_sidecar_round_trips_and_validates() {
-        let record = MeasurementRecord::legacy(curve()).unwrap();
-        assert!(record.validate(ValidationMode::Warn).is_valid());
-        let dir = tempdir().unwrap();
-        let source = dir.path().join("measurement.csv");
-        let path = write_sidecar(&source, &record).unwrap();
-        assert_eq!(path, dir.path().join("measurement.csv.provenance.json"));
-        let loaded = read_sidecar(&source).unwrap();
-        assert_eq!(
-            loaded.provenance.content_hash,
-            record.provenance.content_hash
-        );
-    }
+#[test]
+fn legacy_sidecar_round_trips_and_validates() {
+    let record = MeasurementRecord::legacy(curve()).unwrap();
+    assert!(record.validate(ValidationMode::Warn).is_valid());
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("measurement.csv");
+    let path = write_sidecar(&source, &record).unwrap();
+    assert_eq!(path, dir.path().join("measurement.csv.provenance.json"));
+    let loaded = read_sidecar(&source).unwrap();
+    assert_eq!(
+        loaded.provenance.content_hash,
+        record.provenance.content_hash
+    );
+}
 
-    #[test]
-    fn redaction_preserves_curve_identity_and_removes_sensitive_data() {
-        let mut record = MeasurementRecord::legacy(curve()).unwrap();
-        record.provenance.source_artifacts.push(SourceArtifact {
-            uri: Some("file:///private/room.csv".into()),
-            ..Default::default()
-        });
-        record
+#[test]
+fn redaction_preserves_curve_identity_and_removes_sensitive_data() {
+    let mut record = MeasurementRecord::legacy(curve()).unwrap();
+    record.provenance.source_artifacts.push(SourceArtifact {
+        uri: Some("file:///private/room.csv".into()),
+        ..Default::default()
+    });
+    record
+        .provenance
+        .extensions
+        .insert("room_coordinates".into(), Value::String("sensitive".into()));
+    let redacted = record.redacted(RedactionProfile::Anonymous);
+    assert_eq!(
+        redacted.provenance.content_hash,
+        record.provenance.content_hash
+    );
+    assert!(redacted.provenance.source_artifacts.is_empty());
+    assert!(
+        !redacted
             .provenance
             .extensions
-            .insert("room_coordinates".into(), Value::String("sensitive".into()));
-        let redacted = record.redacted(RedactionProfile::Anonymous);
-        assert_eq!(
-            redacted.provenance.content_hash,
-            record.provenance.content_hash
-        );
-        assert!(redacted.provenance.source_artifacts.is_empty());
-        assert!(
-            !redacted
-                .provenance
-                .extensions
-                .contains_key("room_coordinates")
-        );
-    }
+            .contains_key("room_coordinates")
+    );
+}
 
-    #[test]
-    fn legacy_v0_sidecar_migrates_deterministically() {
-        let mut record = MeasurementRecord::legacy(curve()).unwrap();
-        record.provenance.schema.clear();
-        record.provenance.schema_version = 0;
-        let migrated = migrate_sidecar(record).unwrap();
-        assert_eq!(migrated.provenance.schema, PROVENANCE_SCHEMA);
-        assert_eq!(
-            migrated.provenance.schema_version,
-            PROVENANCE_SCHEMA_VERSION
-        );
-    }
+#[test]
+fn legacy_v0_sidecar_migrates_deterministically() {
+    let mut record = MeasurementRecord::legacy(curve()).unwrap();
+    record.provenance.schema.clear();
+    record.provenance.schema_version = 0;
+    let migrated = migrate_sidecar(record).unwrap();
+    assert_eq!(migrated.provenance.schema, PROVENANCE_SCHEMA);
+    assert_eq!(
+        migrated.provenance.schema_version,
+        PROVENANCE_SCHEMA_VERSION
+    );
+}
 
-    #[test]
-    fn unknown_fields_survive_sidecar_round_trip() {
-        let record = MeasurementRecord::legacy(curve()).unwrap();
-        let mut json = serde_json::to_value(record).unwrap();
-        json["provenance"]["future_producer_field"] = Value::String("kept".into());
-        let loaded: MeasurementRecord = serde_json::from_value(json).unwrap();
-        assert_eq!(
-            loaded.provenance.unknown_fields["future_producer_field"],
-            Value::String("kept".into())
-        );
-        let saved = serde_json::to_value(loaded).unwrap();
-        assert_eq!(
-            saved["provenance"]["future_producer_field"],
-            Value::String("kept".into())
-        );
-    }
+#[test]
+fn unknown_fields_survive_sidecar_round_trip() {
+    let record = MeasurementRecord::legacy(curve()).unwrap();
+    let mut json = serde_json::to_value(record).unwrap();
+    json["provenance"]["future_producer_field"] = Value::String("kept".into());
+    let loaded: MeasurementRecord = serde_json::from_value(json).unwrap();
+    assert_eq!(
+        loaded.provenance.unknown_fields["future_producer_field"],
+        Value::String("kept".into())
+    );
+    let saved = serde_json::to_value(loaded).unwrap();
+    assert_eq!(
+        saved["provenance"]["future_producer_field"],
+        Value::String("kept".into())
+    );
+}
 
-    #[test]
-    fn operation_context_is_ledger_evidence() {
-        let mut record = MeasurementRecord::legacy(curve()).unwrap();
-        record
-            .append_operation_with_context(
-                "optimization",
-                BTreeMap::new(),
-                false,
-                Some(OperationContext {
-                    executed_at: Some("2026-07-17T19:00:00Z".into()),
-                    tool: Some(ToolIdentity {
-                        application: Some("autoeq".into()),
-                        version: Some("0.4.51".into()),
-                        ..Default::default()
-                    }),
-                    determinism: Some(Determinism::PlatformSensitive),
+#[test]
+fn operation_context_is_ledger_evidence() {
+    let mut record = MeasurementRecord::legacy(curve()).unwrap();
+    record
+        .append_operation_with_context(
+            "optimization",
+            BTreeMap::new(),
+            false,
+            Some(OperationContext {
+                executed_at: Some("2026-07-17T19:00:00Z".into()),
+                tool: Some(ToolIdentity {
+                    application: Some("autoeq".into()),
+                    version: Some("0.4.51".into()),
+                    ..Default::default()
                 }),
-            )
-            .unwrap();
-        let entry = record.provenance.ledger.last().unwrap();
-        assert_eq!(entry.executed_at.as_deref(), Some("2026-07-17T19:00:00Z"));
-        assert_eq!(
-            entry.tool.as_ref().unwrap().application.as_deref(),
-            Some("autoeq")
-        );
-        assert_eq!(entry.determinism, Some(Determinism::PlatformSensitive));
-    }
-
-    #[test]
-    fn oversized_sidecar_is_rejected_before_json_parsing() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("oversized.provenance.json");
-        let file = std::fs::File::create(&path).unwrap();
-        file.set_len(MAX_SIDECAR_BYTES + 1).unwrap();
-        assert!(matches!(
-            read_sidecar_file(&path),
-            Err(ProvenanceError::SidecarTooLarge)
-        ));
-    }
-
-    #[test]
-    fn measurement_set_requires_unique_records_and_spatial_frame_in_strict_mode() {
-        let record = MeasurementRecord::legacy(curve()).unwrap();
-        let set = MeasurementSet {
-            id: "seat-set".into(),
-            records: vec![record.clone(), record],
-            ..Default::default()
-        };
-        let report = set.validate(ValidationMode::Strict, true);
-        assert!(
-            report
-                .errors
-                .iter()
-                .any(|error| error.contains("duplicate measurement record id"))
-        );
-        assert!(
-            report
-                .errors
-                .iter()
-                .any(|error| error.contains("common coordinate frame"))
-        );
-    }
-
-    #[test]
-    fn measurement_rig_identity_is_canonical_and_validated() {
-        let rig = MeasurementRigIdentity::new(
-            MeasurementRigKind::AcousticMeasurement,
-            "  calibration-lab  ",
-            "  mic-chain-01  ",
-        )
-        .unwrap();
-        assert_eq!(rig.domain, "calibration-lab");
-        assert_eq!(rig.id, "mic-chain-01");
-
-        let empty = MeasurementRigIdentity {
-            kind: MeasurementRigKind::AcousticMeasurement,
-            domain: " ".into(),
-            id: "mic-chain-01".into(),
-            acoustic_hardware: None,
-        };
-        assert!(empty.validate().is_err());
-
-        let untrimmed = MeasurementRigIdentity {
-            kind: MeasurementRigKind::HeadphoneCoupler,
-            domain: "coupler-db".into(),
-            id: " unit-2".into(),
-            acoustic_hardware: None,
-        };
-        assert!(untrimmed.validate().is_err());
-
-        let coupler_with_mic = MeasurementRigIdentity {
-            kind: MeasurementRigKind::HeadphoneCoupler,
-            domain: "coupler-db".into(),
-            id: "fixture-x".into(),
-            acoustic_hardware: Some(AcousticMeasurementHardware {
-                microphone_id: Some("mic-x".into()),
-                ..Default::default()
+                determinism: Some(Determinism::PlatformSensitive),
             }),
-        };
-        assert!(coupler_with_mic.validate().is_err());
-
-        let measured_chain = MeasurementRigIdentity::new(
-            MeasurementRigKind::AcousticMeasurement,
-            "room-measurement-domain",
-            "front-left-chain",
         )
-        .unwrap()
-        .with_acoustic_hardware(AcousticMeasurementHardware {
-            audio_interface_id: Some("rme-device".into()),
-            microphone_id: Some("umik-1".into()),
-            microphone_calibration_profile_id: Some("umik-calibration-2026".into()),
-            playback_device_id: Some("speaker-output-1".into()),
-        })
         .unwrap();
-        let hardware = measured_chain.acoustic_hardware.unwrap();
-        assert_eq!(hardware.audio_interface_id.as_deref(), Some("rme-device"));
-        assert_eq!(hardware.microphone_id.as_deref(), Some("umik-1"));
-        assert_eq!(
-            hardware.playback_device_id.as_deref(),
-            Some("speaker-output-1")
-        );
-    }
+    let entry = record.provenance.ledger.last().unwrap();
+    assert_eq!(entry.executed_at.as_deref(), Some("2026-07-17T19:00:00Z"));
+    assert_eq!(
+        entry.tool.as_ref().unwrap().application.as_deref(),
+        Some("autoeq")
+    );
+    assert_eq!(entry.determinism, Some(Determinism::PlatformSensitive));
+}
 
-    #[test]
-    fn old_provenance_without_rig_stays_unknown_on_round_trip() {
-        let record = MeasurementRecord::legacy(curve()).unwrap();
-        let mut json = serde_json::to_value(record).unwrap();
-        json["provenance"]
-            .as_object_mut()
-            .unwrap()
-            .remove("measurement_rig");
-        let loaded: MeasurementRecord = serde_json::from_value(json).unwrap();
-        assert_eq!(loaded.provenance.measurement_rig, None);
-        assert!(loaded.validate(ValidationMode::Warn).is_valid());
-    }
+#[test]
+fn oversized_sidecar_is_rejected_before_json_parsing() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("oversized.provenance.json");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(MAX_SIDECAR_BYTES + 1).unwrap();
+    assert!(matches!(
+        read_sidecar_file(&path),
+        Err(ProvenanceError::SidecarTooLarge)
+    ));
+}
 
+#[test]
+fn measurement_set_requires_unique_records_and_spatial_frame_in_strict_mode() {
+    let record = MeasurementRecord::legacy(curve()).unwrap();
+    let set = MeasurementSet {
+        id: "seat-set".into(),
+        records: vec![record.clone(), record],
+        ..Default::default()
+    };
+    let report = set.validate(ValidationMode::Strict, true);
+    assert!(
+        report
+            .errors
+            .iter()
+            .any(|error| error.contains("duplicate measurement record id"))
+    );
+    assert!(
+        report
+            .errors
+            .iter()
+            .any(|error| error.contains("common coordinate frame"))
+    );
+}
+
+#[test]
+fn measurement_rig_identity_is_canonical_and_validated() {
+    let rig = MeasurementRigIdentity::new(
+        MeasurementRigKind::AcousticMeasurement,
+        "  calibration-lab  ",
+        "  mic-chain-01  ",
+    )
+    .unwrap();
+    assert_eq!(rig.domain, "calibration-lab");
+    assert_eq!(rig.id, "mic-chain-01");
+
+    let empty = MeasurementRigIdentity {
+        kind: MeasurementRigKind::AcousticMeasurement,
+        domain: " ".into(),
+        id: "mic-chain-01".into(),
+        acoustic_hardware: None,
+    };
+    assert!(empty.validate().is_err());
+
+    let untrimmed = MeasurementRigIdentity {
+        kind: MeasurementRigKind::HeadphoneCoupler,
+        domain: "coupler-db".into(),
+        id: " unit-2".into(),
+        acoustic_hardware: None,
+    };
+    assert!(untrimmed.validate().is_err());
+
+    let coupler_with_mic = MeasurementRigIdentity {
+        kind: MeasurementRigKind::HeadphoneCoupler,
+        domain: "coupler-db".into(),
+        id: "fixture-x".into(),
+        acoustic_hardware: Some(AcousticMeasurementHardware {
+            microphone_id: Some("mic-x".into()),
+            ..Default::default()
+        }),
+    };
+    assert!(coupler_with_mic.validate().is_err());
+
+    let measured_chain = MeasurementRigIdentity::new(
+        MeasurementRigKind::AcousticMeasurement,
+        "room-measurement-domain",
+        "front-left-chain",
+    )
+    .unwrap()
+    .with_acoustic_hardware(AcousticMeasurementHardware {
+        audio_interface_id: Some("rme-device".into()),
+        microphone_id: Some("umik-1".into()),
+        microphone_calibration_profile_id: Some("umik-calibration-2026".into()),
+        playback_device_id: Some("speaker-output-1".into()),
+    })
+    .unwrap();
+    let hardware = measured_chain.acoustic_hardware.unwrap();
+    assert_eq!(hardware.audio_interface_id.as_deref(), Some("rme-device"));
+    assert_eq!(hardware.microphone_id.as_deref(), Some("umik-1"));
+    assert_eq!(
+        hardware.playback_device_id.as_deref(),
+        Some("speaker-output-1")
+    );
+}
+
+#[test]
+fn old_provenance_without_rig_stays_unknown_on_round_trip() {
+    let record = MeasurementRecord::legacy(curve()).unwrap();
+    let mut json = serde_json::to_value(record).unwrap();
+    json["provenance"]
+        .as_object_mut()
+        .unwrap()
+        .remove("measurement_rig");
+    let loaded: MeasurementRecord = serde_json::from_value(json).unwrap();
+    assert_eq!(loaded.provenance.measurement_rig, None);
+    assert!(loaded.validate(ValidationMode::Warn).is_valid());
+}

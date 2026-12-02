@@ -2323,4 +2323,3 @@ mod tests {
         assert_eq!(result.allpass_filters.len(), 2);
     }
 }
-

@@ -2,13 +2,13 @@
 
 use super::super::extract::checked_convolution_resource_references;
 use super::super::hash::sha256_hex;
+use super::convolution_resource::ConvolutionResource;
+use super::convolution_resource::resource_map;
+use super::misc::is_reserved_windows_device_name;
 use anyhow::Context;
 use roomeq_model::DspGraph;
 use std::collections::BTreeSet;
 use std::path::{Component, Path};
-use super::convolution_resource::ConvolutionResource;
-use super::convolution_resource::resource_map;
-use super::misc::is_reserved_windows_device_name;
 
 /// Check workflow-bound filter bytes against the graph's final FIR inventory.
 ///
@@ -117,4 +117,3 @@ pub(super) fn validate_member_path(path: &Path) -> anyhow::Result<()> {
     }
     Ok(())
 }
-

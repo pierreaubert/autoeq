@@ -220,4 +220,3 @@ pub fn assess_routed_headroom(
         note: note.trim_end_matches("; ").to_string(),
     }
 }
-

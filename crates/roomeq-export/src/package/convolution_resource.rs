@@ -2,10 +2,6 @@
 
 use super::super::extract::checked_convolution_resource_references;
 use super::super::hash::sha256_hex;
-use roomeq_model::DspGraph;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
-use std::sync::Arc;
 use super::export_package_member::ExportPackageMember;
 use super::misc::contains_member_name;
 use super::misc::rebind_ledger_to_packaged_graph;
@@ -15,6 +11,10 @@ use super::rewrite::rewrite_plugins;
 use super::validate::validate_final_convolution_identity;
 use super::validate::validate_member_path;
 use super::validate::validate_source_ledger;
+use roomeq_model::DspGraph;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+use std::sync::Arc;
 
 /// Explicit resource supplied by a workflow adapter for a convolution path in
 /// the canonical graph.
@@ -157,4 +157,3 @@ pub(crate) fn resource_map(
     }
     Ok(by_reference)
 }
-

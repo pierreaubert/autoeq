@@ -135,4 +135,3 @@ pub fn validate_intake_grids(captures: &[RawCaptureRef]) -> Result<(), String> {
     }
     Ok(())
 }
-

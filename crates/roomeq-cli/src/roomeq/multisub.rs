@@ -51,4 +51,3 @@ pub(super) fn multisub_seat_order_mismatch(config: &SpeakerConfig) -> Option<Str
     }
     None
 }
-

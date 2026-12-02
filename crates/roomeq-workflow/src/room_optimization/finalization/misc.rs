@@ -28,7 +28,9 @@ pub(super) fn physical_requirements_value(
     serde_json::json!(requirements)
 }
 
-pub(super) fn finalizer_signal_path_projection(result: &RoomOptimizationResult) -> serde_json::Value {
+pub(super) fn finalizer_signal_path_projection(
+    result: &RoomOptimizationResult,
+) -> serde_json::Value {
     let global_plugins = result.to_dsp_chain_output().global_plugins;
     let channels: std::collections::BTreeMap<_, _> = result
         .channels
@@ -208,7 +210,9 @@ pub(super) fn strength_search_level(strength: f64) -> usize {
 }
 
 /// Keep prior correction as an alternative to the optional routed splice EQ.
-pub(super) fn without_common_post_eq(original: &RoomOptimizationResult) -> Option<RoomOptimizationResult> {
+pub(super) fn without_common_post_eq(
+    original: &RoomOptimizationResult,
+) -> Option<RoomOptimizationResult> {
     original
         .metadata
         .bass_management
@@ -286,7 +290,10 @@ pub(super) fn rejected_electrical_outputs(
 /// the serialized delay plugins, and the reported per-source delays in
 /// agreement. Delays clamp at zero; the effective per-source shift is what
 /// lands in each representation. Returns the sources actually shifted.
-pub(super) fn shift_main_route_delays(result: &mut RoomOptimizationResult, offset_ms: f64) -> Vec<String> {
+pub(super) fn shift_main_route_delays(
+    result: &mut RoomOptimizationResult,
+    offset_ms: f64,
+) -> Vec<String> {
     if !offset_ms.is_finite() || offset_ms == 0.0 {
         return Vec::new();
     }
@@ -472,7 +479,10 @@ pub(super) fn preserve_safety_reversion_decision(result: &mut RoomOptimizationRe
     }
 }
 
-pub(super) fn insert_gain_before_limiter(plugins: &mut Vec<PluginConfigWrapper>, gain: PluginConfigWrapper) {
+pub(super) fn insert_gain_before_limiter(
+    plugins: &mut Vec<PluginConfigWrapper>,
+    gain: PluginConfigWrapper,
+) {
     // Preserve terminal protection; its nonlinear gain reduction is still
     // never credited by physical-drive replay.
     let index =
@@ -495,4 +505,3 @@ pub(super) fn negligible_correction_gain(filter_type: &str, gain: f64) -> bool {
         .iter()
         .any(|kind| filter_type.eq_ignore_ascii_case(kind))
 }
-

@@ -5,7 +5,6 @@ use super::super::consts::CORRECTION_OUT_OF_BAND_SPREAD_DB;
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::{Curve, ProcessingMode, RoomConfig};
 
-
 pub(super) fn median(mut values: Vec<f64>) -> Option<f64> {
     values.retain(|value| value.is_finite());
     if values.is_empty() {
@@ -178,17 +177,19 @@ pub(in super::super) fn strict_cross_mode_correction(
 
 #[cfg(test)]
 pub(in super::super) mod finalization_diagnostic {
-    use super :: super :: * ;
-    use anyhow :: { Context , bail , ensure } ;
-    use roomeq_workflow :: { FinalizationDiagnosticSink , FinalizationDiagnosticTrial , RoomPipeline , RoomPipelineRequest , } ;
-    use serde :: Serialize ;
-    use sha2 :: { Digest , Sha256 } ;
-    use std :: collections :: BTreeMap ;
-    use std :: fs :: { self , File , OpenOptions } ;
-    use std :: io :: { Read , Write } ;
-    use std :: path :: { Path , PathBuf } ;
-    use std :: process :: Command ;
-    use std :: sync :: Mutex ;
+    use super::super::*;
+    use anyhow::{Context, bail, ensure};
+    use roomeq_workflow::{
+        FinalizationDiagnosticSink, FinalizationDiagnosticTrial, RoomPipeline, RoomPipelineRequest,
+    };
+    use serde::Serialize;
+    use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
+    use std::fs::{self, File, OpenOptions};
+    use std::io::{Read, Write};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::Mutex;
 
     const MAX_EVENT_BYTES: usize = 128 * 1024 * 1024;
     const MAX_INPUT_FILES: usize = 128;
@@ -1056,7 +1057,7 @@ pub(in super::super) mod finalization_diagnostic {
 
     #[cfg(test)]
     mod tests {
-        use super :: * ;
+        use super::*;
 
         #[test]
         fn directory_sink_publishes_atomically_and_refuses_duplicate_or_unsafe_names() {

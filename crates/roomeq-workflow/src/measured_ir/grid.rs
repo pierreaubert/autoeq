@@ -68,4 +68,3 @@ pub(super) fn grid_shape_ok(
                 .all(|v| v.is_finite() && *v >= mag_floor_db && *v <= 0.0)
     })
 }
-

@@ -6,7 +6,9 @@ use autoeq_core::phase_utils::{
     unwrap_phase_degrees,
 };
 use ndarray::Array1;
-use roomeq_engine :: analysis :: frequency_grid :: { ROOM_EQ_RESAMPLE_LOW_FREQ_MAX_HZ , clipped_room_eq_frequency_grid } ;
+use roomeq_engine::analysis::frequency_grid::{
+    ROOM_EQ_RESAMPLE_LOW_FREQ_MAX_HZ, clipped_room_eq_frequency_grid,
+};
 use roomeq_model::{Curve, MeasurementSource};
 
 /// Reduce dense RoomEQ measurements to the grid used by the optimizer.
@@ -16,7 +18,10 @@ use roomeq_model::{Curve, MeasurementSource};
 /// response for every candidate filter. Resample first, then smooth the small
 /// hybrid grid so dense source files do not make that objective quadratic in
 /// the original sample count.
-pub(super) fn clipped_hybrid_frequency_grid(curve: &Curve, frequency_samples: usize) -> Option<Array1<f64>> {
+pub(super) fn clipped_hybrid_frequency_grid(
+    curve: &Curve,
+    frequency_samples: usize,
+) -> Option<Array1<f64>> {
     clipped_room_eq_frequency_grid(curve, frequency_samples)
 }
 
@@ -160,7 +165,9 @@ pub(crate) fn resample_primary_with_conditioning(
     Ok(expanded)
 }
 
-pub(super) fn require_contiguous_source_support(source: &MeasurementSource) -> Result<Option<[f64; 2]>> {
+pub(super) fn require_contiguous_source_support(
+    source: &MeasurementSource,
+) -> Result<Option<[f64; 2]>> {
     match source
         .provenance()
         .declared_support_bands()
@@ -173,4 +180,3 @@ pub(super) fn require_contiguous_source_support(source: &MeasurementSource) -> R
         )),
     }
 }
-

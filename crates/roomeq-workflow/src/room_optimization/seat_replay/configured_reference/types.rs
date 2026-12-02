@@ -2,7 +2,8 @@
 
 use super::super::*;
 
-pub(super) type PreparedBaselineResult = std::result::Result<std::sync::Arc<PreparedBaseline>, String>;
+pub(super) type PreparedBaselineResult =
+    std::result::Result<std::sync::Arc<PreparedBaseline>, String>;
 
 #[derive(Debug)]
 pub(super) struct PreparedBaseline {
@@ -19,4 +20,3 @@ pub(in super::super::super) struct ConfiguredSelectionMetrics {
     pub training_improvement_db: f64,
     pub mean_post_db: f64,
 }
-

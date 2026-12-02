@@ -6,16 +6,18 @@ use super::super::prepared_single_channel_eq::run_optimization_pass_with_context
 use super::super::prepared_single_channel_eq::{
     OptimizationPassContext, OptimizationPassExecution,
 };
-use super::super :: run_control :: { EqBudgetRefusal , EqRunControl , EqSpacingRefusal , no_search_remaining } ;
+use super::super::run_control::{
+    EqBudgetRefusal, EqRunControl, EqSpacingRefusal, no_search_remaining,
+};
 use super::super::search_checkpoint::{BindingConstraint, SearchCheckpoint, candidate_fingerprint};
+use super::misc::max_spacing_feasible_filter_count;
+use super::misc::variance_loss_perturbation_bound;
+use super::types::AdaptiveSelection;
 use crate::PeqModel;
 use autoeq_optim::optim::OptimizerBackend;
 use math_audio_iir_fir::Biquad;
 use roomeq_model::OptimizerConfig;
 use std::error::Error;
-use super::misc::max_spacing_feasible_filter_count;
-use super::misc::variance_loss_perturbation_bound;
-use super::types::AdaptiveSelection;
 
 /// Shared pass selection for single- and multi-measurement adaptive EQ.
 pub(super) fn adaptive_filter_search(
@@ -424,4 +426,3 @@ pub(super) fn adaptive_variance_noise_floor(
         },
     )
 }
-

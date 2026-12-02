@@ -49,4 +49,3 @@ pub fn playback_approved(outcome: Option<roomeq_model::RoomEqOutcome>) -> bool {
 pub fn exit_code_for_outcome(outcome: Option<roomeq_model::RoomEqOutcome>) -> i32 {
     if playback_approved(outcome) { 0 } else { 1 }
 }
-

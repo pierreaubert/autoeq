@@ -36,18 +36,16 @@ mod assess;
 mod derive_;
 #[path = "acceptance_bundle/misc.rs"]
 mod misc;
+#[cfg(test)]
+#[path = "acceptance_bundle/tests.rs"]
+mod tests;
 #[path = "acceptance_bundle/types.rs"]
 mod types;
 #[path = "acceptance_bundle/view_settings.rs"]
 mod view_settings;
-#[cfg(test)]
-#[path = "acceptance_bundle/tests.rs"]
-mod tests;
 
 pub use assess::*;
 pub use derive_::*;
 pub use misc::*;
 pub use types::*;
 pub use view_settings::*;
-
-

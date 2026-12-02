@@ -14,7 +14,12 @@ pub(super) fn offset_curve(curve: &Value, offset: f64) -> Value {
     result
 }
 
-pub(super) fn push_html_section(sections: &mut Vec<Value>, html: &str, flat: bool, tab: Option<&str>) {
+pub(super) fn push_html_section(
+    sections: &mut Vec<Value>,
+    html: &str,
+    flat: bool,
+    tab: Option<&str>,
+) {
     if html.is_empty() {
         return;
     }
@@ -25,7 +30,13 @@ pub(super) fn push_html_section(sections: &mut Vec<Value>, html: &str, flat: boo
     sections.push(section);
 }
 
-pub(super) fn series(name: &str, curve: &Value, color: impl Into<Value>, width: f64, dash: &str) -> Value {
+pub(super) fn series(
+    name: &str,
+    curve: &Value,
+    color: impl Into<Value>,
+    width: f64,
+    dash: &str,
+) -> Value {
     json!({"name":name,"x":curve.get("freq").cloned().unwrap_or_else(|| json!([])),"y":curve.get("spl").cloned().unwrap_or_else(|| json!([])),"color":color.into(),"width":width,"dash":dash})
 }
 
@@ -77,4 +88,3 @@ pub(super) fn percentile_range(values: &[f64]) -> (Option<f64>, Option<f64>) {
 pub(super) fn is_lr_channel(channel: &str) -> bool {
     channel == "L+R"
 }
-

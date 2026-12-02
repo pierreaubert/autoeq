@@ -213,4 +213,3 @@ pub(super) fn acceptance_record(
         reason,
     }
 }
-

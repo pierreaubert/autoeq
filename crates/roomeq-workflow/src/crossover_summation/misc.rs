@@ -73,4 +73,3 @@ pub(super) fn main_sum_retention(mains: &[&Curve], band_hz: [f64; 2]) -> Result<
     }
     Ok(coherent_sum / incoherent_sum)
 }
-

@@ -1314,4 +1314,3 @@ mod tests {
         assert!(error.to_string().contains("failed acoustic validation"));
     }
 }
-

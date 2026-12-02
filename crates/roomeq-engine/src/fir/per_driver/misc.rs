@@ -71,4 +71,3 @@ pub(super) fn band_weight(f: f64, lo: f64, hi: f64) -> f64 {
         .min((hi / f).log2() / 0.25)
         .clamp(0.0, 1.0)
 }
-

@@ -66,4 +66,3 @@ impl ContinuousAreaMetrics {
             || self.cvar_loss.is_some()
     }
 }
-

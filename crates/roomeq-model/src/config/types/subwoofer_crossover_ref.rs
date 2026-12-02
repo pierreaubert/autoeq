@@ -64,4 +64,3 @@ impl From<&str> for SubwooferCrossoverRef {
         Self::Shared(key.to_string())
     }
 }
-

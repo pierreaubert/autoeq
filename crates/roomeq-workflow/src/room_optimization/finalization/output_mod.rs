@@ -62,4 +62,3 @@ pub(super) fn output_safety_attenuation_failure(checks: &[StageCheck]) -> Option
         .collect();
     (!exceeded.is_empty()).then(|| exceeded.join("; "))
 }
-

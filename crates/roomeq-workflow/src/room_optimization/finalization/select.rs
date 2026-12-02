@@ -771,4 +771,3 @@ pub(super) fn select_inner(
     *result = selected;
     Ok(())
 }
-

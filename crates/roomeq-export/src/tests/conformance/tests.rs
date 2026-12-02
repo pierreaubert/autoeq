@@ -46,4 +46,3 @@ fn camilladsp_accepts_single_sub_output_declaration() {
     render_dsp_chain(&output, ExportFormat::CamillaDsp, 48_000.0)
         .expect("single sub output declarations must still export");
 }
-

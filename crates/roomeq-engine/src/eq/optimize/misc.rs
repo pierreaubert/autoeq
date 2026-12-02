@@ -92,7 +92,9 @@ pub(super) fn mode_proximity_evidence_for_curve(
 /// at a later `zip`/percentile call makes the workflow appear flaky. The
 /// common span is an intersection (never extrapolation), and the first
 /// measurement supplies the native grid density for deterministic results.
-pub(super) fn align_multi_measurement_curves(curves: &[Curve]) -> Result<Vec<Curve>, Box<dyn Error>> {
+pub(super) fn align_multi_measurement_curves(
+    curves: &[Curve],
+) -> Result<Vec<Curve>, Box<dyn Error>> {
     let (common_min, common_max) = roomeq_analysis::frequency_grid::common_frequency_range(curves)
         .ok_or_else(|| {
             "multi-measurement curves have no common measured frequency span".to_string()
@@ -310,7 +312,10 @@ pub(super) fn loss_noise_floor_from_bounds(
     (floor.is_finite() && floor >= 0.0).then_some(floor)
 }
 
-pub(super) fn power_average_loss_noise_floor(curves: &[Curve], config: &OptimizerConfig) -> Option<f64> {
+pub(super) fn power_average_loss_noise_floor(
+    curves: &[Curve],
+    config: &OptimizerConfig,
+) -> Option<f64> {
     let first = curves.first()?;
     if !matches!(config.loss_type.as_str(), "flat" | "headphone_flat") {
         return None;
@@ -364,4 +369,3 @@ pub(super) fn uncertainty_scaled_optimizer_config(
     }
     scaled
 }
-

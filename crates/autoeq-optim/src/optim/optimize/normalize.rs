@@ -103,4 +103,3 @@ pub(super) fn normalize_backend_output(
         }
     }
 }
-

@@ -55,7 +55,6 @@ pub use subwoofer_system_config::*;
 pub use supporting_source_output_naming::*;
 pub use target_curve_config::*;
 
-
 /// Recording configuration stored with measurements
 /// Contains device settings and signal parameters used during measurement capture
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -661,4 +660,3 @@ pub struct CtcHrtfSpeakerConfig {
     #[serde(default = "default_ctc_hrtf_distance_m")]
     pub distance_m: f64,
 }
-

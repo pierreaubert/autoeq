@@ -15,586 +15,583 @@ use crate::QaTier;
 use std::path::Path;
 use std::path::PathBuf;
 
-    
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
 
-    fn workspace_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-    }
+#[test]
+fn acoustic_baseline_rejects_a_different_execution_platform() {
+    let expected = AcousticBaselinePlatform {
+        os: "linux".to_string(),
+        arch: "x86_64".to_string(),
+    };
+    let baseline = AcousticCorpusBaseline {
+        version: "2.0.0".to_string(),
+        platform: AcousticBaselinePlatform {
+            os: "macos".to_string(),
+            arch: "aarch64".to_string(),
+        },
+        generated_with_rustc: Some("rustc test".to_string()),
+        scenarios: Vec::new(),
+    };
 
-    #[test]
-    fn acoustic_baseline_rejects_a_different_execution_platform() {
+    let error = baseline
+        .validate_for_platform(&expected)
+        .expect_err("a platform-specific baseline must not cross platforms");
+    assert!(error.contains("macos-aarch64"));
+    assert!(error.contains("linux-x86_64"));
+}
+
+#[test]
+fn acoustic_baseline_accepts_its_declared_execution_platform() {
+    let platform = AcousticBaselinePlatform {
+        os: "linux".to_string(),
+        arch: "x86_64".to_string(),
+    };
+    let baseline = AcousticCorpusBaseline {
+        version: "2.0.0".to_string(),
+        platform: platform.clone(),
+        generated_with_rustc: None,
+        scenarios: Vec::new(),
+    };
+
+    baseline
+        .validate_for_platform(&platform)
+        .expect("matching platform must be accepted");
+}
+
+#[test]
+fn repository_baselines_declare_their_execution_platform() {
+    let root = workspace_root().join("data_tests/roomeq/acoustic_corpus");
+    for (file, os, arch) in [
+        ("baseline.json", "macos", "aarch64"),
+        ("baseline.linux-x86_64.json", "linux", "x86_64"),
+    ] {
         let expected = AcousticBaselinePlatform {
-            os: "linux".to_string(),
-            arch: "x86_64".to_string(),
+            os: os.to_string(),
+            arch: arch.to_string(),
         };
-        let baseline = AcousticCorpusBaseline {
-            version: "2.0.0".to_string(),
-            platform: AcousticBaselinePlatform {
-                os: "macos".to_string(),
-                arch: "aarch64".to_string(),
-            },
-            generated_with_rustc: Some("rustc test".to_string()),
-            scenarios: Vec::new(),
-        };
-
-        let error = baseline
-            .validate_for_platform(&expected)
-            .expect_err("a platform-specific baseline must not cross platforms");
-        assert!(error.contains("macos-aarch64"));
-        assert!(error.contains("linux-x86_64"));
-    }
-
-    #[test]
-    fn acoustic_baseline_accepts_its_declared_execution_platform() {
-        let platform = AcousticBaselinePlatform {
-            os: "linux".to_string(),
-            arch: "x86_64".to_string(),
-        };
-        let baseline = AcousticCorpusBaseline {
-            version: "2.0.0".to_string(),
-            platform: platform.clone(),
-            generated_with_rustc: None,
-            scenarios: Vec::new(),
-        };
+        let baseline = AcousticCorpusBaseline::load(&root.join(file))
+            .unwrap_or_else(|error| panic!("failed to load {file}: {error}"));
 
         baseline
-            .validate_for_platform(&platform)
-            .expect("matching platform must be accepted");
+            .validate_for_platform(&expected)
+            .unwrap_or_else(|error| panic!("invalid platform in {file}: {error}"));
+        assert_eq!(baseline.scenarios.len(), 8, "unexpected corpus in {file}");
+        assert!(
+            baseline.generated_with_rustc.is_some(),
+            "missing compiler provenance in {file}"
+        );
     }
+}
 
-    #[test]
-    fn repository_baselines_declare_their_execution_platform() {
-        let root = workspace_root().join("data_tests/roomeq/acoustic_corpus");
-        for (file, os, arch) in [
-            ("baseline.json", "macos", "aarch64"),
-            ("baseline.linux-x86_64.json", "linux", "x86_64"),
-        ] {
-            let expected = AcousticBaselinePlatform {
-                os: os.to_string(),
-                arch: arch.to_string(),
-            };
-            let baseline = AcousticCorpusBaseline::load(&root.join(file))
-                .unwrap_or_else(|error| panic!("failed to load {file}: {error}"));
-
-            baseline
-                .validate_for_platform(&expected)
-                .unwrap_or_else(|error| panic!("invalid platform in {file}: {error}"));
-            assert_eq!(baseline.scenarios.len(), 8, "unexpected corpus in {file}");
+#[test]
+fn repository_held_out_curves_are_not_training_measurements() {
+    let path = workspace_root().join("data_tests/roomeq/acoustic_corpus/manifest.json");
+    let manifest =
+        AcousticCorpusManifest::load(&path).expect("repository acoustic manifest should load");
+    for scenario in &manifest.scenarios {
+        let configs = std::iter::once(&scenario.config)
+            .chain(scenario.override_config.iter())
+            .chain(scenario.candidate_override_config.iter())
+            .map(|config_path| {
+                std::fs::read_to_string(config_path).unwrap_or_else(|error| {
+                    panic!("failed to read {}: {error}", config_path.display())
+                })
+            })
+            .collect::<Vec<_>>();
+        for held_out in &scenario.held_out {
+            let file_name = held_out
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("held-out path should have a UTF-8 file name");
             assert!(
-                baseline.generated_with_rustc.is_some(),
-                "missing compiler provenance in {file}"
+                configs.iter().all(|config| !config.contains(file_name)),
+                "scenario '{}' reuses held-out measurement '{}' in a training or optimizer config",
+                scenario.id,
+                held_out.path.display()
             );
         }
     }
+}
 
-    #[test]
-    fn repository_held_out_curves_are_not_training_measurements() {
-        let path = workspace_root().join("data_tests/roomeq/acoustic_corpus/manifest.json");
-        let manifest =
-            AcousticCorpusManifest::load(&path).expect("repository acoustic manifest should load");
-        for scenario in &manifest.scenarios {
-            let configs = std::iter::once(&scenario.config)
-                .chain(scenario.override_config.iter())
-                .chain(scenario.candidate_override_config.iter())
-                .map(|config_path| {
-                    std::fs::read_to_string(config_path).unwrap_or_else(|error| {
-                        panic!("failed to read {}: {error}", config_path.display())
-                    })
-                })
-                .collect::<Vec<_>>();
-            for held_out in &scenario.held_out {
-                let file_name = held_out
-                    .path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .expect("held-out path should have a UTF-8 file name");
-                assert!(
-                    configs.iter().all(|config| !config.contains(file_name)),
-                    "scenario '{}' reuses held-out measurement '{}' in a training or optimizer config",
-                    scenario.id,
-                    held_out.path.display()
-                );
-            }
-        }
-    }
+#[test]
+fn legacy_measured_named_holdouts_remain_unknown_evidence() {
+    let mut scenario = valid_scenario();
+    scenario.id = "measured_stereo_independent_seats".to_string();
+    scenario.provenance = CorpusProvenance::RealMeasurement;
+    scenario.channels = vec!["L".to_string()];
+    scenario.gate_mode = QualityGateMode::Enforce;
+    scenario.held_out = vec![
+        HeldOutMeasurement {
+            seat_id: None,
+            channel: "L".to_string(),
+            path: scenario.config.clone(),
+            evidence_class: HeldOutEvidenceClass::Unknown,
+        },
+        HeldOutMeasurement {
+            seat_id: None,
+            channel: "L".to_string(),
+            path: scenario.config.clone(),
+            evidence_class: HeldOutEvidenceClass::Unknown,
+        },
+    ];
 
-    #[test]
-    fn legacy_measured_named_holdouts_remain_unknown_evidence() {
-        let mut scenario = valid_scenario();
-        scenario.id = "measured_stereo_independent_seats".to_string();
-        scenario.provenance = CorpusProvenance::RealMeasurement;
-        scenario.channels = vec!["L".to_string()];
-        scenario.gate_mode = QualityGateMode::Enforce;
-        scenario.held_out = vec![
-            HeldOutMeasurement {
-                seat_id: None,
-                channel: "L".to_string(),
-                path: scenario.config.clone(),
-                evidence_class: HeldOutEvidenceClass::Unknown,
-            },
-            HeldOutMeasurement {
-                seat_id: None,
-                channel: "L".to_string(),
-                path: scenario.config.clone(),
-                evidence_class: HeldOutEvidenceClass::Unknown,
-            },
-        ];
+    scenario
+        .validate()
+        .expect("legacy evidence remains loadable for numerical QA");
+    assert_eq!(
+        scenario.held_out_evidence_status(),
+        HeldOutEvidenceStatus::UnknownEvidenceNotAuthorizingGeneralization
+    );
+    assert!(
+        !scenario
+            .held_out_evidence_status()
+            .authorizes_measured_generalization()
+    );
 
+    let legacy: HeldOutMeasurement = serde_json::from_value(serde_json::json!({
+        "channel": "L",
+        "path": "seat.2.csv"
+    }))
+    .expect("old manifests without evidence_class remain readable");
+    assert_eq!(legacy.evidence_class, HeldOutEvidenceClass::Unknown);
+    assert_eq!(legacy.seat_id, None);
+}
+
+#[test]
+fn only_explicit_unique_independent_seats_authorize_measured_generalization() {
+    let directory = tempfile::tempdir().unwrap();
+    let first_path = directory.path().join("position-a.csv");
+    let second_path = directory.path().join("position-b.csv");
+    let third_path = directory.path().join("position-c.csv");
+    std::fs::write(&first_path, b"frequency_hz,spl_db\n50,70\n").unwrap();
+    std::fs::write(&second_path, b"frequency_hz,spl_db\n50,71\n").unwrap();
+    std::fs::write(&third_path, b"frequency_hz,spl_db\n50,72\n").unwrap();
+
+    let mut scenario = valid_scenario();
+    scenario.provenance = CorpusProvenance::RealMeasurement;
+    scenario.channels = vec!["L".to_string()];
+    scenario.gate_mode = QualityGateMode::Enforce;
+    scenario.held_out = vec![
+        HeldOutMeasurement {
+            seat_id: Some("seat-a".to_string()),
+            channel: "L".to_string(),
+            path: first_path,
+            evidence_class: HeldOutEvidenceClass::IndependentRealMeasurement,
+        },
+        HeldOutMeasurement {
+            seat_id: Some("seat-b".to_string()),
+            channel: "L".to_string(),
+            path: second_path,
+            evidence_class: HeldOutEvidenceClass::IndependentRealMeasurement,
+        },
+    ];
+
+    scenario
+        .validate()
+        .expect("explicit independent seat records should validate");
+    assert_eq!(
+        scenario.held_out_evidence_status(),
+        HeldOutEvidenceStatus::IndependentMeasuredSeatsEnforced
+    );
+    assert!(
+        scenario
+            .held_out_evidence_status()
+            .authorizes_measured_generalization()
+    );
+
+    let mut report_only = scenario.clone();
+    report_only.gate_mode = QualityGateMode::ReportOnly;
+    report_only.held_out.truncate(1);
+    report_only
+        .validate()
+        .expect("one explicitly declared seat can remain report-only");
+    assert_eq!(
+        report_only.held_out_evidence_status(),
+        HeldOutEvidenceStatus::IndependentMeasuredSeatsReportOnly
+    );
+    assert!(
+        !report_only
+            .held_out_evidence_status()
+            .authorizes_measured_generalization()
+    );
+
+    let second_path = scenario.held_out[1].path.clone();
+    scenario.held_out[1].path = scenario.held_out[0].path.clone();
+    assert!(
         scenario
             .validate()
-            .expect("legacy evidence remains loadable for numerical QA");
+            .unwrap_err()
+            .contains("reuses an independent held-out response path")
+    );
+    assert_eq!(
+        scenario.held_out_evidence_status(),
+        HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete,
+        "two labels for one response file are not two independent seats"
+    );
+    let copy = directory.path().join("renamed-position.csv");
+    std::fs::copy(&scenario.held_out[0].path, &copy).unwrap();
+    scenario.held_out[1].path = copy;
+    assert!(
+        scenario
+            .validate()
+            .unwrap_err()
+            .contains("repeats independent response content")
+    );
+    assert_eq!(
+        scenario.held_out_evidence_status(),
+        HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
+    );
+    scenario.held_out[1].path = second_path;
+
+    scenario.held_out[1].seat_id = Some("seat-a".to_string());
+    assert!(
+        scenario
+            .validate()
+            .unwrap_err()
+            .contains("repeats independent")
+    );
+
+    scenario.held_out[1].seat_id = None;
+    assert!(
+        scenario
+            .validate()
+            .unwrap_err()
+            .contains("no explicit seat_id")
+    );
+
+    scenario.held_out[1].seat_id = Some(" seat-b".to_string());
+    assert!(
+        scenario
+            .validate()
+            .unwrap_err()
+            .contains("whitespace-padded")
+    );
+
+    scenario.held_out[1].seat_id = Some("seat-b".to_string());
+    scenario.channels = vec!["L".to_string(), "R".to_string()];
+    scenario.held_out.push(HeldOutMeasurement {
+        seat_id: Some("seat-c".to_string()),
+        channel: "R".to_string(),
+        path: third_path,
+        evidence_class: HeldOutEvidenceClass::IndependentRealMeasurement,
+    });
+    assert!(
+        scenario
+            .validate()
+            .unwrap_err()
+            .contains("channel 'R' needs two distinct independent seat IDs")
+    );
+    assert_eq!(
+        scenario.held_out_evidence_status(),
+        HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
+    );
+
+    scenario.held_out[2].path = directory.path().join("missing.csv");
+    assert_eq!(
+        scenario.held_out_evidence_status(),
+        HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete,
+        "unvalidated records cannot authorize from seat labels alone"
+    );
+}
+
+fn valid_scenario() -> AcousticCorpusScenario {
+    AcousticCorpusScenario {
+        id: "validation-contract".to_string(),
+        tier: QaTier::Pr,
+        provenance: CorpusProvenance::Synthetic,
+        topology: "stereo_2_0".to_string(),
+        channels: Vec::new(),
+        sample_rate: 48_000.0,
+        config: Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
+        override_config: None,
+        candidate_override_config: None,
+        evaluation_band_hz: [20.0, 20_000.0],
+        schroeder_hz: None,
+        held_out: Vec::new(),
+        robustness: None,
+        gate_mode: QualityGateMode::ReportOnly,
+    }
+}
+
+#[test]
+fn qa_tiers_include_lower_cost_scenarios() {
+    assert!(QaTier::Nightly.includes(QaTier::Pr));
+    assert!(QaTier::Release.includes(QaTier::Weekly));
+    assert!(!QaTier::Pr.includes(QaTier::Nightly));
+}
+
+#[test]
+fn repository_manifest_has_real_and_held_out_pr_evidence() {
+    let path = workspace_root().join("data_tests/roomeq/acoustic_corpus/manifest.json");
+    let manifest = AcousticCorpusManifest::load(&path).expect("repository corpus manifest");
+    assert!(
+        manifest
+            .scenarios
+            .iter()
+            .all(|scenario| scenario.config.is_absolute()),
+        "corpus paths must be fully resolved before RoomEQ validation"
+    );
+    let pr: Vec<_> = manifest.scenarios_for(QaTier::Pr).collect();
+    assert!(
+        pr.iter()
+            .any(|scenario| scenario.provenance == CorpusProvenance::RealMeasurement)
+    );
+    assert!(pr.iter().any(|scenario| !scenario.held_out.is_empty()));
+    assert!(
+        pr.iter()
+            .all(|scenario| scenario.gate_mode == QualityGateMode::Enforce)
+    );
+    assert!(pr.iter().any(|scenario| scenario.topology == "stereo_2_1"));
+    assert!(
+        manifest
+            .scenarios_for(QaTier::Nightly)
+            .any(|scenario| scenario.topology == "stereo_2_2_mso")
+    );
+    let promoted_mso = manifest
+        .scenarios
+        .iter()
+        .find(|scenario| scenario.id == "fem_small_stereo_22_mso")
+        .expect("promoted MSO scenario");
+    assert!(
+        promoted_mso
+            .override_config
+            .as_ref()
+            .is_some_and(|path| path.ends_with("qa_optimizer.json"))
+    );
+    assert!(
+        promoted_mso
+            .candidate_override_config
+            .as_ref()
+            .is_some_and(|path| path.ends_with("qa_optimizer_headroom_smooth.json"))
+    );
+    assert!(
+        manifest
+            .scenarios
+            .iter()
+            .find(|scenario| scenario.id == "measured_stereo_t7v")
+            .and_then(|scenario| scenario.candidate_override_config.as_ref())
+            .is_some_and(|path| path.ends_with("qa_optimizer_alternate_de.json"))
+    );
+    assert!(
+        manifest
+            .scenarios_for(QaTier::Nightly)
+            .any(|scenario| scenario.topology == "home_cinema_5_1")
+    );
+    let baseline_path = path.with_file_name("baseline.json");
+    let baseline = AcousticCorpusBaseline::load(&baseline_path).expect("repository baseline");
+    assert_eq!(manifest.version, baseline.version);
+    // Enforced scenarios pin a baseline; report-only scenarios (e.g. a
+    // single-position measured capture awaiting a second seat) are covered
+    // by the missing-baseline advisory instead.
+    assert!(
+        manifest
+            .scenarios
+            .iter()
+            .filter(|scenario| scenario.gate_mode == QualityGateMode::Enforce)
+            .all(|scenario| baseline.get(&scenario.id).is_some())
+    );
+
+    for id in [
+        "measured_stereo_8361a",
+        "measured_stereo_d3v",
+        "measured_stereo_t7v",
+    ] {
+        let scenario = manifest
+            .scenarios
+            .iter()
+            .find(|scenario| scenario.id == id)
+            .unwrap();
+        assert!(scenario.held_out.iter().all(|measurement| {
+            measurement.evidence_class == HeldOutEvidenceClass::DeterministicPerturbation
+        }));
         assert_eq!(
             scenario.held_out_evidence_status(),
-            HeldOutEvidenceStatus::UnknownEvidenceNotAuthorizingGeneralization
+            HeldOutEvidenceStatus::DeterministicPerturbationRobustnessOnly
         );
         assert!(
             !scenario
                 .held_out_evidence_status()
                 .authorizes_measured_generalization()
         );
-
-        let legacy: HeldOutMeasurement = serde_json::from_value(serde_json::json!({
-            "channel": "L",
-            "path": "seat.2.csv"
-        }))
-        .expect("old manifests without evidence_class remain readable");
-        assert_eq!(legacy.evidence_class, HeldOutEvidenceClass::Unknown);
-        assert_eq!(legacy.seat_id, None);
     }
-
-    #[test]
-    fn only_explicit_unique_independent_seats_authorize_measured_generalization() {
-        let directory = tempfile::tempdir().unwrap();
-        let first_path = directory.path().join("position-a.csv");
-        let second_path = directory.path().join("position-b.csv");
-        let third_path = directory.path().join("position-c.csv");
-        std::fs::write(&first_path, b"frequency_hz,spl_db\n50,70\n").unwrap();
-        std::fs::write(&second_path, b"frequency_hz,spl_db\n50,71\n").unwrap();
-        std::fs::write(&third_path, b"frequency_hz,spl_db\n50,72\n").unwrap();
-
-        let mut scenario = valid_scenario();
-        scenario.provenance = CorpusProvenance::RealMeasurement;
-        scenario.channels = vec!["L".to_string()];
-        scenario.gate_mode = QualityGateMode::Enforce;
-        scenario.held_out = vec![
-            HeldOutMeasurement {
-                seat_id: Some("seat-a".to_string()),
-                channel: "L".to_string(),
-                path: first_path,
-                evidence_class: HeldOutEvidenceClass::IndependentRealMeasurement,
-            },
-            HeldOutMeasurement {
-                seat_id: Some("seat-b".to_string()),
-                channel: "L".to_string(),
-                path: second_path,
-                evidence_class: HeldOutEvidenceClass::IndependentRealMeasurement,
-            },
-        ];
-
-        scenario
-            .validate()
-            .expect("explicit independent seat records should validate");
+    for scenario in manifest.scenarios.iter().filter(|scenario| {
+        scenario.provenance == CorpusProvenance::Fem && !scenario.held_out.is_empty()
+    }) {
+        assert!(scenario.held_out.iter().all(|measurement| {
+            measurement.evidence_class == HeldOutEvidenceClass::FemGenerated
+        }));
         assert_eq!(
             scenario.held_out_evidence_status(),
-            HeldOutEvidenceStatus::IndependentMeasuredSeatsEnforced
+            HeldOutEvidenceStatus::FemGeneratedModelSpaceOnly
         );
         assert!(
-            scenario
+            !scenario
                 .held_out_evidence_status()
                 .authorizes_measured_generalization()
         );
-
-        let mut report_only = scenario.clone();
-        report_only.gate_mode = QualityGateMode::ReportOnly;
-        report_only.held_out.truncate(1);
-        report_only
-            .validate()
-            .expect("one explicitly declared seat can remain report-only");
-        assert_eq!(
-            report_only.held_out_evidence_status(),
-            HeldOutEvidenceStatus::IndependentMeasuredSeatsReportOnly
-        );
-        assert!(
-            !report_only
-                .held_out_evidence_status()
-                .authorizes_measured_generalization()
-        );
-
-        let second_path = scenario.held_out[1].path.clone();
-        scenario.held_out[1].path = scenario.held_out[0].path.clone();
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("reuses an independent held-out response path")
-        );
-        assert_eq!(
-            scenario.held_out_evidence_status(),
-            HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete,
-            "two labels for one response file are not two independent seats"
-        );
-        let copy = directory.path().join("renamed-position.csv");
-        std::fs::copy(&scenario.held_out[0].path, &copy).unwrap();
-        scenario.held_out[1].path = copy;
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("repeats independent response content")
-        );
-        assert_eq!(
-            scenario.held_out_evidence_status(),
-            HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
-        );
-        scenario.held_out[1].path = second_path;
-
-        scenario.held_out[1].seat_id = Some("seat-a".to_string());
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("repeats independent")
-        );
-
-        scenario.held_out[1].seat_id = None;
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("no explicit seat_id")
-        );
-
-        scenario.held_out[1].seat_id = Some(" seat-b".to_string());
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("whitespace-padded")
-        );
-
-        scenario.held_out[1].seat_id = Some("seat-b".to_string());
-        scenario.channels = vec!["L".to_string(), "R".to_string()];
-        scenario.held_out.push(HeldOutMeasurement {
-            seat_id: Some("seat-c".to_string()),
-            channel: "R".to_string(),
-            path: third_path,
-            evidence_class: HeldOutEvidenceClass::IndependentRealMeasurement,
-        });
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("channel 'R' needs two distinct independent seat IDs")
-        );
-        assert_eq!(
-            scenario.held_out_evidence_status(),
-            HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete
-        );
-
-        scenario.held_out[2].path = directory.path().join("missing.csv");
-        assert_eq!(
-            scenario.held_out_evidence_status(),
-            HeldOutEvidenceStatus::IndependentMeasuredSeatsIncomplete,
-            "unvalidated records cannot authorize from seat labels alone"
-        );
     }
+}
 
-    fn valid_scenario() -> AcousticCorpusScenario {
-        AcousticCorpusScenario {
-            id: "validation-contract".to_string(),
-            tier: QaTier::Pr,
-            provenance: CorpusProvenance::Synthetic,
-            topology: "stereo_2_0".to_string(),
-            channels: Vec::new(),
-            sample_rate: 48_000.0,
-            config: Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
-            override_config: None,
-            candidate_override_config: None,
-            evaluation_band_hz: [20.0, 20_000.0],
-            schroeder_hz: None,
-            held_out: Vec::new(),
-            robustness: None,
-            gate_mode: QualityGateMode::ReportOnly,
-        }
-    }
+#[test]
+fn enforced_scenarios_need_two_held_out_measurements_per_scored_channel() {
+    let mut scenario = valid_scenario();
+    scenario.gate_mode = QualityGateMode::Enforce;
+    let error = scenario
+        .validate()
+        .expect_err("enforced scenario without held-out data must be rejected");
+    assert!(error.contains("fewer than two held-out measurements"));
 
-    #[test]
-    fn qa_tiers_include_lower_cost_scenarios() {
-        assert!(QaTier::Nightly.includes(QaTier::Pr));
-        assert!(QaTier::Release.includes(QaTier::Weekly));
-        assert!(!QaTier::Pr.includes(QaTier::Nightly));
-    }
-
-    #[test]
-    fn repository_manifest_has_real_and_held_out_pr_evidence() {
-        let path = workspace_root().join("data_tests/roomeq/acoustic_corpus/manifest.json");
-        let manifest = AcousticCorpusManifest::load(&path).expect("repository corpus manifest");
-        assert!(
-            manifest
-                .scenarios
-                .iter()
-                .all(|scenario| scenario.config.is_absolute()),
-            "corpus paths must be fully resolved before RoomEQ validation"
-        );
-        let pr: Vec<_> = manifest.scenarios_for(QaTier::Pr).collect();
-        assert!(
-            pr.iter()
-                .any(|scenario| scenario.provenance == CorpusProvenance::RealMeasurement)
-        );
-        assert!(pr.iter().any(|scenario| !scenario.held_out.is_empty()));
-        assert!(
-            pr.iter()
-                .all(|scenario| scenario.gate_mode == QualityGateMode::Enforce)
-        );
-        assert!(pr.iter().any(|scenario| scenario.topology == "stereo_2_1"));
-        assert!(
-            manifest
-                .scenarios_for(QaTier::Nightly)
-                .any(|scenario| scenario.topology == "stereo_2_2_mso")
-        );
-        let promoted_mso = manifest
-            .scenarios
-            .iter()
-            .find(|scenario| scenario.id == "fem_small_stereo_22_mso")
-            .expect("promoted MSO scenario");
-        assert!(
-            promoted_mso
-                .override_config
-                .as_ref()
-                .is_some_and(|path| path.ends_with("qa_optimizer.json"))
-        );
-        assert!(
-            promoted_mso
-                .candidate_override_config
-                .as_ref()
-                .is_some_and(|path| path.ends_with("qa_optimizer_headroom_smooth.json"))
-        );
-        assert!(
-            manifest
-                .scenarios
-                .iter()
-                .find(|scenario| scenario.id == "measured_stereo_t7v")
-                .and_then(|scenario| scenario.candidate_override_config.as_ref())
-                .is_some_and(|path| path.ends_with("qa_optimizer_alternate_de.json"))
-        );
-        assert!(
-            manifest
-                .scenarios_for(QaTier::Nightly)
-                .any(|scenario| scenario.topology == "home_cinema_5_1")
-        );
-        let baseline_path = path.with_file_name("baseline.json");
-        let baseline = AcousticCorpusBaseline::load(&baseline_path).expect("repository baseline");
-        assert_eq!(manifest.version, baseline.version);
-        // Enforced scenarios pin a baseline; report-only scenarios (e.g. a
-        // single-position measured capture awaiting a second seat) are covered
-        // by the missing-baseline advisory instead.
-        assert!(
-            manifest
-                .scenarios
-                .iter()
-                .filter(|scenario| scenario.gate_mode == QualityGateMode::Enforce)
-                .all(|scenario| baseline.get(&scenario.id).is_some())
-        );
-
-        for id in [
-            "measured_stereo_8361a",
-            "measured_stereo_d3v",
-            "measured_stereo_t7v",
-        ] {
-            let scenario = manifest
-                .scenarios
-                .iter()
-                .find(|scenario| scenario.id == id)
-                .unwrap();
-            assert!(scenario.held_out.iter().all(|measurement| {
-                measurement.evidence_class == HeldOutEvidenceClass::DeterministicPerturbation
-            }));
-            assert_eq!(
-                scenario.held_out_evidence_status(),
-                HeldOutEvidenceStatus::DeterministicPerturbationRobustnessOnly
-            );
-            assert!(
-                !scenario
-                    .held_out_evidence_status()
-                    .authorizes_measured_generalization()
-            );
-        }
-        for scenario in manifest.scenarios.iter().filter(|scenario| {
-            scenario.provenance == CorpusProvenance::Fem && !scenario.held_out.is_empty()
-        }) {
-            assert!(scenario.held_out.iter().all(|measurement| {
-                measurement.evidence_class == HeldOutEvidenceClass::FemGenerated
-            }));
-            assert_eq!(
-                scenario.held_out_evidence_status(),
-                HeldOutEvidenceStatus::FemGeneratedModelSpaceOnly
-            );
-            assert!(
-                !scenario
-                    .held_out_evidence_status()
-                    .authorizes_measured_generalization()
-            );
-        }
-    }
-
-    #[test]
-    fn enforced_scenarios_need_two_held_out_measurements_per_scored_channel() {
-        let mut scenario = valid_scenario();
-        scenario.gate_mode = QualityGateMode::Enforce;
-        let error = scenario
-            .validate()
-            .expect_err("enforced scenario without held-out data must be rejected");
-        assert!(error.contains("fewer than two held-out measurements"));
-
-        scenario.held_out = vec![
-            HeldOutMeasurement {
-                seat_id: None,
-                channel: "L".to_string(),
-                path: scenario.config.clone(),
-                evidence_class: HeldOutEvidenceClass::Unknown,
-            },
-            HeldOutMeasurement {
-                seat_id: None,
-                channel: "L".to_string(),
-                path: scenario.config.clone(),
-                evidence_class: HeldOutEvidenceClass::Unknown,
-            },
-        ];
-        scenario.channels = vec!["L".to_string(), "R".to_string()];
-        let error = scenario
-            .validate()
-            .expect_err("enforced scenario must cover every scored channel with held-out data");
-        assert!(error.contains("'R' has no held-out measurement"));
-
-        scenario.channels = vec!["L".to_string()];
-        scenario
-            .validate()
-            .expect("covered held-out channels must validate");
-    }
-
-    #[test]
-    fn physical_held_out_output_need_not_be_a_scored_logical_source() {
-        let mut scenario = valid_scenario();
-        scenario.channels = vec!["L".into()];
-        scenario.held_out = vec![HeldOutMeasurement {
-            channel: "physical_sub".into(),
+    scenario.held_out = vec![
+        HeldOutMeasurement {
+            seat_id: None,
+            channel: "L".to_string(),
             path: scenario.config.clone(),
-            seat_id: Some("seat_a".into()),
             evidence_class: HeldOutEvidenceClass::Unknown,
-        }];
+        },
+        HeldOutMeasurement {
+            seat_id: None,
+            channel: "L".to_string(),
+            path: scenario.config.clone(),
+            evidence_class: HeldOutEvidenceClass::Unknown,
+        },
+    ];
+    scenario.channels = vec!["L".to_string(), "R".to_string()];
+    let error = scenario
+        .validate()
+        .expect_err("enforced scenario must cover every scored channel with held-out data");
+    assert!(error.contains("'R' has no held-out measurement"));
+
+    scenario.channels = vec!["L".to_string()];
+    scenario
+        .validate()
+        .expect("covered held-out channels must validate");
+}
+
+#[test]
+fn physical_held_out_output_need_not_be_a_scored_logical_source() {
+    let mut scenario = valid_scenario();
+    scenario.channels = vec!["L".into()];
+    scenario.held_out = vec![HeldOutMeasurement {
+        channel: "physical_sub".into(),
+        path: scenario.config.clone(),
+        seat_id: Some("seat_a".into()),
+        evidence_class: HeldOutEvidenceClass::Unknown,
+    }];
+    scenario
+        .validate()
+        .expect("physical branch may contribute to a different logical source");
+    scenario.held_out[0].seat_id = Some(" ".into());
+    assert!(
         scenario
             .validate()
-            .expect("physical branch may contribute to a different logical source");
-        scenario.held_out[0].seat_id = Some(" ".into());
-        assert!(
-            scenario
-                .validate()
-                .unwrap_err()
-                .contains("empty seat identity")
-        );
-    }
+            .unwrap_err()
+            .contains("empty seat identity")
+    );
+}
 
-    #[test]
-    fn report_only_scenarios_may_wait_for_a_second_seat() {
-        let scenario = valid_scenario();
-        assert_eq!(scenario.gate_mode, QualityGateMode::ReportOnly);
-        scenario.validate().expect(
-            "single-position measured captures stay report-only until a second seat exists",
-        );
-    }
+#[test]
+fn report_only_scenarios_may_wait_for_a_second_seat() {
+    let scenario = valid_scenario();
+    assert_eq!(scenario.gate_mode, QualityGateMode::ReportOnly);
+    scenario
+        .validate()
+        .expect("single-position measured captures stay report-only until a second seat exists");
+}
 
-    #[test]
-    fn robustness_rejects_negative_level_error_and_full_dropout() {
-        let mut scenario = valid_scenario();
-        scenario.robustness = Some(CorpusRobustnessConfig {
-            seeds: vec![1],
-            noise_peak_db: 0.2,
-            coherence_floor: 0.8,
-            level_calibration_error_db: Some(-1.0),
-            seat_dropout_fraction: None,
-            head_position: None,
-        });
-        assert!(scenario.validate().is_err());
+#[test]
+fn robustness_rejects_negative_level_error_and_full_dropout() {
+    let mut scenario = valid_scenario();
+    scenario.robustness = Some(CorpusRobustnessConfig {
+        seeds: vec![1],
+        noise_peak_db: 0.2,
+        coherence_floor: 0.8,
+        level_calibration_error_db: Some(-1.0),
+        seat_dropout_fraction: None,
+        head_position: None,
+    });
+    assert!(scenario.validate().is_err());
 
-        scenario.robustness = Some(CorpusRobustnessConfig {
-            seeds: vec![1],
-            noise_peak_db: 0.2,
-            coherence_floor: 0.8,
-            level_calibration_error_db: Some(1.0),
-            seat_dropout_fraction: Some(1.0),
-            head_position: None,
-        });
-        assert!(scenario.validate().is_err());
+    scenario.robustness = Some(CorpusRobustnessConfig {
+        seeds: vec![1],
+        noise_peak_db: 0.2,
+        coherence_floor: 0.8,
+        level_calibration_error_db: Some(1.0),
+        seat_dropout_fraction: Some(1.0),
+        head_position: None,
+    });
+    assert!(scenario.validate().is_err());
 
-        scenario.robustness = Some(CorpusRobustnessConfig {
-            seeds: vec![1],
-            noise_peak_db: 0.2,
-            coherence_floor: 0.8,
-            level_calibration_error_db: Some(1.0),
-            seat_dropout_fraction: Some(0.5),
-            head_position: None,
-        });
-        scenario
-            .validate()
-            .expect("bounded degradation knobs must validate");
-    }
+    scenario.robustness = Some(CorpusRobustnessConfig {
+        seeds: vec![1],
+        noise_peak_db: 0.2,
+        coherence_floor: 0.8,
+        level_calibration_error_db: Some(1.0),
+        seat_dropout_fraction: Some(0.5),
+        head_position: None,
+    });
+    scenario
+        .validate()
+        .expect("bounded degradation knobs must validate");
+}
 
-    #[test]
-    fn repository_manifest_resolves_paths_from_a_relative_manifest_path() {
-        let path = Path::new("../../data_tests/roomeq/acoustic_corpus/manifest.json");
-        let manifest = AcousticCorpusManifest::load(path).expect("relative repository manifest");
+#[test]
+fn repository_manifest_resolves_paths_from_a_relative_manifest_path() {
+    let path = Path::new("../../data_tests/roomeq/acoustic_corpus/manifest.json");
+    let manifest = AcousticCorpusManifest::load(path).expect("relative repository manifest");
 
-        assert!(
-            manifest.scenarios.iter().all(|scenario| {
-                scenario.config.is_absolute()
-                    && scenario
-                        .override_config
-                        .as_ref()
-                        .is_none_or(|path| path.is_absolute())
-                    && scenario
-                        .candidate_override_config
-                        .as_ref()
-                        .is_none_or(|path| path.is_absolute())
-                    && scenario
-                        .held_out
-                        .iter()
-                        .all(|measurement| measurement.path.is_absolute())
-            }),
-            "all corpus paths must be absolute even when the manifest argument is relative"
-        );
-    }
+    assert!(
+        manifest.scenarios.iter().all(|scenario| {
+            scenario.config.is_absolute()
+                && scenario
+                    .override_config
+                    .as_ref()
+                    .is_none_or(|path| path.is_absolute())
+                && scenario
+                    .candidate_override_config
+                    .as_ref()
+                    .is_none_or(|path| path.is_absolute())
+                && scenario
+                    .held_out
+                    .iter()
+                    .all(|measurement| measurement.path.is_absolute())
+        }),
+        "all corpus paths must be absolute even when the manifest argument is relative"
+    );
+}
 
-    #[test]
-    fn missing_candidate_override_is_rejected() {
-        let mut scenario = valid_scenario();
-        scenario.candidate_override_config =
-            Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("definitely-missing-candidate.json"));
+#[test]
+fn missing_candidate_override_is_rejected() {
+    let mut scenario = valid_scenario();
+    scenario.candidate_override_config =
+        Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("definitely-missing-candidate.json"));
 
-        assert!(scenario.validate().is_err());
-    }
+    assert!(scenario.validate().is_err());
+}
 
-    #[test]
-    fn head_position_perturbation_is_bounded_and_optional() {
-        let valid = HeadPositionPerturbationConfig {
-            level_db: 3.0,
+#[test]
+fn head_position_perturbation_is_bounded_and_optional() {
+    let valid = HeadPositionPerturbationConfig {
+        level_db: 3.0,
+        timing_ms: 0.5,
+    };
+    assert!(valid.validate().is_ok());
+    for invalid in [
+        HeadPositionPerturbationConfig {
+            level_db: -0.1,
             timing_ms: 0.5,
-        };
-        assert!(valid.validate().is_ok());
-        for invalid in [
-            HeadPositionPerturbationConfig {
-                level_db: -0.1,
-                timing_ms: 0.5,
-            },
-            HeadPositionPerturbationConfig {
-                level_db: 3.0,
-                timing_ms: 5.1,
-            },
-            HeadPositionPerturbationConfig {
-                level_db: 0.0,
-                timing_ms: 0.0,
-            },
-        ] {
-            assert!(invalid.validate().is_err());
-        }
+        },
+        HeadPositionPerturbationConfig {
+            level_db: 3.0,
+            timing_ms: 5.1,
+        },
+        HeadPositionPerturbationConfig {
+            level_db: 0.0,
+            timing_ms: 0.0,
+        },
+    ] {
+        assert!(invalid.validate().is_err());
     }
-
+}

@@ -85,4 +85,3 @@ pub(super) fn format_evidence(finding: &CaptureQualityFinding) -> String {
         parts.join("; ")
     }
 }
-

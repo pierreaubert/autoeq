@@ -56,4 +56,3 @@ pub fn compare_complex_transfers(
 /// aggregate because it binds the moment a nonlinear reduction is used,
 /// and because unnamed orders invite cross-measure confusion.
 pub const SEAT_AGGREGATION_MEASURE_VERSION: &str = "seat-aggregation-v1";
-

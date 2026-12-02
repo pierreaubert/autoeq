@@ -33,13 +33,13 @@ use super::create::create_warped_eq_plugin;
 use super::misc::extend_curve_to_full_range;
 use super::misc::get_driver_name;
 use math_audio_iir_fir::Biquad;
+use math_audio_iir_fir::BiquadFilterType;
 use ndarray::Array1;
 use roomeq_model::{
     ChannelDspChain, MixedModeConfig, OptimizationMetadata, SupportingSourceConfig,
     SupportingSourceDecorrelation,
 };
 use std::collections::HashMap;
-use math_audio_iir_fir::BiquadFilterType;
 
 #[test]
 fn test_create_gain_plugin() {
@@ -1584,4 +1584,3 @@ fn test_create_labeled_eq_plugin() {
     let filter_arr = plugin.parameters["filters"].as_array().unwrap();
     assert_eq!(filter_arr.len(), 1);
 }
-

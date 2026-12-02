@@ -57,4 +57,3 @@ pub(super) fn max_finite_response_delta_db(before: &[f64], after: &[f64]) -> Res
     }
     Ok(maximum)
 }
-

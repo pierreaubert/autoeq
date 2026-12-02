@@ -3,7 +3,6 @@
 
 use super::super::misc::PHASE_LINEAR_RECOMMENDED_MAX_FREQ_HZ;
 use super::super::validation_result::ValidationContext;
-use crate::config::{Cea2034CorrectionMode, MultiSeatStrategy, ProcessingMode};
 use super::finite::all_finite;
 use super::finite::finite;
 use super::finite::finite_in;
@@ -12,6 +11,7 @@ use super::finite::finite_opt;
 use super::finite::finite_opt_nonneg;
 use super::finite::finite_opt_positive;
 use super::finite::finite_positive;
+use crate::config::{Cea2034CorrectionMode, MultiSeatStrategy, ProcessingMode};
 
 pub fn rule_num_filters(ctx: &mut ValidationContext<'_>) {
     if ctx.opt.num_filters == 0 {
@@ -1480,9 +1480,9 @@ pub fn run_optimizer_validation_rules(ctx: &mut ValidationContext<'_>) {
 #[cfg(test)]
 pub(super) mod optimizer_rule_tests {
     use super::*;
-    
-    use crate :: config :: OptimizerConfig ;
-    use crate :: validation_rules :: validation_result :: { ValidationContext , ValidationResult } ;
+
+    use crate::config::OptimizerConfig;
+    use crate::validation_rules::validation_result::{ValidationContext, ValidationResult};
 
     fn run_rule(f: fn(&mut ValidationContext<'_>), config: &OptimizerConfig) -> ValidationResult {
         let mut result = ValidationResult::valid();
@@ -2874,4 +2874,3 @@ pub(super) mod optimizer_rule_tests {
         );
     }
 }
-

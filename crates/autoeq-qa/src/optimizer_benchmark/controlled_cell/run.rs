@@ -88,4 +88,3 @@ pub fn run_rate_canary_cell_spec(spec: BenchmarkCellSpec) -> Result<ControlledCe
         RATE_CANARY_CELL_COUNT,
     )
 }
-

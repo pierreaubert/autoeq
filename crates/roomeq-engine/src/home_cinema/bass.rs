@@ -15,18 +15,17 @@ use super::role::role_for_channel;
 use super::route::route_crossover_response;
 use super::route::route_effective_gain_linear;
 pub use super::types::*;
+pub use misc::select_stereo_bass_candidate;
 use num_complex::Complex64;
 use roomeq_model::{BassHeadroomModelConfig, RoomConfig, SubwooferStrategy, SystemConfig};
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
-pub use misc::select_stereo_bass_candidate;
 
 #[path = "bass/misc.rs"]
 mod misc;
 #[cfg(test)]
 #[path = "bass/tests.rs"]
 mod tests;
-
 
 use misc::configured_dba_output_strategy;
 use misc::stereo_bass_routing_report;
@@ -761,4 +760,3 @@ fn bass_management_signal_flow_advisories(
     }
     advisories
 }
-

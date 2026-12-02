@@ -4,7 +4,9 @@ use super::super::*;
 use super::failed::failed;
 use super::types::DiagnosticGraphHashes;
 
-pub(super) fn diagnostic_result_value(result: &RoomOptimizationResult) -> Result<serde_json::Value> {
+pub(super) fn diagnostic_result_value(
+    result: &RoomOptimizationResult,
+) -> Result<serde_json::Value> {
     let channel_results: std::collections::BTreeMap<_, _> = result
         .channel_results
         .iter()
@@ -41,7 +43,9 @@ pub(super) fn diagnostic_result_value(result: &RoomOptimizationResult) -> Result
         .map_err(|error| failed(format!("serialize diagnostic graph: {error}")))
 }
 
-pub(super) fn diagnostic_graph_hashes(result: &RoomOptimizationResult) -> Result<DiagnosticGraphHashes> {
+pub(super) fn diagnostic_graph_hashes(
+    result: &RoomOptimizationResult,
+) -> Result<DiagnosticGraphHashes> {
     let projection = diagnostic_result_value(result)?;
     let serialized_graph = projection
         .get("dsp_graph")
@@ -103,4 +107,3 @@ pub(super) fn diagnostic_config_value(config: &RoomConfig) -> serde_json::Value 
         }),
     }
 }
-

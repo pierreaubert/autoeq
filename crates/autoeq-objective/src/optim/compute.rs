@@ -5,18 +5,18 @@ use super::super::constraints::viol_ceiling_from_spl;
 use super::super::loss::LossType;
 use super::super::x2peq::x2spl_into;
 use super::clamp::{clamp_cuts_to_envelope, clamp_envelopes_into, clamp_gains_to_envelope};
+use super::evaluation::{
+    FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation, SeatResidual,
+    physical_residual_with_target,
+};
 use super::loss::ObjectiveContext;
+pub use super::misc::compute_smoothness_penalty;
 use super::objective_data::ObjectiveData;
 use super::types::MultiObjectiveData;
 use crate::PeqModel;
 use ndarray::Array1;
 use std::cell::RefCell;
 use std::sync::Arc;
-pub use super::misc::compute_smoothness_penalty;
-use super::evaluation::{
-    FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
-    SeatResidual, physical_residual_with_target,
-};
 
 thread_local! {
     static EVALUATION_SCRATCH: RefCell<EvaluationScratch> = RefCell::new(EvaluationScratch::new());
@@ -28,13 +28,13 @@ mod evaluation_scratch;
 mod misc;
 #[path = "compute/penalty.rs"]
 mod penalty;
+#[cfg(test)]
+#[path = "compute/tests.rs"]
+mod tests;
 #[path = "compute/try_.rs"]
 mod try_;
 #[path = "compute/types.rs"]
 mod types;
-#[cfg(test)]
-#[path = "compute/tests.rs"]
-mod tests;
 
 pub use try_::*;
 pub use types::*;
@@ -702,4 +702,3 @@ mod spacing_diag_tests {
         assert!((spacings[1] - 1.0).abs() < 1e-12);
     }
 }
-

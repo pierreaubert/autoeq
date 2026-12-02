@@ -31,4 +31,3 @@ impl ModelReferenceDescriptor {
                 .is_some_and(|identity| !identity.trim().is_empty())
     }
 }
-

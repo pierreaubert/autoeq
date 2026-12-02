@@ -18,402 +18,392 @@ use super::types::CaptureStimulusMetadata;
 use crate::ReportPayload;
 use crate::Section;
 
-    
-
-    fn source_with_findings(findings: Vec<CaptureQualityFinding>) -> CaptureQualitySource {
-        CaptureQualitySource {
-            source_id: "speaker-left/mic-2/position-1".to_string(),
-            channel: Some("Left <main>".to_string()),
-            mic: Some("UMIK-1".to_string()),
-            position: Some("Seat A".to_string()),
-            take: Some(2),
-            stimulus: Some(CaptureStimulusMetadata {
-                signal_type: "octave_sweep".to_string(),
-                sample_rate_hz: Some(48_000),
-                duration_secs: Some(8.25),
-                band: Some(CaptureQualityBand {
-                    low_hz: 20.0,
-                    high_hz: 20_000.0,
-                }),
-                level_dbfs: Some(-6.0),
-            }),
-            findings,
-        }
-    }
-
-    fn warning_finding() -> CaptureQualityFinding {
-        CaptureQualityFinding {
-            metric: CaptureQualityMetric::Thd,
-            status: CaptureQualityStatus::Warning,
-            value: Some(12.5),
-            unit: "%".to_string(),
-            band: Some(CaptureQualityBand {
-                low_hz: 100.0,
-                high_hz: 1_000.0,
-            }),
-            method: Some("Farina harmonic impulse response".to_string()),
-            policy: Some("single_take".to_string()),
-            threshold: Some(CaptureQualityThreshold {
-                comparison: CaptureThresholdComparison::LessThanOrEqual,
-                value: 10.0,
-                unit: "%".to_string(),
-            }),
-            unknown_reason: None,
-            recommendation: Some("Reduce playback level and retake.".to_string()),
-        }
-    }
-
-    fn unknown_finding() -> CaptureQualityFinding {
-        CaptureQualityFinding {
-            metric: CaptureQualityMetric::BroadbandSnr,
-            status: CaptureQualityStatus::Unknown,
-            value: None,
-            unit: "dB".to_string(),
+fn source_with_findings(findings: Vec<CaptureQualityFinding>) -> CaptureQualitySource {
+    CaptureQualitySource {
+        source_id: "speaker-left/mic-2/position-1".to_string(),
+        channel: Some("Left <main>".to_string()),
+        mic: Some("UMIK-1".to_string()),
+        position: Some("Seat A".to_string()),
+        take: Some(2),
+        stimulus: Some(CaptureStimulusMetadata {
+            signal_type: "octave_sweep".to_string(),
+            sample_rate_hz: Some(48_000),
+            duration_secs: Some(8.25),
             band: Some(CaptureQualityBand {
                 low_hz: 20.0,
                 high_hz: 20_000.0,
             }),
-            method: Some("quiet/active window ratio".to_string()),
-            policy: Some("single_take".to_string()),
-            threshold: Some(CaptureQualityThreshold {
-                comparison: CaptureThresholdComparison::GreaterThanOrEqual,
-                value: 10.0,
-                unit: "dB".to_string(),
-            }),
-            unknown_reason: Some("No measurable quiet-window noise floor.".to_string()),
-            recommendation: Some("Check microphone routing and ambient capture.".to_string()),
-        }
+            level_dbfs: Some(-6.0),
+        }),
+        findings,
     }
+}
 
-    #[test]
-    fn dashboard_renders_warning_unknown_identity_and_stimulus() {
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![
-                warning_finding(),
-                unknown_finding(),
-            ])],
-        };
-        let mut payload = ReportPayload::new("Room report");
-
-        append_capture_quality_section(&mut payload, &report).expect("append quality section");
-
-        let json = serde_json::to_string(&payload).expect("serialize payload");
-        assert!(json.contains("capture-quality"));
-        assert!(json.contains("speaker-left/mic-2/position-1"));
-        assert!(json.contains("Farina harmonic impulse response"));
-        assert!(json.contains("single_take"));
-        assert!(json.contains("12.5 %"));
-        assert!(json.contains("Unknown reason: No measurable quiet-window noise floor."));
-        assert!(json.contains("Recommendation: Check microphone routing and ambient capture."));
-        assert!(json.contains("Left &lt;main&gt;"));
-        assert!(json.contains("octave_sweep · 48000 Hz · 8.250 s"));
-        assert!(!json.contains("Left <main>"));
+fn warning_finding() -> CaptureQualityFinding {
+    CaptureQualityFinding {
+        metric: CaptureQualityMetric::Thd,
+        status: CaptureQualityStatus::Warning,
+        value: Some(12.5),
+        unit: "%".to_string(),
+        band: Some(CaptureQualityBand {
+            low_hz: 100.0,
+            high_hz: 1_000.0,
+        }),
+        method: Some("Farina harmonic impulse response".to_string()),
+        policy: Some("single_take".to_string()),
+        threshold: Some(CaptureQualityThreshold {
+            comparison: CaptureThresholdComparison::LessThanOrEqual,
+            value: 10.0,
+            unit: "%".to_string(),
+        }),
+        unknown_reason: None,
+        recommendation: Some("Reduce playback level and retake.".to_string()),
     }
+}
 
-    #[test]
-    fn source_controls_are_hidden_until_host_ready_and_escape_untrusted_ids() {
-        let mut source = source_with_findings(vec![warning_finding(), unknown_finding()]);
-        source.source_id = "source\" data-x=\"y\"><script>alert('x')</script>".to_string();
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source],
-        };
-        let mut payload = ReportPayload::new("Room report");
+fn unknown_finding() -> CaptureQualityFinding {
+    CaptureQualityFinding {
+        metric: CaptureQualityMetric::BroadbandSnr,
+        status: CaptureQualityStatus::Unknown,
+        value: None,
+        unit: "dB".to_string(),
+        band: Some(CaptureQualityBand {
+            low_hz: 20.0,
+            high_hz: 20_000.0,
+        }),
+        method: Some("quiet/active window ratio".to_string()),
+        policy: Some("single_take".to_string()),
+        threshold: Some(CaptureQualityThreshold {
+            comparison: CaptureThresholdComparison::GreaterThanOrEqual,
+            value: 10.0,
+            unit: "dB".to_string(),
+        }),
+        unknown_reason: Some("No measurable quiet-window noise floor.".to_string()),
+        recommendation: Some("Check microphone routing and ambient capture.".to_string()),
+    }
+}
 
-        append_capture_quality_section(&mut payload, &report).expect("append quality section");
+#[test]
+fn dashboard_renders_warning_unknown_identity_and_stimulus() {
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![
+            warning_finding(),
+            unknown_finding(),
+        ])],
+    };
+    let mut payload = ReportPayload::new("Room report");
 
-        let html = match &payload.sections[0] {
-            Section::Html { html, .. } => html,
-            _ => panic!("quality section is HTML"),
-        };
-        assert!(
-            html.contains("class=\"capture-quality-actions\" hidden data-capture-source-id=\"")
-        );
-        assert!(html.contains(
+    append_capture_quality_section(&mut payload, &report).expect("append quality section");
+
+    let json = serde_json::to_string(&payload).expect("serialize payload");
+    assert!(json.contains("capture-quality"));
+    assert!(json.contains("speaker-left/mic-2/position-1"));
+    assert!(json.contains("Farina harmonic impulse response"));
+    assert!(json.contains("single_take"));
+    assert!(json.contains("12.5 %"));
+    assert!(json.contains("Unknown reason: No measurable quiet-window noise floor."));
+    assert!(json.contains("Recommendation: Check microphone routing and ambient capture."));
+    assert!(json.contains("Left &lt;main&gt;"));
+    assert!(json.contains("octave_sweep · 48000 Hz · 8.250 s"));
+    assert!(!json.contains("Left <main>"));
+}
+
+#[test]
+fn source_controls_are_hidden_until_host_ready_and_escape_untrusted_ids() {
+    let mut source = source_with_findings(vec![warning_finding(), unknown_finding()]);
+    source.source_id = "source\" data-x=\"y\"><script>alert('x')</script>".to_string();
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source],
+    };
+    let mut payload = ReportPayload::new("Room report");
+
+    append_capture_quality_section(&mut payload, &report).expect("append quality section");
+
+    let html = match &payload.sections[0] {
+        Section::Html { html, .. } => html,
+        _ => panic!("quality section is HTML"),
+    };
+    assert!(html.contains("class=\"capture-quality-actions\" hidden data-capture-source-id=\""));
+    assert!(html.contains(
             "data-capture-source-id=\"source&quot; data-x=&quot;y&quot;&gt;&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;"
         ));
-        assert!(!html.contains("data-capture-source-id=\"source\" data-x="));
-        assert!(!html.contains("<script>alert('x')</script>"));
-        assert!(html.contains("data-report-capture-action=\"select\" disabled>Select</button>"));
+    assert!(!html.contains("data-capture-source-id=\"source\" data-x="));
+    assert!(!html.contains("<script>alert('x')</script>"));
+    assert!(html.contains("data-report-capture-action=\"select\" disabled>Select</button>"));
+    assert!(html.contains("data-report-capture-action=\"retake\" disabled>Review retake</button>"));
+    assert_eq!(html.matches("data-report-capture-action=").count(), 2);
+    assert!(
+        html.contains("Unknown"),
+        "unknown quality evidence remains visible"
+    );
+}
+
+#[test]
+fn shell_actions_use_the_versioned_sotf_host_contract() {
+    let shell = include_str!("../../shell/template.html");
+    for contract in [
+        "window.sotfReportHost",
+        "host.version !== 1",
+        "host.reportId",
+        "host.send({action: \"ready\", renderer: \"autoeq-report-wasm\"})",
+        "host.send({action: \"error\", message})",
+        "showError(\"Could not start the 2D report renderer: \" + error)",
+        "sotf-report-host-ready",
+        "const labels = captureActionLabels[reportLocale(host?.locale)];",
+        "if (labels[action]) button.textContent = labels[action];",
+        "selection: {source_id: sourceId, microphone_id: null, take_id: null}",
+        "action !== \"select\" && action !== \"retake\"",
+        "html[data-report-theme=\"dark\"]",
+        "Sélectionner",
+        "Auswählen",
+        "Seleccionar",
+    ] {
         assert!(
-            html.contains("data-report-capture-action=\"retake\" disabled>Review retake</button>")
-        );
-        assert_eq!(html.matches("data-report-capture-action=").count(), 2);
-        assert!(
-            html.contains("Unknown"),
-            "unknown quality evidence remains visible"
+            shell.contains(contract),
+            "missing shell bridge contract: {contract}"
         );
     }
+}
 
-    #[test]
-    fn shell_actions_use_the_versioned_sotf_host_contract() {
-        let shell = include_str!("../../shell/template.html");
-        for contract in [
-            "window.sotfReportHost",
-            "host.version !== 1",
-            "host.reportId",
-            "host.send({action: \"ready\", renderer: \"autoeq-report-wasm\"})",
-            "host.send({action: \"error\", message})",
-            "showError(\"Could not start the 2D report renderer: \" + error)",
-            "sotf-report-host-ready",
-            "const labels = captureActionLabels[reportLocale(host?.locale)];",
-            "if (labels[action]) button.textContent = labels[action];",
-            "selection: {source_id: sourceId, microphone_id: null, take_id: null}",
-            "action !== \"select\" && action !== \"retake\"",
-            "html[data-report-theme=\"dark\"]",
-            "Sélectionner",
-            "Auswählen",
-            "Seleccionar",
-        ] {
-            assert!(
-                shell.contains(contract),
-                "missing shell bridge contract: {contract}"
-            );
-        }
-    }
+#[test]
+fn empty_quality_report_preserves_legacy_payload_shape() {
+    let mut payload = ReportPayload::new("Legacy report");
+    let original = serde_json::to_value(&payload).expect("serialize initial payload");
 
-    #[test]
-    fn empty_quality_report_preserves_legacy_payload_shape() {
-        let mut payload = ReportPayload::new("Legacy report");
-        let original = serde_json::to_value(&payload).expect("serialize initial payload");
+    append_capture_quality_section(&mut payload, &CaptureQualityReport::default())
+        .expect("empty report is valid");
 
-        append_capture_quality_section(&mut payload, &CaptureQualityReport::default())
-            .expect("empty report is valid");
+    assert_eq!(
+        serde_json::to_value(&payload).expect("serialize payload"),
+        original
+    );
+    let decoded: ReportPayload = serde_json::from_value(serde_json::json!({
+        "schema": crate::schema::SCHEMA_VERSION,
+        "title": "Old payload",
+        "sections": []
+    }))
+    .expect("old payload without provenance remains supported");
+    assert!(decoded.provenance.is_none());
 
-        assert_eq!(
-            serde_json::to_value(&payload).expect("serialize payload"),
-            original
-        );
-        let decoded: ReportPayload = serde_json::from_value(serde_json::json!({
-            "schema": crate::schema::SCHEMA_VERSION,
-            "title": "Old payload",
-            "sections": []
-        }))
-        .expect("old payload without provenance remains supported");
-        assert!(decoded.provenance.is_none());
+    let decoded_input: CaptureQualityReport =
+        serde_json::from_str("{}").expect("legacy empty input uses version one");
+    assert_eq!(decoded_input.schema_version, CAPTURE_QUALITY_INPUT_VERSION);
+    assert!(decoded_input.sources.is_empty());
+}
 
-        let decoded_input: CaptureQualityReport =
-            serde_json::from_str("{}").expect("legacy empty input uses version one");
-        assert_eq!(decoded_input.schema_version, CAPTURE_QUALITY_INPUT_VERSION);
-        assert!(decoded_input.sources.is_empty());
-    }
+#[test]
+fn value_api_preserves_existing_extensions_and_adds_shared_grouping() {
+    let mut payload = serde_json::json!({
+        "schema": crate::schema::SCHEMA_VERSION,
+        "title": "Room report",
+        "sections": [{
+            "kind": "html",
+            "html": "<p>summary</p>",
+            "tab": null,
+            "bucket": "Acoustics analysis",
+            "subhead": "Summary",
+            "flat": true,
+            "future_section_field": {"keep": 7}
+        }],
+        "future_payload_field": {"keep": true}
+    });
+    let original_section = payload["sections"][0].clone();
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![
+            warning_finding(),
+            unknown_finding(),
+        ])],
+    };
 
-    #[test]
-    fn value_api_preserves_existing_extensions_and_adds_shared_grouping() {
-        let mut payload = serde_json::json!({
-            "schema": crate::schema::SCHEMA_VERSION,
-            "title": "Room report",
-            "sections": [{
-                "kind": "html",
-                "html": "<p>summary</p>",
-                "tab": null,
-                "bucket": "Acoustics analysis",
-                "subhead": "Summary",
-                "flat": true,
-                "future_section_field": {"keep": 7}
-            }],
-            "future_payload_field": {"keep": true}
-        });
-        let original_section = payload["sections"][0].clone();
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![
-                warning_finding(),
-                unknown_finding(),
-            ])],
-        };
+    append_capture_quality_section_to_value(&mut payload, &report)
+        .expect("append quality section to JSON payload");
 
-        append_capture_quality_section_to_value(&mut payload, &report)
-            .expect("append quality section to JSON payload");
+    let sections = payload["sections"].as_array().expect("sections array");
+    assert_eq!(sections.len(), 2);
+    assert_eq!(sections[0], original_section);
+    assert_eq!(payload["future_payload_field"]["keep"], true);
+    let quality_section = &sections[1];
+    assert_eq!(quality_section["kind"], "html");
+    assert_eq!(quality_section["bucket"], CAPTURE_QUALITY_BUCKET);
+    assert_eq!(quality_section["subhead"], CAPTURE_QUALITY_SUBHEAD);
+    let html = quality_section["html"].as_str().expect("quality HTML");
+    assert!(html.contains("Unknown"));
+    assert!(html.contains("No measurable quiet-window noise floor."));
+}
 
-        let sections = payload["sections"].as_array().expect("sections array");
-        assert_eq!(sections.len(), 2);
-        assert_eq!(sections[0], original_section);
-        assert_eq!(payload["future_payload_field"]["keep"], true);
-        let quality_section = &sections[1];
-        assert_eq!(quality_section["kind"], "html");
-        assert_eq!(quality_section["bucket"], CAPTURE_QUALITY_BUCKET);
-        assert_eq!(quality_section["subhead"], CAPTURE_QUALITY_SUBHEAD);
-        let html = quality_section["html"].as_str().expect("quality HTML");
-        assert!(html.contains("Unknown"));
-        assert!(html.contains("No measurable quiet-window noise floor."));
-    }
+#[test]
+fn value_api_empty_sources_are_a_no_op_after_schema_validation() {
+    let mut payload = serde_json::json!({
+        "schema": crate::schema::SCHEMA_VERSION,
+        "title": "Room report",
+        "sections": [],
+        "extension": [1, 2, 3]
+    });
+    let original = payload.clone();
 
-    #[test]
-    fn value_api_empty_sources_are_a_no_op_after_schema_validation() {
-        let mut payload = serde_json::json!({
-            "schema": crate::schema::SCHEMA_VERSION,
-            "title": "Room report",
-            "sections": [],
-            "extension": [1, 2, 3]
-        });
-        let original = payload.clone();
+    append_capture_quality_section_to_value(&mut payload, &CaptureQualityReport::default())
+        .expect("empty valid input is a no-op");
 
+    assert_eq!(payload, original);
+
+    payload["schema"] = serde_json::Value::String("unsupported".to_string());
+    let unsupported = payload.clone();
+    assert!(
         append_capture_quality_section_to_value(&mut payload, &CaptureQualityReport::default())
-            .expect("empty valid input is a no-op");
+            .is_err()
+    );
+    assert_eq!(payload, unsupported);
+}
 
-        assert_eq!(payload, original);
+#[test]
+fn value_api_rejects_invalid_inputs_without_mutating_payload() {
+    let mut payload = serde_json::json!({
+        "schema": crate::schema::SCHEMA_VERSION,
+        "title": "Room report",
+        "sections": []
+    });
+    let original = payload.clone();
+    let mut invalid_finding = warning_finding();
+    invalid_finding.value = Some(f64::INFINITY);
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![invalid_finding])],
+    };
 
-        payload["schema"] = serde_json::Value::String("unsupported".to_string());
-        let unsupported = payload.clone();
-        assert!(
-            append_capture_quality_section_to_value(&mut payload, &CaptureQualityReport::default())
-                .is_err()
-        );
-        assert_eq!(payload, unsupported);
-    }
+    assert!(append_capture_quality_section_to_value(&mut payload, &report).is_err());
+    assert_eq!(payload, original);
 
-    #[test]
-    fn value_api_rejects_invalid_inputs_without_mutating_payload() {
-        let mut payload = serde_json::json!({
-            "schema": crate::schema::SCHEMA_VERSION,
-            "title": "Room report",
-            "sections": []
-        });
-        let original = payload.clone();
-        let mut invalid_finding = warning_finding();
-        invalid_finding.value = Some(f64::INFINITY);
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![invalid_finding])],
-        };
+    let unsupported_report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION + 1,
+        sources: vec![source_with_findings(vec![warning_finding()])],
+    };
+    assert!(append_capture_quality_section_to_value(&mut payload, &unsupported_report).is_err());
+    assert_eq!(payload, original);
 
-        assert!(append_capture_quality_section_to_value(&mut payload, &report).is_err());
-        assert_eq!(payload, original);
+    let valid_report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![warning_finding()])],
+    };
+    let mut unsupported_payload = payload.clone();
+    unsupported_payload["schema"] =
+        serde_json::Value::String("unsupported-report-schema".to_string());
+    let before = unsupported_payload.clone();
+    assert!(
+        append_capture_quality_section_to_value(&mut unsupported_payload, &valid_report).is_err()
+    );
+    assert_eq!(unsupported_payload, before);
+}
 
-        let unsupported_report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION + 1,
-            sources: vec![source_with_findings(vec![warning_finding()])],
-        };
-        assert!(
-            append_capture_quality_section_to_value(&mut payload, &unsupported_report).is_err()
-        );
-        assert_eq!(payload, original);
+#[test]
+fn rejects_wrong_payload_schema_without_mutating_existing_sections() {
+    let mut payload = ReportPayload::new("Existing report");
+    payload.sections.push(Section::Html {
+        html: "<p>existing</p>".to_string(),
+        tab: None,
+    });
+    payload.schema = "unsupported-report-schema".to_string();
+    let before = serde_json::to_value(&payload).expect("serialize original payload");
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![warning_finding()])],
+    };
 
-        let valid_report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![warning_finding()])],
-        };
-        let mut unsupported_payload = payload.clone();
-        unsupported_payload["schema"] =
-            serde_json::Value::String("unsupported-report-schema".to_string());
-        let before = unsupported_payload.clone();
-        assert!(
-            append_capture_quality_section_to_value(&mut unsupported_payload, &valid_report)
-                .is_err()
-        );
-        assert_eq!(unsupported_payload, before);
-    }
+    let error = append_capture_quality_section(&mut payload, &report)
+        .expect_err("unsupported payload schemas must be rejected");
 
-    #[test]
-    fn rejects_wrong_payload_schema_without_mutating_existing_sections() {
-        let mut payload = ReportPayload::new("Existing report");
-        payload.sections.push(Section::Html {
-            html: "<p>existing</p>".to_string(),
-            tab: None,
-        });
-        payload.schema = "unsupported-report-schema".to_string();
-        let before = serde_json::to_value(&payload).expect("serialize original payload");
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![warning_finding()])],
-        };
+    assert!(
+        error
+            .to_string()
+            .contains("unsupported report payload schema")
+    );
+    assert_eq!(
+        serde_json::to_value(&payload).expect("serialize unchanged payload"),
+        before
+    );
+}
 
-        let error = append_capture_quality_section(&mut payload, &report)
-            .expect_err("unsupported payload schemas must be rejected");
+#[test]
+fn rejects_unsupported_input_schema_without_mutation() {
+    let mut payload = ReportPayload::new("Existing report");
+    payload.sections.push(Section::Html {
+        html: "<p>existing</p>".to_string(),
+        tab: None,
+    });
+    let before = serde_json::to_value(&payload).expect("serialize original payload");
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION + 1,
+        sources: vec![source_with_findings(vec![warning_finding()])],
+    };
 
-        assert!(
-            error
-                .to_string()
-                .contains("unsupported report payload schema")
-        );
-        assert_eq!(
-            serde_json::to_value(&payload).expect("serialize unchanged payload"),
-            before
-        );
-    }
+    let error = append_capture_quality_section(&mut payload, &report)
+        .expect_err("unsupported input versions must be rejected");
 
-    #[test]
-    fn rejects_unsupported_input_schema_without_mutation() {
-        let mut payload = ReportPayload::new("Existing report");
-        payload.sections.push(Section::Html {
-            html: "<p>existing</p>".to_string(),
-            tab: None,
-        });
-        let before = serde_json::to_value(&payload).expect("serialize original payload");
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION + 1,
-            sources: vec![source_with_findings(vec![warning_finding()])],
-        };
+    assert!(
+        error
+            .to_string()
+            .contains("unsupported capture-quality input schema")
+    );
+    assert_eq!(
+        serde_json::to_value(&payload).expect("serialize unchanged payload"),
+        before
+    );
+}
 
-        let error = append_capture_quality_section(&mut payload, &report)
-            .expect_err("unsupported input versions must be rejected");
+#[test]
+fn rejects_unknown_metric_with_value_and_missing_reason() {
+    let mut with_value = unknown_finding();
+    with_value.value = Some(0.0);
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![with_value])],
+    };
+    let mut payload = ReportPayload::new("Report");
+    assert!(append_capture_quality_section(&mut payload, &report).is_err());
+    assert!(payload.sections.is_empty());
 
-        assert!(
-            error
-                .to_string()
-                .contains("unsupported capture-quality input schema")
-        );
-        assert_eq!(
-            serde_json::to_value(&payload).expect("serialize unchanged payload"),
-            before
-        );
-    }
+    let mut missing_reason = unknown_finding();
+    missing_reason.unknown_reason = None;
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![missing_reason])],
+    };
+    assert!(append_capture_quality_section(&mut payload, &report).is_err());
+    assert!(payload.sections.is_empty());
+}
 
-    #[test]
-    fn rejects_unknown_metric_with_value_and_missing_reason() {
-        let mut with_value = unknown_finding();
-        with_value.value = Some(0.0);
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![with_value])],
-        };
-        let mut payload = ReportPayload::new("Report");
-        assert!(append_capture_quality_section(&mut payload, &report).is_err());
-        assert!(payload.sections.is_empty());
+#[test]
+fn rejects_non_finite_values_and_invalid_bands() {
+    let mut non_finite = warning_finding();
+    non_finite.value = Some(f64::NAN);
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![non_finite])],
+    };
+    let mut payload = ReportPayload::new("Report");
+    assert!(append_capture_quality_section(&mut payload, &report).is_err());
 
-        let mut missing_reason = unknown_finding();
-        missing_reason.unknown_reason = None;
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![missing_reason])],
-        };
-        assert!(append_capture_quality_section(&mut payload, &report).is_err());
-        assert!(payload.sections.is_empty());
-    }
+    let mut invalid_band = warning_finding();
+    invalid_band.band = Some(CaptureQualityBand {
+        low_hz: 500.0,
+        high_hz: 100.0,
+    });
+    let report = CaptureQualityReport {
+        schema_version: CAPTURE_QUALITY_INPUT_VERSION,
+        sources: vec![source_with_findings(vec![invalid_band])],
+    };
+    assert!(append_capture_quality_section(&mut payload, &report).is_err());
+    assert!(payload.sections.is_empty());
+}
 
-    #[test]
-    fn rejects_non_finite_values_and_invalid_bands() {
-        let mut non_finite = warning_finding();
-        non_finite.value = Some(f64::NAN);
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![non_finite])],
-        };
-        let mut payload = ReportPayload::new("Report");
-        assert!(append_capture_quality_section(&mut payload, &report).is_err());
-
-        let mut invalid_band = warning_finding();
-        invalid_band.band = Some(CaptureQualityBand {
-            low_hz: 500.0,
-            high_hz: 100.0,
-        });
-        let report = CaptureQualityReport {
-            schema_version: CAPTURE_QUALITY_INPUT_VERSION,
-            sources: vec![source_with_findings(vec![invalid_band])],
-        };
-        assert!(append_capture_quality_section(&mut payload, &report).is_err());
-        assert!(payload.sections.is_empty());
-    }
-
-    #[test]
-    fn equality_threshold_keeps_its_comparator_and_unit() {
-        let threshold = CaptureQualityThreshold {
-            comparison: CaptureThresholdComparison::EqualTo,
-            value: 4.0,
-            unit: "samples".to_string(),
-        };
-        assert_eq!(format_threshold(&threshold), "= 4 samples");
-    }
-
+#[test]
+fn equality_threshold_keeps_its_comparator_and_unit() {
+    let threshold = CaptureQualityThreshold {
+        comparison: CaptureThresholdComparison::EqualTo,
+        value: 4.0,
+        unit: "samples".to_string(),
+    };
+    assert_eq!(format_threshold(&threshold), "= 4 samples");
+}

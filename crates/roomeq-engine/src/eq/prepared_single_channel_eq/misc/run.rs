@@ -5,18 +5,18 @@ use super::super::super::run_control::{
 };
 use super::super::super::run_control::{OptimizerStopped, latch_observer_stop};
 use super::super::super::types::PreparedSingleChannelEq;
+use super::bind_prepared_objective_identity;
+use super::clamp_combined_boost;
+use super::extend_previous_solution;
+use super::optimization_pass_context::OptimizationPassContext;
+use super::types::OptimizationPassExecution;
+use super::types::OptimizationPassNormalization;
+use super::zero_null_filling_boosts;
 use autoeq_optim::optim::OptimizerBackend;
 use math_audio_iir_fir::Biquad;
 use roomeq_model::OptimizerConfig;
 use std::error::Error;
 use std::sync::{Arc, Mutex};
-use super::bind_prepared_objective_identity;
-use super::clamp_combined_boost;
-use super::extend_previous_solution;
-use super::zero_null_filling_boosts;
-use super::optimization_pass_context::OptimizationPassContext;
-use super::types::OptimizationPassExecution;
-use super::types::OptimizationPassNormalization;
 
 /// Run a single optimization pass with the given number of filters.
 ///
@@ -616,4 +616,3 @@ fn run_exact_de_optimizer(
     );
     Ok(evidence)
 }
-

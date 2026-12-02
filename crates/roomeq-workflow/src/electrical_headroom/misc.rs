@@ -83,4 +83,3 @@ pub fn canonical_electrical_routing(
     }
     Ok(routing)
 }
-

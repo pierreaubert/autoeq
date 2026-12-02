@@ -29,7 +29,10 @@ pub(super) fn waveform_basis_curve(source: &MeasurementSource) -> Option<autoeq_
 /// each `ir_file` is decoded and its length and rate recorded alongside
 /// the design delay. Unresolvable references stay unstamped (an explicit
 /// absence later stages can see), never zero-filled.
-pub(super) fn stamp_convolution_identities(result: &mut RoomOptimizationResult, sidecar_dir: &Path) {
+pub(super) fn stamp_convolution_identities(
+    result: &mut RoomOptimizationResult,
+    sidecar_dir: &Path,
+) {
     for chain in result.channels.values_mut() {
         for plugin in chain
             .plugins
@@ -157,4 +160,3 @@ pub(super) fn deployed_fir_coefficients(
         .collect();
     taps.iter().all(|value| value.is_finite()).then_some(taps)
 }
-

@@ -25,7 +25,12 @@ pub(super) fn finite_stage_param(
         })
 }
 
-pub(super) fn check_view(hash: &str, expected: &str, name: &'static str, failures: &mut Vec<String>) {
+pub(super) fn check_view(
+    hash: &str,
+    expected: &str,
+    name: &'static str,
+    failures: &mut Vec<String>,
+) {
     if hash != expected {
         failures.push(format!("{name} was computed with different settings"));
     }
@@ -185,4 +190,3 @@ pub const HEADROOM_EPSILON_DB: f64 = 1e-9;
 /// Inter-sample overs can exceed 0 dBFS; the ceiling itself is explicit per
 /// assessment rather than hard-coded at the call site.
 pub const DIGITAL_CEILING_DBFS: f64 = 0.0;
-

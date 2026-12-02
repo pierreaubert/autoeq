@@ -3,12 +3,12 @@
 
 use super::types::compute_visualization_curves;
 use crate::Curve;
+use crate::OptimizationConfig as Args;
 use crate::iir::Biquad;
 pub use crate::optim::setup::*;
 use ndarray::Array1;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use crate::OptimizationConfig as Args;
 
 #[path = "tests/misc.rs"]
 mod misc;
@@ -20,7 +20,6 @@ mod misc;
 #[cfg(test)]
 #[cfg(test)]
 #[cfg(test)]
-
 #[test]
 fn test_args_speaker_defaults() {
     let args = Args::speaker_defaults();
@@ -685,4 +684,3 @@ fn optimizer_state_save_load_roundtrip() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
-

@@ -101,4 +101,3 @@ pub(super) fn level_matched_loudness_delta_sones(
         - approximate_level_matched_loudness_sones(&partial, erb, weights, listening_phon))
     .abs()
 }
-

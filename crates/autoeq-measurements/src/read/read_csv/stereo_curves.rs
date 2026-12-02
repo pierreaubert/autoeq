@@ -36,7 +36,8 @@ impl StereoCurves {
             return Curve::default();
         }
         let frequencies = Array1::from_iter(kept.iter().map(|&index| self.left.freq[index]));
-        let right_on_left = super::super::interpolate::interpolate_log_space(&frequencies, &self.right);
+        let right_on_left =
+            super::super::interpolate::interpolate_log_space(&frequencies, &self.right);
         let spl = Array1::from_iter(
             kept.iter()
                 .zip(right_on_left.spl.iter())
@@ -50,4 +51,3 @@ impl StereoCurves {
         }
     }
 }
-

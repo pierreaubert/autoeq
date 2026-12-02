@@ -35,15 +35,15 @@ mod read_mod;
 mod required;
 #[path = "product/target_profile.rs"]
 mod target_profile;
+#[cfg(test)]
+#[path = "product/tests.rs"]
+mod tests;
 #[path = "product/types.rs"]
 mod types;
 #[path = "product/validate.rs"]
 mod validate;
 #[path = "product/write.rs"]
 mod write;
-#[cfg(test)]
-#[path = "product/tests.rs"]
-mod tests;
 
 pub use consts::*;
 pub use device_profile::*;
@@ -55,7 +55,6 @@ pub use profiled::*;
 pub use publish::*;
 pub use target_profile::*;
 pub use types::*;
-
 
 /// Return the current versioned product renderer capability report.
 pub fn product_renderer_capabilities() -> ProductRendererCapabilities {
@@ -112,4 +111,3 @@ pub fn product_target_path(target: &ProductTarget) -> Option<&Path> {
         ProductTarget::Named { .. } => None,
     }
 }
-

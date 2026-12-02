@@ -13,707 +13,187 @@ use super::replay::replay_sampled_electrical_assessment;
 use super::replay::replay_sampled_electrical_headroom;
 use super::types::SerializedElectricalPath;
 
-    
+#[test]
+fn electrical_replay_refuses_excess_response_storage_before_sidecar_access() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    let mut chain = result.channels.remove("L").unwrap();
+    chain.plugins = vec![roomeq_model::PluginConfigWrapper {
+        plugin_type: "convolution".into(),
+        parameters: serde_json::json!({"ir_file": "must-not-open.wav"}),
+    }];
+    let stages = [&chain];
+    let mut paths: Vec<_> = (0..129)
+        .map(|_| SerializedElectricalPath {
+            input: "L",
+            output: "L",
+            stages: &stages,
+        })
+        .collect();
+    // 128 paths fit the existing 16,777,216 path/sample limit exactly.
+    // One more would retain over 256 MiB of complex response samples.
+    let frequencies: Vec<_> = (0..131_072)
+        .map(|index| index as f64 * 24_000.0 / 131_071.0)
+        .collect();
+    let limits = BTreeMap::from([("L".into(), 1.0)]);
+    let directory = tempfile::tempdir().unwrap();
+    let error = replay_sampled_electrical_assessment(
+        &paths,
+        &frequencies,
+        48_000.0,
+        &limits,
+        directory.path(),
+        &HashMap::new(),
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("electrical replay exceeds the path/sample budget"),
+        "oversized replay must refuse before opening any sidecar: {error}"
+    );
 
-    #[test]
-    fn electrical_replay_refuses_excess_response_storage_before_sidecar_access() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        let mut chain = result.channels.remove("L").unwrap();
-        chain.plugins = vec![roomeq_model::PluginConfigWrapper {
-            plugin_type: "convolution".into(),
-            parameters: serde_json::json!({"ir_file": "must-not-open.wav"}),
-        }];
-        let stages = [&chain];
-        let mut paths: Vec<_> = (0..129)
-            .map(|_| SerializedElectricalPath {
-                input: "L",
-                output: "L",
-                stages: &stages,
-            })
-            .collect();
-        // 128 paths fit the existing 16,777,216 path/sample limit exactly.
-        // One more would retain over 256 MiB of complex response samples.
-        let frequencies: Vec<_> = (0..131_072)
-            .map(|index| index as f64 * 24_000.0 / 131_071.0)
-            .collect();
-        let limits = BTreeMap::from([("L".into(), 1.0)]);
-        let directory = tempfile::tempdir().unwrap();
-        let error = replay_sampled_electrical_assessment(
-            &paths,
-            &frequencies,
-            48_000.0,
-            &limits,
-            directory.path(),
-            &HashMap::new(),
-        )
-        .unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("electrical replay exceeds the path/sample budget"),
-            "oversized replay must refuse before opening any sidecar: {error}"
-        );
+    // At the exact limit, ordinary resource validation proceeds. The
+    // intentionally absent sidecar keeps this boundary probe inexpensive.
+    paths.pop();
+    let error = replay_sampled_electrical_assessment(
+        &paths,
+        &frequencies,
+        48_000.0,
+        &limits,
+        directory.path(),
+        &HashMap::new(),
+    )
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("cannot read required convolution sidecar")
+    );
+}
 
-        // At the exact limit, ordinary resource validation proceeds. The
-        // intentionally absent sidecar keeps this boundary probe inexpensive.
-        paths.pop();
-        let error = replay_sampled_electrical_assessment(
-            &paths,
-            &frequencies,
-            48_000.0,
-            &limits,
-            directory.path(),
-            &HashMap::new(),
-        )
-        .unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("cannot read required convolution sidecar")
-        );
-    }
-
-    #[test]
-    fn final_graph_policy_uses_declared_input_peaks_and_rejects_unknown_inputs() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        result.channels.get_mut("L").unwrap().plugins =
-            vec![roomeq_engine::output::create_gain_plugin(6.0)];
-        let mut policy = roomeq_model::FinalizationConfig {
-            default_input_peak: 0.125,
-            ..Default::default()
-        };
-        policy.input_peak_limits.insert("L".into(), 0.25);
-        let output = assess_final_graph(
+#[test]
+fn final_graph_policy_uses_declared_input_peaks_and_rejects_unknown_inputs() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    result.channels.get_mut("L").unwrap().plugins =
+        vec![roomeq_engine::output::create_gain_plugin(6.0)];
+    let mut policy = roomeq_model::FinalizationConfig {
+        default_input_peak: 0.125,
+        ..Default::default()
+    };
+    policy.input_peak_limits.insert("L".into(), 0.25);
+    let output = assess_final_graph(
+        &result.to_dsp_chain_output(),
+        48000.0,
+        Path::new("."),
+        &policy,
+    )
+    .unwrap();
+    assert!((output[0].peak_amplitude - 0.25 * 10.0_f64.powf(6.0 / 20.0)).abs() < 1e-9);
+    policy.input_peak_limits.insert("typo".into(), 0.5);
+    assert!(
+        assess_final_graph(
             &result.to_dsp_chain_output(),
             48000.0,
             Path::new("."),
-            &policy,
+            &policy
         )
-        .unwrap();
-        assert!((output[0].peak_amplitude - 0.25 * 10.0_f64.powf(6.0 / 20.0)).abs() < 1e-9);
-        policy.input_peak_limits.insert("typo".into(), 0.5);
-        assert!(
-            assess_final_graph(
-                &result.to_dsp_chain_output(),
-                48000.0,
-                Path::new("."),
-                &policy
-            )
-            .unwrap_err()
-            .to_string()
-            .contains("unknown input")
-        );
-        policy.input_peak_limits.remove("typo");
-        policy.input_peak_limits.insert("L".into(), 0.0);
-        assert!(
-            assess_final_graph(
-                &result.to_dsp_chain_output(),
-                48000.0,
-                Path::new("."),
-                &policy
-            )
-            .is_err()
-        );
-    }
+        .unwrap_err()
+        .to_string()
+        .contains("unknown input")
+    );
+    policy.input_peak_limits.remove("typo");
+    policy.input_peak_limits.insert("L".into(), 0.0);
+    assert!(
+        assess_final_graph(
+            &result.to_dsp_chain_output(),
+            48000.0,
+            Path::new("."),
+            &policy
+        )
+        .is_err()
+    );
+}
 
-    #[test]
-    fn final_graph_assessment_uses_serialized_cascade_without_mutation() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        let peak = math_audio_iir_fir::Biquad::new(
-            math_audio_iir_fir::BiquadFilterType::Peak,
-            123.456,
-            48_000.0,
-            80.0,
-            3.0,
-        );
-        result.channels.get_mut("L").unwrap().plugins =
-            vec![roomeq_engine::output::create_eq_plugin(&vec![peak; 6])];
-        let graph = result.to_dsp_chain_output();
-        let before = serde_json::to_value(&graph).unwrap();
-        let stage = final_graph_unit_peak_stage(&graph, 48_000.0, Path::new("."));
-        assert_eq!(stage.status, roomeq_model::StageStatus::Degraded);
-        assert_eq!(stage.checks.len(), 1);
-        let check = &stage.checks[0];
-        assert!(!check.passed);
-        assert!((20.0 * check.observed.unwrap().log10() - 18.0).abs() < 1e-6);
-        assert!(
-            check
-                .diagnostic
-                .as_ref()
-                .unwrap()
-                .contains("peak_frequency_hz=123.456")
-        );
-        assert_eq!(serde_json::to_value(&graph).unwrap(), before);
-        // A later output gain is assessed from the graph, not a cached result.
-        result
-            .channels
-            .get_mut("L")
+#[test]
+fn final_graph_assessment_uses_serialized_cascade_without_mutation() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    let peak = math_audio_iir_fir::Biquad::new(
+        math_audio_iir_fir::BiquadFilterType::Peak,
+        123.456,
+        48_000.0,
+        80.0,
+        3.0,
+    );
+    result.channels.get_mut("L").unwrap().plugins =
+        vec![roomeq_engine::output::create_eq_plugin(&vec![peak; 6])];
+    let graph = result.to_dsp_chain_output();
+    let before = serde_json::to_value(&graph).unwrap();
+    let stage = final_graph_unit_peak_stage(&graph, 48_000.0, Path::new("."));
+    assert_eq!(stage.status, roomeq_model::StageStatus::Degraded);
+    assert_eq!(stage.checks.len(), 1);
+    let check = &stage.checks[0];
+    assert!(!check.passed);
+    assert!((20.0 * check.observed.unwrap().log10() - 18.0).abs() < 1e-6);
+    assert!(
+        check
+            .diagnostic
+            .as_ref()
             .unwrap()
-            .plugins
-            .push(roomeq_engine::output::create_gain_plugin(-19.0));
-        let stage =
-            final_graph_unit_peak_stage(&result.to_dsp_chain_output(), 48_000.0, Path::new("."));
-        assert_eq!(stage.status, roomeq_model::StageStatus::Applied);
-        assert!(stage.checks.iter().all(|check| check.passed));
-    }
+            .contains("peak_frequency_hz=123.456")
+    );
+    assert_eq!(serde_json::to_value(&graph).unwrap(), before);
+    // A later output gain is assessed from the graph, not a cached result.
+    result
+        .channels
+        .get_mut("L")
+        .unwrap()
+        .plugins
+        .push(roomeq_engine::output::create_gain_plugin(-19.0));
+    let stage =
+        final_graph_unit_peak_stage(&result.to_dsp_chain_output(), 48_000.0, Path::new("."));
+    assert_eq!(stage.status, roomeq_model::StageStatus::Applied);
+    assert!(stage.checks.iter().all(|check| check.passed));
+}
 
-    #[test]
-    fn final_graph_assessment_marks_unsupported_global_processing_unknown() {
+#[test]
+fn final_graph_assessment_marks_unsupported_global_processing_unknown() {
+    let result = crate::test_fixtures::single_channel_room_result("L");
+    let mut graph = result.to_dsp_chain_output();
+    graph
+        .global_plugins
+        .push(roomeq_engine::output::create_gain_plugin(-20.0));
+    let stage = final_graph_unit_peak_stage(&graph, 48_000.0, Path::new("."));
+    assert_eq!(stage.status, roomeq_model::StageStatus::Degraded);
+    assert_eq!(
+        stage.checks[0].id,
+        "final_graph_electrical_replay_available"
+    );
+    assert!(!stage.checks[0].passed);
+    assert!(stage.checks[0].observed.is_none());
+}
+
+#[test]
+fn final_graph_assessment_reloads_delivered_sidecars_at_each_rate() {
+    for rate in [44100_u32, 48000, 96000] {
+        let directory = tempfile::tempdir().unwrap();
         let result = crate::test_fixtures::single_channel_room_result("L");
         let mut graph = result.to_dsp_chain_output();
-        graph
-            .global_plugins
-            .push(roomeq_engine::output::create_gain_plugin(-20.0));
-        let stage = final_graph_unit_peak_stage(&graph, 48_000.0, Path::new("."));
-        assert_eq!(stage.status, roomeq_model::StageStatus::Degraded);
+        graph.channels.get_mut("L").unwrap().plugins =
+            vec![roomeq_engine::output::create_convolution_plugin(
+                "delivered.wav",
+            )];
+        let original = serde_json::to_value(&graph).unwrap();
+        let missing = final_graph_unit_peak_stage(&graph, rate as f64, directory.path());
+        assert_eq!(missing.status, roomeq_model::StageStatus::Degraded);
+        assert_eq!(missing.checks.len(), 1);
         assert_eq!(
-            stage.checks[0].id,
+            missing.checks[0].id,
             "final_graph_electrical_replay_available"
         );
-        assert!(!stage.checks[0].passed);
-        assert!(stage.checks[0].observed.is_none());
-    }
+        assert!(!missing.checks[0].passed);
+        assert!(missing.checks[0].observed.is_none());
 
-    #[test]
-    fn final_graph_assessment_reloads_delivered_sidecars_at_each_rate() {
-        for rate in [44100_u32, 48000, 96000] {
-            let directory = tempfile::tempdir().unwrap();
-            let result = crate::test_fixtures::single_channel_room_result("L");
-            let mut graph = result.to_dsp_chain_output();
-            graph.channels.get_mut("L").unwrap().plugins =
-                vec![roomeq_engine::output::create_convolution_plugin(
-                    "delivered.wav",
-                )];
-            let original = serde_json::to_value(&graph).unwrap();
-            let missing = final_graph_unit_peak_stage(&graph, rate as f64, directory.path());
-            assert_eq!(missing.status, roomeq_model::StageStatus::Degraded);
-            assert_eq!(missing.checks.len(), 1);
-            assert_eq!(
-                missing.checks[0].id,
-                "final_graph_electrical_replay_available"
-            );
-            assert!(!missing.checks[0].passed);
-            assert!(missing.checks[0].observed.is_none());
-
-            for gain in [2.0_f32, 0.5] {
-                let spec = hound::WavSpec {
-                    channels: 1,
-                    sample_rate: rate,
-                    bits_per_sample: 32,
-                    sample_format: hound::SampleFormat::Float,
-                };
-                let mut writer =
-                    hound::WavWriter::create(directory.path().join("delivered.wav"), spec).unwrap();
-                writer.write_sample(gain).unwrap();
-                writer.finalize().unwrap();
-                let stage = final_graph_unit_peak_stage(&graph, rate as f64, directory.path());
-                assert_eq!(stage.checks.len(), 1);
-                assert!((stage.checks[0].observed.unwrap() - f64::from(gain)).abs() < 1e-9);
-                assert_eq!(stage.checks[0].passed, gain < 1.0);
-                assert_eq!(
-                    stage.status,
-                    if gain < 1.0 {
-                        roomeq_model::StageStatus::Applied
-                    } else {
-                        roomeq_model::StageStatus::Degraded
-                    }
-                );
-            }
-            assert_eq!(serde_json::to_value(&graph).unwrap(), original);
-        }
-    }
-
-    #[test]
-    fn electrical_replay_preserves_dc_and_exact_zero_transfer() {
-        let fixture = crate::test_fixtures::single_channel_room_result("L");
-        let mut chain = fixture.channels["L"].clone();
-        chain.plugins = vec![roomeq_engine::output::create_convolution_plugin("zero.wav")];
-        let stages = [&chain];
-        let paths = [SerializedElectricalPath {
-            input: "L",
-            output: "amp",
-            stages: &stages,
-        }];
-        let peaks = replay_sampled_electrical_headroom(
-            &paths,
-            &[0.0, 1000.0, 24000.0],
-            48000.0,
-            &BTreeMap::from([("L".into(), 1.0)]),
-            Path::new("."),
-            &HashMap::from([("zero.wav".into(), vec![0.0])]),
-        )
-        .unwrap();
-        assert_eq!(peaks[0].peak_amplitude, 0.0);
-        assert_eq!(peaks[0].peak_dbfs, None);
-        assert_eq!(peaks[0].required_attenuation_db, 0.0);
-        assert_eq!(peaks[0].evaluated_band_hz, [0.0, 24000.0]);
-    }
-
-    #[test]
-    fn driver_expansion_preserves_common_gain_and_separate_physical_outputs() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        let chain = result.channels.get_mut("L").unwrap();
-        chain.plugins = vec![roomeq_engine::output::create_gain_plugin(6.0)];
-        chain.drivers = Some(vec![
-            roomeq_model::DriverDspChain {
-                measured_acoustics: None,
-                name: "woofer".into(),
-                index: 0,
-                plugins: vec![roomeq_engine::output::create_gain_plugin(3.0)],
-                initial_curve: None,
-                measured_band_hz: None,
-            },
-            roomeq_model::DriverDspChain {
-                measured_acoustics: None,
-                name: "tweeter".into(),
-                index: 1,
-                plugins: vec![roomeq_engine::output::create_gain_plugin_with_invert(
-                    3.0, true,
-                )],
-                initial_curve: None,
-                measured_band_hz: None,
-            },
-        ]);
-        let mut mapping = BTreeMap::from([
-            (("L".into(), Some("woofer".into())), "amp0".into()),
-            (("L".into(), Some("tweeter".into())), "amp1".into()),
-        ]);
-        let expanded = expand_independent_electrical_paths(&result.channels, &mapping).unwrap();
-        let stages: Vec<Vec<_>> = expanded.iter().map(|p| p.stages.iter().collect()).collect();
-        let paths: Vec<_> = expanded
-            .iter()
-            .zip(&stages)
-            .map(|(p, stages)| SerializedElectricalPath {
-                input: &p.input,
-                output: &p.output,
-                stages,
-            })
-            .collect();
-        let peaks = replay_sampled_electrical_headroom(
-            &paths,
-            &[20.0, 1000.0, 20000.0],
-            48000.0,
-            &BTreeMap::from([("L".into(), 1.0)]),
-            Path::new("."),
-            &HashMap::new(),
-        )
-        .unwrap();
-        assert_eq!(peaks.len(), 2);
-        for peak in peaks {
-            assert!((peak.required_attenuation_db - 9.0).abs() < 1e-9);
-        }
-        mapping.remove(&("L".into(), Some("woofer".into())));
-        assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
-        mapping.insert(("L".into(), Some("woofer".into())), "amp0".into());
-        mapping.insert(("unused".into(), None), "amp2".into());
-        assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
-        mapping.remove(&("unused".into(), None));
-        result
-            .channels
-            .get_mut("L")
-            .unwrap()
-            .drivers
-            .as_mut()
-            .unwrap()[1]
-            .index = 0;
-        assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
-        result
-            .channels
-            .get_mut("L")
-            .unwrap()
-            .drivers
-            .as_mut()
-            .unwrap()[1]
-            .index = 1;
-        result
-            .channels
-            .get_mut("L")
-            .unwrap()
-            .drivers
-            .as_mut()
-            .unwrap()[1]
-            .name = "woofer".into();
-        assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
-    }
-
-    #[test]
-    fn routed_expansion_applies_total_route_gain_once() {
-        let mut channels = HashMap::new();
-        for (name, gain, stage) in [
-            ("L", 6.0, "pre_route"),
-            ("R", 6.0, "pre_route"),
-            ("sub", 3.0, "post_route"),
-        ] {
-            let fixture = crate::test_fixtures::single_channel_room_result(name);
-            let mut chain = fixture.channels[name].clone();
-            let mut plugin = roomeq_engine::output::create_gain_plugin(gain);
-            plugin.parameters["room_eq_stage"] = serde_json::json!(stage);
-            chain.plugins = vec![plugin];
-            channels.insert(name.into(), chain);
-        }
-        let routes = ["L", "R"]
-            .iter()
-            .enumerate()
-            .map(|(index, name)| roomeq_model::BassManagementRoute {
-                group_id: None,
-                source_channel: (*name).into(),
-                source_index: index,
-                destination: "sub".into(),
-                destination_index: 0,
-                pre_chain_channel: Some((*name).into()),
-                post_chain_channel: Some("sub".into()),
-                route_kind: "low".into(),
-                crossover_type: "LR24".into(),
-                high_pass_hz: None,
-                low_pass_hz: None,
-                gain_db: -6.0,
-                gain_linear: 10.0_f64.powf(-6.0 / 20.0),
-                matrix_gain: 0.5,
-                delay_ms: 0.0,
-                polarity_inverted: index == 1,
-            })
-            .collect();
-        let mut graph = roomeq_model::BassManagementRoutingGraph {
-            physical_sub_output: "sub".into(),
-            physical_sub_outputs: Vec::new(),
-            stereo_routing: None,
-            input_channels: vec!["L".into(), "R".into()],
-            output_channels: vec!["sub".into()],
-            routes,
-            matrix: None,
-            input_trim_db: HashMap::new(),
-            post_dsp_main_alignment_band_hz: None,
-            advisories: Vec::new(),
-        };
-        let expanded = expand_routed_electrical_paths(&channels, &graph).unwrap();
-        let stages: Vec<Vec<_>> = expanded.iter().map(|p| p.stages.iter().collect()).collect();
-        let paths: Vec<_> = expanded
-            .iter()
-            .zip(&stages)
-            .map(|(p, stages)| SerializedElectricalPath {
-                input: &p.input,
-                output: &p.output,
-                stages,
-            })
-            .collect();
-        let output = replay_sampled_electrical_headroom(
-            &paths,
-            &[20.0, 20000.0],
-            48000.0,
-            &BTreeMap::from([("L".into(), 1.0), ("R".into(), 1.0)]),
-            Path::new("."),
-            &HashMap::new(),
-        )
-        .unwrap();
-        assert!((output[0].required_attenuation_db - 9.020599913).abs() < 1e-6);
-        // Opposite polarities on independent inputs cannot erase amplifier demand.
-        let electrical = replay_sampled_electrical_assessment(
-            &paths,
-            &[20.0, 20000.0],
-            48000.0,
-            &BTreeMap::from([("L".into(), 0.01), ("R".into(), 0.01)]),
-            Path::new("."),
-            &HashMap::new(),
-        )
-        .unwrap();
-        let physical = serde_json::from_value(serde_json::json!({"outputs":{"sub":[{
-            "quantity":"current_rms", "calibration_id":"synthetic-current-probe",
-            "reference_conditions_id":"load", "limit_conditions_id":"load",
-            "sine_duration_seconds":1.0, "reference_output_peak":0.1,
-            "linear_valid_output_peak":1.0, "frequencies_hz":[20.0,20000.0],
-            "demand_at_reference":[1.0,1.0], "limits":[0.2,0.2]
-        }]}}))
-        .unwrap();
-        let checked = roomeq_engine::quality::physical_drive::assess_declared_physical_drive(
-            &physical,
-            &[20.0, 20000.0],
-            &electrical.amplitudes_by_output,
-        )
-        .unwrap();
-        let expected_amperes = 0.2 * 10.0_f64.powf(3.0 / 20.0);
-        assert!((checked[0].demands[0] - expected_amperes).abs() < 1e-12);
-        assert!(!checked[0].passes_declared_samples);
-        assert_eq!(checked[0].unit, "A RMS");
-        graph.routes[0].gain_linear *= 2.0;
-        assert!(expand_routed_electrical_paths(&channels, &graph).is_err());
-        graph.routes[0].gain_linear /= 2.0;
-        graph.routes[0].pre_chain_channel = Some("R".into());
-        assert!(expand_routed_electrical_paths(&channels, &graph).is_err());
-        graph.routes[0].pre_chain_channel = Some("L".into());
-        channels.get_mut("sub").unwrap().channel = "different_physical_output".into();
-        let error = expand_routed_electrical_paths(&channels, &graph)
-            .err()
-            .unwrap();
-        assert!(error.to_string().contains("physical identity"));
-    }
-
-    #[test]
-    fn safety_budget_counts_common_and_output_gains_on_each_routed_path() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        let right = crate::test_fixtures::single_channel_room_result("R")
-            .channels
-            .remove("R")
-            .unwrap();
-        result.channels.insert("R".into(), right);
-        let mut sub = crate::test_fixtures::single_channel_room_result("Sub1")
-            .channels
-            .remove("Sub1")
-            .unwrap();
-        let mut common_cut = roomeq_engine::output::create_gain_plugin(-2.0);
-        common_cut.parameters["room_eq_safety_gain"] = serde_json::json!(true);
-        common_cut.parameters["room_eq_stage"] = serde_json::json!("pre_route");
-        result.channels.get_mut("L").unwrap().plugins = vec![common_cut];
-        let mut output_cut = roomeq_engine::output::create_gain_plugin(-3.0);
-        output_cut.parameters["room_eq_safety_gain"] = serde_json::json!(true);
-        output_cut.parameters["room_eq_stage"] = serde_json::json!("post_route");
-        sub.plugins = vec![output_cut];
-        result.channels.insert("Sub1".into(), sub);
-
-        let routes = ["L", "R"]
-            .into_iter()
-            .enumerate()
-            .map(|(source_index, source)| roomeq_model::BassManagementRoute {
-                group_id: None,
-                source_channel: source.into(),
-                source_index,
-                destination: "Sub1".into(),
-                destination_index: 0,
-                pre_chain_channel: Some(source.into()),
-                post_chain_channel: Some("Sub1".into()),
-                route_kind: "low".into(),
-                crossover_type: "LR24".into(),
-                high_pass_hz: None,
-                low_pass_hz: None,
-                gain_db: 0.0,
-                gain_linear: 1.0,
-                matrix_gain: 1.0,
-                delay_ms: 0.0,
-                polarity_inverted: false,
-            })
-            .collect();
-        let routing = roomeq_model::BassManagementRoutingGraph {
-            physical_sub_output: "Sub1".into(),
-            physical_sub_outputs: Vec::new(),
-            stereo_routing: None,
-            input_channels: vec!["L".into(), "R".into()],
-            output_channels: vec!["Sub1".into()],
-            routes,
-            matrix: None,
-            input_trim_db: HashMap::new(),
-            post_dsp_main_alignment_band_hz: None,
-            advisories: Vec::new(),
-        };
-        result.metadata.bass_management = Some(
-            serde_json::from_value(serde_json::json!({
-                "routing_title": "synthetic safety-budget route",
-                "enabled": true,
-                "crossover_type": "LR24",
-                "crossover_frequency_hz": 80.0,
-                "redirected_bass_enabled": true,
-                "sub_trim_db": 0.0,
-                "max_sub_boost_db": 0.0,
-                "headroom_margin_db": 0.0,
-                "applied_sub_gain_db": null,
-                "gain_limited": false,
-                "physical_sub_outputs": ["Sub1"],
-                "redirected_bass_channel_count": 1,
-                "main_high_pass_hz": null,
-                "sub_low_pass_hz": null,
-                "lfe_headroom_required_db": 0.0,
-                "signal_flow": [],
-                "signal_flow_advisories": [],
-                "routing_graph": routing,
-                "advisory": "synthetic test route"
-            }))
-            .unwrap(),
-        );
-
-        let attenuation = room_eq_safety_attenuation_by_output(&result.to_dsp_chain_output())
-            .expect("valid serialized route");
-        // L's common pre-route cut and the post-route output cut sum to 5 dB.
-        // R reaches the same output with only the 3 dB post-route cut, so the
-        // physical output budget retains the worst route.
-        assert_eq!(attenuation, BTreeMap::from([("Sub1".into(), 5.0)]));
-    }
-
-    #[test]
-    fn safety_budget_counts_a_common_cut_for_each_driver_output() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        let mut common_cut = roomeq_engine::output::create_gain_plugin(-2.0);
-        common_cut.parameters["room_eq_safety_gain"] = serde_json::json!(true);
-        result.channels.get_mut("L").unwrap().plugins = vec![common_cut];
-        result.channels.get_mut("L").unwrap().drivers = Some(vec![
-            roomeq_model::DriverDspChain {
-                measured_acoustics: None,
-                name: "woofer".into(),
-                index: 0,
-                plugins: vec![tagged_safety_gain(-3.0)],
-                initial_curve: None,
-                measured_band_hz: None,
-            },
-            roomeq_model::DriverDspChain {
-                measured_acoustics: None,
-                name: "tweeter".into(),
-                index: 1,
-                plugins: vec![tagged_safety_gain(-1.0)],
-                initial_curve: None,
-                measured_band_hz: None,
-            },
-        ]);
-
-        let attenuation = room_eq_safety_attenuation_by_output(&result.to_dsp_chain_output())
-            .expect("both physical driver paths resolve");
-        assert_eq!(
-            attenuation,
-            BTreeMap::from([
-                (
-                    serde_json::json!(["driver", "L", 0, "woofer"]).to_string(),
-                    5.0
-                ),
-                (
-                    serde_json::json!(["driver", "L", 1, "tweeter"]).to_string(),
-                    3.0
-                ),
-            ])
-        );
-    }
-
-    fn tagged_safety_gain(gain_db: f64) -> roomeq_model::PluginConfigWrapper {
-        let mut gain = roomeq_engine::output::create_gain_plugin(gain_db);
-        gain.parameters["room_eq_safety_gain"] = serde_json::json!(true);
-        gain
-    }
-
-    #[test]
-    fn safety_budget_rejects_malformed_tagged_gain_metadata() {
-        let mut result = crate::test_fixtures::single_channel_room_result("L");
-        let mut gain = roomeq_engine::output::create_gain_plugin(2.0);
-        gain.parameters["room_eq_safety_gain"] = serde_json::json!(true);
-        result.channels.get_mut("L").unwrap().plugins = vec![gain];
-        let error = room_eq_safety_attenuation_by_output(&result.to_dsp_chain_output())
-            .expect_err("positive tagged gain must fail closed");
-        assert!(error.to_string().contains("malformed or positive"));
-    }
-
-    #[test]
-    fn routed_virtual_lfe_replays_named_physical_driver() {
-        let mut fixture = crate::test_fixtures::single_channel_room_result("subs");
-        let mut gain = roomeq_engine::output::create_gain_plugin(-6.0);
-        gain.parameters["room_eq_stage"] = serde_json::json!("post_route");
-        fixture.channels.get_mut("subs").unwrap().drivers =
-            Some(vec![roomeq_model::DriverDspChain {
-                measured_acoustics: None,
-                name: String::from("Sub1"),
-                index: 0,
-                plugins: vec![gain],
-                initial_curve: None,
-                measured_band_hz: None,
-            }]);
-        let graph = roomeq_model::BassManagementRoutingGraph {
-            physical_sub_output: String::from("subs"),
-            physical_sub_outputs: Vec::new(),
-            stereo_routing: None,
-            input_channels: vec![String::from("LFE")],
-            output_channels: vec![String::from("Sub1")],
-            routes: vec![roomeq_model::BassManagementRoute {
-                group_id: None,
-                source_channel: String::from("LFE"),
-                source_index: 0,
-                destination: String::from("Sub1"),
-                destination_index: 0,
-                pre_chain_channel: Some(String::from("subs")),
-                post_chain_channel: Some(String::from("Sub1")),
-                route_kind: String::from("lfe_lowpass_to_sub"),
-                crossover_type: String::from("LR24"),
-                high_pass_hz: None,
-                low_pass_hz: None,
-                // The resolved bass route already owns the driver gain.
-                gain_db: -6.0,
-                gain_linear: 10.0_f64.powf(-6.0 / 20.0),
-                matrix_gain: 1.0,
-                delay_ms: 0.0,
-                polarity_inverted: false,
-            }],
-            matrix: None,
-            input_trim_db: HashMap::new(),
-            post_dsp_main_alignment_band_hz: None,
-            advisories: Vec::new(),
-        };
-        let expanded = expand_routed_electrical_paths(&fixture.channels, &graph).unwrap();
-        assert_eq!(expanded.len(), 1);
-        let stages: Vec<_> = expanded[0].stages.iter().collect();
-        let paths = [SerializedElectricalPath {
-            input: "LFE",
-            output: "Sub1",
-            stages: &stages,
-        }];
-        let directory = tempfile::tempdir().unwrap();
-        let outputs = replay_sampled_electrical_headroom(
-            &paths,
-            &[20.0, 20000.0],
-            48000.0,
-            &BTreeMap::from([(String::from("LFE"), 1.0)]),
-            directory.path(),
-            &HashMap::new(),
-        )
-        .unwrap();
-        assert!((outputs[0].peak_dbfs.unwrap() + 6.0).abs() < 1e-10);
-    }
-
-    #[test]
-    fn serialized_peq_and_fir_gain_replay_ignore_acoustic_cancellation() {
-        let directory = tempfile::tempdir().unwrap();
-        let fixture = crate::test_fixtures::single_channel_room_result("left");
-        let mut chain = fixture.channels["left"].clone();
-        let filter = math_audio_iir_fir::Biquad::new(
-            math_audio_iir_fir::BiquadFilterType::Peak,
-            80.0,
-            48000.0,
-            2.0,
-            3.0,
-        );
-        chain.plugins = vec![
-            roomeq_engine::output::create_eq_plugin(&vec![filter; 6]),
-            roomeq_engine::output::create_convolution_plugin("gain.wav"),
-        ];
-        // Acoustic data is deliberately unrelated to the electrical transfer.
-        if let Some(curve) = &mut chain.final_curve {
-            curve.spl.fill(-100.0);
-        }
-        let stages = [&chain];
-        let paths = [SerializedElectricalPath {
-            input: "L",
-            output: "left",
-            stages: &stages,
-        }];
-        let irs = HashMap::from([("gain.wav".into(), vec![2.0])]);
-        let output = replay_sampled_electrical_headroom(
-            &paths,
-            &[20.0, 80.0, 20000.0],
-            48000.0,
-            &BTreeMap::from([("L".into(), 1.0)]),
-            directory.path(),
-            &irs,
-        )
-        .unwrap();
-        assert!((output[0].required_attenuation_db - 24.020599913).abs() < 1e-6);
-        assert!(
-            replay_sampled_electrical_headroom(
-                &paths,
-                &[20.0, 80.0, 20000.0],
-                48000.0,
-                &BTreeMap::from([("L".into(), 1.0)]),
-                directory.path(),
-                &HashMap::new(),
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn wav_sidecars_and_independent_inputs_replay_at_each_rate() {
-        for rate in [44100_u32, 48000, 96000] {
-            let directory = tempfile::tempdir().unwrap();
+        for gain in [2.0_f32, 0.5] {
             let spec = hound::WavSpec {
                 channels: 1,
                 sample_rate: rate,
@@ -721,124 +201,639 @@ use super::types::SerializedElectricalPath;
                 sample_format: hound::SampleFormat::Float,
             };
             let mut writer =
-                hound::WavWriter::create(directory.path().join("gain.wav"), spec).unwrap();
-            writer.write_sample(2.0_f32).unwrap();
+                hound::WavWriter::create(directory.path().join("delivered.wav"), spec).unwrap();
+            writer.write_sample(gain).unwrap();
             writer.finalize().unwrap();
-            let fixture = crate::test_fixtures::single_channel_room_result("left");
-            let mut chain = fixture.channels["left"].clone();
-            chain.plugins = vec![roomeq_engine::output::create_convolution_plugin("gain.wav")];
-            let mut inverse = chain.clone();
-            inverse
-                .plugins
-                .push(roomeq_engine::output::create_gain_plugin_with_invert(
-                    0.0, true,
-                ));
-            let first = [&chain];
-            let second = [&inverse];
-            let paths = [
-                SerializedElectricalPath {
-                    input: "L",
-                    output: "sub",
-                    stages: &first,
-                },
-                SerializedElectricalPath {
-                    input: "R",
-                    output: "sub",
-                    stages: &second,
-                },
-            ];
-            let output = replay_sampled_electrical_headroom(
-                &paths,
-                &[20.0, 1000.0, rate as f64 / 2.0 - 100.0],
-                rate as f64,
-                &BTreeMap::from([("L".into(), 1.0), ("R".into(), 1.0)]),
-                directory.path(),
-                &HashMap::new(),
-            )
-            .unwrap();
-            assert!((output[0].required_attenuation_db - 12.041199826).abs() < 1e-6);
-            assert_eq!(output[0].sample_rate_hz, rate as f64);
+            let stage = final_graph_unit_peak_stage(&graph, rate as f64, directory.path());
+            assert_eq!(stage.checks.len(), 1);
+            assert!((stage.checks[0].observed.unwrap() - f64::from(gain)).abs() < 1e-9);
+            assert_eq!(stage.checks[0].passed, gain < 1.0);
+            assert_eq!(
+                stage.status,
+                if gain < 1.0 {
+                    roomeq_model::StageStatus::Applied
+                } else {
+                    roomeq_model::StageStatus::Degraded
+                }
+            );
         }
+        assert_eq!(serde_json::to_value(&graph).unwrap(), original);
     }
+}
 
-    #[test]
-    fn unexpanded_driver_groups_and_invalid_grids_are_rejected() {
-        let fixture = crate::test_fixtures::single_channel_room_result("left");
-        let mut chain = fixture.channels["left"].clone();
-        chain.drivers = Some(vec![roomeq_model::DriverDspChain {
+#[test]
+fn electrical_replay_preserves_dc_and_exact_zero_transfer() {
+    let fixture = crate::test_fixtures::single_channel_room_result("L");
+    let mut chain = fixture.channels["L"].clone();
+    chain.plugins = vec![roomeq_engine::output::create_convolution_plugin("zero.wav")];
+    let stages = [&chain];
+    let paths = [SerializedElectricalPath {
+        input: "L",
+        output: "amp",
+        stages: &stages,
+    }];
+    let peaks = replay_sampled_electrical_headroom(
+        &paths,
+        &[0.0, 1000.0, 24000.0],
+        48000.0,
+        &BTreeMap::from([("L".into(), 1.0)]),
+        Path::new("."),
+        &HashMap::from([("zero.wav".into(), vec![0.0])]),
+    )
+    .unwrap();
+    assert_eq!(peaks[0].peak_amplitude, 0.0);
+    assert_eq!(peaks[0].peak_dbfs, None);
+    assert_eq!(peaks[0].required_attenuation_db, 0.0);
+    assert_eq!(peaks[0].evaluated_band_hz, [0.0, 24000.0]);
+}
+
+#[test]
+fn driver_expansion_preserves_common_gain_and_separate_physical_outputs() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    let chain = result.channels.get_mut("L").unwrap();
+    chain.plugins = vec![roomeq_engine::output::create_gain_plugin(6.0)];
+    chain.drivers = Some(vec![
+        roomeq_model::DriverDspChain {
             measured_acoustics: None,
             name: "woofer".into(),
             index: 0,
-            plugins: Vec::new(),
+            plugins: vec![roomeq_engine::output::create_gain_plugin(3.0)],
             initial_curve: None,
             measured_band_hz: None,
-        }]);
-        let stages = [&chain];
-        let paths = [SerializedElectricalPath {
-            input: "L",
-            output: "woofer",
-            stages: &stages,
-        }];
-        let limits = BTreeMap::from([("L".into(), 1.0)]);
-        let error = replay_sampled_electrical_headroom(
-            &paths,
-            &[20.0, 20000.0],
-            48000.0,
-            &limits,
-            Path::new("."),
-            &HashMap::new(),
-        )
-        .unwrap_err();
-        assert!(error.to_string().contains("expanded physical driver"));
-        assert!(
-            replay_sampled_electrical_headroom(
-                &paths,
-                &[],
-                48000.0,
-                &limits,
-                Path::new("."),
-                &HashMap::new(),
-            )
-            .is_err()
-        );
+        },
+        roomeq_model::DriverDspChain {
+            measured_acoustics: None,
+            name: "tweeter".into(),
+            index: 1,
+            plugins: vec![roomeq_engine::output::create_gain_plugin_with_invert(
+                3.0, true,
+            )],
+            initial_curve: None,
+            measured_band_hz: None,
+        },
+    ]);
+    let mut mapping = BTreeMap::from([
+        (("L".into(), Some("woofer".into())), "amp0".into()),
+        (("L".into(), Some("tweeter".into())), "amp1".into()),
+    ]);
+    let expanded = expand_independent_electrical_paths(&result.channels, &mapping).unwrap();
+    let stages: Vec<Vec<_>> = expanded.iter().map(|p| p.stages.iter().collect()).collect();
+    let paths: Vec<_> = expanded
+        .iter()
+        .zip(&stages)
+        .map(|(p, stages)| SerializedElectricalPath {
+            input: &p.input,
+            output: &p.output,
+            stages,
+        })
+        .collect();
+    let peaks = replay_sampled_electrical_headroom(
+        &paths,
+        &[20.0, 1000.0, 20000.0],
+        48000.0,
+        &BTreeMap::from([("L".into(), 1.0)]),
+        Path::new("."),
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert_eq!(peaks.len(), 2);
+    for peak in peaks {
+        assert!((peak.required_attenuation_db - 9.0).abs() < 1e-9);
     }
+    mapping.remove(&("L".into(), Some("woofer".into())));
+    assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
+    mapping.insert(("L".into(), Some("woofer".into())), "amp0".into());
+    mapping.insert(("unused".into(), None), "amp2".into());
+    assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
+    mapping.remove(&("unused".into(), None));
+    result
+        .channels
+        .get_mut("L")
+        .unwrap()
+        .drivers
+        .as_mut()
+        .unwrap()[1]
+        .index = 0;
+    assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
+    result
+        .channels
+        .get_mut("L")
+        .unwrap()
+        .drivers
+        .as_mut()
+        .unwrap()[1]
+        .index = 1;
+    result
+        .channels
+        .get_mut("L")
+        .unwrap()
+        .drivers
+        .as_mut()
+        .unwrap()[1]
+        .name = "woofer".into();
+    assert!(expand_independent_electrical_paths(&result.channels, &mapping).is_err());
+}
 
-    #[test]
-    fn multichannel_ir_cannot_silently_select_the_first_channel() {
-        let directory = tempfile::tempdir().unwrap();
-        let mut writer = hound::WavWriter::create(
-            directory.path().join("stereo.wav"),
-            hound::WavSpec {
-                channels: 2,
-                sample_rate: 48000,
-                bits_per_sample: 32,
-                sample_format: hound::SampleFormat::Float,
-            },
-        )
+#[test]
+fn routed_expansion_applies_total_route_gain_once() {
+    let mut channels = HashMap::new();
+    for (name, gain, stage) in [
+        ("L", 6.0, "pre_route"),
+        ("R", 6.0, "pre_route"),
+        ("sub", 3.0, "post_route"),
+    ] {
+        let fixture = crate::test_fixtures::single_channel_room_result(name);
+        let mut chain = fixture.channels[name].clone();
+        let mut plugin = roomeq_engine::output::create_gain_plugin(gain);
+        plugin.parameters["room_eq_stage"] = serde_json::json!(stage);
+        chain.plugins = vec![plugin];
+        channels.insert(name.into(), chain);
+    }
+    let routes = ["L", "R"]
+        .iter()
+        .enumerate()
+        .map(|(index, name)| roomeq_model::BassManagementRoute {
+            group_id: None,
+            source_channel: (*name).into(),
+            source_index: index,
+            destination: "sub".into(),
+            destination_index: 0,
+            pre_chain_channel: Some((*name).into()),
+            post_chain_channel: Some("sub".into()),
+            route_kind: "low".into(),
+            crossover_type: "LR24".into(),
+            high_pass_hz: None,
+            low_pass_hz: None,
+            gain_db: -6.0,
+            gain_linear: 10.0_f64.powf(-6.0 / 20.0),
+            matrix_gain: 0.5,
+            delay_ms: 0.0,
+            polarity_inverted: index == 1,
+        })
+        .collect();
+    let mut graph = roomeq_model::BassManagementRoutingGraph {
+        physical_sub_output: "sub".into(),
+        physical_sub_outputs: Vec::new(),
+        stereo_routing: None,
+        input_channels: vec!["L".into(), "R".into()],
+        output_channels: vec!["sub".into()],
+        routes,
+        matrix: None,
+        input_trim_db: HashMap::new(),
+        post_dsp_main_alignment_band_hz: None,
+        advisories: Vec::new(),
+    };
+    let expanded = expand_routed_electrical_paths(&channels, &graph).unwrap();
+    let stages: Vec<Vec<_>> = expanded.iter().map(|p| p.stages.iter().collect()).collect();
+    let paths: Vec<_> = expanded
+        .iter()
+        .zip(&stages)
+        .map(|(p, stages)| SerializedElectricalPath {
+            input: &p.input,
+            output: &p.output,
+            stages,
+        })
+        .collect();
+    let output = replay_sampled_electrical_headroom(
+        &paths,
+        &[20.0, 20000.0],
+        48000.0,
+        &BTreeMap::from([("L".into(), 1.0), ("R".into(), 1.0)]),
+        Path::new("."),
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert!((output[0].required_attenuation_db - 9.020599913).abs() < 1e-6);
+    // Opposite polarities on independent inputs cannot erase amplifier demand.
+    let electrical = replay_sampled_electrical_assessment(
+        &paths,
+        &[20.0, 20000.0],
+        48000.0,
+        &BTreeMap::from([("L".into(), 0.01), ("R".into(), 0.01)]),
+        Path::new("."),
+        &HashMap::new(),
+    )
+    .unwrap();
+    let physical = serde_json::from_value(serde_json::json!({"outputs":{"sub":[{
+        "quantity":"current_rms", "calibration_id":"synthetic-current-probe",
+        "reference_conditions_id":"load", "limit_conditions_id":"load",
+        "sine_duration_seconds":1.0, "reference_output_peak":0.1,
+        "linear_valid_output_peak":1.0, "frequencies_hz":[20.0,20000.0],
+        "demand_at_reference":[1.0,1.0], "limits":[0.2,0.2]
+    }]}}))
+    .unwrap();
+    let checked = roomeq_engine::quality::physical_drive::assess_declared_physical_drive(
+        &physical,
+        &[20.0, 20000.0],
+        &electrical.amplitudes_by_output,
+    )
+    .unwrap();
+    let expected_amperes = 0.2 * 10.0_f64.powf(3.0 / 20.0);
+    assert!((checked[0].demands[0] - expected_amperes).abs() < 1e-12);
+    assert!(!checked[0].passes_declared_samples);
+    assert_eq!(checked[0].unit, "A RMS");
+    graph.routes[0].gain_linear *= 2.0;
+    assert!(expand_routed_electrical_paths(&channels, &graph).is_err());
+    graph.routes[0].gain_linear /= 2.0;
+    graph.routes[0].pre_chain_channel = Some("R".into());
+    assert!(expand_routed_electrical_paths(&channels, &graph).is_err());
+    graph.routes[0].pre_chain_channel = Some("L".into());
+    channels.get_mut("sub").unwrap().channel = "different_physical_output".into();
+    let error = expand_routed_electrical_paths(&channels, &graph)
+        .err()
         .unwrap();
-        writer.write_sample(0.01_f32).unwrap();
-        writer.write_sample(10.0_f32).unwrap();
-        writer.finalize().unwrap();
-        let fixture = crate::test_fixtures::single_channel_room_result("left");
-        let mut chain = fixture.channels["left"].clone();
-        chain.plugins = vec![roomeq_engine::output::create_convolution_plugin(
-            "stereo.wav",
-        )];
-        let stages = [&chain];
-        let paths = [SerializedElectricalPath {
-            input: "L",
-            output: "left",
-            stages: &stages,
-        }];
-        let error = replay_sampled_electrical_headroom(
+    assert!(error.to_string().contains("physical identity"));
+}
+
+#[test]
+fn safety_budget_counts_common_and_output_gains_on_each_routed_path() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    let right = crate::test_fixtures::single_channel_room_result("R")
+        .channels
+        .remove("R")
+        .unwrap();
+    result.channels.insert("R".into(), right);
+    let mut sub = crate::test_fixtures::single_channel_room_result("Sub1")
+        .channels
+        .remove("Sub1")
+        .unwrap();
+    let mut common_cut = roomeq_engine::output::create_gain_plugin(-2.0);
+    common_cut.parameters["room_eq_safety_gain"] = serde_json::json!(true);
+    common_cut.parameters["room_eq_stage"] = serde_json::json!("pre_route");
+    result.channels.get_mut("L").unwrap().plugins = vec![common_cut];
+    let mut output_cut = roomeq_engine::output::create_gain_plugin(-3.0);
+    output_cut.parameters["room_eq_safety_gain"] = serde_json::json!(true);
+    output_cut.parameters["room_eq_stage"] = serde_json::json!("post_route");
+    sub.plugins = vec![output_cut];
+    result.channels.insert("Sub1".into(), sub);
+
+    let routes = ["L", "R"]
+        .into_iter()
+        .enumerate()
+        .map(|(source_index, source)| roomeq_model::BassManagementRoute {
+            group_id: None,
+            source_channel: source.into(),
+            source_index,
+            destination: "Sub1".into(),
+            destination_index: 0,
+            pre_chain_channel: Some(source.into()),
+            post_chain_channel: Some("Sub1".into()),
+            route_kind: "low".into(),
+            crossover_type: "LR24".into(),
+            high_pass_hz: None,
+            low_pass_hz: None,
+            gain_db: 0.0,
+            gain_linear: 1.0,
+            matrix_gain: 1.0,
+            delay_ms: 0.0,
+            polarity_inverted: false,
+        })
+        .collect();
+    let routing = roomeq_model::BassManagementRoutingGraph {
+        physical_sub_output: "Sub1".into(),
+        physical_sub_outputs: Vec::new(),
+        stereo_routing: None,
+        input_channels: vec!["L".into(), "R".into()],
+        output_channels: vec!["Sub1".into()],
+        routes,
+        matrix: None,
+        input_trim_db: HashMap::new(),
+        post_dsp_main_alignment_band_hz: None,
+        advisories: Vec::new(),
+    };
+    result.metadata.bass_management = Some(
+        serde_json::from_value(serde_json::json!({
+            "routing_title": "synthetic safety-budget route",
+            "enabled": true,
+            "crossover_type": "LR24",
+            "crossover_frequency_hz": 80.0,
+            "redirected_bass_enabled": true,
+            "sub_trim_db": 0.0,
+            "max_sub_boost_db": 0.0,
+            "headroom_margin_db": 0.0,
+            "applied_sub_gain_db": null,
+            "gain_limited": false,
+            "physical_sub_outputs": ["Sub1"],
+            "redirected_bass_channel_count": 1,
+            "main_high_pass_hz": null,
+            "sub_low_pass_hz": null,
+            "lfe_headroom_required_db": 0.0,
+            "signal_flow": [],
+            "signal_flow_advisories": [],
+            "routing_graph": routing,
+            "advisory": "synthetic test route"
+        }))
+        .unwrap(),
+    );
+
+    let attenuation = room_eq_safety_attenuation_by_output(&result.to_dsp_chain_output())
+        .expect("valid serialized route");
+    // L's common pre-route cut and the post-route output cut sum to 5 dB.
+    // R reaches the same output with only the 3 dB post-route cut, so the
+    // physical output budget retains the worst route.
+    assert_eq!(attenuation, BTreeMap::from([("Sub1".into(), 5.0)]));
+}
+
+#[test]
+fn safety_budget_counts_a_common_cut_for_each_driver_output() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    let mut common_cut = roomeq_engine::output::create_gain_plugin(-2.0);
+    common_cut.parameters["room_eq_safety_gain"] = serde_json::json!(true);
+    result.channels.get_mut("L").unwrap().plugins = vec![common_cut];
+    result.channels.get_mut("L").unwrap().drivers = Some(vec![
+        roomeq_model::DriverDspChain {
+            measured_acoustics: None,
+            name: "woofer".into(),
+            index: 0,
+            plugins: vec![tagged_safety_gain(-3.0)],
+            initial_curve: None,
+            measured_band_hz: None,
+        },
+        roomeq_model::DriverDspChain {
+            measured_acoustics: None,
+            name: "tweeter".into(),
+            index: 1,
+            plugins: vec![tagged_safety_gain(-1.0)],
+            initial_curve: None,
+            measured_band_hz: None,
+        },
+    ]);
+
+    let attenuation = room_eq_safety_attenuation_by_output(&result.to_dsp_chain_output())
+        .expect("both physical driver paths resolve");
+    assert_eq!(
+        attenuation,
+        BTreeMap::from([
+            (
+                serde_json::json!(["driver", "L", 0, "woofer"]).to_string(),
+                5.0
+            ),
+            (
+                serde_json::json!(["driver", "L", 1, "tweeter"]).to_string(),
+                3.0
+            ),
+        ])
+    );
+}
+
+fn tagged_safety_gain(gain_db: f64) -> roomeq_model::PluginConfigWrapper {
+    let mut gain = roomeq_engine::output::create_gain_plugin(gain_db);
+    gain.parameters["room_eq_safety_gain"] = serde_json::json!(true);
+    gain
+}
+
+#[test]
+fn safety_budget_rejects_malformed_tagged_gain_metadata() {
+    let mut result = crate::test_fixtures::single_channel_room_result("L");
+    let mut gain = roomeq_engine::output::create_gain_plugin(2.0);
+    gain.parameters["room_eq_safety_gain"] = serde_json::json!(true);
+    result.channels.get_mut("L").unwrap().plugins = vec![gain];
+    let error = room_eq_safety_attenuation_by_output(&result.to_dsp_chain_output())
+        .expect_err("positive tagged gain must fail closed");
+    assert!(error.to_string().contains("malformed or positive"));
+}
+
+#[test]
+fn routed_virtual_lfe_replays_named_physical_driver() {
+    let mut fixture = crate::test_fixtures::single_channel_room_result("subs");
+    let mut gain = roomeq_engine::output::create_gain_plugin(-6.0);
+    gain.parameters["room_eq_stage"] = serde_json::json!("post_route");
+    fixture.channels.get_mut("subs").unwrap().drivers = Some(vec![roomeq_model::DriverDspChain {
+        measured_acoustics: None,
+        name: String::from("Sub1"),
+        index: 0,
+        plugins: vec![gain],
+        initial_curve: None,
+        measured_band_hz: None,
+    }]);
+    let graph = roomeq_model::BassManagementRoutingGraph {
+        physical_sub_output: String::from("subs"),
+        physical_sub_outputs: Vec::new(),
+        stereo_routing: None,
+        input_channels: vec![String::from("LFE")],
+        output_channels: vec![String::from("Sub1")],
+        routes: vec![roomeq_model::BassManagementRoute {
+            group_id: None,
+            source_channel: String::from("LFE"),
+            source_index: 0,
+            destination: String::from("Sub1"),
+            destination_index: 0,
+            pre_chain_channel: Some(String::from("subs")),
+            post_chain_channel: Some(String::from("Sub1")),
+            route_kind: String::from("lfe_lowpass_to_sub"),
+            crossover_type: String::from("LR24"),
+            high_pass_hz: None,
+            low_pass_hz: None,
+            // The resolved bass route already owns the driver gain.
+            gain_db: -6.0,
+            gain_linear: 10.0_f64.powf(-6.0 / 20.0),
+            matrix_gain: 1.0,
+            delay_ms: 0.0,
+            polarity_inverted: false,
+        }],
+        matrix: None,
+        input_trim_db: HashMap::new(),
+        post_dsp_main_alignment_band_hz: None,
+        advisories: Vec::new(),
+    };
+    let expanded = expand_routed_electrical_paths(&fixture.channels, &graph).unwrap();
+    assert_eq!(expanded.len(), 1);
+    let stages: Vec<_> = expanded[0].stages.iter().collect();
+    let paths = [SerializedElectricalPath {
+        input: "LFE",
+        output: "Sub1",
+        stages: &stages,
+    }];
+    let directory = tempfile::tempdir().unwrap();
+    let outputs = replay_sampled_electrical_headroom(
+        &paths,
+        &[20.0, 20000.0],
+        48000.0,
+        &BTreeMap::from([(String::from("LFE"), 1.0)]),
+        directory.path(),
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert!((outputs[0].peak_dbfs.unwrap() + 6.0).abs() < 1e-10);
+}
+
+#[test]
+fn serialized_peq_and_fir_gain_replay_ignore_acoustic_cancellation() {
+    let directory = tempfile::tempdir().unwrap();
+    let fixture = crate::test_fixtures::single_channel_room_result("left");
+    let mut chain = fixture.channels["left"].clone();
+    let filter = math_audio_iir_fir::Biquad::new(
+        math_audio_iir_fir::BiquadFilterType::Peak,
+        80.0,
+        48000.0,
+        2.0,
+        3.0,
+    );
+    chain.plugins = vec![
+        roomeq_engine::output::create_eq_plugin(&vec![filter; 6]),
+        roomeq_engine::output::create_convolution_plugin("gain.wav"),
+    ];
+    // Acoustic data is deliberately unrelated to the electrical transfer.
+    if let Some(curve) = &mut chain.final_curve {
+        curve.spl.fill(-100.0);
+    }
+    let stages = [&chain];
+    let paths = [SerializedElectricalPath {
+        input: "L",
+        output: "left",
+        stages: &stages,
+    }];
+    let irs = HashMap::from([("gain.wav".into(), vec![2.0])]);
+    let output = replay_sampled_electrical_headroom(
+        &paths,
+        &[20.0, 80.0, 20000.0],
+        48000.0,
+        &BTreeMap::from([("L".into(), 1.0)]),
+        directory.path(),
+        &irs,
+    )
+    .unwrap();
+    assert!((output[0].required_attenuation_db - 24.020599913).abs() < 1e-6);
+    assert!(
+        replay_sampled_electrical_headroom(
             &paths,
-            &[20.0, 20000.0],
+            &[20.0, 80.0, 20000.0],
             48000.0,
             &BTreeMap::from([("L".into(), 1.0)]),
             directory.path(),
             &HashMap::new(),
         )
-        .unwrap_err();
-        assert!(error.to_string().contains("selected mono IR"));
-    }
+        .is_err()
+    );
+}
 
+#[test]
+fn wav_sidecars_and_independent_inputs_replay_at_each_rate() {
+    for rate in [44100_u32, 48000, 96000] {
+        let directory = tempfile::tempdir().unwrap();
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: rate,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        let mut writer = hound::WavWriter::create(directory.path().join("gain.wav"), spec).unwrap();
+        writer.write_sample(2.0_f32).unwrap();
+        writer.finalize().unwrap();
+        let fixture = crate::test_fixtures::single_channel_room_result("left");
+        let mut chain = fixture.channels["left"].clone();
+        chain.plugins = vec![roomeq_engine::output::create_convolution_plugin("gain.wav")];
+        let mut inverse = chain.clone();
+        inverse
+            .plugins
+            .push(roomeq_engine::output::create_gain_plugin_with_invert(
+                0.0, true,
+            ));
+        let first = [&chain];
+        let second = [&inverse];
+        let paths = [
+            SerializedElectricalPath {
+                input: "L",
+                output: "sub",
+                stages: &first,
+            },
+            SerializedElectricalPath {
+                input: "R",
+                output: "sub",
+                stages: &second,
+            },
+        ];
+        let output = replay_sampled_electrical_headroom(
+            &paths,
+            &[20.0, 1000.0, rate as f64 / 2.0 - 100.0],
+            rate as f64,
+            &BTreeMap::from([("L".into(), 1.0), ("R".into(), 1.0)]),
+            directory.path(),
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert!((output[0].required_attenuation_db - 12.041199826).abs() < 1e-6);
+        assert_eq!(output[0].sample_rate_hz, rate as f64);
+    }
+}
+
+#[test]
+fn unexpanded_driver_groups_and_invalid_grids_are_rejected() {
+    let fixture = crate::test_fixtures::single_channel_room_result("left");
+    let mut chain = fixture.channels["left"].clone();
+    chain.drivers = Some(vec![roomeq_model::DriverDspChain {
+        measured_acoustics: None,
+        name: "woofer".into(),
+        index: 0,
+        plugins: Vec::new(),
+        initial_curve: None,
+        measured_band_hz: None,
+    }]);
+    let stages = [&chain];
+    let paths = [SerializedElectricalPath {
+        input: "L",
+        output: "woofer",
+        stages: &stages,
+    }];
+    let limits = BTreeMap::from([("L".into(), 1.0)]);
+    let error = replay_sampled_electrical_headroom(
+        &paths,
+        &[20.0, 20000.0],
+        48000.0,
+        &limits,
+        Path::new("."),
+        &HashMap::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("expanded physical driver"));
+    assert!(
+        replay_sampled_electrical_headroom(
+            &paths,
+            &[],
+            48000.0,
+            &limits,
+            Path::new("."),
+            &HashMap::new(),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn multichannel_ir_cannot_silently_select_the_first_channel() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut writer = hound::WavWriter::create(
+        directory.path().join("stereo.wav"),
+        hound::WavSpec {
+            channels: 2,
+            sample_rate: 48000,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        },
+    )
+    .unwrap();
+    writer.write_sample(0.01_f32).unwrap();
+    writer.write_sample(10.0_f32).unwrap();
+    writer.finalize().unwrap();
+    let fixture = crate::test_fixtures::single_channel_room_result("left");
+    let mut chain = fixture.channels["left"].clone();
+    chain.plugins = vec![roomeq_engine::output::create_convolution_plugin(
+        "stereo.wav",
+    )];
+    let stages = [&chain];
+    let paths = [SerializedElectricalPath {
+        input: "L",
+        output: "left",
+        stages: &stages,
+    }];
+    let error = replay_sampled_electrical_headroom(
+        &paths,
+        &[20.0, 20000.0],
+        48000.0,
+        &BTreeMap::from([("L".into(), 1.0)]),
+        directory.path(),
+        &HashMap::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("selected mono IR"));
+}

@@ -107,7 +107,10 @@ pub fn select_stereo_bass_candidate(
         })
 }
 
-pub(super) fn configured_dba_output_strategy(config: &RoomConfig, output_role: &str) -> Option<&'static str> {
+pub(super) fn configured_dba_output_strategy(
+    config: &RoomConfig,
+    output_role: &str,
+) -> Option<&'static str> {
     let subwoofers = config.system.as_ref()?.subwoofers.as_ref()?;
     if !matches!(subwoofers.config, SubwooferStrategy::Dba) {
         return None;
@@ -132,4 +135,3 @@ pub(super) fn configured_dba_output_strategy(config: &RoomConfig, output_role: &
         None
     }
 }
-

@@ -37,4 +37,3 @@ pub fn calculate_variable_n(frequency: f64, config: &PsychoacousticSmoothingConf
         .exp()
     }
 }
-

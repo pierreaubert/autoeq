@@ -91,4 +91,3 @@ pub(super) fn write_prior_room_bundle(output_path: &Path) {
     roomeq_workflow::save_output_bundle(&mut graph, output_path)
         .expect("write prior sentinel bundle");
 }
-

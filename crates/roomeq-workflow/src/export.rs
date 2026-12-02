@@ -5,9 +5,7 @@
 
 pub use crate::output_bundle::external_journal::load_convolution_resources;
 use anyhow::Context;
-use roomeq_export::{
-    ConvolutionResource, ExportFormat, render_dsp_graph,
-};
+use roomeq_export::{ConvolutionResource, ExportFormat, render_dsp_graph};
 use roomeq_model::DspGraph;
 use std::path::Path;
 
@@ -21,11 +19,11 @@ mod misc;
 mod persist;
 #[path = "export/publish.rs"]
 mod publish;
-#[path = "export/types.rs"]
-mod types;
 #[cfg(test)]
 #[path = "export/tests.rs"]
 mod tests;
+#[path = "export/types.rs"]
+mod types;
 
 pub(crate) use misc::*;
 pub use persist::*;
@@ -132,4 +130,3 @@ pub fn export_dsp_chain_with_convolution_sidecars_to_staging(
         destination_path,
     )
 }
-

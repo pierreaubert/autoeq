@@ -85,4 +85,3 @@ fn test_kaiser_window_beta_0() {
         assert_approx_eq(w, 1.0, 0.01);
     }
 }
-

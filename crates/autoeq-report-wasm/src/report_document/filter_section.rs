@@ -34,4 +34,3 @@ impl FilterSection {
         Value::Object(output)
     }
 }
-

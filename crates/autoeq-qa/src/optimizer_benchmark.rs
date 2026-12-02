@@ -10,15 +10,6 @@ use crate::optimizer_benchmark_sources::snapshot_declared_sources;
 use autoeq_optim::optim::run_control::OptimizerRunControl;
 use autoeq_optim::optim::setup::{initial_guess, setup_bounds};
 use autoeq_optim::{OptimParams, PeqModel};
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::Read;
-use std::path::Path;
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
 pub use controlled_cell::{
     BenchmarkCellSpec, CellPurpose, CellSpecInventory, ControlledCellOutcome, ControlledCellResult,
     ControlledDistribution, RateCanaryCellSpecInventory, benchmark_cell_spec_inventory,
@@ -27,6 +18,15 @@ pub use controlled_cell::{
     run_rate_canary_cell_spec_file, summarize_controlled_results, write_cell_specs,
     write_controlled_cell_result, write_rate_canary_cell_specs,
 };
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 mod controlled_cell;
 
@@ -56,13 +56,13 @@ mod misc;
 mod read;
 #[path = "optimizer_benchmark/run.rs"]
 mod run;
+#[cfg(test)]
+#[path = "optimizer_benchmark/tests.rs"]
+mod tests;
 #[path = "optimizer_benchmark/types.rs"]
 mod types;
 #[path = "optimizer_benchmark/validate.rs"]
 mod validate;
-#[cfg(test)]
-#[path = "optimizer_benchmark/tests.rs"]
-mod tests;
 
 pub use benchmark_cancellation::*;
 pub use benchmark_manifest::*;
@@ -70,7 +70,6 @@ pub use budget_profile_record::*;
 pub use run::*;
 pub use types::*;
 
-# [cfg (test)]
+#[cfg(test)]
 use types::delivered_decision;
 use types::worst_metric;
-

@@ -2,7 +2,7 @@
 
 use super::super::resources::{self, EqResources};
 use crate::Curve;
-use roomeq_model :: OptimizerConfig ;
+use roomeq_model::OptimizerConfig;
 
 /// Absolute target for a combined response with a measured uncorrected upper band.
 pub(crate) fn group_upper_reference_target(
@@ -30,4 +30,3 @@ pub(crate) fn group_upper_reference_scores(
     };
     Some((score(before), score(after)))
 }
-

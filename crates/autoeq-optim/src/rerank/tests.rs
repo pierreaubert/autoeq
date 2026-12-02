@@ -8,8 +8,8 @@ use super::types::compare_to_baselines;
 
 #[cfg(test)]
 pub(super) mod rerank_tests {
+    use super::super::*;
     use super::*;
-    use super :: super :: * ;
 
     fn pin() -> LossPin {
         LossPin {
@@ -161,7 +161,10 @@ pub(super) mod rerank_tests {
 
     #[test]
     fn rerank_exact_tie_breaks_on_physical_residual() {
-        use autoeq_objective :: optim :: evaluation :: { BandRms , FeasibilityAssessment , ObjectiveComponents , ObjectiveEvaluation , PhysicalResidual , } ;
+        use autoeq_objective::optim::evaluation::{
+            BandRms, FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
+            PhysicalResidual,
+        };
         let evaluation_with = |rms: f64| ObjectiveEvaluation {
             scalar_fitness: 1.0,
             physical: Some(PhysicalResidual {
@@ -392,4 +395,3 @@ pub(super) mod rerank_tests {
         assert!(unmapped.validate().is_err());
     }
 }
-

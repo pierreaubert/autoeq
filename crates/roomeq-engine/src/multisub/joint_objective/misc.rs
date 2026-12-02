@@ -111,4 +111,3 @@ pub fn apply_shared_eq_to_residual(per_seat: &[Curve], shared_eq_db: &[f64]) -> 
         })
         .collect()
 }
-

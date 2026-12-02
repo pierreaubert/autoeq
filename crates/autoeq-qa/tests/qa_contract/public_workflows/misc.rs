@@ -3,11 +3,8 @@
 use num_complex::Complex64;
 use roomeq_engine::dsp_realization::{NoConvolutionIr, RealizedDsp};
 use roomeq_engine::{Curve, dba::DbaOptimizationResult};
-use roomeq_model::{
-    OptimizerConfig,
-    ProcessingMode, RoomConfig, SpeakerConfig, SystemConfig,
-};
-use roomeq_qa :: registry :: { PublicWorkflowCaseSpec , PublicWorkflowKind , ScenarioRegistry } ;
+use roomeq_model::{OptimizerConfig, ProcessingMode, RoomConfig, SpeakerConfig, SystemConfig};
+use roomeq_qa::registry::{PublicWorkflowCaseSpec, PublicWorkflowKind, ScenarioRegistry};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
@@ -191,7 +188,9 @@ pub(super) fn workflow_kind_name(kind: PublicWorkflowKind) -> &'static str {
     }
 }
 
-pub(super) fn registry_cases(registry: &ScenarioRegistry) -> Result<Vec<&PublicWorkflowCaseSpec>, String> {
+pub(super) fn registry_cases(
+    registry: &ScenarioRegistry,
+) -> Result<Vec<&PublicWorkflowCaseSpec>, String> {
     let suite = registry
         .suite_for_runner("public_workflows")
         .ok_or_else(|| "registry has no public_workflows suite".to_string())?;
@@ -238,4 +237,3 @@ pub(super) fn require(condition: bool, message: &str) -> Result<(), String> {
 pub(super) fn is_sha256_hex(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
-

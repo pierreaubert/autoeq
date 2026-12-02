@@ -34,15 +34,15 @@ mod consts;
 mod erb;
 #[path = "audibility_veto/misc.rs"]
 mod misc;
+#[cfg(test)]
+#[path = "audibility_veto/tests.rs"]
+mod tests;
 #[path = "audibility_veto/types.rs"]
 mod types;
 #[path = "audibility_veto/veto_adjudication.rs"]
 mod veto_adjudication;
 #[path = "audibility_veto/veto_adjudication_summary.rs"]
 mod veto_adjudication_summary;
-#[cfg(test)]
-#[path = "audibility_veto/tests.rs"]
-mod tests;
 
 pub use adjudicate::*;
 pub use erb::*;
@@ -54,4 +54,3 @@ pub use veto_adjudication_summary::*;
 use consts::approximate_level_matched_loudness_sones;
 use erb::erb_positions;
 use erb::erb_weights;
-

@@ -8,7 +8,8 @@ use super::scale::scale_correction;
 
 pub(super) struct PreparedCandidate {
     pub(super) result: RoomOptimizationResult,
-    pub(super) electrical: Vec<roomeq_engine::quality::electrical_headroom::SampledElectricalOutputPeak>,
+    pub(super) electrical:
+        Vec<roomeq_engine::quality::electrical_headroom::SampledElectricalOutputPeak>,
     pub(super) physical: std::collections::BTreeMap<String, super::physical_drive::Requirement>,
 }
 
@@ -108,4 +109,3 @@ pub(super) fn prepare_candidate(
         physical,
     })
 }
-

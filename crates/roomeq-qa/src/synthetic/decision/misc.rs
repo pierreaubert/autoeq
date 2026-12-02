@@ -4,13 +4,10 @@ use super::super::consts::SAMPLE_RATE;
 use super::super::misc::make_multiseat_qa_curve;
 use super::super::types::TestResult;
 use crate::registry::{QaTier, load_registry};
-use autoeq_optim :: optim :: pareto :: { ParetoFilter } ;
+use autoeq_optim::optim::pareto::ParetoFilter;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use roomeq_model::{
-    Curve,
-    MultiSeatConfig, MultiSeatStrategy,
-};
+use roomeq_model::{Curve, MultiSeatConfig, MultiSeatStrategy};
 use std::sync::OnceLock;
 
 /// Canonical shared 2-sub x 2-seat phase-bearing fixture. Built once,
@@ -315,4 +312,3 @@ pub(in super::super) fn release_decision_case_count(tier: QaTier) -> usize {
         .map(|registry| registry.decision_cases_for(tier).count())
         .unwrap_or(0)
 }
-

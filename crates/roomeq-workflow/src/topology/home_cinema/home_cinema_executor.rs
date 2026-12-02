@@ -4,15 +4,6 @@ use super::super::bass_management::*;
 use super::super::supporting_source::process_supporting_source_channels_with_frequency_samples;
 use super::super::types::{WorkflowAssembly, WorkflowExecutor};
 use super::super::workflow::{workflow_progress_callback, workflow_search_callback};
-use crate :: measurement :: { load_source_with_frequency_samples } ;
-use log::info;
-use roomeq_engine::error::{AutoeqError, Result};
-use roomeq_engine::room_result::RoomOptimizationResult;
-use roomeq_engine :: home_cinema as engine_home_cinema ;
-use roomeq_model::{
-    SpeakerConfig, SystemModel,
-};
-use std::collections::HashMap;
 use super::consts::BASS_MANAGEMENT_LOG_TARGET;
 use super::misc::canonical_main_roles;
 use super::misc::capture_crossover_cancellation_baseline;
@@ -21,6 +12,13 @@ use super::misc::supporting_only_home_cinema_result;
 use super::optimize::optimize_home_cinema_no_sub;
 use super::optimize::optimize_home_cinema_with_sub;
 use super::physical::physical_sub_speaker_config;
+use crate::measurement::load_source_with_frequency_samples;
+use log::info;
+use roomeq_engine::error::{AutoeqError, Result};
+use roomeq_engine::home_cinema as engine_home_cinema;
+use roomeq_engine::room_result::RoomOptimizationResult;
+use roomeq_model::{SpeakerConfig, SystemModel};
+use std::collections::HashMap;
 
 pub(in super::super) struct HomeCinemaExecutor;
 
@@ -235,4 +233,3 @@ impl WorkflowExecutor for HomeCinemaExecutor {
         Ok(result)
     }
 }
-

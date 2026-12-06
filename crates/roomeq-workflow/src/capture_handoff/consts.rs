@@ -46,22 +46,54 @@ pub(crate) fn verified_audio_samples(
     Some(decoded.samples)
 }
 
+/// Recover the journaled `[sweep_offset .. end_chirp_offset]` window from
+/// verified `capture-clock.json` or `capture-raw.json`, when present, so phase
+/// extraction never deconvolves timing chirps emitted by a different speaker.
+fn verified_sweep_window(root: &Path, handoff: &CaptureHandoff) -> Option<std::ops::Range<usize>> {
+    for name in ["capture-clock.json", "capture-raw.json"] {
+        let Some(asset) = handoff.artifacts.iter().find(|asset| asset.file == name) else {
+            continue;
+        };
+        let path = regular_local_file(root, name).ok()?;
+        let bytes = read_bounded(&path, MAX_RESPONSE_BYTES).ok()?;
+        if bytes.len() as u64 != asset.bytes || crate::artifacts::sha256_hex(&bytes) != asset.sha256
+        {
+            return None;
+        }
+        let parsed: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let stimulus = parsed.get("stimulus")?;
+        let start = usize::try_from(stimulus.get("sweep_offset")?.as_u64()?).ok()?;
+        let end = usize::try_from(stimulus.get("end_chirp_offset")?.as_u64()?).ok()?;
+        if end > start {
+            return Some(start..end);
+        }
+    }
+    None
+}
+
 /// Recover measured phase for one take from its processed sweep recording.
 ///
 /// Deconvolution against the retained stimulus preserves the acoustic delay
-/// already present in the aligned processed audio. Any gap — missing or
-/// changed audio, unsupported stimulus, failed deconvolution — returns
-/// `None` and the take stays magnitude-only instead of inventing phase.
+/// already present in the aligned processed audio. When the journal records
+/// timing-chirp offsets, both signals are sliced to `[sweep_offset .. end_chirp_offset]`
+/// so chirps emitted on another channel cannot contaminate phase. Any gap —
+/// missing or changed audio, unsupported stimulus, failed deconvolution —
+/// returns `None` and the take stays magnitude-only instead of inventing phase.
 pub(super) fn extract_take_phase(
     root: &Path,
     handoff: &CaptureHandoff,
     processed_audio_file: &str,
     stimulus: &[f32],
+    sweep_window: Option<&std::ops::Range<usize>>,
     curve_frequencies: &[f64],
 ) -> Option<Vec<f64>> {
     let recording = verified_audio_samples(root, handoff, processed_audio_file)?;
+    let (rec_slice, stim_slice) = match sweep_window {
+        Some(window) => (recording.get(window.clone())?, stimulus.get(window.clone())?),
+        None => (recording.as_slice(), stimulus),
+    };
     let spectrum =
-        math_audio_dsp::analysis::deconvolve_sweep(&recording, stimulus, handoff.sample_rate_hz)
+        math_audio_dsp::analysis::deconvolve_sweep(rec_slice, stim_slice, handoff.sample_rate_hz)
             .inspect_err(|error| {
                 log::debug!("Sweep deconvolution unavailable for {processed_audio_file}: {error}");
             })
@@ -104,6 +136,7 @@ pub fn freeze_capture_responses(
             .and_then(|artifact| verified_audio_samples(root, handoff, &artifact.file))
     });
     let stimulus = stimulus.flatten();
+    let sweep_window = verified_sweep_window(root, handoff);
     for source_id in &handoff.source_ids {
         let Some(SpeakerConfig::Single(MeasurementSource::Multiple(source))) =
             config.speakers.get_mut(source_id)
@@ -163,15 +196,39 @@ pub fn freeze_capture_responses(
             {
                 bail!("capture response changed before parsing: {}", response_file);
             }
-            // Parse the exact verified bytes using the existing CSV adapter.
-            let mut snapshot = tempfile::NamedTempFile::new()?;
-            snapshot.write_all(&bytes)?;
-            snapshot.flush()?;
-            let curve =
-                autoeq_measurements::read::read_curve_from_csv(&snapshot.path().to_path_buf())
-                    .map_err(|error| {
-                        anyhow::anyhow!("invalid captured response {}: {error}", response_file)
-                    })?;
+            // Stage the verified response bytes (plus its verified coherence
+            // sidecar when present) under their original filenames in a private
+            // temp directory so `read_curve_from_csv` resolves `<stem>-coherence.csv`
+            // without ever reading unverified files from `root`.
+            let stage = tempfile::tempdir()?;
+            let staged_response = stage.path().join(response_file);
+            std::fs::write(&staged_response, &bytes)?;
+            if let Some(stem) = response_file.strip_suffix("-phase.csv") {
+                let coherence_name = format!("{stem}-coherence.csv");
+                if let Some(coherence_asset) = handoff
+                    .artifacts
+                    .iter()
+                    .find(|asset| asset.file == coherence_name)
+                {
+                    let coherence_bytes = read_bounded(
+                        &regular_local_file(root, &coherence_name)?,
+                        MAX_RESPONSE_BYTES,
+                    )?;
+                    if coherence_bytes.len() as u64 != coherence_asset.bytes
+                        || crate::artifacts::sha256_hex(&coherence_bytes)
+                            != coherence_asset.sha256
+                    {
+                        bail!(
+                            "capture coherence sidecar changed before parsing: {}",
+                            coherence_name
+                        );
+                    }
+                    std::fs::write(stage.path().join(&coherence_name), &coherence_bytes)?;
+                }
+            }
+            let curve = autoeq_measurements::read::read_curve_from_csv(&staged_response).map_err(
+                |error| anyhow::anyhow!("invalid captured response {}: {error}", response_file),
+            )?;
             curve
                 .validate("verified capture response")
                 .map_err(anyhow::Error::msg)?;
@@ -198,6 +255,7 @@ pub fn freeze_capture_responses(
                     handoff,
                     &take.processed_audio_file,
                     stimulus,
+                    sweep_window.as_ref(),
                     &frequencies,
                 ) {
                     curve.phase = Some(phase.into());

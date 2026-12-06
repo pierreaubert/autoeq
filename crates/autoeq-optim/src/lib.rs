@@ -86,7 +86,6 @@ pub mod initial_guess;
 pub use autoeq_objective::loss;
 pub mod optim;
 pub use autoeq_objective::penalty_mode;
-pub mod perceptual_promotion;
 pub mod problem;
 pub mod rerank;
 pub use autoeq_objective::roomeq_types;

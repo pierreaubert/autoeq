@@ -501,47 +501,58 @@ pub(super) fn reconstruct_deployed_source_curves_impl_with_provider<
                 // output-owned: realize the direct high-pass branch first,
                 // then apply only its output stage before summing redirected
                 // bass below.
-                let main_route = graph.routes.iter().find(|route| {
+                let main_routes: Vec<_> = graph.routes.iter().filter(|route| {
                     route.source_channel == role
                         && route.destination == role
-                        && route.route_kind == "main_highpass_to_self"
-                });
-                let mut main_route_chain = chain.clone();
-                main_route_chain.plugins.retain(|plugin| {
-                    is_source_pre_route_plugin(plugin)
-                        || (main_route.is_none() && plugin
-                            .parameters
-                            .get("room_eq_stage")
-                            .and_then(serde_json::Value::as_str)
-                            == Some("route_owned"))
-                });
-                if let Some(route) = main_route {
-                    // The graph owns these controls. Compatibility plugins may
-                    // be absent after configured restoration or carry stale
-                    // values; never cascade them with the canonical transfer.
-                    main_route_chain.plugins.push(output::create_gain_plugin_with_invert(
-                        route.gain_db,
-                        route.polarity_inverted,
-                    ));
-                    if let Some(frequency) = route.high_pass_hz.or(route.low_pass_hz) {
-                        main_route_chain.plugins.push(output::create_crossover_plugin(
-                            &route.crossover_type,
-                            frequency,
-                            if route.high_pass_hz.is_some() { "high" } else { "low" },
+                }).collect();
+                let mut branches = Vec::with_capacity(main_routes.len().max(1));
+                for main_route in main_routes.iter().copied().map(Some).chain(
+                    main_routes.is_empty().then_some(None)
+                ) {
+                    let mut main_route_chain = chain.clone();
+                    main_route_chain.plugins.retain(|plugin| {
+                        is_source_pre_route_plugin(plugin)
+                            || (main_route.is_none() && plugin
+                                .parameters
+                                .get("room_eq_stage")
+                                .and_then(serde_json::Value::as_str)
+                                == Some("route_owned"))
+                    });
+                    if let Some(route) = main_route {
+                        main_route_chain.plugins.push(output::create_gain_plugin_with_invert(
+                            route.gain_db,
+                            route.polarity_inverted,
                         ));
+                        if let Some(frequency) = route.high_pass_hz.or(route.low_pass_hz) {
+                            main_route_chain.plugins.push(output::create_crossover_plugin(
+                                &route.crossover_type,
+                                frequency,
+                                if route.high_pass_hz.is_some() { "high" } else { "low" },
+                            ));
+                        }
+                        if route.delay_ms != 0.0 {
+                            main_route_chain.plugins.push(output::create_delay_plugin(route.delay_ms));
+                        }
                     }
-                    if route.delay_ms.abs() > 0.001 {
-                        main_route_chain.plugins.push(output::create_delay_plugin(route.delay_ms));
-                    }
+                    branches.push(apply_reconstruction_chain(
+                        &main_route_chain,
+                        &initial,
+                        sample_rate,
+                        sidecar_dir,
+                        fir_coeffs_by_channel.get(&role).map(Vec::as_slice),
+                        provider,
+                    )?);
                 }
-                let direct_main = apply_reconstruction_chain(
-                    &main_route_chain,
-                    &initial,
-                    sample_rate,
-                    sidecar_dir,
-                    fir_coeffs_by_channel.get(&role).map(Vec::as_slice),
-                    provider,
-                )?;
+                let direct_main = if branches.len() == 1 {
+                    branches.pop().expect("one main branch")
+                } else {
+                    if branches.iter().any(|curve| !curve_has_usable_phase(curve)) {
+                        return Err(AutoeqError::InvalidMeasurement {
+                            message: format!("main channel '{role}' needs phase to sum physical routes"),
+                        });
+                    }
+                    complex_sum_mains(&branches.iter().collect::<Vec<_>>())
+                };
                 let mut main_output_chain = chain.clone();
                 main_output_chain
                     .plugins

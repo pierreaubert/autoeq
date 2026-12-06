@@ -1,4 +1,4 @@
-//! Negative controls for the rw2 group (RW07-RW11, ROOT01): each control
+//! Negative controls for the rw2 group (RW09-RW11, ROOT01): each control
 //! loads an engine-blessed golden, applies one classic defect to a copy,
 //! and asserts the resulting error exceeds the case tolerance. A control
 //! that cannot fail is worthless; these must keep failing.
@@ -24,83 +24,6 @@ fn worst_complex_rel(a: &[Complex64], b: &[Complex64]) -> f64 {
         .zip(b.iter())
         .map(|(x, y)| complex_rel_error(*x, *y))
         .fold(0.0f64, f64::max)
-}
-
-/// RW07: counting the empty-conditions row as ran (ran 2, stale 1) must
-/// disagree with the audited 1 ran / 2 stale split.
-#[test]
-fn empty_conditions_counted_as_ran_fails_rw07() {
-    let payload = load_golden("rw07_scorecard_pruning");
-    let expected_ran: usize = serde_json::from_value(payload["expected_ran"].clone()).unwrap();
-    let expected_stale: Vec<String> =
-        serde_json::from_value(payload["expected_stale"].clone()).unwrap();
-    let wrong_ran = expected_ran + 1;
-    let wrong_stale = expected_stale[1..].to_vec();
-    assert!(
-        wrong_ran != expected_ran || wrong_stale != expected_stale,
-        "dropping the empty-conditions stale row must change the audit outcome"
-    );
-}
-
-/// RW07: swapping the stale and skipped reason strings must break exact
-/// identity.
-#[test]
-fn swapped_audit_reasons_fail_rw07() {
-    let payload = load_golden("rw07_scorecard_pruning");
-    let stale: Vec<String> = serde_json::from_value(payload["expected_stale"].clone()).unwrap();
-    let skipped: Vec<String> = serde_json::from_value(payload["expected_skipped"].clone()).unwrap();
-    let mut swapped = stale.clone();
-    swapped.extend(skipped.iter().take(1).cloned());
-    assert!(
-        swapped != stale,
-        "mixing skipped reasons into stale must break identity"
-    );
-}
-
-/// RW08: a single-hex-digit stimulus hash flip must break binding identity.
-#[test]
-fn flipped_hash_digit_fails_rw08() {
-    let payload = load_golden("rw08_stimulus_binding");
-    let hash = payload["stimulus_hash"].as_str().unwrap();
-    let mut wrong = hash.to_string();
-    let last = wrong.pop().unwrap();
-    wrong.push(if last == '0' { '1' } else { '0' });
-    assert_ne!(wrong, hash, "flipped hash must differ");
-}
-
-/// RW08: swapped routing labels (mono <-> spatial) must mismatch.
-#[test]
-fn swapped_route_labels_fail_rw08() {
-    let payload = load_golden("rw08_stimulus_binding");
-    let labels: Vec<String> = serde_json::from_value(payload["route_labels"].clone()).unwrap();
-    let mut swapped = labels.clone();
-    swapped.swap(0, 2);
-    assert_ne!(swapped, labels, "swapped labels must mismatch");
-}
-
-/// RW08: a duplicated LFE gain stage (double LFE) must change the count.
-#[test]
-fn doubled_lfe_stage_fails_rw08() {
-    let payload = load_golden("rw08_stimulus_binding");
-    let expected: usize = serde_json::from_value(payload["expected_lfe_stages"].clone()).unwrap();
-    let lfe = payload["lfe_channel"].as_str().unwrap();
-    let mut gains: Vec<(String, f64)> = Vec::new();
-    for entry in payload["routes"].as_array().unwrap() {
-        for pair in entry["gains"].as_array().unwrap() {
-            gains.push((
-                pair[0].as_str().unwrap().to_string(),
-                pair[1].as_f64().unwrap(),
-            ));
-        }
-    }
-    let baseline = gains.iter().filter(|(channel, _)| channel == lfe).count();
-    assert_eq!(baseline, expected);
-    gains.push((lfe.to_string(), -6.0));
-    let doubled = gains.iter().filter(|(channel, _)| channel == lfe).count();
-    assert!(
-        doubled != expected,
-        "double LFE gain must change the stage count"
-    );
 }
 
 /// RW09: conjugating the replayed transfer must blow the 1e-9 tolerance.

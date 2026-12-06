@@ -32,10 +32,13 @@ pub(super) fn parse_angle_from_trace_name(name: &str) -> Option<f64> {
 /// 19.23,104.00,19.23,102.33
 /// ...
 /// ```
-/// Non-numeric rows are automatically skipped. L/R channels are averaged.
+/// Non-numeric header rows are skipped. L/R channels are aligned and averaged.
 pub(super) fn parse_headphone_csv(csv_text: &str) -> Result<crate::Curve, Box<dyn Error>> {
     let mut frequencies = Vec::new();
     let mut spl_values = Vec::new();
+    let mut right_frequencies = Vec::new();
+    let mut right_spl_values = Vec::new();
+    let mut stereo = None;
 
     for line in csv_text.lines() {
         let line = line.trim().trim_matches('"');
@@ -48,23 +51,26 @@ pub(super) fn parse_headphone_csv(csv_text: &str) -> Result<crate::Curve, Box<dy
             .map(|s| s.trim().trim_matches('"'))
             .collect();
 
-        if parts.len() >= 4 {
-            // 4-column: freq_L, spl_L, freq_R, spl_R → average L/R
-            if let (Ok(freq_l), Ok(spl_l), Ok(_freq_r), Ok(spl_r)) = (
-                parts[0].parse::<f64>(),
-                parts[1].parse::<f64>(),
-                parts[2].parse::<f64>(),
-                parts[3].parse::<f64>(),
-            ) {
-                frequencies.push(freq_l);
-                spl_values.push((spl_l + spl_r) / 2.0);
-            }
-        } else if parts.len() >= 2 {
-            // 2-column: freq, spl
-            if let (Ok(freq), Ok(spl)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>()) {
-                frequencies.push(freq);
-                spl_values.push(spl);
-            }
+        let Ok(freq) = parts[0].parse::<f64>() else {
+            continue;
+        };
+        if parts.len() == 3 {
+            return Err("headphone CSV data rows need two or four columns".into());
+        }
+        let is_stereo = parts.len() >= 4;
+        if stereo.is_some_and(|previous| previous != is_stereo) {
+            return Err("headphone CSV mixes mono and stereo data rows".into());
+        }
+        stereo = Some(is_stereo);
+        let spl = parts
+            .get(1)
+            .ok_or("missing headphone SPL")?
+            .parse::<f64>()?;
+        frequencies.push(freq);
+        spl_values.push(spl);
+        if is_stereo {
+            right_frequencies.push(parts[2].parse::<f64>()?);
+            right_spl_values.push(parts[3].parse::<f64>()?);
         }
     }
 
@@ -72,12 +78,25 @@ pub(super) fn parse_headphone_csv(csv_text: &str) -> Result<crate::Curve, Box<dy
         return Err("No valid frequency response data found in CSV".into());
     }
 
-    Ok(crate::Curve {
+    let left = crate::Curve {
         freq: Array1::from(frequencies),
         spl: Array1::from(spl_values),
-        phase: None,
         ..Default::default()
-    })
+    };
+    left.validate("headphone left measurement")?;
+    if stereo == Some(true) {
+        let right = crate::Curve {
+            freq: Array1::from(right_frequencies),
+            spl: Array1::from(right_spl_values),
+            ..Default::default()
+        };
+        right.validate("headphone right measurement")?;
+        let average = crate::StereoCurves { left, right }.averaged();
+        average.validate("headphone stereo overlap")?;
+        Ok(average)
+    } else {
+        Ok(left)
+    }
 }
 
 #[cfg(test)]
@@ -107,6 +126,20 @@ Hz,dBSPL,Hz,dBSPL
         assert_eq!(curve.freq.len(), 2);
         assert!((curve.spl[0] - 102.0).abs() < 1e-9);
         assert!((curve.spl[1] - 91.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn headphone_ears_are_averaged_on_the_same_frequency() {
+        let csv = "100,0,50,0\n200,0,100,10\n400,0,400,30\n";
+        let curve = parse_headphone_csv(csv).unwrap();
+        assert_eq!(curve.freq.to_vec(), vec![100.0, 200.0, 400.0]);
+        assert!((curve.spl[1] - 10.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn headphone_csv_rejects_disjoint_ears_and_nonfinite_data() {
+        assert!(parse_headphone_csv("100,0,400,0\n200,0,800,0\n").is_err());
+        assert!(parse_headphone_csv("100,NaN\n200,0\n").is_err());
     }
 
     #[test]

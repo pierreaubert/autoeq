@@ -81,7 +81,7 @@ pub(super) fn interpolate_all_measurements(
     for sub_measurements in &measurements.measurements {
         let mut sub_interp = Vec::new();
         for curve in sub_measurements {
-            let interp = interpolate_curve_to_grid(curve, freqs)?;
+            let interp = interpolate_curve_to_grid_delay_removed(curve, freqs, None)?.complex;
             sub_interp.push(interp);
         }
         result.push(sub_interp);
@@ -481,5 +481,51 @@ mod tests {
             fraction.abs() < 1e-12,
             "no bins ambiguous, fraction={fraction}"
         );
+    }
+
+    #[test]
+    fn interpolate_all_measurements_preserves_large_linear_delay_without_cancellation() {
+        let make_delayed_flat = |freqs: &[f64], delay_s: f64| -> Curve {
+            let phase: Vec<f64> = freqs
+                .iter()
+                .map(|&f| {
+                    let deg = -360.0 * f * delay_s;
+                    deg - 360.0 * (deg / 360.0).round()
+                })
+                .collect();
+            Curve {
+                freq: Array1::from_vec(freqs.to_vec()),
+                spl: Array1::zeros(freqs.len()),
+                phase: Some(Array1::from_vec(phase)),
+                ..Curve::default()
+            }
+        };
+
+        // 200 ms acoustic delay on a 1 Hz grid (72 deg/step) and 10 ms delay
+        // on a 10 Hz grid (36 deg/step), interpolated onto shifted midpoints.
+        let fine_1hz: Vec<f64> = (20..=160).map(|f| f as f64).collect();
+        let grid_10hz: Vec<f64> = (2..=16).map(|i| i as f64 * 10.0).collect();
+        let delay_200ms = make_delayed_flat(&fine_1hz, 0.200);
+        let delay_10ms = make_delayed_flat(&grid_10hz, 0.010);
+
+        let ms = MultiSeatMeasurements::new(vec![vec![delay_200ms, delay_10ms]])
+            .expect("two-seat measurements");
+        let eval_freqs = Array1::from_vec((2..16).map(|i| i as f64 * 10.0 + 5.0).collect());
+        let interpolated = interpolate_all_measurements(&ms, &eval_freqs).unwrap();
+
+        for (seat_idx, delay_s) in [(0usize, 0.200_f64), (1usize, 0.010_f64)] {
+            for (&f, &c) in eval_freqs.iter().zip(&interpolated[0][seat_idx]) {
+                assert!(
+                    (c.norm() - 1.0).abs() < 1e-3,
+                    "seat {seat_idx} at {f} Hz magnitude {} != 1.0",
+                    c.norm()
+                );
+                let expected = Complex64::from_polar(1.0, (-360.0 * f * delay_s).to_radians());
+                assert!(
+                    (c - expected).norm() < 1e-3,
+                    "seat {seat_idx} at {f} Hz complex {c} != {expected}"
+                );
+            }
+        }
     }
 }

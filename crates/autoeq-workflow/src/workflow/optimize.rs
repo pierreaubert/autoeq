@@ -153,16 +153,12 @@ where
         ..Default::default()
     };
 
-    // 5. Setup objective - normalize spin data to same frequency grid
-    let spin_map = spin_data.as_ref().map(|s| {
-        s.curves
-            .iter()
-            .map(|(name, curve)| {
-                let normalized = read::normalize_and_interpolate_response(&standard_freq, curve);
-                (name.clone(), normalized)
-            })
-            .collect::<HashMap<String, Curve>>()
-    });
+    // 5. Setup objective - normalize spin data to same frequency grid using one
+    // shared offset anchored to Listening Window (or On Axis fallback) so true
+    // inter-curve offsets (LW - SP, LW - ER, PIR, DI) remain intact.
+    let spin_map = spin_data
+        .as_ref()
+        .map(|s| normalize_spin_curves(&standard_freq, &s.curves));
     let (objective_data, _) = setup_objective_data(
         params,
         &input_normalized,
@@ -803,6 +799,34 @@ pub fn optimize_multisub_prepared(
     ))
 }
 
+fn normalize_spin_curves(
+    standard_freq: &ndarray::Array1<f64>,
+    curves: &HashMap<String, Curve>,
+) -> HashMap<String, Curve> {
+    let mut interpolated: HashMap<String, Curve> = curves
+        .iter()
+        .map(|(name, curve)| (name.clone(), read::interpolate_response(standard_freq, curve)))
+        .collect();
+    let offset = interpolated
+        .get("Listening Window")
+        .or_else(|| interpolated.get("On Axis"))
+        .and_then(|ref_curve| {
+            autoeq_core::curve_transforms::mean_over_log_frequency(
+                &ref_curve.freq,
+                &ref_curve.spl,
+                autoeq_core::NORMALIZE_LOW_FREQ,
+                autoeq_core::NORMALIZE_HIGH_FREQ,
+            )
+        })
+        .filter(|value| value.is_finite());
+    if let Some(offset) = offset {
+        for curve in interpolated.values_mut() {
+            curve.spl = &curve.spl - offset;
+        }
+    }
+    interpolated
+}
+
 /// Optimize multi-subwoofer configuration (gain, delay) to achieve flat summed response
 #[allow(clippy::too_many_arguments)]
 pub fn optimize_multisub(
@@ -877,4 +901,123 @@ pub fn optimize_multisub(
         post_objective,
         converged,
     })
+}
+
+#[cfg(test)]
+mod spin_normalization_tests {
+    use super::normalize_spin_curves;
+    use crate::{Curve, read};
+    use autoeq_core::{NORMALIZE_HIGH_FREQ, NORMALIZE_LOW_FREQ, mean_over_log_frequency};
+    use ndarray::Array1;
+    use std::collections::HashMap;
+
+    #[test]
+    fn spin_normalization_uses_shared_listening_window_offset() {
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 64);
+        let lw_spl = freq.mapv(|f| 85.0 - 0.5 * (f / 1000.0).log2());
+        let sp_spl = &lw_spl - 2.0;
+        let er_spl = &lw_spl - 1.0;
+        let on_spl = &lw_spl + 0.5;
+
+        let make = |spl: Array1<f64>| Curve {
+            freq: freq.clone(),
+            spl,
+            ..Default::default()
+        };
+        let mut raw = HashMap::new();
+        raw.insert("Listening Window".to_string(), make(lw_spl));
+        raw.insert("Sound Power".to_string(), make(sp_spl));
+        raw.insert("Early Reflections".to_string(), make(er_spl));
+        raw.insert("On Axis".to_string(), make(on_spl));
+
+        let grid = read::create_log_frequency_grid(100, 20.0, 20_000.0);
+        let normalized = normalize_spin_curves(&grid, &raw);
+
+        let lw = &normalized["Listening Window"];
+        let sp = &normalized["Sound Power"];
+        let er = &normalized["Early Reflections"];
+        let on = &normalized["On Axis"];
+
+        let lw_mean =
+            mean_over_log_frequency(&lw.freq, &lw.spl, NORMALIZE_LOW_FREQ, NORMALIZE_HIGH_FREQ)
+                .expect("LW 1-2 kHz mean");
+        assert!(lw_mean.abs() < 1e-12, "LW mean should be 0, got {lw_mean}");
+        for i in 0..grid.len() {
+            assert!(
+                ((lw.spl[i] - sp.spl[i]) - 2.0).abs() < 1e-12,
+                "LW - SP drifted at index {i}: {}",
+                lw.spl[i] - sp.spl[i]
+            );
+            assert!(
+                ((lw.spl[i] - er.spl[i]) - 1.0).abs() < 1e-12,
+                "LW - ER drifted at index {i}: {}",
+                lw.spl[i] - er.spl[i]
+            );
+            assert!(
+                ((on.spl[i] - lw.spl[i]) - 0.5).abs() < 1e-12,
+                "On Axis - LW drifted at index {i}: {}",
+                on.spl[i] - lw.spl[i]
+            );
+        }
+
+        // Primary curve normalization when input is On Axis keeps On Axis at 0 dB @ 1-2 kHz
+        // independently, without altering the spin_map LW-anchored inter-curve offsets.
+        let input_normalized = read::normalize_and_interpolate_response(&grid, &raw["On Axis"]);
+        let input_mean = mean_over_log_frequency(
+            &input_normalized.freq,
+            &input_normalized.spl,
+            NORMALIZE_LOW_FREQ,
+            NORMALIZE_HIGH_FREQ,
+        )
+        .expect("input 1-2 kHz mean");
+        assert!(input_mean.abs() < 1e-12);
+        assert!(
+            ((on.spl[0] - lw.spl[0]) - 0.5).abs() < 1e-12,
+            "spin_map offsets must remain anchored to Listening Window"
+        );
+    }
+
+    #[test]
+    fn spin_normalization_falls_back_to_on_axis_or_no_shift() {
+        let freq = Array1::logspace(10.0, 100.0_f64.log10(), 10_000.0_f64.log10(), 32);
+        let grid = freq.clone();
+        let on_spl = Array1::from_elem(32, 82.0);
+        let sp_spl = Array1::from_elem(32, 79.0);
+        let mut raw = HashMap::new();
+        raw.insert(
+            "On Axis".to_string(),
+            Curve {
+                freq: freq.clone(),
+                spl: on_spl,
+                ..Default::default()
+            },
+        );
+        raw.insert(
+            "Sound Power".to_string(),
+            Curve {
+                freq: freq.clone(),
+                spl: sp_spl.clone(),
+                ..Default::default()
+            },
+        );
+
+        let fallback = normalize_spin_curves(&grid, &raw);
+        assert!(fallback["On Axis"].spl.iter().all(|v| v.abs() < 1e-12));
+        assert!(
+            fallback["Sound Power"]
+                .spl
+                .iter()
+                .all(|v| (v + 3.0).abs() < 1e-12)
+        );
+
+        raw.remove("On Axis");
+        let unshifted = normalize_spin_curves(&grid, &raw);
+        assert!(
+            unshifted["Sound Power"]
+                .spl
+                .iter()
+                .zip(sp_spl.iter())
+                .all(|(a, b)| (a - b).abs() < 1e-12)
+        );
+    }
 }

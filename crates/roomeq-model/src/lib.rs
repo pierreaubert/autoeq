@@ -82,7 +82,6 @@ pub mod output;
 pub mod payload_binding;
 pub mod physical_routing;
 pub mod preset;
-pub mod reference_registry;
 pub mod report_contracts;
 pub mod rir_prototype_config;
 pub mod target_tilt;

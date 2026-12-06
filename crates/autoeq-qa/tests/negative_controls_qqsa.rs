@@ -1,4 +1,4 @@
-//! Negative controls for the qqsa group (RQ05, RQ06, RQ08, QA01, QA02,
+//! Negative controls for the qqsa group (RQ05, RQ08, QA01, QA02,
 //! QA03, RS01, RS02, RS03).
 //!
 //! Each control proves its comparison detects one defect class: the
@@ -43,14 +43,6 @@ fn qqsa_rq05_power_db_factor_detected() {
     let correct = 20.0 * 2.0_f64.log10();
     assert!((defective - correct).abs() > 1e-9);
     assert!((want - 0.2).abs() <= 1e-9);
-}
-
-#[test]
-fn qqsa_rq06_missing_normalization_detected() {
-    let g = golden("rq06_tone_render");
-    let peak: f64 = serde_json::from_value(g["synthesis_peak"].clone()).unwrap();
-    // Defect: peak normalization skipped leaves unit peak.
-    assert!((1.0 - peak).abs() > 1e-6, "unnormalized peak must differ");
 }
 
 #[test]

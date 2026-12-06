@@ -16,7 +16,6 @@
 mod acceptance;
 mod acceptance_bundle;
 mod band_policy;
-mod battery;
 mod capture;
 mod chain_constraints;
 mod corpus;
@@ -26,15 +25,10 @@ mod final_check;
 mod fixtures;
 mod inversion_support;
 mod joint_sub_scorecard;
-mod listening;
 mod metrics;
-mod promotion;
-mod protocol;
 mod quality;
 mod scenario;
 mod seeded;
-mod stimuli;
-mod trial_import;
 mod types;
 mod validation_corpus;
 
@@ -62,10 +56,6 @@ pub use acceptance_bundle::{
 pub mod electrical_headroom;
 pub mod physical_drive;
 pub use band_policy::{BandSplitPolicy, BassPolicy, MissingDirectFallback, WindowDiagnostics};
-pub use battery::{
-    BatteryCell, BatteryVerdict, LevelMatch, ListeningBattery, MaterialClass,
-    check_battery_equivalence, score_battery, score_battery_imports,
-};
 pub use capture::{
     CaptureComparisonReport, CaptureMetricOutcome, CaptureTolerances, DeclaredAlignment,
     ExcludedBand, PlaybackBinding, PlaybackEvidenceKind, PlaybackLevel, compare_prediction_capture,
@@ -87,7 +77,7 @@ pub use correlated_bass::{
 };
 pub use final_check::{
     FinalReferences, FinalSeatOutcome, FinalValidationReport, PercentileDomain,
-    SeatMetricDefinition, SubMainSumEvidence, evaluate_final_validation,
+    SeatMetricDefinition, SubMainSumEvidence, WorstSeatReport, evaluate_final_validation,
 };
 pub use fixtures::{
     allpass_oracle, analytic_oracle_suite, biquad_cascade_oracle, comb_null_oracle, delay_oracle,
@@ -102,32 +92,12 @@ pub use inversion_support::{
 pub use joint_sub_scorecard::{
     GroupOutputScore, JointSubScorecard, SeatSubScore, evaluate_joint_sub_scorecard,
 };
-pub use listening::{
-    ChainStimulusBinding, ListeningArm, ListeningCondition, ListeningSetup, SourcePresentation,
-    StimulusProtocol, TrialParticipantAssignment, check_claim_matches_intent,
-};
 pub use metrics::{
     AcceptanceReport, AcceptanceThresholds, AcceptanceViolation, AcousticMetrics, AggregationOrder,
     DistributionSummary, ORACLE_FREQUENCY_MEASURE_VERSION, SEAT_AGGREGATION_MEASURE_VERSION,
     SeatScore, aggregate_seat_bin, bootstrap_mean_ci95, compare_complex_transfers, evaluate_oracle,
     group_delay_ms, normalized_timbre_spread_db, summarize_distribution, worst_supported_seat,
     worst_tail_mean,
-};
-pub use promotion::{
-    BLOCKED_EXTERNAL_PREFIX, ControlFamily, ControlFamilySummary, ControlOutcome,
-    EnforcementReadiness, ProgrammeEntry, ProgrammeSet, check_loudness_claim, summarize_controls,
-};
-pub use protocol::{
-    ABX_MAX_EXACT_TRIALS, AbxAnswer, AbxPlan, BlindedProtocol, ComparisonDesign, ComparisonIntent,
-    ComparisonSpec, ConditionOutcome, DecisionRule, ReferenceKind, TrialAssignment,
-    ValidationResult, WorstSeatReport, abx_min_correct, abx_p_value, abx_trials_needed,
-    binomial_lower_tail, plan_abx_trials, score_abx_condition, score_abx_condition_under_protocol,
-    score_abx_condition_with_alpha, write_results_sidecar, write_results_sidecar_under_protocol,
-};
-mod preset_switch;
-pub use preset_switch::{
-    PresetSwitchRanking, compare_preset_switch_rankings, evaluate_training_preset_switch,
-    preset_switch_ranking, sorted_switch_order,
 };
 pub use quality::{
     AcousticQualityScorecard, AssessedScorecardSupport, CoherentTimingEvidence, FrozenOutputLoss,
@@ -145,16 +115,6 @@ pub use scenario::{
     perturb_transfer, scenario_matrix,
 };
 pub use seeded::SeededRng;
-pub use stimuli::{
-    CONVERSION_AFFINE_FS_SPL_V1, MAX_STIMULUS_SECONDS, STIMULUS_RENDERER, SYNTHESIS_PEAK,
-    SplCalibration, StimulusFile, StimulusKind, StimulusManifest, StimulusRequest, render_samples,
-    render_stimulus_set, sha256_hex,
-};
-pub use trial_import::{
-    ClaimVerdict, ImportedTrial, TrialImport, ValidatedCondition, ValidatedImport,
-    qualifies_for_listening_claim, summarize_claims, validate_trial_import,
-    validate_trial_import_with_setup, wilson_ci95,
-};
 pub use types::{
     AcousticOracle, CandidateTransfer, ImpulseEvidence, OracleParameters, ParallelSourceParameters,
     ProhibitedBehavior,

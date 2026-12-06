@@ -6,65 +6,6 @@ use autoeq_fir::*;
 use ndarray::Array1;
 use tempfile::TempDir;
 
-#[test]
-fn fir_iir_cost_report_prices_latency_and_pre_main_energy() {
-    let freqs: Vec<f64> = (0..200)
-        .map(|i| 20.0 * (1000.0f64).powf(i as f64 / 199.0))
-        .collect();
-    let bump = math_audio_iir_fir::Biquad::new(
-        math_audio_iir_fir::BiquadFilterType::Peak,
-        200.0,
-        48_000.0,
-        2.0,
-        6.0,
-    );
-    let measurement = create_test_curve(
-        &freqs,
-        &freqs
-            .iter()
-            .map(|f| 80.0 + 20.0 * bump.complex_response(*f).norm().log10())
-            .collect::<Vec<_>>(),
-    );
-    let target = create_flat_curve(20.0, 20_000.0, 200, 80.0);
-    let cut = math_audio_iir_fir::Biquad::new(
-        math_audio_iir_fir::BiquadFilterType::Peak,
-        200.0,
-        48_000.0,
-        2.0,
-        -6.0,
-    );
-    let report = compare_fir_iir_cost(
-        &measurement,
-        &target,
-        std::slice::from_ref(&cut),
-        48_000.0,
-        2048,
-        20.0,
-        20_000.0,
-    )
-    .expect("cost comparison");
-    // The exact IIR inverse leaves a smaller residual than the
-    // 2048-tap FIR approximation, and both beat no correction (~6 dB
-    // peak error in band).
-    assert!(report.iir.target_error_rms_db < 0.5, "{report:?}");
-    assert!(report.fir.target_error_rms_db < 2.0, "{report:?}");
-    // FIR main tap sits deep inside the tap budget; the causal IIR
-    // main tap is at the start, so FIR latency costs far more.
-    assert!(
-        report.fir.main_tap_latency_samples > 100,
-        "FIR latency {} samples",
-        report.fir.main_tap_latency_samples
-    );
-    assert!(report.iir.main_tap_latency_samples <= 2, "{report:?}");
-    assert!(report.fir.main_tap_latency_ms > report.iir.main_tap_latency_ms);
-    // Pre-main energy: the FIR rings before its main tap, the causal
-    // IIR impulse starts at its main tap.
-    assert!(report.fir.pre_main_energy_ratio > 0.0, "{report:?}");
-    assert_eq!(report.iir.pre_main_energy_ratio, 0.0);
-    assert!(report.fir.pre_main_peak_db.is_finite());
-    assert_eq!(report.iir.pre_main_peak_db, f64::NEG_INFINITY);
-}
-
 /// Helper to create a test curve with given frequencies and SPL values
 fn create_test_curve(freqs: &[f64], spl_values: &[f64]) -> Curve {
     Curve {

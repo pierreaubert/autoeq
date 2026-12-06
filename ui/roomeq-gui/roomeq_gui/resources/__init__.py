@@ -1,1 +1,0 @@
-"""Bundled RoomEQ schema baselines."""

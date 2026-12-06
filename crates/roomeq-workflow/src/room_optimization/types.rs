@@ -223,7 +223,7 @@ pub(super) fn collect_generic_channel_results(
                         &initial_curve,
                         &config.optimizer,
                         sample_rate,
-                        output_dir,
+                        Some(output_dir.unwrap_or(Path::new("."))),
                     ) {
                         Ok(generated) => generated,
                         Err(MixedPhasePostError::Artifact(message)) => {
@@ -247,7 +247,7 @@ pub(super) fn collect_generic_channel_results(
                         &config.optimizer,
                         config.target_curve.as_ref(),
                             sample_rate,
-                            output_dir,
+                            Some(output_dir.unwrap_or(Path::new("."))),
                             channel_chains.get(&channel_name),
                     )
                     .ok_or_else(|| AutoeqError::OptimizationFailed {
@@ -306,4 +306,85 @@ pub(super) fn collect_generic_channel_results(
         channel_arrivals,
         provisional_decisions,
     })
+}
+
+#[cfg(test)]
+mod artifact_retry_tests {
+    use super::*;
+    use ndarray::Array1;
+    use std::process::Command;
+
+    #[test]
+    fn generic_post_fir_avoids_a_crashed_placeholder_without_an_output_dir() {
+        const CHILD: &str = "AUTOEQ_GENERIC_FIR_RETRY_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let directory = tempfile::tempdir().unwrap();
+            let status = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "room_optimization::types::artifact_retry_tests::generic_post_fir_avoids_a_crashed_placeholder_without_an_output_dir",
+                ])
+                .env(CHILD, "1")
+                .current_dir(directory.path())
+                .status()
+                .unwrap();
+            assert!(status.success(), "isolated retry workflow failed");
+            return;
+        }
+
+        let abandoned = Path::new("left_fir_48000hz.wav");
+        std::fs::write(abandoned, []).unwrap();
+        let mut room = crate::test_fixtures::single_channel_room_result("left");
+        let mut chain = room.channels.remove("left").unwrap();
+        chain.plugins.clear();
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 96);
+        let curve = Curve {
+            spl: Array1::from_elem(freq.len(), 80.0),
+            freq,
+            ..Curve::default()
+        };
+        let mut config = RoomConfig::default();
+        config.optimizer.processing_mode = ProcessingMode::PhaseLinear;
+        config.optimizer.fir = Some(roomeq_model::FirConfig {
+            taps: 64,
+            phase: "linear".into(),
+            ..Default::default()
+        });
+        let observer = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let collection = collect_generic_channel_results(
+            vec![Ok((
+                "left".into(),
+                chain,
+                0.0,
+                0.0,
+                curve.clone(),
+                curve,
+                vec![],
+                80.0,
+                None,
+                None,
+                vec![],
+                vec![],
+                None,
+                None,
+            ))],
+            &config,
+            48_000.0,
+            None,
+            1,
+            &observer,
+        )
+        .unwrap();
+        let plugin = collection.channel_chains["left"]
+            .plugins
+            .iter()
+            .find(|plugin| plugin.plugin_type == "convolution")
+            .unwrap();
+        let filename = plugin.parameters["ir_file"].as_str().unwrap();
+        assert_ne!(filename, abandoned.to_str().unwrap());
+        assert_eq!(std::fs::metadata(abandoned).unwrap().len(), 0);
+        let reader = hound::WavReader::open(filename).unwrap();
+        assert_eq!(reader.spec().sample_rate, 48_000);
+        assert!(reader.duration() > 0);
+    }
 }

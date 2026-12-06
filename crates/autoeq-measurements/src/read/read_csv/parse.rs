@@ -56,6 +56,13 @@ pub(super) fn parse_stereo_curves(
     if left_freq.is_empty() || right_freq.is_empty() {
         return Err("stereo CSV needs at least one valid row per ear".into());
     }
+    if left_freq
+        .iter()
+        .chain(&right_freq)
+        .any(|frequency| *frequency <= 0.0)
+    {
+        return Err("stereo CSV frequencies must be positive".into());
+    }
     let mut left = Curve {
         freq: Array1::from_vec(left_freq),
         spl: Array1::from_vec(left_spl),

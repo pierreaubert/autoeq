@@ -72,13 +72,6 @@ jobs:
 
       - name: Check RoomEQ schema baselines
         run: python3 scripts/check_roomeq_schema_baselines.py
-      - name: Test RoomEQ and recording GPUI clients
-        run: |
-          client_test_venv="${RUNNER_TEMP:-/tmp}/autoeq-client-tests"
-          python3 -m venv "$client_test_venv"
-          "$client_test_venv/bin/python" -m pip install --editable ui/roomeq-gui --editable ui/recording-gui
-          PYTHONPATH=ui/roomeq-gui "$client_test_venv/bin/python" -m unittest discover ui/roomeq-gui/tests
-          PYTHONPATH=ui/recording-gui "$client_test_venv/bin/python" -m unittest discover ui/recording-gui/tests
 
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings

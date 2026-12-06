@@ -11,8 +11,13 @@ pub fn validate_args(args: &Args) -> Result<(), String> {
             args.smoothness_weight
         ));
     }
-    // Check if strategy is valid when using DE algorithm
-    if args.algo == "autoeq:de" || args.algo.contains("de") {
+    let algorithm = autoeq_optim::optim::find_algorithm_info(&args.algo).ok_or_else(|| {
+        format!(
+            "Unknown algorithm: '{}'. Use --algo-list to see available algorithms.",
+            args.algo
+        )
+    })?;
+    if matches!(algorithm.name, "autoeq:de" | "mh:de") {
         use std::str::FromStr;
         if let Err(err) = Strategy::from_str(&args.strategy) {
             return Err(format!(
@@ -21,16 +26,6 @@ pub fn validate_args(args: &Args) -> Result<(), String> {
             ));
         }
     }
-    // Check if algorithm is valid
-    if autoeq_optim::optim::find_algorithm_info(&args.algo).is_some() {
-        // Algorithm is valid
-    } else {
-        return Err(format!(
-            "Unknown algorithm: '{}'. Use --algo-list to see available algorithms.",
-            args.algo
-        ));
-    }
-
     // Check if local algorithm is valid (when refine is enabled)
     if args.refine {
         if autoeq_optim::optim::find_algorithm_info(&args.local_algo).is_some() {
@@ -378,6 +373,28 @@ mod tests {
         args.strategy = "not-a-strategy".to_string();
         let err = validate_args(&args).unwrap_err();
         assert!(err.contains("Invalid DE strategy"));
+    }
+
+    #[test]
+    fn de_aliases_validate_strategy_case_insensitively() {
+        for algorithm in ["de", "DE", "autoeq:de", "AUTOEQ:DE", "nlopt:direct"] {
+            let mut args = valid_args();
+            args.algo = algorithm.to_string();
+            args.strategy = "not-a-strategy".to_string();
+            let error = validate_args(&args).expect_err(algorithm);
+            assert!(
+                error.contains("Invalid DE strategy"),
+                "{algorithm}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn non_de_alias_does_not_validate_unused_de_strategy() {
+        let mut args = valid_args();
+        args.algo = "nlopt:neldermead".to_string();
+        args.strategy = "not-a-strategy".to_string();
+        assert!(validate_args(&args).is_ok());
     }
 
     #[test]

@@ -58,7 +58,12 @@ impl CoherentSum {
 /// Analytic coherent sum of two sources (F03 ground truth).
 ///
 /// Magnitudes are in dB re a 0 dB == unit-pressure reference; `phase_diff_deg`
-/// is the phase of source B relative to source A. Returns [`CoherentSum`].
+/// is the phase of source B relative to source A. Cancellation means the
+/// residual is at most 1e-12 of the stronger source's pressure, allowing for
+/// floating-point error at opposite polarity without depending on SPL.
+///
+/// # Errors
+/// Returns an error for non-finite inputs or unrepresentable pressure.
 pub fn coherent_sum_db(mag_a_db: f64, mag_b_db: f64, phase_diff_deg: f64) -> Result<CoherentSum> {
     if !mag_a_db.is_finite() || !mag_b_db.is_finite() || !phase_diff_deg.is_finite() {
         return Err(AutoeqError::InvalidConfiguration {
@@ -67,11 +72,22 @@ pub fn coherent_sum_db(mag_a_db: f64, mag_b_db: f64, phase_diff_deg: f64) -> Res
     }
     let amp_a = 10.0_f64.powf(mag_a_db / 20.0);
     let amp_b = 10.0_f64.powf(mag_b_db / 20.0);
+    let scale = amp_a.max(amp_b);
+    if !scale.is_finite() || scale == 0.0 {
+        return Err(AutoeqError::InvalidConfiguration {
+            message: "coherent sum source pressure is not representable".to_string(),
+        });
+    }
     let phi = phase_diff_deg.to_radians();
     let re = amp_a + amp_b * phi.cos();
     let im = amp_b * phi.sin();
     let pressure = re.hypot(im);
-    if pressure <= 1e-12 {
+    if !pressure.is_finite() {
+        return Err(AutoeqError::InvalidConfiguration {
+            message: "coherent sum pressure is not representable".to_string(),
+        });
+    }
+    if pressure / scale <= 1e-12 {
         Ok(CoherentSum::Cancellation { pressure })
     } else {
         Ok(CoherentSum::Constructive {

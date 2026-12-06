@@ -670,6 +670,135 @@ pub(super) mod multi_objective_and_base_fitness_tests {
     }
 
     #[test]
+    fn headphone_score_sign_smoothing_and_hf_taper() {
+        use crate::optim::loss::{HeadphoneScoreStrategy, Objective, ObjectiveContext};
+
+        let f = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
+        let n = f.len();
+
+        // 1. Sign convention: `peq_spl - ctx.deviation` (same as SpeakerScoreStrategy).
+        // Use dip-only null suppression on PreparedFlatLoss so sign is directly observable:
+        // negative `peq_spl - deviation` (uncorrected dip) is suppressed, positive (over-boost) is not.
+        let mask = Arc::new(Array1::zeros(n));
+        let strategy = HeadphoneScoreStrategy {
+            data: HeadphoneLossData::new(false, 0),
+            flat: Arc::new(crate::loss::PreparedFlatLoss::new_with_null_suppression(
+                &f, 20.0, 20_000.0, mask,
+            )),
+        };
+        let target = Array1::zeros(n);
+        let deviation = Array1::from_elem(n, 3.0);
+        let ctx = ObjectiveContext {
+            freqs: &f,
+            target: &target,
+            deviation: &deviation,
+            srate: 48_000.0,
+            peq_model: PeqModel::Pk,
+            min_freq: 20.0,
+            max_freq: 20_000.0,
+            smooth: false,
+            smooth_n: 0,
+            audibility_deadband: None,
+            smoothness_penalty: None,
+        };
+        let zero_peq = Array1::zeros(n);
+        let overboost_peq = Array1::from_elem(n, 6.0);
+        // zero_peq => error = -3.0 (suppressed dip), overboost_peq => error = +3.0 (full penalty).
+        let dip_loss = strategy.compute_response(&zero_peq, &ctx).unwrap();
+        let boost_loss = strategy.compute_response(&overboost_peq, &ctx).unwrap();
+        assert!(
+            dip_loss < boost_loss,
+            "expected peq_spl - deviation sign convention (dip_loss={dip_loss} < boost_loss={boost_loss})"
+        );
+
+        // 2. Single-pass smoothing from HeadphoneLossData (never double-smoothed with ctx.smooth).
+        let jagged_dev = Array1::from_iter((0..n).map(|i| if i % 2 == 0 { 4.0 } else { -4.0 }));
+        let unsmoothed_strategy = HeadphoneScoreStrategy {
+            data: HeadphoneLossData::new(false, 0),
+            flat: Arc::new(crate::loss::PreparedFlatLoss::new(&f, 20.0, 20_000.0)),
+        };
+        let smoothed_strategy = HeadphoneScoreStrategy {
+            data: HeadphoneLossData::new(true, 6),
+            flat: Arc::new(crate::loss::PreparedFlatLoss::new(&f, 20.0, 20_000.0)),
+        };
+        let ctx_no_smooth = ObjectiveContext {
+            deviation: &jagged_dev,
+            smooth: false,
+            smooth_n: 0,
+            ..ctx
+        };
+        let ctx_also_smooth = ObjectiveContext {
+            deviation: &jagged_dev,
+            smooth: true,
+            smooth_n: 6,
+            ..ctx
+        };
+        let raw_fitness = unsmoothed_strategy
+            .compute_response(&zero_peq, &ctx_no_smooth)
+            .unwrap();
+        let data_smoothed_fitness = smoothed_strategy
+            .compute_response(&zero_peq, &ctx_no_smooth)
+            .unwrap();
+        let both_smoothed_fitness = smoothed_strategy
+            .compute_response(&zero_peq, &ctx_also_smooth)
+            .unwrap();
+        assert!(
+            data_smoothed_fitness < raw_fitness,
+            "HeadphoneLossData smoothing must reduce jagged error loss ({data_smoothed_fitness} < {raw_fitness})"
+        );
+        assert_eq!(
+            data_smoothed_fitness, both_smoothed_fitness,
+            "ctx.smooth must not double-smooth when HeadphoneLossData.smooth is enabled"
+        );
+        assert_eq!(
+            smoothed_strategy.preference_score(&zero_peq, &ctx_no_smooth),
+            smoothed_strategy.preference_score(&zero_peq, &ctx_also_smooth),
+        );
+
+        // 3. HF flat penalty taper above 6-8 kHz reduces penalty for high-frequency coupler resonances.
+        let low_band_error = f.mapv(|freq| if (1_000.0..=3_000.0).contains(&freq) { 4.0 } else { 0.0 });
+        let high_band_error =
+            f.mapv(|freq| if (10_000.0..=15_000.0).contains(&freq) { 4.0 } else { 0.0 });
+        let untapered_flat = crate::loss::PreparedFlatLoss::new(&f, 20.0, 20_000.0);
+        let tapered_flat =
+            crate::loss::PreparedFlatLoss::new_with_hf_taper(&f, 20.0, 20_000.0, 6_000.0, 16_000.0);
+        assert!(
+            (tapered_flat.evaluate(&low_band_error) - untapered_flat.evaluate(&low_band_error))
+                .abs()
+                < 1e-12,
+            "taper must not alter errors <= 6 kHz"
+        );
+        assert!(
+            tapered_flat.evaluate(&high_band_error) < untapered_flat.evaluate(&high_band_error),
+            "HF taper must reduce 10-15 kHz flat penalty"
+        );
+
+        let make_hp_obj = |dev: Array1<f64>| {
+            ObjectiveDataBuilder::headphone_score(
+                f.clone(),
+                Array1::zeros(n),
+                dev,
+                48_000.0,
+                PeqModel::Pk,
+                HeadphoneLossData::new(false, 0),
+            )
+            .freq_range(20.0, 20_000.0)
+            .smoothing(false, 0)
+            .build()
+            .expect("valid headphone score objective")
+        };
+        let hp_low = make_hp_obj(low_band_error);
+        let hp_high = make_hp_obj(high_band_error);
+        let zero_params = vec![1000.0_f64.log10(), 1.0, 0.0];
+        let loss_low = compute_base_fitness_single(&zero_params, &hp_low);
+        let loss_high = compute_base_fitness_single(&zero_params, &hp_high);
+        assert!(
+            loss_high < loss_low,
+            "10-15 kHz error fitness ({loss_high}) must be strictly lower than 1-3 kHz ({loss_low})"
+        );
+    }
+
+    #[test]
     fn base_fitness_epa() {
         let mut epa = base_objective(LossType::Epa);
         epa.epa_config = Some(EpaConfig::default());

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Replay measured stereo presets from a frozen acoustic report through CamillaDSP at 48 kHz."""
+"""Replay measured stereo presets from a frozen acoustic report through CamillaDSP.
+
+The frozen report determines the qualified rate (48 kHz for the current
+corpus); --rate selects the replay rate for reports frozen at other rates.
+"""
 
 import argparse
 import array
@@ -20,7 +24,17 @@ from src.frozen_output_loss import read_bound_graph
 
 RATE = 48_000
 FRAMES = 65_536
-PROBES = (31.25, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000, 20000, 22080)
+BASE_PROBES = (31.25, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000, 20000, 22080)
+
+
+def probes_for_rate(rate):
+    probes = [hz for hz in BASE_PROBES if hz <= 0.46 * rate]
+    if rate > 48_000:
+        probes += [0.23 * rate, 0.4554 * rate]
+    return tuple(sorted(set(probes)))
+
+
+PROBES = probes_for_rate(RATE)
 MAGNITUDE_LIMIT_DB = 0.01  # published CamillaDSP delay-kernel budget through 0.46 of the rate
 PHASE_LIMIT_DEG = 0.1  # electrical replay budget at these twelve frequencies
 
@@ -68,7 +82,7 @@ def replay(native_path, roomeq, backend, directory):
     payload = json.loads(reference.read_bytes())
     channels = {c["channel"]: c for c in payload["channels"]}
     if payload["sample_rate_hz"] != RATE or len(payload["channels"]) != 2 or set(channels) != {"L", "R"}:
-        raise ValueError(f"{reference}: expected a 48 kHz named stereo reference")
+        raise ValueError(f"{reference}: expected a {RATE} Hz named stereo reference")
 
     readings = []
     for index, (speaker, amplitude) in enumerate([("L", 1 << 26), ("R", -(1 << 26))]):
@@ -117,7 +131,7 @@ def check(report_path, manifest_path, roomeq, backend, directory):
         if not measured_stereo(scenario):
             continue
         if scenario["sample_rate_hz"] != RATE:
-            raise ValueError(f"{scenario['id']}: this receiver check is qualified at 48 kHz")
+            raise ValueError(f"{scenario['id']}: scenario is frozen at {scenario['sample_rate_hz']} Hz, replay requested {RATE} Hz")
         variants = [("baseline", scenario)]
         if scenario.get("candidate"):
             variants.append(("candidate", scenario["candidate"]))
@@ -165,8 +179,12 @@ if __name__ == "__main__":
                         "data_tests/roomeq/acoustic_corpus/manifest.json")
     parser.add_argument("--roomeq", type=Path, required=True)
     parser.add_argument("--camilladsp", default="camilladsp")
+    parser.add_argument("--rate", type=int, default=RATE,
+                        help="replay sample rate; must match the frozen report rate")
     parser.add_argument("--output", type=Path, default=Path("target/qa/camilladsp-stereo-delays"))
     args = parser.parse_args()
+    RATE = args.rate
+    PROBES = probes_for_rate(RATE)
     backend = shutil.which(args.camilladsp)
     if backend is None:
         parser.error(f"CamillaDSP executable unavailable: {args.camilladsp}")

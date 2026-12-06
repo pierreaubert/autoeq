@@ -9,13 +9,24 @@ use ndarray::Array1;
 /// * `f_max` - Maximum frequency for regression (Hz)
 ///
 /// # Returns
-/// Option<(slope, intercept)> where slope is in dB/octave and intercept is at 1kHz
+/// `Some((slope, intercept))` in dB/octave and dB at 1 kHz, or `None`
+/// when the arrays, bounds, or regression are invalid.
 pub fn calculate_tonal_balance(
     freqs: &Array1<f64>,
     values: &Array1<f64>,
     f_min: f64,
     f_max: f64,
 ) -> Option<(f64, f64)> {
+    if freqs.len() != values.len()
+        || !f_min.is_finite()
+        || !f_max.is_finite()
+        || f_min <= 0.0
+        || f_min >= f_max
+        || freqs.iter().any(|f| !f.is_finite() || *f <= 0.0)
+        || values.iter().any(|value| !value.is_finite())
+    {
+        return None;
+    }
     let mut x_vals = Vec::new();
     let mut y_vals = Vec::new();
 
@@ -54,7 +65,8 @@ pub fn calculate_tonal_balance(
     // Calculate intercept at 1kHz (log2(1000) = 9.965784...)
     let intercept_1khz = intercept + slope * 1000f64.log2();
 
-    Some((slope_octave, intercept_1khz))
+    (slope_octave.is_finite() && intercept_1khz.is_finite())
+        .then_some((slope_octave, intercept_1khz))
 }
 
 /// Generate points for a linear regression line

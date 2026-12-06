@@ -33,9 +33,6 @@ mod wolfram_ra04_decay_severity;
 #[path = "wolfram_ra05_delay_excess_phase.rs"]
 mod wolfram_ra05_delay_excess_phase;
 
-#[path = "wolfram_ra06_reflection_cancel.rs"]
-mod wolfram_ra06_reflection_cancel;
-
 #[path = "wolfram_ra07_spatial_stats.rs"]
 mod wolfram_ra07_spatial_stats;
 
@@ -80,12 +77,6 @@ mod wolfram_rq04_headroom_drive_verdicts;
 
 #[path = "wolfram_rq05_capture_alignment.rs"]
 mod wolfram_rq05_capture_alignment;
-
-#[path = "wolfram_rq06_tone_render.rs"]
-mod wolfram_rq06_tone_render;
-
-#[path = "wolfram_rq07_abx_binomial.rs"]
-mod wolfram_rq07_abx_binomial;
 
 #[path = "wolfram_rq08_delay_oracle.rs"]
 mod wolfram_rq08_delay_oracle;

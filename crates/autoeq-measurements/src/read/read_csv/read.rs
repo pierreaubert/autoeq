@@ -2,7 +2,6 @@
 
 use super::load::load_coherence_sidecar;
 use super::load::load_driver_measurement;
-use super::load::load_frequency_response;
 use super::misc::ambiguous_headerless_error;
 use super::misc::sort_curve_by_frequency;
 use super::parse::parse_stereo_curves;
@@ -11,7 +10,6 @@ use super::types::CsvSchema;
 use super::types::StereoColumns;
 use super::types::classify_csv_schema;
 use crate::{Curve, MeasurementOrigin, MeasurementRecord};
-use ndarray::Array1;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
@@ -72,26 +70,17 @@ pub fn read_curve_from_csv(path: &PathBuf) -> Result<Curve, Box<dyn Error>> {
         CsvSchema::AmbiguousHeaderless(columns) => {
             return Err(ambiguous_headerless_error(columns));
         }
-        CsvSchema::Driver => match load_driver_measurement(path) {
-            Ok((freq, spl, phase, coherence, noise_floor_db)) => crate::Curve {
+        CsvSchema::Driver => {
+            let (freq, spl, phase, coherence, noise_floor_db) = load_driver_measurement(path)?;
+            crate::Curve {
                 freq,
                 spl,
                 phase,
                 coherence,
                 noise_floor_db,
                 ..Default::default()
-            },
-            Err(_) => {
-                // Fallback to load_frequency_response (legacy 2-column files)
-                let result = load_frequency_response(path)?;
-                crate::Curve {
-                    freq: Array1::from(result.0),
-                    spl: Array1::from(result.1),
-                    phase: None,
-                    ..Default::default()
-                }
             }
-        },
+        }
     };
     sort_curve_by_frequency(&mut curve)?;
     // Capture coherence sidecar: join only when no explicit coherence
@@ -99,6 +88,7 @@ pub fn read_curve_from_csv(path: &PathBuf) -> Result<Curve, Box<dyn Error>> {
     if curve.coherence.is_none() {
         curve.coherence = load_coherence_sidecar(path, &curve.freq)?;
     }
+    curve.validate("CSV measurement")?;
     // GD-1d: populate min-phase / excess-phase cache at the disk-load boundary.
     // No-op when phase is absent or arrays disagree in length.
     curve.decompose_into_cache();

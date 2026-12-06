@@ -84,7 +84,7 @@ fn sparse_wrapped_phase_and_shared_delay_control_against_dense_reference() {
     let delayed_phase = (sum - num_complex::Complex64::new(1.0, 0.0))
         .arg()
         .to_degrees();
-    assert!((delayed_phase - 144.0).abs() < 1e-9); // -216 degrees wrapped.
+    assert!((delayed_phase - (-360.0 * midpoint * 0.010).rem_euclid(360.0)).abs() < 1e-6);
     assert!((-360.0 * midpoint * 0.010 + 203.646_752_98).abs() < 1e-6);
     let analytic = 20.0
         * (2.0 * (std::f64::consts::PI * midpoint * 0.010).cos())
@@ -92,7 +92,7 @@ fn sparse_wrapped_phase_and_shared_delay_control_against_dense_reference() {
             .log10();
     assert!((sample(&residual) - analytic).abs() < 1e-9);
     assert!((sample(&dense) - analytic).abs() < 1e-3);
-    assert!((sample(&sparse) - analytic).abs() > 2.0);
+    assert!((sample(&sparse) - analytic).abs() < 1e-3);
     let null = |response: &Curve| {
         response.freq[response
             .spl
@@ -104,7 +104,7 @@ fn sparse_wrapped_phase_and_shared_delay_control_against_dense_reference() {
     };
     assert!((null(&dense) - 50.0).abs() < 0.11);
     assert!((null(&residual) - 50.0).abs() < 0.5);
-    assert!((null(&sparse) - 50.0).abs() > 1.0);
+    assert!((null(&sparse) - 50.0).abs() < 0.5);
 }
 
 #[test]

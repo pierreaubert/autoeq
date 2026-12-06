@@ -342,7 +342,7 @@ pub(super) fn replay_output(
                         .cloned(),
                 );
             }
-            if route.delay_ms.abs() > 0.001 {
+            if route.delay_ms != 0.0 {
                 route_plugins.push(roomeq_engine::output::create_delay_plugin(route.delay_ms));
             }
             let subwoofer_low_pass_hz = matches!(

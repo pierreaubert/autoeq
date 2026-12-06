@@ -37,14 +37,11 @@ fn main() -> Result<()> {
         fs::File::create_new(path)?.write_all(yaml.as_bytes())?;
         return Ok(());
     }
-    let variant = args
-        .next()
-        .context("expected current, candidate or protected")?;
-    let (override_name, protected_scoring) = match variant.to_str() {
-        Some("current") => ("qa_optimizer.json", false),
-        Some("candidate") => ("qa_optimizer_headroom_smooth.json", false),
-        Some("protected") => ("qa_optimizer.json", true),
-        _ => anyhow::bail!("expected current, candidate or protected"),
+    let variant = args.next().context("expected current or candidate")?;
+    let override_name = match variant.to_str() {
+        Some("current") => "qa_optimizer.json",
+        Some("candidate") => "qa_optimizer_headroom_smooth.json",
+        _ => anyhow::bail!("expected current or candidate"),
     };
     ensure!(args.next().is_none(), "unexpected argument");
     fs::create_dir(&output)?;
@@ -77,7 +74,6 @@ fn main() -> Result<()> {
         Some(&inputs.join(override_name)),
     )?;
     config.optimizer.seed = Some(424283);
-    config.optimizer.finalization.protected_preset_scoring = protected_scoring;
     let trace = Trace(output.join("stages"));
     fs::create_dir(&trace.0)?;
     let assets = output.join("assets");
@@ -97,7 +93,7 @@ fn main() -> Result<()> {
         output.join("receipt.json"),
         serde_json::to_vec_pretty(&json!({
             "seed": config.optimizer.seed, "sample_rate": 48000, "fitting_sha256": hashes,
-            "override": override_name, "protected_preset_scoring": protected_scoring,
+            "override": override_name,
             "dsp_sha256": identity
         }))?,
     )?;

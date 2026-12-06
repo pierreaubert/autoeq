@@ -60,109 +60,6 @@ use std::sync::{
 use std::thread;
 use std::time::Instant;
 
-/// Run the synthetic QA command and report whether the binary should exit
-/// unsuccessfully because one or more scenarios failed.
-/// Execute the bounded PR covering array against real synthetic optimizations.
-/// Render the staged listening-stimulus set plus manifest (Stage 2).
-///
-/// Speech and music are not synthesized: programme material enters staged
-/// corpora as external hash-pinned files (see
-/// `roomeq_quality::StimulusKind::ExternalProgramme`), never as
-/// generated audio. Levels stay clear of the click crest-factor clip
-/// point; production corpora choose levels per stimulus class.
-pub fn run_stimuli(outdir: Option<&str>) -> Result<bool> {
-    use roomeq_quality::{
-        CONVERSION_AFFINE_FS_SPL_V1, SplCalibration, StimulusKind, StimulusRequest,
-        render_stimulus_set,
-    };
-    let dir = outdir.unwrap_or("target/qa/stimuli");
-    let requests = [
-        (
-            StimulusKind::Tone {
-                freq_hz: 1000.0,
-                duration_s: 0.5,
-            },
-            1u64,
-        ),
-        (
-            StimulusKind::ToneBurst {
-                freq_hz: 440.0,
-                duration_s: 0.3,
-                ramp_ms: 5.0,
-            },
-            2,
-        ),
-        (
-            StimulusKind::Sweep {
-                f0_hz: 100.0,
-                f1_hz: 8000.0,
-                duration_s: 1.0,
-                log: true,
-            },
-            3,
-        ),
-        (StimulusKind::TransientClick { duration_s: 0.2 }, 4),
-        (
-            StimulusKind::ShapedNoise {
-                pink: false,
-                duration_s: 1.0,
-            },
-            5,
-        ),
-        (
-            StimulusKind::ShapedNoise {
-                pink: true,
-                duration_s: 1.0,
-            },
-            6,
-        ),
-        (
-            StimulusKind::BandLimitedNoise {
-                low_hz: 500.0,
-                high_hz: 1500.0,
-                duration_s: 1.0,
-            },
-            7,
-        ),
-        (
-            StimulusKind::HarmonicComplex {
-                f0_hz: 220.0,
-                n_harmonics: 8,
-                tilt_db_per_octave: 6.0,
-                duration_s: 1.0,
-            },
-            8,
-        ),
-        (
-            StimulusKind::MaskerProbe {
-                masker_freq_hz: 1000.0,
-                probe_freq_hz: 1000.0,
-                masker_duration_s: 0.2,
-                gap_ms: 20.0,
-                probe_duration_s: 0.1,
-            },
-            9,
-        ),
-    ]
-    .into_iter()
-    .map(|(kind, seed)| StimulusRequest { kind, seed })
-    .collect::<Vec<_>>();
-    let calibration = SplCalibration {
-        conversion: String::from(CONVERSION_AFFINE_FS_SPL_V1),
-        db_spl_at_0dbfs_rms: 90.0,
-        levels_db: vec![55.0, 65.0],
-    };
-    let manifest =
-        render_stimulus_set(std::path::Path::new(dir), &requests, &calibration, 48_000.0)
-            .map_err(|error| anyhow::anyhow!("stimulus render failed: {error}"))?;
-    println!(
-        "stimuli: {} files + manifest in {dir} (renderer {})",
-        manifest.files.len(),
-        manifest.renderer
-    );
-    Ok(false)
-}
-
 /// Exercise the Stage 3 acceptance policies on synthetic fixtures.
 ///
 /// Not listening evidence: a deterministic plumbing demo showing the four
@@ -525,7 +422,7 @@ pub fn run_release_gates() -> Result<QaRunOutcome> {
         perceptual_claim: false,
     };
     let promotion = safeguard
-        .promotion(&physical_only, false)
+        .simulate_promotion(&physical_only, false)
         .map_err(|error| anyhow::anyhow!("gates demo: {error}"))?;
     expect("safeguard promotes on two gates", promotion.promoted());
     // Default veto config is advisory: never promotes, even with full gates.
@@ -538,13 +435,13 @@ pub fn run_release_gates() -> Result<QaRunOutcome> {
         gate(ReleaseGate::ListeningBenefit, true),
     ];
     let promotion = veto
-        .promotion(&full, false)
+        .simulate_promotion(&full, false)
         .map_err(|error| anyhow::anyhow!("gates demo: {error}"))?;
     expect("advisory veto never promotes", !promotion.promoted());
     // No selection: legacy promotes unconditionally.
     let legacy = veto_policy_release(None, "phase-a-1.0");
     let promotion = legacy
-        .promotion(&[], true)
+        .simulate_promotion(&[], true)
         .map_err(|error| anyhow::anyhow!("gates demo: {error}"))?;
     expect("legacy rollback never blocked", promotion.promoted());
     println!("release gates: {passed}/{checks} demo expectations hold");
@@ -1118,13 +1015,6 @@ pub fn run() -> Result<bool> {
     if args.iter().any(|a| a == "--parameter-matrix-reduced-level") {
         return run_parameter_cases(false, jobs).map(QaRunOutcome::has_failures);
     }
-    if args.iter().any(|a| a == "--stimuli") {
-        return run_stimuli(
-            args.windows(2)
-                .find(|w| w[0] == "--stimuli-dir")
-                .map(|w| w[1].as_str()),
-        );
-    }
     if args.iter().any(|a| a == "--stage3-policies") {
         return run_stage3_policies().map(QaRunOutcome::has_failures);
     }
@@ -1184,10 +1074,6 @@ pub fn run() -> Result<bool> {
         );
         println!(
             "  --parameter-matrix-reduced-level  Run processing matrix with declared -20 dBFS peak inputs"
-        );
-        println!("  --stimuli [--stimuli-dir DIR]");
-        println!(
-            "                           Render the staged listening-stimulus set plus manifest (default DIR: target/qa/stimuli)"
         );
         println!(
             "  --stage3-policies        Exercise the Stage 3 acceptance policies on synthetic fixtures (plumbing demo, not listening evidence)"

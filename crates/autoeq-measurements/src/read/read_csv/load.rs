@@ -4,6 +4,7 @@ use super::misc::ambiguous_headerless_error;
 use super::misc::coherence_sidecar_path;
 use super::misc::interpolate_coherence;
 use super::misc::measurement_record;
+use super::misc::sort_curve_by_frequency;
 use super::parse::parse_coherence_sidecar;
 use super::read::read_stereo_curves_from_csv;
 use super::types::CsvSchema;
@@ -36,6 +37,7 @@ pub fn load_frequency_response(
         if averaged.freq.is_empty() {
             return Err("stereo CSV ears do not overlap in frequency".into());
         }
+        averaged.validate("stereo frequency response")?;
         return Ok((averaged.freq, averaged.spl));
     }
     let file = File::open(path)
@@ -69,14 +71,26 @@ pub fn load_frequency_response(
         };
 
         // Detect number of columns on first data line
+        if detected_columns == 0 && parts.len() < 2 && parts[0].parse::<f64>().is_ok() {
+            return Err("missing SPL in measurement row".into());
+        }
         if detected_columns == 0 && parts.len() >= 2 {
             detected_columns = parts.len();
         }
 
         if detected_columns == 2
-            && parts.len() >= 2
-            && let (Ok(freq), Ok(spl)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>())
+            && let Ok(freq) = parts[0].parse::<f64>()
         {
+            let spl = parts
+                .get(1)
+                .ok_or("missing SPL in measurement row")?
+                .parse::<f64>()
+                .map_err(|_| "invalid SPL in measurement row")?;
+            if !freq.is_finite() || freq <= 0.0 || !spl.is_finite() {
+                return Err(
+                    "measurement frequency must be positive and frequency/SPL finite".into(),
+                );
+            }
             frequencies.push(freq);
             spl_values.push(spl);
         }
@@ -90,7 +104,13 @@ pub fn load_frequency_response(
         return Err("No valid frequency response data found in file".into());
     }
 
-    Ok((Array1::from_vec(frequencies), Array1::from_vec(spl_values)))
+    let curve = crate::Curve {
+        freq: Array1::from_vec(frequencies),
+        spl: Array1::from_vec(spl_values),
+        ..Default::default()
+    };
+    curve.validate("frequency response")?;
+    Ok((curve.freq, curve.spl))
 }
 
 /// Join an optional coherence sidecar onto response bins.
@@ -264,34 +284,53 @@ pub fn load_driver_measurement(
 
         // Parse data
         if parts.len() > freq_idx
-            && parts.len() > spl_idx
-            && let (Ok(freq), Ok(spl)) = (
-                parts[freq_idx].parse::<f64>(),
-                parts[spl_idx].parse::<f64>(),
-            )
+            && let Ok(freq) = parts[freq_idx].parse::<f64>()
         {
+            let spl = parts
+                .get(spl_idx)
+                .ok_or("missing SPL in measurement row")?
+                .parse::<f64>()
+                .map_err(|_| "invalid SPL in measurement row")?;
+            if !freq.is_finite() || freq <= 0.0 || !spl.is_finite() {
+                return Err(
+                    "measurement frequency must be positive and frequency/SPL finite".into(),
+                );
+            }
             frequencies.push(freq);
             spl_values.push(spl);
 
             // Parse phase if available
-            if let Some(phase_idx) = phase_col
-                && parts.len() > phase_idx
-                && let Ok(phase) = parts[phase_idx].parse::<f64>()
-            {
+            if let Some(phase_idx) = phase_col {
+                let phase = parts
+                    .get(phase_idx)
+                    .ok_or("missing phase in measurement row")?
+                    .parse::<f64>()
+                    .map_err(|_| "invalid phase in measurement row")?;
+                if !phase.is_finite() {
+                    return Err("measurement phase must be finite".into());
+                }
                 phase_values.push(phase);
             }
             // Parse coherence if available
-            if let Some(coh_idx) = coherence_col
-                && parts.len() > coh_idx
-                && let Ok(coh) = parts[coh_idx].parse::<f64>()
-            {
-                coherence_values.push(coh);
+            if let Some(coh_idx) = coherence_col {
+                let coherence = parts
+                    .get(coh_idx)
+                    .ok_or("missing coherence in measurement row")?
+                    .parse::<f64>()
+                    .map_err(|_| "invalid coherence in measurement row")?;
+                if !coherence.is_finite() || !(0.0..=1.0).contains(&coherence) {
+                    return Err("measurement coherence must be between zero and one".into());
+                }
+                coherence_values.push(coherence);
             }
             // Parse noise_floor_db if available
             if let Some(nf_idx) = noise_floor_col
                 && parts.len() > nf_idx
                 && let Ok(nf) = parts[nf_idx].parse::<f64>()
             {
+                if !nf.is_finite() {
+                    return Err("measurement noise floor must be finite".into());
+                }
                 noise_floor_values.push(nf);
             }
         }
@@ -318,11 +357,21 @@ pub fn load_driver_measurement(
             None
         };
 
-    Ok((
-        Array1::from_vec(frequencies),
-        Array1::from_vec(spl_values),
+    let mut curve = crate::Curve {
+        freq: Array1::from_vec(frequencies),
+        spl: Array1::from_vec(spl_values),
         phase,
         coherence,
         noise_floor_db,
+        ..Default::default()
+    };
+    sort_curve_by_frequency(&mut curve)?;
+    curve.validate("driver measurement")?;
+    Ok((
+        curve.freq,
+        curve.spl,
+        curve.phase,
+        curve.coherence,
+        curve.noise_floor_db,
     ))
 }

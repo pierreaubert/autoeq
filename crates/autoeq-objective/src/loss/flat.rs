@@ -21,6 +21,27 @@ const DEFAULT_FLAT_BAND_WEIGHT: f64 = 0.3;
 pub struct PreparedFlatLoss {
     weighted: PreparedWeightedLoss,
     null_suppression: Option<Arc<Array1<f64>>>,
+    hf_weights: Option<Arc<Vec<f64>>>,
+}
+
+fn hf_taper_weight(freq: f64, taper_start_hz: f64, taper_end_hz: f64) -> f64 {
+    const MIN_HF_WEIGHT: f64 = 0.05;
+    if !freq.is_finite()
+        || !taper_start_hz.is_finite()
+        || !taper_end_hz.is_finite()
+        || taper_start_hz <= 0.0
+        || taper_end_hz <= taper_start_hz
+    {
+        return 1.0;
+    }
+    if freq <= taper_start_hz {
+        1.0
+    } else if freq >= taper_end_hz {
+        MIN_HF_WEIGHT
+    } else {
+        let t = (freq.ln() - taper_start_hz.ln()) / (taper_end_hz.ln() - taper_start_hz.ln());
+        (0.5 * (1.0 + (std::f64::consts::PI * t).cos())).clamp(MIN_HF_WEIGHT, 1.0)
+    }
 }
 
 impl PreparedFlatLoss {
@@ -34,6 +55,34 @@ impl PreparedFlatLoss {
                 FrequencyBandWeights::default(),
             ),
             null_suppression: None,
+            hf_weights: None,
+        }
+    }
+
+    /// Precompute the active range with a raised-cosine HF weight taper
+    /// over `[taper_start_hz, taper_end_hz]` clamped to `[0.05, 1.0]`.
+    pub fn new_with_hf_taper(
+        freqs: &Array1<f64>,
+        min_freq: f64,
+        max_freq: f64,
+        taper_start_hz: f64,
+        taper_end_hz: f64,
+    ) -> Self {
+        let weighted = PreparedWeightedLoss::new(
+            freqs,
+            min_freq,
+            max_freq,
+            FrequencyBandWeights::default(),
+        );
+        let hf_weights = weighted
+            .indices()
+            .iter()
+            .map(|&index| hf_taper_weight(freqs[index], taper_start_hz, taper_end_hz))
+            .collect();
+        Self {
+            weighted,
+            null_suppression: None,
+            hf_weights: Some(Arc::new(hf_weights)),
         }
     }
 
@@ -54,19 +103,48 @@ impl PreparedFlatLoss {
                 FrequencyBandWeights::default(),
             ),
             null_suppression: Some(null_suppression),
+            hf_weights: None,
         }
     }
 
     /// Evaluate a full-grid residual without allocating.
     pub fn evaluate(&self, error: &Array1<f64>) -> f64 {
-        match self.null_suppression.as_deref() {
-            Some(mask) => self.weighted.evaluate_with_dip_suppression(
+        match (self.null_suppression.as_deref(), self.hf_weights.as_deref()) {
+            (Some(mask), None) => self.weighted.evaluate_with_dip_suppression(
                 error,
                 DEFAULT_FLAT_ERB_WEIGHT,
                 DEFAULT_FLAT_BAND_WEIGHT,
                 mask.as_slice().unwrap_or(&[]),
             ),
-            None => {
+            (None, Some(hf_weights)) => self.weighted.evaluate_weighted(
+                error,
+                DEFAULT_FLAT_ERB_WEIGHT,
+                DEFAULT_FLAT_BAND_WEIGHT,
+                |active_index, _| hf_weights[active_index],
+            ),
+            (Some(mask), Some(hf_weights)) => {
+                let Some(mask_slice) = mask.as_slice() else {
+                    return f64::INFINITY;
+                };
+                if mask_slice.len() != error.len() {
+                    return f64::INFINITY;
+                }
+                let indices = self.weighted.indices();
+                self.weighted.evaluate_weighted(
+                    error,
+                    DEFAULT_FLAT_ERB_WEIGHT,
+                    DEFAULT_FLAT_BAND_WEIGHT,
+                    |active_index, value| {
+                        let dip = if value < 0.0 {
+                            mask_slice[indices[active_index]].clamp(0.0, 1.0)
+                        } else {
+                            1.0
+                        };
+                        dip * hf_weights[active_index]
+                    },
+                )
+            }
+            (None, None) => {
                 self.weighted
                     .evaluate(error, DEFAULT_FLAT_ERB_WEIGHT, DEFAULT_FLAT_BAND_WEIGHT)
             }

@@ -14,6 +14,7 @@ pub(crate) fn subtract_target_tilt(curve: &Curve, target: &TargetContext) -> Cur
             freq: curve.freq.clone(),
             spl: &curve.spl - &autoeq_core::interpolate_log_space(&curve.freq, tilt_curve).spl,
             phase: curve.phase.clone(),
+            resolution: Some(curve.retained_resolution()),
             ..Curve::default()
         }
     } else {
@@ -90,6 +91,32 @@ pub struct ChannelProcessingResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn target_tilt_keeps_original_measurement_support() {
+        let measured = Curve {
+            freq: ndarray::arr1(&[100.0, 1000.0, 10_000.0]),
+            spl: ndarray::arr1(&[80.0, 80.0, 80.0]),
+            ..Default::default()
+        };
+        let expanded = autoeq_core::interpolate_log_space(
+            &ndarray::arr1(&[20.0, 100.0, 1000.0, 10_000.0, 20_000.0]),
+            &measured,
+        );
+        let target = TargetContext {
+            target_tilt_curve: Some(measured.clone()),
+            min_freq: 20.0,
+            max_freq: 20_000.0,
+            pre_score: 0.0,
+            mean_spl: 80.0,
+            cea2034_active: false,
+        };
+        let corrected = subtract_target_tilt(&expanded, &target);
+        assert_eq!(
+            corrected.retained_resolution().support_band_hz(),
+            Some([100.0, 10_000.0])
+        );
+    }
 
     #[test]
     fn sidecar_reference_accepts_filename_but_rejects_paths() {

@@ -21,7 +21,6 @@ pub mod listening_area;
 pub mod observations;
 #[cfg(test)]
 mod psycho_fast;
-pub mod reflection_cancel;
 pub mod response_metrics;
 pub mod rir_prototype;
 pub mod slope;

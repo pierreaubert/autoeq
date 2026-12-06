@@ -208,6 +208,13 @@ pub(in super::super::super) fn run_optimization_pass_with_context_and_exact_chec
             );
         }
     }
+    // Preserve SmartInit diversity alongside the seeded initial vector `x`
+    // (especially when `initial_parameters` is `None` and `x` is just the
+    // generic `setup::initial_guess` placeholder). Exact DE recovery binds
+    // `optim_params` in its identity hash and ignores seeds anyway.
+    if !has_exact_checkpoint {
+        optim_params.de_seed_quota = optim_params.de_seed_quota.max(2);
+    }
 
     // CMA-ES and its local refinement consume one pass budget, rather than
     // each spending max_iter independently. Other native iteration semantics

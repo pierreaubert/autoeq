@@ -555,6 +555,8 @@ impl<'de> Deserialize<'de> for BassManagementRoutingGraph {
         #[derive(Deserialize)]
         struct Fields {
             #[serde(default)]
+            physical_sub_output: Option<String>,
+            #[serde(default)]
             physical_sub_outputs: Vec<String>,
             input_channels: Vec<String>,
             output_channels: Vec<String>,
@@ -569,7 +571,16 @@ impl<'de> Deserialize<'de> for BassManagementRoutingGraph {
             stereo_routing: Option<StereoBassRoutingReport>,
             advisories: Vec<String>,
         }
-        let fields = Fields::deserialize(deserializer)?;
+        let mut fields = Fields::deserialize(deserializer)?;
+        if let Some(legacy) = fields.physical_sub_output.filter(|value| !value.is_empty()) {
+            if fields.physical_sub_outputs.is_empty() {
+                fields.physical_sub_outputs.push(legacy);
+            } else if fields.physical_sub_outputs.first() != Some(&legacy) {
+                return Err(serde::de::Error::custom(
+                    "legacy physical sub output conflicts with the ordered output list",
+                ));
+            }
+        }
         if let Some([low_hz, high_hz]) = fields.post_dsp_main_alignment_band_hz
             && (!low_hz.is_finite() || !high_hz.is_finite() || low_hz <= 0.0 || low_hz >= high_hz)
         {
@@ -668,7 +679,7 @@ mod tests {
             "routes": [],
             "advisories": []
         });
-        let graph: super::BassManagementRoutingGraph = serde_json::from_value(wire).unwrap();
+        let graph: super::BassManagementRoutingGraph = serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(graph.physical_sub_output, "Sub2");
         let saved = serde_json::to_value(&graph).unwrap();
         assert!(saved.get("physical_sub_output").is_none());
@@ -678,6 +689,17 @@ mod tests {
         );
         let restored: super::BassManagementRoutingGraph = serde_json::from_value(saved).unwrap();
         assert_eq!(restored.physical_sub_output, "Sub2");
+        let mut legacy = wire.clone();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("physical_sub_outputs");
+        legacy["physical_sub_output"] = serde_json::json!("Sub1");
+        let migrated: super::BassManagementRoutingGraph = serde_json::from_value(legacy).unwrap();
+        assert_eq!(migrated.physical_sub_outputs, ["Sub1"]);
+        let mut conflict = wire;
+        conflict["physical_sub_output"] = serde_json::json!("Sub1");
+        assert!(serde_json::from_value::<super::BassManagementRoutingGraph>(conflict).is_err());
     }
 
     #[test]

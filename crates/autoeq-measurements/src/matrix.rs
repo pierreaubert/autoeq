@@ -121,6 +121,15 @@ impl TakeMatrix {
         contract: Option<&CoherentAverageContract>,
     ) -> Result<Curve, crate::MeasurementError> {
         const OPERATION: &str = "take_matrix_average";
+        if self.takes.iter().any(|take| {
+            take.decision.is_accepted() && (!take.weight.is_finite() || take.weight < 0.0)
+        }) {
+            return Err(crate::MeasurementError::InvalidEvidence {
+                measurement: "take-matrix".into(),
+                operation: OPERATION.into(),
+                message: "accepted take weights must be finite and nonnegative".into(),
+            });
+        }
         let eligible: Vec<&Take> = self
             .takes
             .iter()
@@ -133,14 +142,21 @@ impl TakeMatrix {
                 message: "no eligible takes: refusing to invent an average".into(),
             });
         }
-        let curves: Vec<Curve> = eligible
-            .iter()
-            .map(|take| take.curve.clone().expect("eligibility guarantees a curve"))
-            .collect();
         match self.average_kind {
-            AverageKind::Power | AverageKind::Magnitude => Ok(power_average(&curves)),
-            AverageKind::Decibel => Ok(decibel_average(&curves)),
+            AverageKind::Power | AverageKind::Magnitude | AverageKind::Decibel => {
+                spatial_average(&eligible, self.average_kind).map_err(|message| {
+                    crate::MeasurementError::InvalidEvidence {
+                        measurement: "take-matrix".into(),
+                        operation: OPERATION.into(),
+                        message,
+                    }
+                })
+            }
             AverageKind::Coherent => {
+                let curves: Vec<Curve> = eligible
+                    .iter()
+                    .map(|take| take.curve.clone().expect("eligibility guarantees a curve"))
+                    .collect();
                 let reference = eligible[0]
                     .reference_id
                     .as_deref()
@@ -189,13 +205,13 @@ impl TakeMatrix {
                         ),
                     });
                 }
-                crate::coherent_average_measurement(&curves, contract).map_err(|error| {
-                    crate::MeasurementError::InvalidEvidence {
+                let weights: Vec<f64> = eligible.iter().map(|take| take.weight).collect();
+                crate::read::coherent_average_measurement_weighted(&curves, &weights, contract)
+                    .map_err(|error| crate::MeasurementError::InvalidEvidence {
                         measurement: "take-matrix".into(),
                         operation: OPERATION.into(),
                         message: error.to_string(),
-                    }
-                })
+                    })
             }
         }
     }
@@ -275,59 +291,78 @@ impl CompletenessReport {
     }
 }
 
-fn grids_match(left: &Array1<f64>, right: &Array1<f64>) -> bool {
-    left.len() == right.len() && left.iter().zip(right).all(|(a, b)| (a - b).abs() <= 1e-9)
-}
-
-/// Power-domain (RMS) magnitude average. Phase is always `None`: an RMS
-/// magnitude must never be paired with an averaged angle.
-fn power_average(curves: &[Curve]) -> Curve {
-    let freq = curves[0].freq.clone();
-    debug_assert!(curves.iter().all(|curve| grids_match(&freq, &curve.freq)));
-    let mut power_sum = Array1::<f64>::zeros(freq.len());
-    for curve in curves {
-        let grid = if grids_match(&freq, &curve.freq) {
-            curve.spl.clone()
+fn spatial_average(takes: &[&Take], kind: AverageKind) -> Result<Curve, String> {
+    let curves: Vec<&Curve> = takes
+        .iter()
+        .map(|take| take.curve.as_ref().expect("eligibility guarantees a curve"))
+        .collect();
+    for curve in &curves {
+        curve
+            .validate("spatial average")
+            .map_err(|error| error.to_string())?;
+    }
+    let resolution = autoeq_core::resolution::MeasurementResolution::combine(
+        curves.iter().map(|curve| curve.retained_resolution()),
+    );
+    let [support_low, support_high] = resolution
+        .as_ref()
+        .and_then(|support| support.support_band_hz())
+        .ok_or("spatial average requires shared original measurement support")?;
+    let low = curves
+        .iter()
+        .map(|curve| curve.freq[0])
+        .fold(support_low, f64::max);
+    let high = curves
+        .iter()
+        .map(|curve| curve.freq[curve.freq.len() - 1])
+        .fold(support_high, f64::min);
+    let freq = Array1::from_iter(
+        curves[0]
+            .freq
+            .iter()
+            .copied()
+            .filter(|f| *f >= low && *f <= high),
+    );
+    if freq.len() < 2 {
+        return Err("spatial average requires at least two bins in shared support".into());
+    }
+    let grids: Vec<_> = curves
+        .iter()
+        .map(|curve| crate::interpolate_log_space(&freq, curve).spl)
+        .collect();
+    let max_weight = takes.iter().map(|take| take.weight).fold(0.0_f64, f64::max);
+    let weights: Vec<_> = takes.iter().map(|take| take.weight / max_weight).collect();
+    let total_weight: f64 = weights.iter().sum();
+    let spl = Array1::from_iter((0..freq.len()).map(|bin| {
+        if kind == AverageKind::Decibel {
+            grids
+                .iter()
+                .zip(&weights)
+                .map(|(grid, weight)| grid[bin] * (weight / total_weight))
+                .sum()
         } else {
-            crate::interpolate_log_space(&freq, curve).spl
-        };
-        power_sum = power_sum + grid.mapv(|spl| 10.0_f64.powf(spl / 10.0));
-    }
-    let average = power_sum / curves.len() as f64;
-    Curve {
+            let peak = grids
+                .iter()
+                .map(|grid| grid[bin])
+                .fold(f64::NEG_INFINITY, f64::max);
+            let relative_power: f64 = grids
+                .iter()
+                .zip(&weights)
+                .map(|(grid, weight)| weight * 10.0_f64.powf((grid[bin] - peak) / 10.0))
+                .sum();
+            peak + 10.0 * (relative_power / total_weight).log10()
+        }
+    }));
+    let average = Curve {
         freq,
-        spl: average.mapv(|power| 10.0 * power.log10()),
-        phase: None,
-        coherence: None,
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(
-            curves.iter().map(|c| c.retained_resolution()),
-        ),
+        spl,
+        resolution,
         ..Default::default()
-    }
-}
-
-/// Arithmetic mean in dB. Phase is always `None`.
-fn decibel_average(curves: &[Curve]) -> Curve {
-    let freq = curves[0].freq.clone();
-    let mut sum = Array1::<f64>::zeros(freq.len());
-    for curve in curves {
-        let grid = if grids_match(&freq, &curve.freq) {
-            curve.spl.clone()
-        } else {
-            crate::interpolate_log_space(&freq, curve).spl
-        };
-        sum = sum + grid;
-    }
-    Curve {
-        freq,
-        spl: sum / curves.len() as f64,
-        phase: None,
-        coherence: None,
-        resolution: autoeq_core::resolution::MeasurementResolution::combine(
-            curves.iter().map(|c| c.retained_resolution()),
-        ),
-        ..Default::default()
-    }
+    };
+    average
+        .validate("spatial average result")
+        .map_err(|error| error.to_string())?;
+    Ok(average)
 }
 
 /// Per-bin validity mask over a frequency grid.
@@ -567,6 +602,87 @@ mod tests {
         };
         let average = matrix.average(None).unwrap();
         assert!((average.spl[0] - 80.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn spatial_average_respects_take_weights() {
+        let mut quiet = take("quiet", "L", "a", phased_curve(0.0, 0.0), None);
+        quiet.weight = 1.0;
+        let mut loud = take("loud", "L", "b", phased_curve(20.0, 0.0), None);
+        loud.weight = 3.0;
+        let mut matrix = TakeMatrix {
+            takes: vec![quiet, loud],
+            average_kind: AverageKind::Decibel,
+        };
+        assert!((matrix.average(None).unwrap().spl[0] - 15.0).abs() < 1e-10);
+        matrix.average_kind = AverageKind::Power;
+        let expected = 10.0 * (75.25_f64).log10();
+        assert!((matrix.average(None).unwrap().spl[0] - expected).abs() < 1e-10);
+        matrix.average_kind = AverageKind::Coherent;
+        for take in &mut matrix.takes {
+            take.reference_id = Some("ref-a".into());
+        }
+        matrix.takes[1].curve.as_mut().unwrap().phase = Some(Array1::from_vec(vec![90.0; 3]));
+        let coherent = matrix
+            .average(Some(&coherent_contract(&["quiet", "loud"])))
+            .unwrap();
+        let expected_pressure = 1.0_f64.hypot(30.0) / 4.0;
+        assert!((coherent.spl[0] - 20.0 * expected_pressure.log10()).abs() < 1e-10);
+        assert!((coherent.phase.unwrap()[0] - 30.0_f64.atan2(1.0).to_degrees()).abs() < 1e-10);
+        matrix.takes[0].weight = f64::NAN;
+        matrix.average_kind = AverageKind::Decibel;
+        assert!(matrix.average(None).is_err());
+    }
+
+    #[test]
+    fn spatial_average_is_limited_to_shared_frequency_support() {
+        let curve = |freq: Vec<f64>, spl: Vec<f64>| Curve {
+            freq: Array1::from(freq),
+            spl: Array1::from(spl),
+            ..Default::default()
+        };
+        let mut matrix = TakeMatrix {
+            takes: vec![
+                take(
+                    "a",
+                    "L",
+                    "a",
+                    curve(vec![100.0, 200.0, 400.0, 800.0], vec![0.0; 4]),
+                    None,
+                ),
+                take(
+                    "b",
+                    "L",
+                    "b",
+                    curve(vec![200.0, 400.0, 1600.0], vec![10.0; 3]),
+                    None,
+                ),
+            ],
+            average_kind: AverageKind::Power,
+        };
+        let result = matrix.average(None).unwrap();
+        assert_eq!(result.freq.to_vec(), vec![200.0, 400.0, 800.0]);
+        matrix.takes[1].curve = Some(curve(vec![2000.0, 4000.0], vec![10.0; 2]));
+        assert!(matrix.average(None).is_err());
+    }
+
+    #[test]
+    fn spatial_average_respects_retained_original_support() {
+        let mut interpolated = phased_curve(10.0, 0.0);
+        interpolated.resolution = Some(std::sync::Arc::new(
+            autoeq_core::resolution::MeasurementResolution::from_grid(&[1000.0, 10_000.0]).unwrap(),
+        ));
+        let matrix = TakeMatrix {
+            takes: vec![
+                take("a", "L", "a", phased_curve(0.0, 0.0), None),
+                take("b", "L", "b", interpolated, None),
+            ],
+            average_kind: AverageKind::Power,
+        };
+        assert_eq!(
+            matrix.average(None).unwrap().freq.to_vec(),
+            vec![1000.0, 10_000.0]
+        );
     }
 
     #[test]

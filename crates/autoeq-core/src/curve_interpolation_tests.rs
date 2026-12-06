@@ -278,3 +278,47 @@ fn interpolate_hold_edges_matches_interior_and_holds_exterior() {
     assert!((phase[3] - 9.0).abs() < 1e-9);
     assert!((phase[4] - 9.0).abs() < 1e-9);
 }
+
+#[test]
+fn interpolate_hold_edges_holds_unwrapped_phase_across_wrap_and_zeroes_oob_coherence() {
+    // Raw phase wraps from +170° to -170° (unwrapped: 160° -> 170° -> 190°).
+    // Holding unwrapped edges must stay at 190° above 400 Hz without a 360° jump,
+    // and out-of-band coherence must remain 0.0.
+    let curve = Curve {
+        freq: Array1::from_vec(vec![100.0, 200.0, 400.0]),
+        spl: Array1::from_vec(vec![80.0, 82.0, 81.0]),
+        phase: Some(Array1::from_vec(vec![160.0, 170.0, -170.0])),
+        coherence: Some(Array1::from_vec(vec![0.9, 0.95, 0.85])),
+        ..Default::default()
+    };
+    let freq_out = Array1::from_vec(vec![50.0, 100.0, 300.0, 400.0, 800.0, 2000.0]);
+    let held = interpolate_log_space_hold_edges(&freq_out, &curve);
+
+    let phase = held.phase.expect("phase must be preserved");
+    assert!((phase[0] - 160.0).abs() < 1e-9, "low phase={}", phase[0]);
+    assert!((phase[1] - 160.0).abs() < 1e-9);
+    assert!(
+        phase[2] > 170.0 && phase[2] < 190.0,
+        "interior phase should interpolate unwrapped: {}",
+        phase[2]
+    );
+    assert!((phase[3] - 190.0).abs() < 1e-9);
+    assert!((phase[4] - 190.0).abs() < 1e-9, "high phase={}", phase[4]);
+    assert!((phase[5] - 190.0).abs() < 1e-9);
+
+    let coherence = held.coherence.expect("coherence must be preserved");
+    assert_eq!(coherence[0], 0.0);
+    assert!((coherence[1] - 0.9).abs() < 1e-9);
+    assert!(coherence[2] > 0.85 && coherence[2] < 0.95);
+    assert!((coherence[3] - 0.85).abs() < 1e-9);
+    assert_eq!(coherence[4], 0.0);
+    assert_eq!(coherence[5], 0.0);
+
+    // Also verify the no-in-band-points edge case keeps unwrapped edges continuous.
+    let disjoint_out = Array1::from_vec(vec![20.0, 2000.0]);
+    let disjoint = interpolate_log_space_hold_edges(&disjoint_out, &curve);
+    let disjoint_phase = disjoint.phase.expect("phase preserved when disjoint");
+    assert!((disjoint_phase[0] - 160.0).abs() < 1e-9);
+    assert!((disjoint_phase[1] - 190.0).abs() < 1e-9);
+    assert_eq!(disjoint.coherence.expect("coherence").to_vec(), vec![0.0, 0.0]);
+}

@@ -71,7 +71,7 @@ pub struct Args {
     #[arg(long, default_value_t = 16000.0)]
     pub max_freq: f64,
 
-    /// Output PNG file for plotting results.
+    /// Output report path; its extension is replaced with .html.
     #[arg(short, long)]
     pub output: Option<PathBuf>,
 

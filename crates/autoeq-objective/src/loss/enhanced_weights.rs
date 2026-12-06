@@ -280,7 +280,7 @@ impl PreparedWeightedLoss {
         })
     }
 
-    fn evaluate_weighted(
+    pub(crate) fn evaluate_weighted(
         &self,
         error: &Array1<f64>,
         erb_mix: f64,

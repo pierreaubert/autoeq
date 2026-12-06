@@ -143,7 +143,7 @@ pub fn channel_electrical_response_with_embedded_irs(
 pub(super) struct DspResponseCache {
     sample_rate: u32,
     sidecar_dir: PathBuf,
-    convolution_ir: HashMap<PathBuf, Vec<f64>>,
+    convolution_ir: HashMap<PathBuf, Option<Vec<f64>>>,
 }
 
 impl DspResponseCache {
@@ -168,7 +168,9 @@ impl DspResponseCache {
             } else {
                 path.to_path_buf()
             };
-            self.convolution_ir.insert(resolved_path, taps.clone());
+            let valid = !taps.is_empty() && taps.iter().all(|tap| tap.is_finite());
+            self.convolution_ir
+                .insert(resolved_path, valid.then(|| taps.clone()));
         }
     }
 
@@ -189,14 +191,27 @@ impl DspResponseCache {
                     message: format!("convolution IR '{}' has no channels", path.display()),
                 });
             };
+            if first_channel.is_empty() || first_channel.iter().any(|tap| !tap.is_finite()) {
+                return Err(AutoeqError::InvalidMeasurement {
+                    message: format!(
+                        "convolution IR '{}' must have nonempty finite taps",
+                        path.display()
+                    ),
+                });
+            }
             self.convolution_ir
-                .insert(resolved_path.clone(), first_channel);
+                .insert(resolved_path.clone(), Some(first_channel));
         }
-        Ok(self
-            .convolution_ir
+        self.convolution_ir
             .get(&resolved_path)
-            .map(Vec::as_slice)
-            .expect("cached convolution IR"))
+            .expect("cached convolution IR")
+            .as_deref()
+            .ok_or_else(|| AutoeqError::InvalidMeasurement {
+                message: format!(
+                    "convolution IR '{}' must have nonempty finite taps",
+                    path.display()
+                ),
+            })
     }
 }
 

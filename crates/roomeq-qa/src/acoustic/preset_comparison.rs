@@ -6,7 +6,7 @@ use super::{AcousticCorpusScenario, CandidateRecommendationStatus, VariantEvalua
 use anyhow::{Context, Result, ensure};
 use roomeq_quality::{
     AcousticQualityScorecard, QualityEvaluationConfig, QualityGatePolicy, QualityGateReport,
-    evaluate_acoustic_quality, evaluate_quality_gate, evaluate_training_preset_switch,
+    evaluate_acoustic_quality, evaluate_quality_gate,
 };
 use roomeq_workflow::room_optimization::seat_replay::FinalPhysicalSeatPlayback;
 use serde::Serialize;
@@ -23,6 +23,49 @@ pub(super) fn global_replay_limitation(graph: &roomeq_model::DspGraph) -> Option
         .iter()
         .find(|p| p.plugin_type == "xtc")
         .map(|_| "the global crosstalk-cancellation stage requires an ear transfer".into())
+}
+
+fn evaluate_training_preset_switch(
+    current: &[roomeq_model::Curve],
+    candidate: &[roomeq_model::Curve],
+    config: QualityEvaluationConfig,
+    policy: QualityGatePolicy,
+    min_improvement_db: f64,
+) -> Result<(AcousticQualityScorecard, QualityGateReport), String> {
+    if !min_improvement_db.is_finite() {
+        return Err("training preset improvement floor must be finite".into());
+    }
+    if !policy.max_p95_regression_db.is_finite()
+        || policy.max_p95_regression_db < 0.0
+        || !policy.max_upper_band_regression_db.is_finite()
+        || policy.max_upper_band_regression_db < 0.0
+        || !policy.max_boost_db.is_finite()
+    {
+        return Err("invalid training preset regression or boost limit".into());
+    }
+    let scorecard = evaluate_acoustic_quality(
+        current,
+        candidate,
+        &[],
+        &[],
+        None,
+        config,
+        Default::default(),
+    )?;
+    let mut gate = evaluate_quality_gate(&scorecard, policy, true);
+    let training = &scorecard.training;
+    if training.improvement_median_db < min_improvement_db {
+        gate.violations
+            .push("training_preset_improvement_below_threshold".into());
+    }
+    if training.post_p95_abs_residual_db
+        > training.pre_p95_abs_residual_db + policy.max_p95_regression_db
+    {
+        gate.violations
+            .push("training_preset_p95_residual_regressed".into());
+    }
+    gate.passed = gate.violations.is_empty();
+    Ok((scorecard, gate))
 }
 
 #[derive(Debug, Serialize)]

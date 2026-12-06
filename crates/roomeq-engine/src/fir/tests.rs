@@ -28,6 +28,59 @@ use misc::kirkeby_config;
 use misc::prepared_fir_target_curve;
 
 #[test]
+fn kirkeby_excess_phase_is_not_extrapolated_beyond_measured_band() {
+    let freq = Array1::logspace(10.0, 100.0_f64.log10(), 10_000.0_f64.log10(), 300);
+    let measurement = Curve {
+        spl: Array1::from_elem(freq.len(), 80.0),
+        phase: Some(Array1::from_elem(freq.len(), 80.0)),
+        freq,
+        ..Default::default()
+    };
+    let target = measurement.clone();
+    let config = OptimizerConfig {
+        min_freq: 20.0,
+        max_freq: 20_000.0,
+        fir: Some(FirConfig {
+            taps: 8192,
+            phase: "kirkeby".into(),
+            correct_excess_phase: true,
+            phase_smoothing: 0.0,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let settings = super::FirDesignSettings::from_optimizer_config(&config).unwrap();
+    let design = math_audio_iir_fir::FirDesignConfig {
+        n_taps: 8192,
+        sample_rate: 48_000.0,
+        phase: autoeq_fir::FirPhase::Kirkeby,
+        min_freq: 20.0,
+        max_freq: 20_000.0,
+        correct_excess_phase: true,
+        phase_smoothing_octaves: 0.0,
+        ..Default::default()
+    };
+    let taps =
+        super::generate::generate_resolved_kirkeby(&measurement, &target, &settings, &design)
+            .unwrap();
+    for frequency in [30.0, 15_000.0] {
+        let omega = std::f64::consts::TAU * frequency / 48_000.0;
+        let (re, im) = taps
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(re, im), (i, tap)| {
+                let angle = omega * (i as f64 - 4096.0);
+                (re + tap * angle.cos(), im - tap * angle.sin())
+            });
+        assert!(
+            im.atan2(re).abs() < 0.15,
+            "{frequency} Hz unsupported phase: {} rad",
+            im.atan2(re)
+        );
+    }
+}
+
+#[test]
 fn excess_phase_fir_preserves_realized_magnitude_quality() {
     // A long acoustic arrival cannot be inverted inside a short FIR simply by
     // truncating its complex inverse. Magnitude correction must survive.

@@ -57,12 +57,6 @@ mod wolfram_rw05_electrical_headroom;
 #[path = "wolfram_rw06_velvet_support.rs"]
 mod wolfram_rw06_velvet_support;
 
-#[path = "wolfram_rw07_scorecard_pruning.rs"]
-mod wolfram_rw07_scorecard_pruning;
-
-#[path = "wolfram_rw08_stimulus_binding.rs"]
-mod wolfram_rw08_stimulus_binding;
-
 #[path = "wolfram_rw09_scaled_replay.rs"]
 mod wolfram_rw09_scaled_replay;
 

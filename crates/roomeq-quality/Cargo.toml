@@ -12,7 +12,6 @@ workspace = true
 
 [dependencies]
 autoeq-core = { workspace = true }
-hound = { workspace = true }
 math-iir-fir = { workspace = true }
 ndarray = { workspace = true }
 num-complex = { workspace = true }

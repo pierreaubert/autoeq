@@ -23,14 +23,12 @@ pub mod fir;
 pub mod group_measurements;
 pub mod group_processing;
 pub mod home_cinema;
-pub mod listening_stimuli;
 pub mod measured_ir;
 pub mod measurement;
 pub mod multisub;
 pub mod output;
 pub mod output_bundle;
 pub mod pipeline;
-pub mod pruning_audit;
 pub mod room_optimization;
 pub mod room_recovery;
 pub mod sidecar;
@@ -98,7 +96,5 @@ pub use sidecar::{
     reserve_mixed_crossover_sidecar,
 };
 
-#[cfg(test)]
-mod pruning_qa;
 #[cfg(test)]
 mod test_fixtures;

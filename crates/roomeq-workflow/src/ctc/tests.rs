@@ -263,6 +263,111 @@ fn canonical_channel_chain_uses_embedded_ir_before_sidecar_export() {
 }
 
 #[test]
+fn referenced_convolution_requires_nonempty_finite_taps() {
+    use super::{
+        apply_channel_dsp_chain_to_curve_with_embedded_irs,
+        apply_channel_dsp_chain_to_curve_with_sidecar_dir,
+        channel_electrical_response_with_embedded_irs,
+    };
+    use ndarray::Array1;
+    use roomeq_engine::Curve;
+
+    let dir = tempdir().unwrap();
+    let chain = test_channel_chain(
+        vec![PluginConfigWrapper {
+            plugin_type: "convolution".to_string(),
+            parameters: serde_json::json!({"ir_file": "filter.wav"}),
+        }],
+        None,
+    );
+    let curve = Curve {
+        freq: Array1::from(vec![6_000.0, 12_000.0]),
+        spl: Array1::from(vec![2.0, -3.0]),
+        ..Curve::default()
+    };
+    let make_irs = |taps| HashMap::from([("filter.wav".to_string(), taps)]);
+    let identity = make_irs(vec![1.0]);
+    let corrected = apply_channel_dsp_chain_to_curve_with_embedded_irs(
+        &chain,
+        &curve,
+        48_000.0,
+        dir.path(),
+        &identity,
+    )
+    .unwrap();
+    assert_eq!(corrected.spl, curve.spl);
+    let grid = [0.0, 6_000.0, 12_000.0, 18_000.0, 24_000.0];
+    let response = channel_electrical_response_with_embedded_irs(
+        &chain,
+        &grid,
+        48_000.0,
+        dir.path(),
+        &identity,
+    )
+    .unwrap();
+    assert!(response.iter().all(|h| (*h - 1.0).norm() < 1e-12));
+    let silent = make_irs(vec![0.0]);
+    let response =
+        channel_electrical_response_with_embedded_irs(&chain, &grid, 48_000.0, dir.path(), &silent)
+            .unwrap();
+    assert!(response.iter().all(|h| h.norm() < 1e-12));
+
+    for invalid in [vec![], vec![f64::NAN], vec![f64::INFINITY]] {
+        let irs = make_irs(invalid);
+        assert!(
+            apply_channel_dsp_chain_to_curve_with_embedded_irs(
+                &chain,
+                &curve,
+                48_000.0,
+                dir.path(),
+                &irs,
+            )
+            .is_err()
+        );
+        assert!(
+            channel_electrical_response_with_embedded_irs(
+                &chain,
+                &grid,
+                48_000.0,
+                dir.path(),
+                &irs,
+            )
+            .is_err()
+        );
+    }
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 48_000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    for samples in [vec![1.0_f32], vec![], vec![f32::NAN]] {
+        let mut writer = hound::WavWriter::create(dir.path().join("filter.wav"), spec).unwrap();
+        for sample in &samples {
+            writer.write_sample(*sample).unwrap();
+        }
+        writer.finalize().unwrap();
+        let result =
+            apply_channel_dsp_chain_to_curve_with_sidecar_dir(&chain, &curve, 48_000.0, dir.path());
+        if samples == [1.0] {
+            assert_eq!(result.unwrap().spl, curve.spl);
+        } else {
+            assert!(result.is_err());
+        }
+    }
+    let bypass = test_channel_chain(vec![], None);
+    let uncorrected = apply_channel_dsp_chain_to_curve_with_embedded_irs(
+        &bypass,
+        &curve,
+        48_000.0,
+        dir.path(),
+        &make_irs(vec![]),
+    )
+    .unwrap();
+    assert_eq!(uncorrected.spl, curve.spl);
+}
+
+#[test]
 fn measured_wav_requires_two_channels() {
     let dir = tempdir().unwrap();
     let wav = dir.path().join("mono.wav");

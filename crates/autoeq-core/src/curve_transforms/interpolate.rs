@@ -214,7 +214,7 @@ pub fn interpolate_response(output_frequencies: &Array1<f64>, curve: &Curve) -> 
 /// Interpolate in log-frequency space without inventing data outside the
 /// measured band: interior points use log-frequency interpolation, while
 /// points below/above the measured range hold the nearest measured edge
-/// value (magnitude and phase alike).
+/// value (magnitude and unwrapped phase alike; out-of-band coherence stays 0.0).
 ///
 /// Crossover summation of band-limited drivers (e.g. a subwoofer measured to
 /// 200 Hz summed with a full-range main) must not slope-extrapolate the
@@ -234,19 +234,15 @@ pub fn interpolate_log_space_hold_edges(output_frequencies: &Array1<f64>, curve:
     }
     let first_spl = curve.spl[0];
     let last_spl = curve.spl[curve.spl.len() - 1];
-    let first_phase = curve
-        .phase
-        .as_ref()
-        .and_then(|phase| phase.first().copied());
-    let last_phase = curve.phase.as_ref().and_then(|phase| phase.last().copied());
-    let first_coherence = curve
-        .coherence
-        .as_ref()
-        .and_then(|values| values.first().copied());
-    let last_coherence = curve
-        .coherence
-        .as_ref()
-        .and_then(|values| values.last().copied());
+    // Hold the unwrapped phase edges so out-of-band bins remain continuous with
+    // the unwrapped in-band phase returned by `interpolate_log_space`.
+    let (first_phase, last_phase) = match curve.phase.as_ref() {
+        Some(phase) if !phase.is_empty() => {
+            let unwrapped = unwrap_phase_degrees(phase);
+            (Some(unwrapped[0]), Some(unwrapped[unwrapped.len() - 1]))
+        }
+        _ => (None, None),
+    };
     let first_noise = curve
         .noise_floor_db
         .as_ref()
@@ -261,9 +257,6 @@ pub fn interpolate_log_space_hold_edges(output_frequencies: &Array1<f64>, curve:
             if let (Some(phase), Some(edge)) = (interpolated.phase.as_mut(), first_phase) {
                 phase[index] = edge;
             }
-            if let (Some(values), Some(edge)) = (interpolated.coherence.as_mut(), first_coherence) {
-                values[index] = edge;
-            }
             if let (Some(values), Some(edge)) = (interpolated.noise_floor_db.as_mut(), first_noise)
             {
                 values[index] = edge;
@@ -272,9 +265,6 @@ pub fn interpolate_log_space_hold_edges(output_frequencies: &Array1<f64>, curve:
             interpolated.spl[index] = last_spl;
             if let (Some(phase), Some(edge)) = (interpolated.phase.as_mut(), last_phase) {
                 phase[index] = edge;
-            }
-            if let (Some(values), Some(edge)) = (interpolated.coherence.as_mut(), last_coherence) {
-                values[index] = edge;
             }
             if let (Some(values), Some(edge)) = (interpolated.noise_floor_db.as_mut(), last_noise) {
                 values[index] = edge;

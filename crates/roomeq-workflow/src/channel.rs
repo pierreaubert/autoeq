@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use log::{info, warn};
+use log::info;
 use math_audio_iir_fir::Biquad;
 use roomeq_engine::channel_execution::{
     execute_prepared_channel, execute_prepared_channel_with_exact_checkpoint,
@@ -269,18 +269,11 @@ fn process_single_channel_with_optional_recovery(
                         "channel '{channel_name}' generated sidecar metadata without coefficients"
                     ),
                 })?;
-        if let Err(error) =
-            persist_convolution_sidecar(reservation, generated, coefficients, sample_rate as u32)
-        {
-            if generated.required {
-                return Err(AutoeqError::OptimizationFailed {
-                    message: format!("Failed to save FIR WAV: {error}"),
-                });
-            }
-            warn!("Failed to save excess phase FIR WAV: {error}");
-        } else {
-            info!("  Saved FIR filter to {}", reservation.path().display());
-        }
+        persist_convolution_sidecar(reservation, generated, coefficients, sample_rate as u32)
+            .map_err(|error| AutoeqError::OptimizationFailed {
+                message: format!("Failed to save FIR WAV: {error}"),
+            })?;
+        info!("  Saved FIR filter to {}", reservation.path().display());
     }
     if phase_linear && let Some(callback) = callback.as_mut() {
         callback(2, result.post_score, None);
@@ -400,6 +393,62 @@ mod tests {
         assert_eq!(*events.lock().unwrap(), vec![1, 2]);
         assert_eq!(result.8.as_ref().unwrap().len(), 128);
         assert!(directory.path().join("left_fir_48000hz.wav").exists());
+    }
+
+    #[test]
+    fn mixed_phase_does_not_return_a_graph_when_its_sidecar_write_fails() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("left_excess_phase_fir_48000hz.wav");
+        let replaced = Arc::new(AtomicBool::new(false));
+        let callback_replaced = Arc::clone(&replaced);
+        let callback_path = destination.clone();
+        let callback: OptimProgressCallback = Box::new(move |_, _, _| {
+            if callback_path.is_file() && !callback_replaced.swap(true, Ordering::SeqCst) {
+                std::fs::remove_file(&callback_path).unwrap();
+                std::fs::create_dir(&callback_path).unwrap();
+            }
+            roomeq_engine::CallbackAction::Continue
+        });
+        let mut measurement = curve();
+        measurement.phase = Some(Array1::zeros(measurement.freq.len()));
+        let mut config = config(ProcessingMode::MixedPhase);
+        config.optimizer.mixed_phase = Some(roomeq_model::MixedPhaseSerdeConfig {
+            max_fir_length_ms: 5.0,
+            pre_ringing_threshold_db: -30.0,
+            min_spatial_depth: 0.5,
+            phase_smoothing_octaves: 1.0 / 6.0,
+            assessment: Default::default(),
+            max_correction_latency_ms: None,
+        });
+        let result = process_single_channel(
+            "left",
+            &MeasurementSource::InMemory(measurement),
+            &config,
+            48_000.0,
+            directory.path(),
+            Some(callback),
+            None,
+            None,
+        );
+        assert!(
+            replaced.load(Ordering::SeqCst),
+            "optimizer did not reach the reserved artifact"
+        );
+        if let Ok((chain, ..)) = &result {
+            assert!(
+                chain.plugins.iter().any(|plugin| {
+                    plugin.plugin_type == "convolution"
+                        && plugin.parameters["ir_file"] == "left_excess_phase_fir_48000hz.wav"
+                }),
+                "fixture did not generate the affected convolution reference"
+            );
+        }
+        assert!(
+            result.is_err(),
+            "workflow returned a graph with an unwritable sidecar"
+        );
     }
 
     #[test]

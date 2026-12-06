@@ -607,7 +607,10 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
     });
 
     {
-        info!("📊 Generating plots: {}", output_path.display());
+        info!(
+            "📊 Generating report: {}",
+            output_path.with_extension("html").display()
+        );
         if let Err(e) = plot::plot_results(
             &autoeq_plot::PlotConfig::from(&args),
             &opt_result.params,
@@ -617,6 +620,9 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
             &spin_data,
             &output_path,
         ) {
+            if args.output.is_some() {
+                return Err(anyhow!("failed to generate requested report: {e}"));
+            }
             warn!("Failed to generate plots: {}", e);
         } else {
             info!("✅ Plots generated successfully");
@@ -827,7 +833,10 @@ pub(super) async fn run_multi_driver_optimization(args: &crate::cli::Args) -> Re
     });
 
     {
-        info!("📊 Generating plots: {}", output_path.display());
+        info!(
+            "📊 Generating report: {}",
+            output_path.with_extension("html").display()
+        );
         if let Err(e) = autoeq_plot::plot_drivers_results(
             &drivers_data,
             gains,
@@ -836,6 +845,9 @@ pub(super) async fn run_multi_driver_optimization(args: &crate::cli::Args) -> Re
             args.sample_rate,
             &output_path,
         ) {
+            if args.output.is_some() {
+                return Err(anyhow!("failed to generate requested report: {e}"));
+            }
             warn!("Failed to generate plots: {}", e);
         } else {
             info!("✅ Plots generated successfully");

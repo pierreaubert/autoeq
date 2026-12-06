@@ -6,7 +6,6 @@ use super::apply::apply_common_sub_correction;
 use super::apply::apply_per_sub_splice_selection;
 use super::consts::constrained_route_loss;
 use super::joint::joint_group_frequency_bounds;
-use super::joint::joint_headroom_gain_reduction_db;
 use super::misc::baseline_bass_management_source_reports;
 use super::misc::cancellation_penalty_excess;
 use super::misc::candidate_restores_hard_safety;
@@ -194,15 +193,6 @@ fn route_acceptance_uses_numeric_baseline_for_every_source() {
 fn target_underfill_penalizes_optimization_without_becoming_phase_rejection() {
     assert_eq!(crossover_underfill_metrics(2.0, 7.0), (2.0, 7.0));
     assert_eq!(crossover_underfill_metrics(5.0, 1.0), (5.0, 5.0));
-}
-
-#[test]
-fn joint_headroom_reduction_preserves_safety_reserve() {
-    assert!((joint_headroom_gain_reduction_db(-0.03) - 0.13).abs() < 1.0e-12);
-    assert!((joint_headroom_gain_reduction_db(0.05) - 0.05).abs() < 1.0e-12);
-    assert_eq!(joint_headroom_gain_reduction_db(0.1), 0.0);
-    assert_eq!(joint_headroom_gain_reduction_db(1.0), 0.0);
-    assert_eq!(joint_headroom_gain_reduction_db(f64::NAN), 0.0);
 }
 
 #[test]

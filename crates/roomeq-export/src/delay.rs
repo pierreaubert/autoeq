@@ -179,6 +179,105 @@ mod tests {
     }
 
     #[test]
+    fn fractional_delay_realizes_at_high_rates() {
+        for rate in [96_000.0, 192_000.0] {
+            // A 5.5-sample fractional delay needs the 64-tap kernel half
+            // minus its 5 whole samples of causal support: 59 samples, at
+            // any rate.
+            let delay_ms = 5.5 * 1000.0 / rate;
+            let common = padding([0.0, delay_ms], rate);
+            assert_eq!(common, 59, "rate {rate}");
+            let realized =
+                roomeq_dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, common).unwrap();
+            assert_eq!(realized.common_padding_samples, 59);
+            let dc: f64 = realized.coefficients.iter().sum();
+            assert!((dc - 1.0).abs() < 1e-9, "rate {rate}: DC gain {dc}");
+            let centroid: f64 = realized
+                .coefficients
+                .iter()
+                .enumerate()
+                .map(|(index, coefficient)| index as f64 * coefficient)
+                .sum::<f64>()
+                / dc;
+            assert!(
+                (centroid - 64.5).abs() < 0.05,
+                "rate {rate}: centroid {centroid} samples, expected 64.5"
+            );
+            assert!(
+                (realized.effective_delay_ms - 64.5 * 1000.0 / rate).abs() < 1e-12,
+                "rate {rate}"
+            );
+        }
+    }
+
+    #[test]
+    fn routed_report_at_high_rates() {
+        use roomeq_model::{
+            BassManagementRoute, BassManagementRoutingGraph, PhysicalRoutingGraph,
+            PhysicalRoutingPort,
+        };
+        for rate in [96_000.0, 192_000.0] {
+            let delay_ms = 5.5 * 1000.0 / rate;
+            let route = |delay_ms: f64, index: usize| BassManagementRoute {
+                group_id: None,
+                source_channel: "L".to_string(),
+                source_index: 0,
+                destination: "L".to_string(),
+                destination_index: index,
+                pre_chain_channel: None,
+                post_chain_channel: None,
+                route_kind: "full_range".to_string(),
+                crossover_type: "LR24".to_string(),
+                high_pass_hz: None,
+                low_pass_hz: None,
+                gain_db: 0.0,
+                gain_linear: 1.0,
+                matrix_gain: 1.0,
+                delay_ms,
+                polarity_inverted: false,
+            };
+            let routing = super::super::conformance::CamillaDspPhysicalRouting {
+                graph: BassManagementRoutingGraph {
+                    physical_sub_output: String::new(),
+                    physical_sub_outputs: Vec::new(),
+                    input_channels: vec!["L".to_string()],
+                    output_channels: vec!["L".to_string(), "R".to_string()],
+                    routes: vec![route(delay_ms, 0), route(0.0, 1)],
+                    matrix: None,
+                    input_trim_db: Default::default(),
+                    post_dsp_main_alignment_band_hz: None,
+                    stereo_routing: None,
+                    advisories: Vec::new(),
+                },
+                physical: PhysicalRoutingGraph {
+                    inputs: vec![PhysicalRoutingPort {
+                        name: "L".to_string(),
+                        plugins: Vec::new(),
+                    }],
+                    outputs: Vec::new(),
+                    routes: Vec::new(),
+                },
+                post_plugins: vec![Vec::new()],
+            };
+            let report = report_routed(&routing, rate);
+            assert_eq!(report.sample_rate_hz, rate as u32);
+            assert_eq!(report.route_padding_samples, 59, "rate {rate}");
+            assert_eq!(report.pre_route_padding_samples, 0, "rate {rate}");
+            assert_eq!(report.post_route_padding_samples, 0, "rate {rate}");
+            assert_eq!(report.common_padding_samples, 59, "rate {rate}");
+            assert!(report.fractional_delay_present, "rate {rate}");
+            assert!(
+                (report.additional_latency_ms - 59_000.0 / rate).abs() < 1e-12,
+                "rate {rate}"
+            );
+            assert!(
+                (report.usable_band_upper_hz - 0.46 * rate).abs() < 1e-9,
+                "rate {rate}"
+            );
+        }
+    }
+
+    #[test]
     fn exact_integer_delay_needs_no_padding_or_decimal_ms_rounding() {
         for rate in [44_100.0, 48_000.0, 96_000.0] {
             assert_eq!(padding([0.0, 5.0 * 1000.0 / rate], rate), 0);

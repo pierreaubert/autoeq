@@ -43,6 +43,20 @@ fn frequencies(curve: &Value) -> Option<Vec<f64>> {
     numbers(curve.get("freq")?)
 }
 
+fn supported_reference(target: &Value, reference: &Value) -> Option<(Vec<f64>, Vec<f64>)> {
+    let (target_freq, _) = curve_arrays(target)?;
+    // Validate the target even when no reference frequencies overlap.
+    interpolate_log_space(target, &[])?;
+    let (&low, &high) = (target_freq.first()?, target_freq.last()?);
+    let (frequencies, levels) = curve_arrays(reference)?;
+    let (frequencies, levels): (Vec<_>, Vec<_>) = frequencies
+        .into_iter()
+        .zip(levels)
+        .filter(|(frequency, _)| low <= *frequency && *frequency <= high)
+        .unzip();
+    (!frequencies.is_empty()).then_some((frequencies, levels))
+}
+
 fn configured_number(object: &Value, key: &str, default: f64) -> f64 {
     match object.get(key) {
         None => default,
@@ -144,8 +158,8 @@ pub fn band_mean_spl(curve: &Value, min_hz: f64, max_hz: f64) -> Option<f64> {
 
 /// Computes the single display offset shared by an L/R target overlay.
 ///
-/// The mean is averaged across the two reference channels, then compared with
-/// the target shape interpolated on the left grid (or right grid if left is empty).
+/// Each reference is compared with the target on its own supported grid.
+/// Available channel offsets are averaged with equal channel weight.
 ///
 /// # Example
 ///
@@ -159,7 +173,7 @@ pub fn band_mean_spl(curve: &Value, min_hz: f64, max_hz: f64) -> Option<f64> {
 ///
 /// # Errors
 ///
-/// Missing channels, shape, or in-band samples return `None`.
+/// A missing shape or no supported in-band samples return `None`.
 ///
 /// # Panics
 ///
@@ -171,26 +185,34 @@ pub fn global_target_offset_for_pair(
     min_hz: f64,
     max_hz: f64,
 ) -> Option<f64> {
-    let (reference_l, reference_r, shape) = (reference_l?, reference_r?, shape?);
-    let (grid_l, _) = curve_arrays(reference_l)?;
-    let (grid_r, _) = curve_arrays(reference_r)?;
-    let mean_l = band_mean_spl(reference_l, min_hz, max_hz)?;
-    let mean_r = band_mean_spl(reference_r, min_hz, max_hz)?;
-    let grid = if grid_l.is_empty() { grid_r } else { grid_l };
-    if grid.is_empty() {
-        return None;
-    }
-    let levels = interpolate_log_space(shape, &grid)?;
-    let shape = json!({"freq": grid, "spl": levels});
-    let shape_mean = band_mean_spl(&shape, min_hz, max_hz)?;
-    let offset = (mean_l + mean_r) / 2.0 - shape_mean;
-    offset.is_finite().then_some(offset)
+    let shape = shape?;
+    let offsets: Vec<_> = [reference_l, reference_r]
+        .into_iter()
+        .flatten()
+        .filter_map(|reference| {
+            let (grid, reference_levels) = supported_reference(shape, reference)?;
+            let target_levels = interpolate_log_space(shape, &grid)?;
+            let reference_mean = band_mean_spl(
+                &json!({"freq": grid, "spl": reference_levels}),
+                min_hz,
+                max_hz,
+            )?;
+            let target_mean =
+                band_mean_spl(&json!({"freq": grid, "spl": target_levels}), min_hz, max_hz)?;
+            let offset = reference_mean - target_mean;
+            offset.is_finite().then_some(offset)
+        })
+        .collect();
+    (!offsets.is_empty())
+        .then(|| offsets.iter().sum::<f64>() / offsets.len() as f64)
+        .filter(|offset| offset.is_finite())
 }
 
 /// Interpolates and aligns a relative target to the reference's passband.
 ///
 /// Samples more than 30 dB below the in-band peak do not influence the offset,
 /// which prevents routed low-pass stopbands from pulling the target down.
+/// The returned grid contains only reference frequencies within the target knots.
 ///
 /// # Example
 ///
@@ -215,10 +237,7 @@ pub fn align_target_to_curve(
     min_hz: f64,
     max_hz: f64,
 ) -> Option<Value> {
-    let (frequencies, reference_levels) = curve_arrays(reference)?;
-    if frequencies.is_empty() {
-        return None;
-    }
+    let (frequencies, reference_levels) = supported_reference(target, reference)?;
     let target_levels = interpolate_log_space(target, &frequencies)?;
     let in_band: Vec<f64> = frequencies
         .iter()
@@ -262,6 +281,8 @@ pub fn align_target_to_curve(
 
 /// Interpolates and shifts a target so its in-band mean matches the reference.
 ///
+/// The returned grid contains only reference frequencies within the target knots.
+///
 /// # Example
 ///
 /// ```
@@ -285,10 +306,7 @@ pub fn shift_target_to_reference_band_mean(
     min_hz: f64,
     max_hz: f64,
 ) -> Option<Value> {
-    let (frequencies, reference_levels) = curve_arrays(reference)?;
-    if frequencies.is_empty() {
-        return None;
-    }
+    let (frequencies, reference_levels) = supported_reference(target, reference)?;
     let target_levels = interpolate_log_space(target, &frequencies)?;
     let reference_mean = band_mean_spl(
         &json!({"freq":frequencies,"spl":reference_levels}),
@@ -432,7 +450,9 @@ pub fn target_shape_for_channel(
             result.is_finite().then_some(result)
         })
         .collect();
-    Some(json!({"freq":frequencies,"spl":filtered?}))
+    let shaped = json!({"freq": frequencies, "spl": filtered?});
+    let (frequencies, levels) = supported_reference(target, &shaped)?;
+    Some(json!({"freq": frequencies, "spl": levels}))
 }
 
 /// Returns the routed optimizer alignment band, falling back to input bounds.
@@ -563,12 +583,9 @@ pub fn build_target_overlay_curves_with_status(
                     .and_then(Value::as_array)
                     .is_some_and(|values| !values.is_empty())
         }) {
-            let Some(frequencies) = frequencies(reference) else {
+            let Some((frequencies, _)) = supported_reference(target, reference) else {
                 continue;
             };
-            if frequencies.is_empty() {
-                continue;
-            }
             let Some(mut levels) = interpolate_log_space(target, &frequencies) else {
                 continue;
             };

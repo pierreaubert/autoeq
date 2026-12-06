@@ -196,22 +196,6 @@ check-crate-partition-fitness:
 check-roomeq-schema-baselines:
 	python3 scripts/check_roomeq_schema_baselines.py
 
-[group('test')]
-test-roomeq-gui:
-	PYTHONPATH=ui/roomeq-gui python3 -m unittest discover ui/roomeq-gui/tests
-
-[group('build')]
-roomeq-gui:
-	PYTHONPATH=ui/roomeq-gui python3 -m roomeq_gui
-
-[group('test')]
-test-recording-gui:
-	PYTHONPATH=ui/recording-gui python3 -m unittest discover ui/recording-gui/tests
-
-[group('build')]
-recording-gui *args:
-	PYTHONPATH=ui/recording-gui python3 -m recording_gui {{args}}
-
 # ----------------------------------------------------------------------
 # LINT / FORMAT
 # ----------------------------------------------------------------------

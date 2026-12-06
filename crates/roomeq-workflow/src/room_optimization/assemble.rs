@@ -1735,7 +1735,7 @@ pub(super) fn assemble_generic_result_with_frequency_samples(
                     chain,
                     pc_config,
                     sample_rate,
-                    output_dir,
+                    Some(output_dir.unwrap_or(Path::new("."))),
                     gate,
                     config.optimizer.target_response.as_ref(),
                     config

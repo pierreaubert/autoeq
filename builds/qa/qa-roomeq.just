@@ -104,7 +104,6 @@ qa-roomeq-pruning-conditions:
 	{{cargo}} test --release -p roomeq-engine qa_roomeq_pruning_conditions --lib
 	{{cargo}} test --release -p roomeq-engine audibility_veto_tests --lib
 	{{cargo}} test --release -p roomeq-engine veto_drops_previously_emitted_inaudible_filters --lib
-	{{cargo}} test --release -p roomeq-workflow qa_roomeq_pruning_conditions --lib
 
 qa-roomeq-parameters-pr:
 	python3 scripts/test_parameter_signal_contract.py

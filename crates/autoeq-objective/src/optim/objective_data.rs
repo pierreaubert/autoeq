@@ -292,11 +292,15 @@ impl ObjectiveData {
                 if let Some(ref hd) = self.headphone_score_data {
                     Arc::new(HeadphoneScoreStrategy {
                         data: hd.clone(),
-                        flat: std::sync::Arc::new(crate::loss::PreparedFlatLoss::new(
-                            &self.freqs,
-                            self.min_freq,
-                            self.max_freq,
-                        )),
+                        flat: std::sync::Arc::new(
+                            crate::loss::PreparedFlatLoss::new_with_hf_taper(
+                                &self.freqs,
+                                self.min_freq,
+                                self.max_freq,
+                                6_000.0,
+                                16_000.0,
+                            ),
+                        ),
                     })
                 } else {
                     log::error!("headphone score loss requested but headphone data is missing");

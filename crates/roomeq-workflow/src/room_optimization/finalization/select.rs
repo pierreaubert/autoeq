@@ -279,9 +279,6 @@ pub(super) fn select_inner(
         return Err(error);
     }
     let mut best: Option<(f64, RoomOptimizationResult)> = None;
-    // Accepted candidates retained for the opt-in protected preset scorer,
-    // best configured-reference score first. Empty while the flag is off.
-    let mut shortlist: Vec<(f64, RoomOptimizationResult)> = Vec::new();
     let mut trials = Vec::new();
     // The original and identity endpoints remain explicit. Intermediate trials
     // preserve structural routing, crossover, polarity and alignment controls.
@@ -527,12 +524,6 @@ pub(super) fn select_inner(
                 realized_chain_duplicates += 1;
             }
         }
-        if policy.protected_preset_scoring
-            && let Some(score) = attempt.as_ref().ok().copied()
-            && let Some(candidate_ref) = &candidate
-        {
-            super::protected_scoring::push_shortlist(&mut shortlist, score, candidate_ref.clone());
-        }
         if let Ok(score) = attempt
             && let Some(mut candidate) = candidate
             && best
@@ -594,16 +585,6 @@ pub(super) fn select_inner(
                             format!("{}_route_delay_{:+.2}ms", evaluation.check.id, offset_ms);
                         let attempt = evaluation.attempt;
                         trials.push(evaluation.check);
-                        if policy.protected_preset_scoring
-                            && let Some(score) = attempt.as_ref().ok().copied()
-                            && let Some(candidate_ref) = &evaluation.candidate
-                        {
-                            super::protected_scoring::push_shortlist(
-                                &mut shortlist,
-                                score,
-                                candidate_ref.clone(),
-                            );
-                        }
                         if let Ok(score) = attempt
                             && let Some(mut candidate) = evaluation.candidate
                             && best
@@ -627,15 +608,6 @@ pub(super) fn select_inner(
                 }
             }
         }
-    }
-    if policy.protected_preset_scoring && !shortlist.is_empty() {
-        super::protected_scoring::apply(
-            &evaluation_context,
-            &original,
-            &mut best,
-            std::mem::take(&mut shortlist),
-            &mut trials,
-        );
     }
     let Some((_, mut selected)) = best else {
         // A structural fallback can itself exceed the electrical limit. Keep
@@ -748,9 +720,6 @@ pub(super) fn select_inner(
             policy.min_primary_improvement_db
         ),
     ];
-    if policy.protected_preset_scoring {
-        selection_advisories.push("selection_score_basis=protected_preset_switch_v1".into());
-    }
     if crate::topology::crossover_timing_refused(
         selected
             .metadata

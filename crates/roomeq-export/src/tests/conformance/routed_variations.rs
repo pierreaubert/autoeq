@@ -499,3 +499,107 @@ fn tool_contract_camilladsp_fixed_seed_routed_variations() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires ROOMEQ_CAMILLADSP_BIN"]
+fn tool_contract_camilladsp_duplicate_routes_and_reordered_inputs() {
+    std::env::var("ROOMEQ_CAMILLADSP_BIN").expect("CamillaDSP is required");
+    for rate in [44_100.0, 48_000.0, 96_000.0] {
+        for (reverse, old_wire) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut fixture = graph(1, false, false, false, false);
+            let routing = fixture
+                .metadata
+                .as_mut()
+                .unwrap()
+                .bass_management
+                .as_mut()
+                .unwrap()
+                .routing_graph
+                .as_mut()
+                .unwrap();
+            let duplicate = routing
+                .routes
+                .iter()
+                .find(|route| route.source_channel == "L" && route.destination == "LFE")
+                .unwrap()
+                .clone();
+            routing.routes.push(duplicate);
+            if reverse {
+                routing.routes.reverse();
+                routing.input_channels.reverse();
+                for route in &mut routing.routes {
+                    route.source_index = 1 - route.source_index;
+                }
+            }
+            let mut wire = serde_json::to_value(&fixture).unwrap();
+            if old_wire {
+                let routing = wire["metadata"]["bass_management"]["routing_graph"]
+                    .as_object_mut()
+                    .unwrap();
+                routing.remove("physical_sub_outputs");
+                routing.insert("physical_sub_output".into(), json!("LFE"));
+                for route in routing["routes"].as_array_mut().unwrap() {
+                    route.as_object_mut().unwrap().remove("matrix_gain");
+                }
+            }
+            let fixture: DspGraph = serde_json::from_value(wire).unwrap();
+            for (frequency, should_pass) in [
+                (rate * 0.49, true),
+                (rate * 0.5, false),
+                (rate * 0.51, false),
+            ] {
+                let mut changed = fixture.clone();
+                let route = changed
+                    .metadata
+                    .as_mut()
+                    .unwrap()
+                    .bass_management
+                    .as_mut()
+                    .unwrap()
+                    .routing_graph
+                    .as_mut()
+                    .unwrap()
+                    .routes
+                    .iter_mut()
+                    .find(|route| route.destination == "LFE")
+                    .unwrap();
+                route.low_pass_hz = Some(frequency);
+                let rendered = render_dsp_chain(&changed, ExportFormat::CamillaDsp, rate);
+                assert_eq!(
+                    rendered.is_ok(),
+                    should_pass,
+                    "rate={rate} cutoff={frequency}: {rendered:?}"
+                );
+            }
+            let config = render_dsp_chain(&fixture, ExportFormat::CamillaDsp, rate).unwrap();
+            let mut input = vec![0_i32; FRAMES * 2];
+            input[128 * 2 + usize::from(reverse)] = AMPLITUDE;
+            input[512 * 2 + usize::from(!reverse)] = AMPLITUDE;
+            let pcm = run_optional_pcm_backend_contract(
+                "ROOMEQ_CAMILLADSP_BIN",
+                "yaml",
+                &config,
+                &input,
+                |_| {},
+            )
+            .unwrap();
+            assert!(pcm.len() >= FRAMES * 3);
+            for frame in 0..FRAMES {
+                let expected = match frame {
+                    128 => [AMPLITUDE, 0, AMPLITUDE],
+                    512 => [0, AMPLITUDE, AMPLITUDE / 2],
+                    _ => [0; 3],
+                };
+                for output in 0..3 {
+                    assert!(
+                        (i64::from(pcm[frame * 3 + output]) - i64::from(expected[output])).abs()
+                            <= 8,
+                        "rate={rate} reverse={reverse} old_wire={old_wire} frame={frame} output={output} got={} expected={}",
+                        pcm[frame * 3 + output],
+                        expected[output]
+                    );
+                }
+            }
+        }
+    }
+}

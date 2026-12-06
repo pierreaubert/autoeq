@@ -486,6 +486,136 @@ pub(super) mod post_dsp_level_tests {
     }
 
     #[test]
+    fn duplicate_main_routes_survive_serialization_and_realization() {
+        use num_complex::Complex64;
+        let mut direct = low_route("L", 0);
+        direct.destination = "L".into();
+        direct.destination_index = 0;
+        direct.pre_chain_channel = Some("L".into());
+        direct.post_chain_channel = Some("L".into());
+        direct.route_kind = "main_highpass_to_self".into();
+        direct.high_pass_hz = None;
+        direct.low_pass_hz = None;
+        direct.delay_ms = 0.0005;
+        let mut bass = low_route("L", 0);
+        bass.destination_index = 1;
+        bass.low_pass_hz = None;
+        bass.gain_db = -300.0;
+        bass.gain_linear = 1e-15;
+        bass.matrix_gain = 1e-15;
+        let graph = BassManagementRoutingGraph {
+            physical_sub_output: "LFE".into(),
+            physical_sub_outputs: vec!["LFE".into()],
+            stereo_routing: None,
+            input_channels: vec!["L".into()],
+            output_channels: vec!["L".into(), "LFE".into()],
+            routes: vec![direct.clone(), bass, direct],
+            matrix: None,
+            input_trim_db: HashMap::new(),
+            post_dsp_main_alignment_band_hz: None,
+            advisories: Vec::new(),
+        };
+        let channels = HashMap::from([
+            ("L".into(), chain("L", curve(60.0), None)),
+            ("LFE".into(), chain("LFE", curve(40.0), None)),
+        ]);
+        let mut legacy = serde_json::to_value(&graph).unwrap();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("physical_sub_outputs");
+        legacy["physical_sub_output"] = serde_json::json!("LFE");
+        for route in legacy["routes"].as_array_mut().unwrap() {
+            route.as_object_mut().unwrap().remove("matrix_gain");
+        }
+        let legacy: BassManagementRoutingGraph = serde_json::from_value(legacy).unwrap();
+        assert_eq!(legacy.physical_sub_output, "LFE");
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for (reversed, old_wire) in [(false, false), (true, false), (false, true), (true, true)]
+            {
+                let source = if old_wire { &legacy } else { &graph };
+                let mut graph: BassManagementRoutingGraph =
+                    serde_json::from_slice(&serde_json::to_vec(source).unwrap()).unwrap();
+                if reversed {
+                    graph.routes.reverse();
+                }
+                let physical =
+                    roomeq_engine::physical_routing::resolve_physical_routing(&channels, &graph)
+                        .unwrap();
+                let physical: roomeq_model::PhysicalRoutingGraph =
+                    serde_json::from_slice(&serde_json::to_vec(&physical).unwrap()).unwrap();
+                assert_eq!(
+                    physical
+                        .routes
+                        .iter()
+                        .filter(|route| route.output_index == 0)
+                        .count(),
+                    2
+                );
+                let actual =
+                    super::super::reconstruct::reconstruct_deployed_source_curves_unenforced(
+                        &channels,
+                        &HashMap::new(),
+                        &graph,
+                        None,
+                        rate,
+                        std::path::Path::new("."),
+                    )
+                    .unwrap();
+                let result = &actual["L"];
+                for (i, frequency) in result.freq.iter().copied().enumerate() {
+                    let expected = Complex64::from_polar(
+                        2000.0,
+                        -std::f64::consts::TAU * frequency * 0.0005 / 1000.0,
+                    ) + Complex64::new(100.0e-15, 0.0);
+                    assert!(
+                        (result.spl[i] - 20.0 * expected.norm().log10()).abs() < 1e-7,
+                        "rate={rate} frequency={frequency} level={}",
+                        result.spl[i]
+                    );
+                    let phase = result.phase.as_ref().unwrap()[i];
+                    let difference =
+                        (phase - expected.arg().to_degrees() + 180.0).rem_euclid(360.0) - 180.0;
+                    assert!(
+                        difference.abs() < 1e-7,
+                        "rate={rate} frequency={frequency} phase={phase} expected={}",
+                        expected.arg().to_degrees()
+                    );
+                }
+            }
+            for (frequency, should_pass) in [
+                (rate * 0.49, true),
+                (rate * 0.5, false),
+                (rate * 0.51, false),
+            ] {
+                let mut changed = graph.clone();
+                changed
+                    .routes
+                    .iter_mut()
+                    .find(|route| route.destination == "L")
+                    .unwrap()
+                    .high_pass_hz = Some(frequency);
+                let changed: BassManagementRoutingGraph =
+                    serde_json::from_slice(&serde_json::to_vec(&changed).unwrap()).unwrap();
+                let result =
+                    super::super::reconstruct::reconstruct_deployed_source_curves_unenforced(
+                        &channels,
+                        &HashMap::new(),
+                        &changed,
+                        None,
+                        rate,
+                        std::path::Path::new("."),
+                    );
+                assert_eq!(
+                    result.is_ok(),
+                    should_pass,
+                    "rate={rate} frequency={frequency}: {result:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn deployed_main_uses_canonical_route_without_compatibility_plugins() {
         let initial = curve(60.0);
         let mut direct = low_route("L", 0);

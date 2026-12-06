@@ -15,9 +15,6 @@ use validate::{
     check_band, check_curve, check_excess_phase, check_sample_rate, check_support, check_taps,
 };
 
-mod cost;
-pub use cost::{FirIirCostReport, RealizationCost, compare_fir_iir_cost};
-
 // Re-export core types from math-iir-fir
 pub use math_audio_iir_fir::{
     FirDesignConfig, FirPhase, WindowType,

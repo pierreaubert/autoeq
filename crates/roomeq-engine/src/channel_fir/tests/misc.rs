@@ -80,6 +80,47 @@ pub(super) fn reference(name: &str) -> ConvolutionSidecarReference {
 }
 
 #[test]
+pub(super) fn limited_band_fir_exports_only_observed_acoustic_curves() {
+    let freq = Array1::logspace(10.0, 100.0_f64.log10(), 10_000.0_f64.log10(), 200);
+    let measurement = Curve {
+        spl: freq.mapv(|f| 80.0 + 5.0 * (-((f / 1000.0).ln() / 0.5).powi(2)).exp()),
+        freq,
+        ..Default::default()
+    };
+    let prepared = prepared(measurement.clone());
+    let features = preprocessed(&measurement);
+    let mut room = config();
+    room.optimizer.min_freq = 20.0;
+    room.optimizer.max_freq = 20_000.0;
+    room.optimizer.fir.as_mut().unwrap().taps = 8192;
+    room.optimizer.fir.as_mut().unwrap().phase = "kirkeby".into();
+    let target = build_target_context("left", &room, &measurement, None);
+    let result = process_fir_channel(FirChannelRequest {
+        mode: FirChannelMode::PhaseLinear,
+        channel_name: "left",
+        prepared: &prepared,
+        room_config: &room,
+        sample_rate: 48_000.0,
+        target: &target,
+        preprocessed: &features,
+        optimizer: &room.optimizer,
+        eq_resources: &EqResources::default(),
+        sidecar_reference: reference("left.wav"),
+        callback: None,
+    })
+    .unwrap();
+    for curve in [
+        result.channel.initial_curve.as_ref().unwrap(),
+        result.channel.final_curve.as_ref().unwrap(),
+    ] {
+        assert_eq!(curve.freq, measurement.freq.to_vec());
+    }
+    let coefficients = result.fir_coeffs.unwrap();
+    assert_eq!(coefficients.len(), 8192);
+    assert!(coefficients.iter().all(|value| value.is_finite()));
+}
+
+#[test]
 pub(super) fn external_target_keeps_pre_score_identical_across_fir_modes() {
     let measurement = curve(false);
     let target_curve = Curve {

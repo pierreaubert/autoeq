@@ -13,40 +13,25 @@ pub(super) use correction_safety_gate_context::rebuild;
 #[cfg(test)]
 pub(super) use correction_safety_gate_context::run_full_strength_output_attenuation_trial_for_test;
 #[cfg(test)]
-use evaluate::evaluate_prepared_trial;
-#[cfg(test)]
 pub(super) use failed::initialize_pending_native_acceptance;
-#[cfg(test)]
-use finalization_diagnostic_capture::FinalizationDiagnosticCapture;
 #[cfg(test)]
 use install::install_output_attenuation_requirements;
 pub(super) use misc::assess_delivered_epa;
 pub(super) use misc::same_correction_kernels;
 #[cfg(test)]
 use misc::{dedup_trial_parameters, is_identity_correction, training_seats_show_benefit};
-#[cfg(test)]
-use misc::{negligible_correction_gain, physical_requirements_value};
 pub(super) use publish::publish_baseline;
 use roomeq_model::PluginConfigWrapper;
-#[cfg(test)]
-use types::prepare_candidate;
-#[cfg(test)]
-use verify::verify_delivered_channel_alignment;
 
 pub(super) use select::select;
 pub(super) use select::select_with_diagnostic_sink;
 pub(super) use verify::verify_declared_physical_drive;
 
 mod attenuation_budget;
-#[cfg(test)]
-mod delivered_peq_study;
 mod epa;
 mod joint_drive;
 mod kautz;
 mod physical_drive;
-mod protected_scoring;
-#[cfg(test)]
-mod routed_timing_study;
 mod sub_output_limiter;
 
 #[path = "finalization/apply.rs"]
@@ -87,6 +72,4 @@ mod types;
 #[path = "finalization/verify.rs"]
 mod verify;
 
-use diagnostic::diagnostic_graph_hashes;
 use failed::failed;
-use types::TrialEvaluationContext;

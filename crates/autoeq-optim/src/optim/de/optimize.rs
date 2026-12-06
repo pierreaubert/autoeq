@@ -1,6 +1,6 @@
 use super::super::ObjectiveData;
 use super::super::constraint_envelope::{
-    OwnedConstraintSpec, finalize_candidate, project_gains_onto_envelopes,
+    OwnedConstraintSpec, constrain_candidate, project_gains_onto_envelopes,
 };
 use super::super::types::OptimProgressCallback;
 use super::create::create_de_callback;
@@ -98,6 +98,9 @@ pub fn optimize_filters_autoeq_with_completion(
     params: &crate::OptimParams,
 ) -> AutoeqDeCompletionResult {
     let callback = create_de_callback("autoeq::DE", params.quiet);
+    let initial_guess =
+        validated_warm_start_candidate(x, lower_bounds, upper_bounds, &objective_data, params)
+            .ok();
     let mut completion = None;
     let result = optimize_filters_autoeq_with_callback_and_initial_and_exact(
         x,
@@ -106,7 +109,7 @@ pub fn optimize_filters_autoeq_with_completion(
         objective_data,
         autoeq_name,
         params,
-        None,
+        initial_guess.as_deref(),
         callback,
         None,
         Some(&mut completion),
@@ -146,6 +149,9 @@ pub(crate) fn optimize_filters_autoeq_with_callback_and_completion(
     params: &crate::OptimParams,
     callback: Box<dyn FnMut(&DEIntermediate) -> CallbackAction + Send>,
 ) -> AutoeqDeCompletionResult {
+    let initial_guess =
+        validated_warm_start_candidate(x, lower_bounds, upper_bounds, &objective_data, params)
+            .ok();
     let mut completion = None;
     let result = optimize_filters_autoeq_with_callback_and_initial_and_exact(
         x,
@@ -154,7 +160,7 @@ pub(crate) fn optimize_filters_autoeq_with_callback_and_completion(
         objective_data,
         autoeq_name,
         params,
-        None,
+        initial_guess.as_deref(),
         callback,
         None,
         Some(&mut completion),
@@ -247,6 +253,17 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     mut exact: Option<DEExactContinuation>,
     report_summary: Option<&mut Option<DECompletion>>,
 ) -> Result<(String, f64), (String, f64)> {
+    if x.is_empty() || x.len() != lower_bounds.len() || x.len() != upper_bounds.len() {
+        return Err((
+            format!(
+                "parameter vector has {} parameters; lower/upper bounds have {}/{}",
+                x.len(),
+                lower_bounds.len(),
+                upper_bounds.len()
+            ),
+            f64::INFINITY,
+        ));
+    }
     let explicit_initial_candidate = if let Some(candidate) = initial_candidate {
         if candidate.is_empty()
             || candidate.len() != x.len()
@@ -292,40 +309,16 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
                 ));
             }
         }
-        let constraint_spec = OwnedConstraintSpec::from_params(params).map_err(|reason| {
-            (
-                format!("current warm-start constraint spec is invalid: {reason}"),
-                f64::INFINITY,
+        Some(
+            validated_warm_start_candidate(
+                candidate,
+                lower_bounds,
+                upper_bounds,
+                &objective_data,
+                params,
             )
-        })?;
-        let finalized = finalize_candidate(
-            "de-warm-start",
-            candidate,
-            &objective_data,
-            &constraint_spec.as_spec(),
+            .map_err(|reason| (reason, f64::INFINITY))?,
         )
-        .map_err(|reason| {
-            (
-                format!("warm-start candidate fails current constraint checks: {reason}"),
-                f64::INFINITY,
-            )
-        })?;
-        for (index, (&value, (&lower, &upper))) in finalized
-            .params
-            .iter()
-            .zip(lower_bounds.iter().zip(upper_bounds))
-            .enumerate()
-        {
-            if !value.is_finite() || value < lower || value > upper {
-                return Err((
-                    format!(
-                        "finalized warm-start parameter {index}={value} is outside bounds [{lower}, {upper}]"
-                    ),
-                    f64::INFINITY,
-                ));
-            }
-        }
-        Some(finalized.params)
     } else {
         None
     };
@@ -451,8 +444,14 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
 
     // Generate only the Halton candidates the seeding pool can keep;
     // the solver fills the remaining population with its own Latin
-    // hypercube background.
-    let seed_quota = params.de_seed_quota.max(1);
+    // hypercube background. When an explicit warm start is supplied alongside
+    // SmartInit candidates, ensure at least 2 seed slots so SmartInit diversity
+    // is never evicted by `de_seed_quota == 1`.
+    let seed_quota = if explicit_initial_candidate.is_some() && !smart_guesses.is_empty() {
+        params.de_seed_quota.max(2)
+    } else {
+        params.de_seed_quota.max(1)
+    };
     let halton_samples = init_halton(x.len(), seed_quota, &setup.bounds);
 
     if !params.quiet {
@@ -463,13 +462,26 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     // max-min selection over smart + Halton candidates. The pool head
     // is x0; the full pool is injected into the initial population
     // via the solver's seed_candidates.
-    let seed_pool = select_diverse_seeds(
+    let mut seed_pool = select_diverse_seeds(
         explicit_initial_candidate.as_deref(),
         &smart_guesses,
         &halton_samples,
         seed_quota,
         &setup.bounds,
     );
+    if explicit_initial_candidate.is_some()
+        && !smart_guesses.is_empty()
+        && seed_pool.len() >= 2
+        && !seed_pool
+            .iter()
+            .any(|candidate| smart_guesses.contains(candidate))
+        && let Some(smart) = smart_guesses
+            .iter()
+            .find(|candidate| !seed_pool.contains(candidate))
+    {
+        let last = seed_pool.len() - 1;
+        seed_pool[last] = smart.clone();
+    }
     let best_initial_guess = seed_pool
         .first()
         .map(|candidate| Array1::from(candidate.clone()))
@@ -700,6 +712,75 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         });
     }
     process_de_results(x, result, "AutoDE")
+}
+
+fn validated_warm_start_candidate(
+    candidate: &[f64],
+    lower_bounds: &[f64],
+    upper_bounds: &[f64],
+    objective_data: &ObjectiveData,
+    params: &crate::OptimParams,
+) -> Result<Vec<f64>, String> {
+    if candidate.is_empty()
+        || candidate.len() != lower_bounds.len()
+        || candidate.len() != upper_bounds.len()
+    {
+        return Err(format!(
+            "warm-start candidate has {} parameters; lower/upper dimensions are {}/{}",
+            candidate.len(),
+            lower_bounds.len(),
+            upper_bounds.len()
+        ));
+    }
+    for (index, (&value, (&lower, &upper))) in candidate
+        .iter()
+        .zip(lower_bounds.iter().zip(upper_bounds))
+        .enumerate()
+    {
+        if !lower.is_finite() || !upper.is_finite() || lower > upper {
+            return Err(format!(
+                "warm-start bounds at parameter {index} are invalid: [{lower}, {upper}]"
+            ));
+        }
+        if !value.is_finite() {
+            return Err(format!(
+                "warm-start candidate parameter {index} is not finite"
+            ));
+        }
+        if value < lower || value > upper {
+            return Err(format!(
+                "warm-start candidate parameter {index}={value} is outside bounds [{lower}, {upper}]"
+            ));
+        }
+    }
+    let constraint_spec = OwnedConstraintSpec::from_params(params)
+        .map_err(|reason| format!("current warm-start constraint spec is invalid: {reason}"))?;
+    let constrained = constrain_candidate(
+        "de-warm-start",
+        candidate,
+        objective_data,
+        &constraint_spec.as_spec(),
+    )
+    .map_err(|reason| format!("warm-start candidate fails current constraint checks: {reason}"))?;
+    if !constrained.feasible {
+        return Err(
+            "warm-start candidate fails current constraint checks: composite gain envelope breached"
+                .to_owned(),
+        );
+    }
+    for (index, (&value, (&lower, &upper))) in constrained
+        .params
+        .iter()
+        .zip(lower_bounds.iter().zip(upper_bounds))
+        .enumerate()
+    {
+        if !value.is_finite() || value < lower || value > upper {
+            return Err(format!(
+                "finalized warm-start parameter {index}={value} is outside bounds [{lower}, {upper}]"
+            ));
+        }
+    }
+    Ok(constrained.params)
 }
 
 /// Select up to `quota` seed candidates: the explicit warm start first

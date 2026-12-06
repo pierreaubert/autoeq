@@ -1,4 +1,4 @@
-# rab-group fragment: roomeq-analysis families RA03, RA04, RA05, RA06.
+# rab-group fragment: roomeq-analysis families RA03, RA04, RA05.
 # Merged into validation-manifest.toml by the manifest owner; stems are
 # globally unique. Tolerance classes per reviews/catalogue-20260923.md.
 
@@ -33,15 +33,4 @@ golden = "ra05_delay_excess_phase.json"
 test = "wolfram_ra05_delay_excess_phase"
 tolerance = "[A] absolute bulk-delay error <= 1e-6 s; residual/correction phase <= 1e-9; [N] all-pass excess-GD absolute error <= 0.35 ms; correction latency/tap bounds exact [X]"
 tolerance_kind = "abs"
-tier = "smoke"
-
-[[case]]
-id = "autoeq-qa.ra06-reflection-cancel.v1"
-family = "RA06"
-owner = "roomeq-analysis"
-script = "ra06_reflection_cancel.wls"
-golden = "ra06_reflection_cancel.json"
-test = "wolfram_ra06_reflection_cancel"
-tolerance = "[A] absolute Butterworth-Q error <= 1e-12; complex-relative H error <= 1e-9; [N] absolute impulse-response error <= 1e-9; recurrence/convolution agree to 1e-12"
-tolerance_kind = "rel"
 tier = "smoke"

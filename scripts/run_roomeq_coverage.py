@@ -17,7 +17,7 @@ PACKAGES = (*ROOM_PACKAGES, 'autoeq-optim-types')
 # Match complete source paths: relocated integration/QA fixtures never enter
 # the denominator. Neutral config/loss originated outside the six RoomEQ crates.
 SOURCE_PATTERN = (r'/crates/(' + '|'.join(ROOM_PACKAGES) + r')/src/.*\.rs$'
-                  r'|/crates/autoeq-optim-types/src/(?:lib|evidence|reference_registry)\.rs$')
+                  r'|/crates/autoeq-optim-types/src/(?:lib|evidence)\.rs$')
 
 
 def included(filename: str) -> bool:
@@ -35,8 +35,6 @@ def inventory(report: dict, packages=PACKAGES) -> dict:
             origin = ('crates/roomeq-engine/src/fir/apply.rs' if relative.endswith('/fir.rs')
                       else 'crates/roomeq-engine/src/' + relative.split('/src/', 1)[1]
                       if not relative.endswith('/lib.rs') else 'new shared DSP module declarations')
-        elif relative.endswith('/reference_registry.rs') and '/autoeq-optim-types/' in relative:
-            origin = 'roomeq-model/src/reference_registry.rs'
         elif '/autoeq-optim-types/' in relative:
             origin = 'roomeq-model/src/report_contracts.rs'
         else:

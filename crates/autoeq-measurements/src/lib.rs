@@ -6,7 +6,6 @@ pub mod error {
     pub use autoeq_core::error::{AutoeqError, Result};
 }
 
-pub mod bandwidth_study;
 pub mod cea2034;
 pub mod direct_sound;
 pub mod evidence;
@@ -18,10 +17,6 @@ pub mod quality;
 pub mod read;
 pub mod timing;
 
-pub use bandwidth_study::{
-    BandwidthPolicy, BandwidthPolicyRanking, BandwidthPolicyScore, BandwidthStudyInput,
-    DIRECT_SOUND_CYCLES_REQUIRED, rank_bandwidth_policies, score_bandwidth_policy,
-};
 pub use cea2034::{
     DirectivityCurve, DirectivityData, ScoreMetrics, SpinoramaBundle, SpinoramaBundleBuilder,
     cea2034, compute_cea2034_metrics, compute_pir_from_lw_er_sp, lfx, nbd, octave,

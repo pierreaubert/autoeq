@@ -3979,7 +3979,6 @@ name = "roomeq-quality"
 version = "0.5.63"
 dependencies = [
  "autoeq-core",
- "hound",
  "math-iir-fir",
  "ndarray",
  "num-complex",

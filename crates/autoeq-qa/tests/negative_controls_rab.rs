@@ -1,4 +1,4 @@
-//! Negative controls for the rab group (families RA03-RA06).
+//! Negative controls for the rab group (families RA03-RA05).
 //!
 //! Each control loads an engine-blessed golden, applies one classic defect
 //! (dB-factor mix-up, sign flip, off-by-one grid, wrong interpolation
@@ -7,7 +7,6 @@
 //! worthless; these must keep failing.
 
 use autoeq_qa::golden_dir;
-use num_complex::Complex64;
 
 fn load_golden(case: &str) -> serde_json::Value {
     let path = golden_dir().join(format!("{case}.json"));
@@ -216,73 +215,5 @@ fn ra05_low_snr_gates_to_unknown() {
             Assessment::Unknown { .. }
         ),
         "sub-floor SNR must gate to Unknown"
-    );
-}
-
-// --- RA06: H (complex rel 1e-9), time samples (abs 1e-9). ---
-
-fn ra06_complex() -> (Vec<f64>, Vec<Complex64>, f64, f64, usize) {
-    let payload = load_golden("ra06_reflection_cancel");
-    let freqs: Vec<f64> = serde_json::from_value(payload["grid_hz"].clone()).unwrap();
-    let pairs: Vec<[f64; 2]> = serde_json::from_value(payload["response_re_im"].clone()).unwrap();
-    let href: Vec<Complex64> = pairs.iter().map(|p| Complex64::new(p[0], p[1])).collect();
-    let sr = payload["sample_rate_hz"].as_f64().unwrap();
-    let g = payload["cancellation_gain"].as_f64().unwrap();
-    let d = payload["delay_samples"].as_f64().unwrap() as usize;
-    (freqs, href, sr, g, d)
-}
-
-/// A sign-flipped cancellation gain (addition instead of subtraction,
-/// H = 2 - H_ref) must blow the 1e-9 transfer tolerance.
-#[test]
-fn ra06_sign_flipped_gain_fails_tolerance() {
-    use autoeq_qa::complex_rel_error;
-    let (_, href, _, _, _) = ra06_complex();
-    let worst = href
-        .iter()
-        .map(|h| complex_rel_error(Complex64::new(2.0, 0.0) - h, *h))
-        .fold(0.0f64, f64::max);
-    assert!(
-        worst > 1e-9,
-        "sign-flipped cancellation gain must exceed the 1e-9 tolerance, got {worst:.3e}"
-    );
-}
-
-/// An off-by-one-sample echo delay must be visible at the top probe.
-#[test]
-fn ra06_off_by_one_delay_fails_tolerance() {
-    use autoeq_qa::complex_rel_error;
-    let (freqs, href, sr, g, d) = ra06_complex();
-    let worst = freqs
-        .iter()
-        .zip(href.iter())
-        .map(|(&f, h)| {
-            // Recover LP(f), then re-apply with d+1 samples of delay.
-            let z = Complex64::from_polar(1.0, -2.0 * std::f64::consts::PI * f * d as f64 / sr);
-            let lp = (Complex64::new(1.0, 0.0) - h) / (g * z);
-            let z1 =
-                Complex64::from_polar(1.0, -2.0 * std::f64::consts::PI * f * (d + 1) as f64 / sr);
-            complex_rel_error(Complex64::new(1.0, 0.0) - g * z1 * lp, *h)
-        })
-        .fold(0.0f64, f64::max);
-    assert!(
-        worst > 1e-9,
-        "off-by-one echo delay must exceed the 1e-9 tolerance, got {worst:.3e}"
-    );
-}
-
-/// A conjugated transfer (Exp[+I w] instead of Exp[-I w]) must not hide
-/// inside a magnitude-only comparison.
-#[test]
-fn ra06_wrong_conjugation_fails_tolerance() {
-    use autoeq_qa::complex_rel_error;
-    let (_, href, _, _, _) = ra06_complex();
-    let worst = href
-        .iter()
-        .map(|h| complex_rel_error(h.conj(), *h))
-        .fold(0.0f64, f64::max);
-    assert!(
-        worst > 1e-9,
-        "conjugated reflection transfer must exceed the 1e-9 tolerance, got {worst:.3e}"
     );
 }

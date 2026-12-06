@@ -1839,6 +1839,45 @@ fn routed_fixture() -> (RoomOptimizationResult, RoomConfig, Curve) {
 }
 
 #[test]
+fn seat_replay_preserves_subsample_route_delay() {
+    let (mut result, config, flat) = routed_fixture();
+    let routes = &mut result
+        .metadata
+        .bass_management
+        .as_mut()
+        .unwrap()
+        .routing_graph
+        .as_mut()
+        .unwrap()
+        .routes;
+    routes[0].delay_ms = 0.0005;
+    let physical = BTreeMap::from([
+        ("left".into(), vec![flat.clone()]),
+        ("sub".into(), vec![flat]),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    for fs in [44_100.0, 48_000.0, 96_000.0] {
+        let context = ReplayContext {
+            config: &config,
+            partition: "training",
+            fs,
+            dir: dir.path(),
+        };
+        let (actual, _) =
+            replay_output(&result, &physical, "left", 0, false, &context, Some("left")).unwrap();
+        for (index, frequency) in actual.curve.freq.iter().copied().enumerate() {
+            let expected = -360.0 * frequency * 0.0005 / 1000.0;
+            let phase = actual.curve.phase.as_ref().unwrap()[index];
+            let error = (phase - expected + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(
+                error.abs() < 1e-7,
+                "rate={fs} frequency={frequency} phase={phase} expected={expected}"
+            );
+        }
+    }
+}
+
+#[test]
 fn native_main_target_isolated_from_shared_sub_and_preserves_calibration() {
     use num_complex::Complex64;
     use roomeq_engine::topology::{mark_plugin_stage, mark_route_owned_plugin};

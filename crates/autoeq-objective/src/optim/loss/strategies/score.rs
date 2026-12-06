@@ -66,6 +66,24 @@ pub struct HeadphoneScoreStrategy {
     pub flat: std::sync::Arc<PreparedFlatLoss>,
 }
 
+impl HeadphoneScoreStrategy {
+    fn smoothed_error(&self, peq_spl: &Array1<f64>, ctx: &ObjectiveContext) -> Array1<f64> {
+        let (should_smooth, smooth_n) = if self.data.smooth {
+            (true, self.data.smooth_n)
+        } else if ctx.smooth {
+            (true, ctx.smooth_n)
+        } else {
+            (false, 0)
+        };
+        crate::optim::misc::maybe_smooth_error(
+            ctx.freqs,
+            peq_spl - ctx.deviation,
+            should_smooth,
+            smooth_n,
+        )
+    }
+}
+
 impl Objective for HeadphoneScoreStrategy {
     fn compute(&self, x: &[f64], ctx: &ObjectiveContext) -> f64 {
         self.compute_response(&ctx.peq_spl(x), ctx)
@@ -83,7 +101,7 @@ impl Objective for HeadphoneScoreStrategy {
         {
             return Some(f64::INFINITY);
         }
-        let error = ctx.deviation - peq_spl;
+        let error = self.smoothed_error(peq_spl, ctx);
         let error = deadbanded(ctx, Cow::Owned(error));
         let s = headphone_loss_slices(ctx.freqs, &error);
         let p = self.flat.evaluate(&error);
@@ -96,7 +114,7 @@ impl Objective for HeadphoneScoreStrategy {
         peq_spl: &ndarray::Array1<f64>,
         ctx: &ObjectiveContext,
     ) -> Option<f64> {
-        let error = ctx.deviation - peq_spl;
+        let error = self.smoothed_error(peq_spl, ctx);
         let error = deadbanded(ctx, Cow::Owned(error));
         Some(headphone_loss_slices(ctx.freqs, &error))
     }

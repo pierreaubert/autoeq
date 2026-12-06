@@ -219,6 +219,38 @@ mod tests {
     }
 
     #[test]
+    fn retry_skips_crash_placeholder_and_returns_a_valid_sidecar() {
+        let directory = tempfile::tempdir().unwrap();
+        let abandoned = directory.path().join("left_fir_48000hz.wav");
+        std::fs::write(&abandoned, []).unwrap();
+        let mut reservation = reserve_channel_convolution_sidecar(
+            directory.path(),
+            "left",
+            ProcessingMode::PhaseLinear,
+            48_000.0,
+        )
+        .unwrap()
+        .unwrap();
+        let generated = GeneratedConvolutionSidecar {
+            reference: reservation.reference().clone(),
+            required: true,
+        };
+        persist_convolution_sidecar(&mut reservation, &generated, &[0.25, -0.5], 48_000).unwrap();
+        assert_ne!(reservation.path(), abandoned);
+        assert_eq!(
+            generated.reference.filename(),
+            reservation.path().file_name().unwrap().to_str().unwrap()
+        );
+        assert_eq!(std::fs::metadata(&abandoned).unwrap().len(), 0);
+        let mut wav = hound::WavReader::open(reservation.path()).unwrap();
+        assert_eq!(wav.spec().sample_rate, 48_000);
+        assert_eq!(
+            wav.samples::<f32>().collect::<Result<Vec<_>, _>>().unwrap(),
+            vec![0.25, -0.5]
+        );
+    }
+
+    #[test]
     fn artifact_free_modes_do_not_reserve_sidecars() {
         let directory = tempfile::tempdir().unwrap();
         for mode in [

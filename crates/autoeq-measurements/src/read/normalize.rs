@@ -3,6 +3,7 @@ use ndarray::Array1;
 use serde_json::json;
 use std::collections::BTreeMap;
 
+use autoeq_core::mean_over_log_frequency;
 use super::interpolate::*;
 
 /// Low frequency bound for normalization (1000 Hz).

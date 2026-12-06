@@ -2450,7 +2450,7 @@
 
 ## RoomEQ audibility Stage 5 (evidence-gated rollout)
 
-- Independent release gates (`roomeq-qa/release_gates.rs`): implementation correctness, physical safety, perceptual validation, and listening benefit pass separately; advisory releases and evidence-free passes never promote; physical safeguards promote without Stage 4 evidence; legacy rollback is never gated.
+- Release-gate simulation (`roomeq-qa/release_gates.rs`) models independent assessments. It does not verify referenced artifacts or authorize releases.
 - Versioned policy selection with legacy-restore guarantee, grounded in the veto config (`None`/disabled → legacy, default selection → advisory, explicit opt-in → enforcing). Documented rollout in `docs/ROOMEQ_MANUAL.md` ("Staged rollout and release gates") and `crates/roomeq-cli/schemas/INPUT_FORMAT.md`.
 - Export round-trip verifiers (`roomeq-export/roundtrip.rs`): biquad-coefficient JSON parsed back and compared section-by-section against recomputed canonical biquads plus routing/preamp/delay echoes; convolution WAV sidecars decoded and compared sample-exact with hash re-verification; tampered or unmatched artifacts fail. Demo via `roomeq-qa-synthetic --release-gates`.
 

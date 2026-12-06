@@ -5,10 +5,6 @@
 //!   [`crate::release_gates::assess_listening_gate`] (provenance-gated
 //!   promotion: proxies, synthetic trials, and inconclusive outcomes never
 //!   promote).
-//! - [`roomeq_quality::qualifies_for_listening_claim`] (claim witness W5:
-//!   only real successful verdicts qualify).
-
-use roomeq_quality::{ClaimVerdict, qualifies_for_listening_claim};
 
 use crate::release_gates::{
     EvidenceProvenance, TrialOutcome, assess_listening_gate, assess_perceptual_gate,
@@ -111,49 +107,4 @@ fn psycho_fast_f04_intent_mismatch_never_promotes() {
     };
     assert!(!assess_listening_gate(&equivalence, true).passed);
     assert!(!assess_listening_gate(&equivalence, false).passed);
-}
-
-fn verdict(condition: &str, synthetic: bool, decision: &str) -> ClaimVerdict {
-    ClaimVerdict {
-        condition: condition.to_string(),
-        trials: 10,
-        correct: 10,
-        effect_rate: 1.0,
-        ci95: [0.7, 1.0],
-        p_value: 1.0 / 1_024.0,
-        reference_p_value: Some(1.0 / 1_024.0),
-        setup_hash: Some(String::from("fixture-frozen-setup")),
-        intent: Some(roomeq_quality::ComparisonIntent::Detectability),
-        equivalence_bound_p_correct: None,
-        decision: decision.to_string(),
-        synthetic,
-    }
-}
-
-/// W5 (claim-promotion witness): the production run's verdicts pass through
-/// the real claim gate. Synthetic tables never qualify even with perfect
-/// scores; inconclusive cells never qualify; only real successes do.
-#[test]
-fn psycho_fast_w5_claim_promotion_witness() {
-    assert!(
-        qualifies_for_listening_claim(&[verdict("mono", true, "success")]).is_err(),
-        "synthetic verdicts never support a listening claim"
-    );
-    assert!(
-        qualifies_for_listening_claim(&[verdict("mono", false, "inconclusive")]).is_err(),
-        "inconclusive verdicts never support a listening claim"
-    );
-    assert!(
-        qualifies_for_listening_claim(&[
-            verdict("mono", false, "success"),
-            verdict("stereo", false, "inconclusive"),
-        ])
-        .is_err(),
-        "one inconclusive cell blocks the whole claim"
-    );
-    qualifies_for_listening_claim(&[
-        verdict("mono", false, "success"),
-        verdict("stereo", false, "success"),
-    ])
-    .expect("real successes qualify");
 }

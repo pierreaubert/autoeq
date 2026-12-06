@@ -595,6 +595,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cached_headphone_ears_are_aligned_before_writing_optimization_csv() {
+        let root = std::path::Path::new("isolated-headphone-cache");
+        let headphone = "shifted-ears";
+        let cache = InMemoryMeasurementCache::new();
+        let directory = headphone_cache_dir_for_cache_root(root, headphone);
+        cache.insert(
+            directory.join("frequency_response_raw.csv"),
+            "100,0,50,0\n200,0,100,10\n400,0,400,30\n",
+        );
+        let backend = MockMeasurementBackend::new(String::new());
+        let (_, curve) = fetch_headphone_frequency_response_with_backend_at_cache_root(
+            headphone, root, &backend, &cache,
+        )
+        .await
+        .unwrap();
+        assert!((curve.spl[1] - 10.0).abs() < 1e-10);
+        let persisted = cache.get(&directory.join("measurement.csv")).unwrap();
+        let stored_level = persisted
+            .lines()
+            .find_map(|line| line.strip_prefix("200,"))
+            .expect("200 Hz point in cached measurement")
+            .parse::<f64>()
+            .unwrap();
+        assert!((stored_level - 10.0).abs() < 1e-10);
+    }
+
+    #[tokio::test]
     async fn fetch_measurement_plot_data_with_backend_uses_cache_and_backend() {
         let cache_root = std::path::Path::new("isolated-memory-cache");
         let cache = InMemoryMeasurementCache::new();

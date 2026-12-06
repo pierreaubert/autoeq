@@ -393,6 +393,11 @@ pub(super) fn generate_resolved_kirkeby(
     if band[0] >= band[1] {
         return Err("Kirkeby correction band has no measurement resolution support".into());
     }
+    let supported_design = math_audio_iir_fir::FirDesignConfig {
+        min_freq: band[0],
+        max_freq: band[1],
+        ..design.clone()
+    };
     let upper_envelope = fir_boost_envelope(measurement, settings.fir().max_boost_db);
     let mut context = math_audio_iir_fir::FirDesignContext::new();
     context.generate_kirkeby_correction_with_magnitude_projection(
@@ -404,7 +409,7 @@ pub(super) fn generate_resolved_kirkeby(
             .map(|phase| phase.to_vec())
             .as_deref(),
         &target.spl.to_vec(),
-        design,
+        &supported_design,
         |frequencies, magnitude| -> Result<(), Box<dyn Error>> {
             let spectrum = Curve {
                 freq: Array1::from_vec(frequencies.to_vec()),

@@ -22,7 +22,7 @@ in this crate’s `src/bin/roomeq-qa-*.rs` launch these runners;
 | `fuzzer` | Fuzz entry points (backing `roomeq-fuzzer`) |
 | `parameter_matrix` | Optimizer-parameter sweep matrices |
 | `registry` (+ `registry.json`) | FEM scenario matrix: solver × tier × mode with improvement/ceiling expectations |
-| `release_gates` | Release-tier pass/fail policy |
+| `release_gates` | Simulates release policy against caller-supplied assessments; does not authorize releases |
 | `stage_contracts` | Pipeline-stage contract assertions |
 
 ## Core abstractions

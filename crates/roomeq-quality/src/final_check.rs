@@ -19,7 +19,23 @@ use super::metrics::{
     AggregationOrder, SeatScore, bootstrap_mean_ci95, same_frequency_grid, weighted_percentile,
     worst_supported_seat,
 };
-use super::protocol::WorstSeatReport;
+
+/// Worst-seat report with its full aggregation provenance.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WorstSeatReport {
+    /// Winning (worst) seat id.
+    pub seat: String,
+    /// Its value in dB.
+    pub value_db: f64,
+    /// Bins supporting the value.
+    pub support_bins: usize,
+    /// Per-bin weighting used.
+    pub weighting: String,
+    /// Aggregation order id (see seat-aggregation measure version).
+    pub aggregation_order: String,
+    /// 95% interval for the aggregate, same units.
+    pub uncertainty_ci95_db: [f64; 2],
+}
 
 /// Declared domain of the residual percentile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

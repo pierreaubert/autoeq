@@ -53,7 +53,8 @@ pub(super) fn assemble_fir_result(
         })
     };
     let raw_curve = request.prepared.measurements().representative();
-    let display_initial = output::extend_curve_to_full_range(raw_curve);
+    // Exported acoustic curves must not present extrapolated bins as measurements.
+    let display_initial = raw_curve.clone();
     let (final_curve, _) = corrected_curves(request, &optimizer_output, &display_initial, false);
     let (_, display_final) = corrected_curves(request, &optimizer_output, &display_initial, true);
     let score_curve = if let Some(tilt_curve) = &request.target.target_tilt_curve {

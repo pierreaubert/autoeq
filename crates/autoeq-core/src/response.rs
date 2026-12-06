@@ -68,12 +68,15 @@ pub fn compute_peq_complex_response(
         .collect()
 }
 
-/// Compute complex frequency response of FIR coefficients
+/// Compute the FIR response, treating empty coefficients as playback bypass.
 pub fn compute_fir_complex_response(
     coeffs: &[f64],
     freqs: &Array1<f64>,
     sample_rate: f64,
 ) -> Vec<Complex64> {
+    if coeffs.is_empty() {
+        return vec![Complex64::new(1.0, 0.0); freqs.len()];
+    }
     // Direct DFT calculation (O(N*M))
     // Appropriate for evaluation at specific log-spaced frequencies
     freqs

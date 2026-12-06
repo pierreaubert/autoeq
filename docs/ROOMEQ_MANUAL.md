@@ -4089,17 +4089,16 @@ never changes output — the default whenever a new policy is selected), and `En
 (explicit opt-in that changes emitted output). Deleting a policy selection
 restores legacy behavior; enforcement is never the default.
 
-Promotion is evidence-gated by four independent release gates
-(`crates/roomeq-qa/src/release_gates.rs`): implementation correctness,
-physical safety, perceptual-model validation, and demonstrated listening
-benefit. Passing one gate never implies the others. Advisory releases and
-elapsed warning cycles carry no evidence and never promote. Physical
-safeguards promote on correctness plus physical safety alone — the
-optional rerank objective (Stage 4) never blocks them. Perceptual claims
-additionally need perceptual validation; listening-benefit claims need
-recorded listening outcomes.
+The release-gate simulation in `crates/roomeq-qa/src/release_gates.rs`
+models implementation correctness, physical safety, perceptual validation,
+and listening benefit as independent assessments. It accepts assessments
+from its caller and does not resolve evidence artifacts or verify their
+relationship to a policy version. Its result is not release authorization.
+Actual filter-audibility enforcement requires an explicit experimental-proxy
+acknowledgment as well as disabling report-only mode. This opt-in does not
+establish perceptual validation or listening benefit.
 
-Every staged artifact carries provenance for its stage: stimulus
+Staged artifact formats can carry provenance for their stage: stimulus
 manifests record renderer, version, platform, SPL mapping, and file
 hashes; validation results record the preregistration hash. Trial imports
 additionally bind the frozen listening setup hash, covering

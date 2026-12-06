@@ -93,8 +93,6 @@ pub(super) fn constrained_route_loss(
     loss + 1_000.0 * excess * excess + 1_000_000.0 * unsafe_excess * unsafe_excess
 }
 
-pub(super) const JOINT_HEADROOM_SAFETY_DB: f64 = 0.1;
-
 /// Match the former maximum of three 21-point LP sweeps per physical output.
 /// Joint optimization spends this bounded budget across frequency, delay, and
 /// polarity rather than adding an unrestricted second routing search.

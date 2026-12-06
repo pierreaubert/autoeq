@@ -47,7 +47,7 @@ pub struct OptimizationConfig {
     /// Maximum frequency allowed for each filter.
     pub max_freq: f64,
 
-    /// Output PNG file for plotting results.
+    /// Output report path; its extension is replaced with .html.
     pub output: Option<PathBuf>,
 
     /// Speaker name for API data fetching.

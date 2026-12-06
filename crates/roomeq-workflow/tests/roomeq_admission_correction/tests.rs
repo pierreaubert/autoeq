@@ -14,6 +14,95 @@ use roomeq_model::{MeasurementSource, ProcessingMode, RoomConfig, SpeakerConfig}
 use roomeq_workflow::{RoomPipeline, RoomPipelineRequest};
 
 #[test]
+fn limited_measurement_fir_exports_observed_curve_and_realized_wav() {
+    let frequencies = ndarray::Array1::logspace(10.0, 100.0_f64.log10(), 10_000.0_f64.log10(), 200);
+    let measurement = autoeq_core::Curve {
+        spl: frequencies.mapv(|f| 80.0 + 5.0 * (-((f / 1000.0).ln() / 0.5).powi(2)).exp()),
+        phase: Some(ndarray::Array1::zeros(frequencies.len())),
+        freq: frequencies,
+        ..Default::default()
+    };
+    let mut config = stereo_config();
+    for speaker in config.speakers.values_mut() {
+        *speaker = SpeakerConfig::Single(serde_json::from_value(serde_json::json!({
+            "inline": {"frequencies": measurement.freq.to_vec(), "magnitude_db": measurement.spl.to_vec(), "phase_deg": measurement.phase.as_ref().unwrap().to_vec()},
+            "provenance": {"capture_kind": "stationary_ir", "timing_reference_id": "fixture-common-clock"}
+        })).unwrap());
+    }
+    config.optimizer.min_freq = 20.0;
+    config.optimizer.max_freq = 20_000.0;
+    config.optimizer.processing_mode = ProcessingMode::PhaseLinear;
+    config.optimizer.finalization.min_improvement_lower_bound_db = -100.0;
+    config.optimizer.fir = Some(roomeq_model::FirConfig {
+        taps: 2048,
+        phase: "kirkeby".into(),
+        ..Default::default()
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let result = RoomPipeline::new(RoomPipelineRequest {
+        config: &config,
+        sample_rate: 48_000.0,
+        output_dir: Some(directory.path()),
+        probe_arrival_overrides: None,
+    })
+    .run(None)
+    .unwrap();
+    assert!(result.metadata.stage_outcomes.iter().any(|stage| {
+        stage
+            .stage
+            .starts_with("final_correction_candidate_assessment_")
+            && stage.checks.iter().any(|check| {
+                check
+                    .diagnostic
+                    .as_deref()
+                    .is_some_and(|text| text.contains("band_hz=(100.0, 10000.0)"))
+            })
+    }));
+    let output = result.to_dsp_chain_output();
+    for channel in output.channels.values() {
+        for curve in [
+            channel.initial_curve.as_ref().unwrap(),
+            channel.final_curve.as_ref().unwrap(),
+        ] {
+            assert!((curve.freq[0] - 100.0).abs() < 1e-8);
+            assert!((curve.freq[curve.freq.len() - 1] - 10_000.0).abs() < 1e-8);
+        }
+        let convolution = channel
+            .plugins
+            .iter()
+            .find(|plugin| plugin.plugin_type == "convolution")
+            .expect("accepted FIR must be present in output");
+        let filename = convolution.parameters["ir_file"].as_str().unwrap();
+        let mut reader = hound::WavReader::open(directory.path().join(filename)).unwrap();
+        assert_eq!(reader.spec().sample_rate, 48_000);
+        let taps: Vec<f64> = reader
+            .samples::<f32>()
+            .map(|sample| f64::from(sample.unwrap()))
+            .collect();
+        assert_eq!(taps.len(), 2048);
+        assert!(taps.iter().all(|tap| tap.is_finite()));
+        for frequency in [30.0, 1000.0, 15_000.0] {
+            let omega = std::f64::consts::TAU * frequency / 48_000.0;
+            let (real, imaginary) =
+                taps.iter()
+                    .enumerate()
+                    .fold((0.0, 0.0), |(re, im), (i, tap)| {
+                        (
+                            re + tap * (omega * i as f64).cos(),
+                            im - tap * (omega * i as f64).sin(),
+                        )
+                    });
+            let db = 20.0 * real.hypot(imaginary).log10();
+            if frequency == 1000.0 {
+                assert!(db < -0.5, "in-band correction was not realized: {db} dB");
+            } else {
+                assert!(db.abs() < 0.5, "{frequency} Hz out-of-support gain {db} dB");
+            }
+        }
+    }
+}
+
+#[test]
 fn roadmap_correction_admission_physical_search_finds_permitted_lower_drive() {
     let mut config = declared_voltage_config(1000.0);
     let run = |config: &RoomConfig| {

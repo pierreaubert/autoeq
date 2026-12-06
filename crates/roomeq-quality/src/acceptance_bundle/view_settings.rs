@@ -53,7 +53,12 @@ impl ViewSettings {
     /// Every view stores the hash of the settings it was computed with; the
     /// bundle gate compares them so mismatched views cannot be combined.
     pub fn settings_hash(&self) -> String {
+        use sha2::{Digest, Sha256};
+
         let json = serde_json::to_string(self).unwrap_or_default();
-        crate::stimuli::sha256_hex(json.as_bytes())
+        Sha256::digest(json.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
 }

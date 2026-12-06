@@ -417,7 +417,7 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git python3 pipewire pipewire-bin wireplumber dbus-daemon
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: roomeq-pipewire-playback
           path: target/qa

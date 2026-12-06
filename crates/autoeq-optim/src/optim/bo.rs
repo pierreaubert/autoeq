@@ -551,8 +551,8 @@ fn choose_compromise<'a>(
     }
     let (weights, ideal, nadir) = bo_compromise_frame(front, objective);
     front.iter().min_by(|a, b| {
-        super::misc::compromise_distance(&a.objectives, &ideal, &nadir, &weights).total_cmp(
-            &super::misc::compromise_distance(&b.objectives, &ideal, &nadir, &weights),
+        super::helpers::compromise_distance(&a.objectives, &ideal, &nadir, &weights).total_cmp(
+            &super::helpers::compromise_distance(&b.objectives, &ideal, &nadir, &weights),
         )
     })
 }
@@ -640,7 +640,7 @@ fn bo_dispatch_report(
         .get(selected_candidate_index)
         .ok_or_else(|| "BO selected Pareto candidate index is out of range".to_string())?;
     let selected_source_index = selected.source_index;
-    let sensitivity = super::misc::selection_sensitivity(
+    let sensitivity = super::helpers::selection_sensitivity(
         &candidates
             .iter()
             .map(|candidate| candidate.validated_objectives.clone())
@@ -870,7 +870,7 @@ mod bo_branch_tests {
 
     #[test]
     fn choose_compromise_distance_with_zero_or_infinite_span() {
-        use super::super::misc::compromise_distance;
+        use super::super::helpers::compromise_distance;
         let sol = BayesParetoSolution {
             x: Array1::from_elem(3, 0.0),
             objectives: vec![5.0],

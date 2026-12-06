@@ -255,9 +255,9 @@ fn assert_delivered_with_arrivals(
     let roundtrip: roomeq_model::DspGraph =
         serde_json::from_slice(&serde_json::to_vec(&graph).unwrap()).unwrap();
     roundtrip.validate().unwrap();
-    let exported = roomeq_export::render_dsp_graph(
+    let exported = roomeq_workflow::export_formats::render_dsp_graph(
         &roundtrip,
-        roomeq_export::ExportFormat::CamillaDsp,
+        roomeq_workflow::export_formats::ExportFormat::CamillaDsp,
         sample_rate,
     );
     if roundtrip.channels.values().any(|chain| {

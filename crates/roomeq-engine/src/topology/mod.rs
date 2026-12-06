@@ -6,12 +6,12 @@ mod cancellation;
 pub use cancellation::*;
 mod compute;
 mod mark;
-mod misc;
+mod helpers;
 mod phase;
 
 pub use apply::*;
 pub use bass::*;
 pub use compute::*;
 pub use mark::*;
-pub use misc::*;
+pub use helpers::*;
 pub use phase::*;

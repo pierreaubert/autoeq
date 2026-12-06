@@ -8,7 +8,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_analysis::time_align::{calculate_alignment_delays, find_arrival_time_samples};
+use roomeq_engine::analysis::time_align::{calculate_alignment_delays, find_arrival_time_samples};
 use std::collections::HashMap;
 
 const CASE: &str = "ra02_arrival_alignment";

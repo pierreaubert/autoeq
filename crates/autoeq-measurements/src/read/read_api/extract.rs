@@ -1,6 +1,6 @@
-use super::misc::collect_trace_names;
-use super::misc::decode_typed_array;
-use super::misc::is_target_trace_name;
+use super::helpers::collect_trace_names;
+use super::helpers::decode_typed_array;
+use super::helpers::is_target_trace_name;
 #[cfg(feature = "api")]
 use super::parse::parse_angle_from_trace_name;
 #[cfg(feature = "api")]

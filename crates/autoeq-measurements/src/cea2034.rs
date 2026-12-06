@@ -3,7 +3,7 @@
 mod apply;
 mod bundle;
 mod compute;
-mod misc;
+mod helpers;
 mod score;
 #[cfg(test)]
 mod tests;
@@ -13,6 +13,6 @@ pub use apply::*;
 pub use autoeq_core::Curve;
 pub use bundle::*;
 pub use compute::*;
-pub use misc::*;
+pub use helpers::*;
 pub use score::*;
 pub use types::*;

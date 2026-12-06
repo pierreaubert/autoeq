@@ -10,7 +10,7 @@ pub mod error {
 
 pub mod catalog;
 mod generate;
-mod misc;
+mod helpers;
 pub mod roundtrip;
 pub mod spatial;
 pub mod stimulus;
@@ -28,7 +28,7 @@ pub use generate::{
     try_generate_harman_tilt_curve, try_generate_speaker_rolloff_curve,
     try_generate_subwoofer_rolloff_curve,
 };
-pub use misc::apply_known_eq;
+pub use helpers::apply_known_eq;
 pub use roundtrip::{
     PkSpec, ROUNDTRIP_SAMPLE_RATE, ROUNDTRIP_SEED, RoundtripCase, RoundtripChannel, band_rms,
     crossed_main_ideal, deform_curve, full_range_ideal, pk_bank, roundtrip_2_0, roundtrip_2_1,

@@ -3,7 +3,7 @@
 //! Oracle: `wolfram/rw10_from_measurement_slope.wls` (independent
 //! OLS of SPL vs log2(f) over [200, 10000] Hz plus the in-window
 //! log-band mean). The Rust test calls the real
-//! `roomeq_analysis::slope::estimate_slope_db_per_octave` kernel the
+//! `roomeq_engine::analysis::slope::estimate_slope_db_per_octave` kernel the
 //! workflow target adapter uses. Tolerance 1e-9 absolute in
 //! dB/octave and dB (class A).
 
@@ -11,7 +11,7 @@ use autoeq_core::Curve;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::slope::estimate_slope_db_per_octave;
+use roomeq_engine::analysis::slope::estimate_slope_db_per_octave;
 
 const CASE: &str = "rw10_from_measurement_slope";
 const CASE_ID: &str = "autoeq-qa.rw10-from-measurement-slope.v1";

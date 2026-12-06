@@ -14,14 +14,14 @@ use autoeq_core::param_utils::freq_to_log10;
 use std::collections::HashMap;
 
 mod drivers;
-mod misc;
+mod helpers;
 mod perform;
 mod progress_callback_config;
 mod types;
 
 pub use super::params::{initial_guess, q_max_for_frequency_range, setup_bounds};
 pub use drivers::*;
-pub use misc::*;
+pub use helpers::*;
 pub use perform::*;
 pub use progress_callback_config::*;
 pub use types::*;

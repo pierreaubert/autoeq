@@ -74,17 +74,13 @@ workspace = true
 
 [dependencies]
 autoeq-core = { workspace = true }
-autoeq-artifacts = { workspace = true }
-autoeq-fir = { workspace = true }
 autoeq-plot = { workspace = true }
 autoeq-measurements = { workspace = true }
 autoeq-optim = { workspace = true }
 autoeq-optim-types = { workspace = true }
 roomeq-model = { workspace = true }
 roomeq-engine = { workspace = true }
-roomeq-export = { workspace = true }
 roomeq-quality = { workspace = true }
-roomeq-analysis = { workspace = true }
 roomeq-synthetic = { workspace = true }
 roomeq-workflow = { workspace = true }
 num-complex = { workspace = true }

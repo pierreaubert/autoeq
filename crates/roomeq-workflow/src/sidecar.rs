@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use autoeq_artifacts::roomeq::{
+use crate::artifacts::roomeq::{
     ConvolutionArtifactKind, ReservedConvolutionArtifact, reserve_convolution_artifact,
 };
 use roomeq_engine::channel_result::{ConvolutionSidecarReference, GeneratedConvolutionSidecar};

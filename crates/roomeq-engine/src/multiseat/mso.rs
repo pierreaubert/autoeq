@@ -7,7 +7,7 @@ use super::consts::MSO_OBJECTIVE_REGRESSION_TOLERANCE;
 use super::consts::SFM_MODAL_LOSS_WEIGHT;
 use super::extension::extension_preservation_penalty;
 use super::mean::mean_output_loss_penalty;
-use super::misc::weighted_variance_from_responses;
+use super::helpers::weighted_variance_from_responses;
 use super::modal::modal_projection_loss;
 use super::mso_objective_context::MsoObjectiveContext;
 use super::mso_objective_context::headroom_pressure_penalty;

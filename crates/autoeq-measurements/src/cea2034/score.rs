@@ -1,7 +1,7 @@
 use super::apply::cea2034_array;
-use super::misc::lfx;
-use super::misc::nbd;
-use super::misc::sm;
+use super::helpers::lfx;
+use super::helpers::nbd;
+use super::helpers::sm;
 use super::types::ScoreMetrics;
 use ndarray::concatenate;
 use ndarray::{Array1, Array2, Axis};

@@ -1,4 +1,4 @@
-use super::misc::smooth_phase_log_freq;
+use super::helpers::smooth_phase_log_freq;
 use super::types::PhaseDecomposition;
 use crate::Curve;
 use autoeq_core::phase_utils;

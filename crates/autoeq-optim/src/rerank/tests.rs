@@ -161,7 +161,7 @@ pub(super) mod rerank_tests {
 
     #[test]
     fn rerank_exact_tie_breaks_on_physical_residual() {
-        use autoeq_objective::optim::evaluation::{
+        use crate::optim::evaluation::{
             BandRms, FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
             PhysicalResidual,
         };

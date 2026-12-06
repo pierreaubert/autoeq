@@ -340,7 +340,7 @@ fn assemble_workflow_result_empty_channels_succeeds() {
         None,
         None,
         &observer_none(),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     )
     .unwrap();
@@ -446,7 +446,7 @@ fn assemble_generic_result_non_empty_success() {
         48000.0,
         None,
         &observer_none(),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     )
     .unwrap();
@@ -484,7 +484,7 @@ fn optimize_room_impl_without_probe_arrivals_succeeds() {
         None,
         None,
         None,
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(
@@ -511,7 +511,7 @@ fn optimize_room_impl_with_probe_arrivals_succeeds() {
         None,
         Some(&probe),
         None,
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(
@@ -545,7 +545,7 @@ fn optimize_room_impl_progress_callback_receives_updates() {
         None,
         None,
         Some(observer),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(
@@ -575,7 +575,7 @@ fn optimize_room_impl_pipeline_observer_stop_halts() {
         None,
         None,
         Some(observer),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(

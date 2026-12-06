@@ -170,8 +170,8 @@ fn test_bounds_with_free_filters() {
 
 #[test]
 fn test_constraint_violations_with_free_filters() {
-    use autoeq_objective::constraints::min_gain::viol_min_gain_from_xs;
-    use autoeq_objective::constraints::min_spacing::viol_spacing_from_xs;
+    use autoeq_optim::constraints::min_gain::viol_min_gain_from_xs;
+    use autoeq_optim::constraints::min_spacing::viol_spacing_from_xs;
 
     // Test spacing constraint with free filters
     let x = vec![

@@ -1,7 +1,7 @@
 use super::consts::MAX_PLAUSIBLE_BASS_RT60_SECONDS;
 use super::consts::decide_schroeder_override;
-use super::misc::trim_ir_length_to_noise_floor;
-use super::misc::{adaptive_budget_for_step, adaptive_total_budget};
+use super::helpers::trim_ir_length_to_noise_floor;
+use super::helpers::{adaptive_budget_for_step, adaptive_total_budget};
 use super::prepared_single_channel_eq::prepare_single_channel_eq;
 use super::representative::representative_multi_measurement_curve;
 use super::representative::{measure_bass_rt60, representative_bass_rt60};
@@ -12,15 +12,15 @@ use roomeq_model::{DecomposedCorrectionSerdeConfig, OptimizerConfig};
 
 #[path = "tests/make.rs"]
 mod make;
-#[path = "tests/misc.rs"]
-mod misc;
+#[path = "tests/helpers.rs"]
+mod helpers;
 
 use make::make_exponential_decay;
 use make::make_fdw_e2e_curve;
 use make::make_fdw_e2e_ir;
-use misc::fdw_e2e_config;
-use misc::lcg_noise;
-use misc::nearest_value;
+use helpers::fdw_e2e_config;
+use helpers::lcg_noise;
+use helpers::nearest_value;
 
 #[test]
 fn adaptive_total_budget_matches_audit_schedule_sums() {
@@ -488,7 +488,7 @@ fn prepare_single_channel_eq_empty_curve_returns_error() {
 
 #[test]
 fn interpolate_spl_at_frequency_clamps_below_min() {
-    use super::misc::interpolate_spl_at_frequency;
+    use super::helpers::interpolate_spl_at_frequency;
     let curve = Curve {
         freq: Array1::from_vec(vec![100.0, 200.0, 400.0]),
         spl: Array1::from_vec(vec![80.0, 85.0, 90.0]),
@@ -500,7 +500,7 @@ fn interpolate_spl_at_frequency_clamps_below_min() {
 
 #[test]
 fn interpolate_spl_at_frequency_clamps_above_max() {
-    use super::misc::interpolate_spl_at_frequency;
+    use super::helpers::interpolate_spl_at_frequency;
     let curve = Curve {
         freq: Array1::from_vec(vec![100.0, 200.0, 400.0]),
         spl: Array1::from_vec(vec![80.0, 85.0, 90.0]),
@@ -512,7 +512,7 @@ fn interpolate_spl_at_frequency_clamps_above_max() {
 
 #[test]
 fn interpolate_spl_at_frequency_interpolates_log() {
-    use super::misc::interpolate_spl_at_frequency;
+    use super::helpers::interpolate_spl_at_frequency;
     let curve = Curve {
         freq: Array1::from_vec(vec![100.0, 200.0, 400.0]),
         spl: Array1::from_vec(vec![80.0, 85.0, 90.0]),
@@ -525,7 +525,7 @@ fn interpolate_spl_at_frequency_interpolates_log() {
 
 #[test]
 fn interpolate_spl_at_frequency_empty_curve_returns_zero() {
-    use super::misc::interpolate_spl_at_frequency;
+    use super::helpers::interpolate_spl_at_frequency;
     let curve = Curve {
         freq: Array1::from_vec(vec![]),
         spl: Array1::from_vec(vec![]),

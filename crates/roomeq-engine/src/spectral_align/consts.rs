@@ -1,4 +1,4 @@
-use super::misc::solve_3x3_wls;
+use super::helpers::solve_3x3_wls;
 use super::types::SpectralAlignmentResult;
 use log::info;
 use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_SHELF};

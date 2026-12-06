@@ -3,7 +3,7 @@ mod cea2034_data;
 mod extract;
 mod fetch;
 mod get;
-mod misc;
+mod helpers;
 mod parse;
 mod types;
 

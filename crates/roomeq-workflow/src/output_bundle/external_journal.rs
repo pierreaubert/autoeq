@@ -4,7 +4,7 @@
 //! builds packages and writes the journal through this module's types.
 
 use anyhow::Context;
-use roomeq_export::{ConvolutionResource, checked_convolution_resource_references};
+use crate::export_formats::{ConvolutionResource, checked_convolution_resource_references};
 use roomeq_model::DspGraph;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -109,7 +109,7 @@ pub(crate) fn load_convolution_resources_with(
             bytes: Arc::from(bytes),
         });
     }
-    roomeq_export::validate_final_convolution_identity(graph, &resources)?;
+    crate::export_formats::validate_final_convolution_identity(graph, &resources)?;
     Ok(resources)
 }
 
@@ -197,11 +197,11 @@ pub(crate) fn recover_external_export_transaction(native_output_path: &Path) -> 
     let previous_main = match (&journal.previous_main_file, &journal.previous_main_sha256) {
         (Some(name), Some(expected)) => {
             let relative = validate_journal_relative_path(name)?;
-            let backup_path = autoeq_artifacts::safe_artifact_path(&transaction_path, &relative)?;
+            let backup_path = crate::artifacts::safe_artifact_path(&transaction_path, &relative)?;
             let bytes = read_regular_file_bounded(&backup_path, MAX_EXPORT_MEMBER_BYTES)?
                 .context("external export main backup is missing")?;
             anyhow::ensure!(
-                autoeq_artifacts::sha256_hex(&bytes) == *expected,
+                crate::artifacts::sha256_hex(&bytes) == *expected,
                 "external export main backup failed integrity validation"
             );
             Some(bytes)
@@ -236,17 +236,17 @@ pub(crate) fn recover_external_export_transaction(native_output_path: &Path) -> 
         }
         let staged_relative = validate_journal_relative_path(&member.staged_file)?;
         let staged_path =
-            autoeq_artifacts::safe_artifact_path(&transaction_path, &staged_relative)?;
+            crate::artifacts::safe_artifact_path(&transaction_path, &staged_relative)?;
         let staged = read_regular_file_bounded(&staged_path, MAX_EXPORT_MEMBER_BYTES)?
             .context("external export staged member is missing")?;
         anyhow::ensure!(
             staged.len() as u64 == member.size_bytes
-                && autoeq_artifacts::sha256_hex(&staged) == member.sha256,
+                && crate::artifacts::sha256_hex(&staged) == member.sha256,
             "external export staged member failed integrity validation"
         );
         let destination_relative = validate_journal_relative_path(&member.relative_path)?;
         let destination =
-            autoeq_artifacts::safe_artifact_path(&external_directory, &destination_relative)?;
+            crate::artifacts::safe_artifact_path(&external_directory, &destination_relative)?;
         ensure_no_symlink_parent(&external_directory, &destination_relative)?;
         pending.push((member, staged, destination));
     }
@@ -303,7 +303,7 @@ pub(crate) fn mark_external_member_installed(
         updated.len() as u64 <= MAX_EXTERNAL_EXPORT_JOURNAL_BYTES,
         "external export journal exceeds its size limit"
     );
-    autoeq_artifacts::write_file_atomically(&journal_path, &updated)?;
+    crate::artifacts::write_file_atomically(&journal_path, &updated)?;
     let native_parent = native_output_path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -423,7 +423,7 @@ pub(crate) fn validate_journal_relative_path(path: &str) -> anyhow::Result<PathB
         "external export journal path has an invalid length"
     );
     let relative = PathBuf::from(path);
-    autoeq_artifacts::validate_relative_artifact_path(&relative)?;
+    crate::artifacts::validate_relative_artifact_path(&relative)?;
     Ok(relative)
 }
 
@@ -523,7 +523,7 @@ pub(crate) fn recover_external_member(
     forward: bool,
 ) -> anyhow::Result<()> {
     let current = read_regular_file_bounded(destination, MAX_EXPORT_MEMBER_BYTES)?;
-    let current_digest = current.as_deref().map(autoeq_artifacts::sha256_hex);
+    let current_digest = current.as_deref().map(crate::artifacts::sha256_hex);
     let current_is_new = current_digest.as_deref() == Some(member.sha256.as_str())
         && current
             .as_ref()
@@ -606,7 +606,7 @@ pub(crate) fn install_external_member(destination: &Path, bytes: &[u8]) -> anyho
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    autoeq_artifacts::write_file_atomically(destination, bytes)?;
+    crate::artifacts::write_file_atomically(destination, bytes)?;
     sync_external_parent(destination)
 }
 

@@ -10,7 +10,7 @@ use autoeq_core::Curve;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::time_align::estimate_arrival_from_phase;
+use roomeq_engine::analysis::time_align::estimate_arrival_from_phase;
 
 const CASE: &str = "ra02_phase_slope_delay";
 const CASE_ID: &str = "autoeq-qa.ra02-phase-slope-delay.v1";

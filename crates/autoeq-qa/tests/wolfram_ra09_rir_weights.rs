@@ -21,8 +21,8 @@ use autoeq_core::capture_provenance::{
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::Curve;
-use roomeq_analysis::rir_prototype::{
+use roomeq_engine::analysis::Curve;
+use roomeq_engine::analysis::rir_prototype::{
     DirectivityModel, DistanceWeightMode, RirPrototypeConfig, build_weighted_prototype,
     build_weighted_prototype_with_capture,
 };

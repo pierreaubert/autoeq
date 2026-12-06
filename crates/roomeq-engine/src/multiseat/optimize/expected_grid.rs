@@ -2,7 +2,7 @@
 use super::*;
 use autoeq_core::Curve;
 use math_audio_optimisation::continuous_area::Prior;
-use roomeq_analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
+use crate::analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
 
 #[test]
 fn canonical_expected_candidate_grid_diagnostic() {

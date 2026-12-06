@@ -1,5 +1,5 @@
-use super::misc::apply_known_eq;
-use super::misc::xorshift64;
+use super::helpers::apply_known_eq;
+use super::helpers::xorshift64;
 use super::types::CardioidSyntheticScenario;
 use super::types::DbaSyntheticScenario;
 use super::types::ModalRoomScenario;

@@ -1,5 +1,5 @@
 use super::consts::QA_MAXEVAL;
-use super::misc::num_cpus;
+use super::helpers::num_cpus;
 use crate::registry::QaTier;
 use clap::Parser;
 use std::path::PathBuf;

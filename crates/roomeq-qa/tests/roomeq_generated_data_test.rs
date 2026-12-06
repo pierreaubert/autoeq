@@ -9,8 +9,8 @@
 
 #[path = "roomeq_generated_data_test/consts.rs"]
 mod consts;
-#[path = "roomeq_generated_data_test/misc.rs"]
-mod misc;
+#[path = "roomeq_generated_data_test/helpers.rs"]
+mod helpers;
 #[path = "roomeq_generated_data_test/run.rs"]
 mod run;
 #[path = "roomeq_generated_data_test/types.rs"]

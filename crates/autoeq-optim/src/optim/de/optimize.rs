@@ -6,8 +6,8 @@ use super::super::constraint_envelope::{
 use super::super::types::OptimProgressCallback;
 use super::create::create_de_callback;
 use super::create::create_de_objective;
-use super::misc::process_de_results;
-use super::misc::register_de_constraint;
+use super::helpers::process_de_results;
+use super::helpers::register_de_constraint;
 use super::types::setup_de_common;
 use crate::constraints::{
     CeilingConstraintData, MinGainConstraintData, SpacingConstraintData, constraint_min_gain,
@@ -333,7 +333,7 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     let population = if exact.is_some() {
         params.population
     } else {
-        match super::misc::affordable_population(
+        match super::helpers::affordable_population(
             lower_bounds,
             upper_bounds,
             params.population,
@@ -352,7 +352,7 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
                 return Err((
                     format!(
                         "autoeq:de requires at least {} objective evaluations for one complete search unit; requested budget is {}",
-                        super::misc::minimum_complete_unit(lower_bounds, upper_bounds),
+                        super::helpers::minimum_complete_unit(lower_bounds, upper_bounds),
                         maxeval
                     ),
                     f64::INFINITY,
@@ -509,7 +509,7 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
 
     let mut lshade = crate::de::LShadeConfig::default();
     if matches!(strategy, Strategy::LShadeBin | Strategy::LShadeExp) {
-        let free_dimensions = super::misc::count_free_dimensions(lower_bounds, upper_bounds);
+        let free_dimensions = super::helpers::count_free_dimensions(lower_bounds, upper_bounds);
         let minimum_population = (4 * free_dimensions).max(10);
         let minimum_evaluations = 2 * minimum_population + 1;
         if maxeval < minimum_evaluations {

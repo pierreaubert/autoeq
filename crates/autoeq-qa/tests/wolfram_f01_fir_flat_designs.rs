@@ -13,7 +13,7 @@
 
 use autoeq_core::Curve;
 use autoeq_core::response::compute_fir_complex_response;
-use autoeq_fir::{
+use roomeq_engine::fir_design::{
     FirPhase, generate_fir_from_response_checked, generate_kirkeby_correction_checked,
 };
 use autoeq_qa::{

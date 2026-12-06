@@ -1,6 +1,6 @@
 use super::super::types::ChannelOptimizationResult;
 use super::super::*;
-use super::misc::apply_phase_only_adjustment_to_reported_curve;
+use super::helpers::apply_phase_only_adjustment_to_reported_curve;
 
 pub(in super::super) fn sync_reported_phase_adjustment(
     channel_name: &str,

@@ -1,8 +1,8 @@
-use super::misc::lfx;
-use super::misc::mad;
-use super::misc::nbd;
-use super::misc::octave;
-use super::misc::octave_intervals;
+use super::helpers::lfx;
+use super::helpers::mad;
+use super::helpers::nbd;
+use super::helpers::octave;
+use super::helpers::octave_intervals;
 use super::score::score;
 use super::score::score_peq_approx;
 use ndarray::Array1;

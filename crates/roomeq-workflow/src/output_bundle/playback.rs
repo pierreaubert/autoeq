@@ -8,7 +8,7 @@ use super::{
     native_output_sha256, recover_output_bundle_transactions_locked,
 };
 use anyhow::{Context, Result, anyhow, ensure};
-use roomeq_export::ConvolutionResource;
+use crate::export_formats::ConvolutionResource;
 use roomeq_model::DspGraph;
 use std::io::ErrorKind;
 use std::path::Path;

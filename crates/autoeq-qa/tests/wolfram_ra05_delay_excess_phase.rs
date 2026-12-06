@@ -10,7 +10,7 @@
 //! correction bounds exact [X].
 
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance, require_reference};
-use roomeq_analysis::excess_phase::{
+use roomeq_engine::analysis::excess_phase::{
     Assessment, CorrectionConfig, ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase,
     propose_correction,
 };

@@ -8,7 +8,7 @@ pub use self::optimize_filters_autoeq_with_callback as autoeq_de_with_callback_t
 
 mod autoeq_de_backend;
 mod create;
-mod misc;
+mod helpers;
 mod optimize;
 #[cfg(test)]
 mod tests;
@@ -16,6 +16,6 @@ mod types;
 
 pub use autoeq_de_backend::*;
 pub use create::*;
-pub use misc::*;
+pub use helpers::*;
 pub use optimize::*;
 pub use types::*;

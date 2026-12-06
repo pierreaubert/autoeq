@@ -122,7 +122,7 @@ fn optimize_room_with_temp_output(config: &RoomConfig) -> Result<RoomOptimizatio
         Some(output_dir.path()),
         None,
         None,
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     )
 }

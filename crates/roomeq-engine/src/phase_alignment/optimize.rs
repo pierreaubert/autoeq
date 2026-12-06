@@ -1,8 +1,8 @@
 use super::compute::compute_frequency_weights;
 use super::compute::compute_weighted_energy;
-use super::misc::create_common_freq_grid;
-use super::misc::interpolate_curve_complex;
-use super::misc::maximize_delay_globally;
+use super::helpers::create_common_freq_grid;
+use super::helpers::interpolate_curve_complex;
+use super::helpers::maximize_delay_globally;
 use super::phase_alignment_opt_config::PhaseAlignmentOptConfig;
 use super::types::PhaseAlignmentResult;
 use crate::Curve;

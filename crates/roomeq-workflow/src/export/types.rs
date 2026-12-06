@@ -7,7 +7,7 @@ use crate::output_bundle::external_journal::{
     encode_native_path, external_export_journal_path, is_sha256_hex, sync_directory,
 };
 use anyhow::Context;
-use roomeq_export::ExportPackageMember;
+use crate::export_formats::ExportPackageMember;
 use std::path::{Path, PathBuf};
 
 pub(super) struct PlannedExportSidecar<'a> {
@@ -64,10 +64,10 @@ pub(super) fn write_external_export_journal(
         if let Some((member, _, previous)) = plan.main_member.as_ref() {
             let digest = previous
                 .as_ref()
-                .map(|bytes| autoeq_artifacts::sha256_hex(bytes));
+                .map(|bytes| crate::artifacts::sha256_hex(bytes));
             let backup_name = if let Some(bytes) = previous {
                 let backup_path = transaction_path.join("previous-main.bin");
-                autoeq_artifacts::write_file_atomically(&backup_path, bytes)?;
+                crate::artifacts::write_file_atomically(&backup_path, bytes)?;
                 Some("previous-main.bin".to_string())
             } else {
                 None
@@ -86,7 +86,7 @@ pub(super) fn write_external_export_journal(
     let mut index = 0_usize;
     if let Some((member, _, _)) = &plan.main_member {
         let staged_file = format!("next/{index:05}.member");
-        autoeq_artifacts::write_file_atomically(
+        crate::artifacts::write_file_atomically(
             &transaction_path.join(&staged_file),
             &member.bytes,
         )?;
@@ -103,7 +103,7 @@ pub(super) fn write_external_export_journal(
     }
     for sidecar in &plan.sidecars {
         let staged_file = format!("next/{index:05}.member");
-        autoeq_artifacts::write_file_atomically(
+        crate::artifacts::write_file_atomically(
             &transaction_path.join(&staged_file),
             &sidecar.member.bytes,
         )?;
@@ -156,7 +156,7 @@ pub(super) fn write_external_export_journal(
     sync_directory(&next_directory)?;
     sync_directory(&transaction_path)?;
     let transaction_path = transaction.keep();
-    if let Err(error) = autoeq_artifacts::write_file_atomically(&journal_path, &journal_bytes) {
+    if let Err(error) = crate::artifacts::write_file_atomically(&journal_path, &journal_bytes) {
         let _ = std::fs::remove_dir_all(&transaction_path);
         return Err(error).context("failed to persist external export journal");
     }

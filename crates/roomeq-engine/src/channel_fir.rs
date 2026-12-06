@@ -617,7 +617,7 @@ fn spatial_depth(request: &FirChannelRequest<'_>) -> Result<Option<Array1<f64>>>
         .as_ref()
         .and_then(|config| config.spatial_robustness.as_ref())
         .map(
-            |config| roomeq_analysis::spatial_robustness::SpatialRobustnessConfig {
+            |config| crate::analysis::spatial_robustness::SpatialRobustnessConfig {
                 variance_threshold_db: config.variance_threshold_db,
                 transition_width_db: config.transition_width_db,
                 min_correction_depth: config.min_correction_depth,
@@ -631,7 +631,7 @@ fn spatial_depth(request: &FirChannelRequest<'_>) -> Result<Option<Array1<f64>>>
         .multi_measurement
         .as_ref()
         .and_then(|config| config.weights.as_deref());
-    match roomeq_analysis::spatial_robustness::analyze_spatial_robustness_weighted(
+    match crate::analysis::spatial_robustness::analyze_spatial_robustness_weighted(
         &curves, &config, weights,
     ) {
         Ok(analysis) => {

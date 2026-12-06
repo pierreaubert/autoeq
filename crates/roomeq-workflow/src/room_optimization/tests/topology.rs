@@ -838,7 +838,7 @@ fn assemble_workflow_result_persists_channels() {
         None,
         None,
         &observer_none(),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(
@@ -874,7 +874,7 @@ fn assemble_generic_result_empty_channels_fails() {
         48000.0,
         None,
         &observer_none(),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(

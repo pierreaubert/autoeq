@@ -1,4 +1,4 @@
-use super::misc::{checked_sample_rate, read_wav_channels_f64};
+use super::helpers::{checked_sample_rate, read_wav_channels_f64};
 use super::types::MatrixSpectrum;
 use num_complex::Complex64;
 use roomeq_engine::Curve;

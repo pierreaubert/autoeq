@@ -3,8 +3,8 @@
 #[path = "../../autoeq-objective/benches/fixtures/mod.rs"]
 mod fixtures;
 
-use autoeq_objective::loss::LossType;
-use autoeq_objective::optim::compute_fitness_penalties_ref;
+use autoeq_optim::loss::LossType;
+use autoeq_optim::optim::compute_fitness_penalties_ref;
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use fixtures::{objective, parameters};
 use math_audio_optimisation::{

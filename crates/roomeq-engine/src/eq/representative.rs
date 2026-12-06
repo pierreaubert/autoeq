@@ -1,6 +1,6 @@
 use super::consts::MAX_PLAUSIBLE_BASS_RT60_SECONDS;
-use super::misc::interpolate_spl_at_frequency;
-use super::misc::trim_ir_length_to_noise_floor;
+use super::helpers::interpolate_spl_at_frequency;
+use super::helpers::trim_ir_length_to_noise_floor;
 use crate::Curve;
 use ndarray::Array1;
 
@@ -34,7 +34,7 @@ pub(super) fn measure_bass_rt60(mono_ir: &[f32], ir_sr: f32) -> Option<f64> {
     // noisy band does not dominate the Schroeder override.
     let bass_centers = [125.0_f32, 250.0];
     let bass_rt60s: Vec<f32> =
-        roomeq_analysis::impulse_analysis::compute_rt60_spectrum(trimmed, ir_sr, &bass_centers)
+        crate::analysis::impulse_analysis::compute_rt60_spectrum(trimmed, ir_sr, &bass_centers)
             .into_iter()
             .map(|rt60_ms| rt60_ms / 1000.0)
             .collect();

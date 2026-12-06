@@ -3,7 +3,7 @@ use super::consts::TEMP_DIR_COUNTER;
 use super::consts::{apply_legacy_fast_overrides, apply_qa_overrides};
 use super::home_cinema::validate_home_cinema_result;
 use super::is::qa_primary_score_pair;
-use super::misc::avg_epa_preference;
+use super::helpers::avg_epa_preference;
 use super::processing_method::ProcessingMethod;
 use super::processing_method::validate_result;
 use super::test_case::TestCase;

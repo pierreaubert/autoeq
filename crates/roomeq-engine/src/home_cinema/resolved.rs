@@ -1,4 +1,4 @@
-use super::misc::optimization_group_result;
+use super::helpers::optimization_group_result;
 pub use super::types::*;
 use super::types_mod::ResolvedGroupCrossover;
 use super::types_mod::ResolvedGroupRouteSettings;

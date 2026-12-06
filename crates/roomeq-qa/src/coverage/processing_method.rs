@@ -1,6 +1,6 @@
 use super::is::is_subwoofer_channel;
 use super::is::qa_primary_score_pair;
-use super::misc::scenario_description;
+use super::helpers::scenario_description;
 use super::solver::Solver;
 use super::test_case::TestCase;
 use crate::registry::{QaGatePurpose, QaTier, ScenarioExpect, load_registry};

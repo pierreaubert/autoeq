@@ -1,9 +1,9 @@
 use super::super::types::ChannelOptimizationResult;
 use super::super::*;
 use super::fir_delay::apply_phase_linear_delay_target;
-use super::misc::apply_gd_opt_result;
-use super::misc::build_gd_sweep_realisations_with_frequency_samples;
-use super::misc::coherence_average_gd_realisations;
+use super::helpers::apply_gd_opt_result;
+use super::helpers::build_gd_sweep_realisations_with_frequency_samples;
+use super::helpers::coherence_average_gd_realisations;
 
 /// Polarity optimization requires trusted phase (coherence). Both GD paths
 /// must gate it off under missing coherence, matching the

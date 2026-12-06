@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use crate::config::*;
 use std::path::PathBuf;
 
-mod misc;
+mod helpers;
 
 #[test]
 fn test_validation_result_default_is_valid() {

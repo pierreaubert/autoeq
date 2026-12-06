@@ -1,4 +1,4 @@
-use super::misc::DEFAULT_LISTENING_ROOM_RT60_S;
+use super::helpers::DEFAULT_LISTENING_ROOM_RT60_S;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

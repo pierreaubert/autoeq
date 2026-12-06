@@ -30,8 +30,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
-#[path = "spinorama_demo/misc.rs"]
-mod misc;
+#[path = "spinorama_demo/helpers.rs"]
+mod helpers;
 #[path = "spinorama_demo/plot_section.rs"]
 mod plot_section;
 #[path = "spinorama_demo/spinorama_app.rs"]

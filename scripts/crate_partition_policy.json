@@ -2,9 +2,6 @@
   "root_package": "autoeq",
   "terminal_consumers": [],
   "allowed_direct_dependencies": {
-    "autoeq-artifacts": [
-      "autoeq-core"
-    ],
     "autoeq-cli": [
       "autoeq-core",
       "autoeq-optim",
@@ -13,21 +10,12 @@
       "autoeq-workflow"
     ],
     "autoeq-core": [],
-    "autoeq-fir": [
-      "autoeq-core"
-    ],
     "autoeq-measurements": [
       "autoeq-core"
-    ],
-    "autoeq-objective": [
-      "autoeq-core",
-      "autoeq-measurements",
-      "autoeq-optim-types"
     ],
     "autoeq-optim": [
       "autoeq-core",
       "autoeq-measurements",
-      "autoeq-objective",
       "autoeq-optim-types"
     ],
     "autoeq-optim-types": [
@@ -41,19 +29,15 @@
       "autoeq-report-wasm"
     ],
     "autoeq-qa": [
-      "autoeq-artifacts",
       "autoeq-cli",
       "autoeq-core",
-      "autoeq-fir",
       "autoeq-measurements",
       "autoeq-optim",
       "autoeq-optim-types",
       "autoeq-plot",
       "autoeq-workflow",
-      "roomeq-analysis",
       "roomeq-cli",
       "roomeq-engine",
-      "roomeq-export",
       "roomeq-model",
       "roomeq-qa",
       "roomeq-quality",
@@ -82,14 +66,9 @@
       "autoeq-optim",
       "autoeq-optim-types"
     ],
-    "roomeq-analysis": [
-      "autoeq-core",
-      "roomeq-model"
-    ],
     "roomeq-cli": [
       "autoeq-optim",
       "roomeq-engine",
-      "roomeq-export",
       "roomeq-model",
       "roomeq-quality",
       "roomeq-workflow"
@@ -99,16 +78,8 @@
     ],
     "roomeq-engine": [
       "autoeq-core",
-      "autoeq-fir",
       "autoeq-measurements",
       "autoeq-optim",
-      "roomeq-analysis",
-      "roomeq-dsp",
-      "roomeq-model",
-      "roomeq-quality"
-    ],
-    "roomeq-export": [
-      "autoeq-core",
       "roomeq-dsp",
       "roomeq-model",
       "roomeq-quality"
@@ -120,12 +91,12 @@
     "roomeq-qa": [
       "autoeq-core",
       "autoeq-optim",
+      "autoeq-plot",
       "roomeq-engine",
       "roomeq-model",
       "roomeq-quality",
       "roomeq-synthetic",
-      "roomeq-workflow",
-      "autoeq-plot"
+      "roomeq-workflow"
     ],
     "roomeq-quality": [
       "autoeq-core",
@@ -136,12 +107,10 @@
       "roomeq-model"
     ],
     "roomeq-workflow": [
-      "autoeq-artifacts",
       "autoeq-core",
       "autoeq-measurements",
-      "roomeq-analysis",
+      "roomeq-dsp",
       "roomeq-engine",
-      "roomeq-export",
       "roomeq-model",
       "roomeq-quality"
     ]
@@ -152,57 +121,39 @@
       "roomeq-qa"
     ],
     "roomeq-qa": [
-      "autoeq-measurements",
-      "roomeq-analysis"
+      "autoeq-measurements"
     ],
     "autoeq-cli": [
-      "roomeq-model",
-      "autoeq-objective",
-      "autoeq-measurements"
+      "autoeq-measurements",
+      "roomeq-model"
     ],
     "roomeq-cli": [
       "autoeq-core",
       "autoeq-measurements",
-      "autoeq-objective",
       "autoeq-report-native"
-    ],
-    "autoeq-fir": [
-      "autoeq-measurements"
     ],
     "roomeq-workflow": [
       "roomeq-synthetic"
     ],
-    "autoeq-objective": [
+    "autoeq-optim": [
       "autoeq-report-wasm"
     ]
   },
   "allowed_build_dependencies": {},
-  "required_external_dependencies": {
-    "autoeq-artifacts": {
-      "normal": [
-        "sha2",
-        "tempfile"
-      ]
-    }
-  },
+  "required_external_dependencies": {},
   "temporary_exceptions": [],
   "build_lanes": {
     "test": {
       "selection": "default-members",
       "packages": [
-        "autoeq-artifacts",
         "autoeq-core",
-        "autoeq-fir",
         "autoeq-measurements",
-        "autoeq-objective",
         "autoeq-optim",
         "autoeq-optim-types",
         "autoeq-plot",
         "autoeq-workflow",
-        "roomeq-analysis",
         "roomeq-dsp",
         "roomeq-engine",
-        "roomeq-export",
         "roomeq-model",
         "roomeq-quality",
         "roomeq-synthetic",
@@ -238,12 +189,9 @@
     "output": "crates/roomeq-cli/schemas/output_schema.json"
   },
   "focused_tests": {
-    "autoeq-artifacts": "cargo test -p autoeq-artifacts --lib --all-features",
     "autoeq-cli": "cargo test -p autoeq-cli --lib --all-features",
     "autoeq-core": "cargo test -p autoeq-core --lib --all-features",
-    "autoeq-fir": "cargo test -p autoeq-fir --lib --all-features",
     "autoeq-measurements": "cargo test -p autoeq-measurements --lib --all-features",
-    "autoeq-objective": "cargo test -p autoeq-objective --lib --all-features",
     "autoeq-optim": "cargo test -p autoeq-optim --lib --all-features",
     "autoeq-optim-types": "cargo test -p autoeq-optim-types --lib --all-features",
     "autoeq-plot": "cargo test -p autoeq-plot --lib --all-features",
@@ -253,18 +201,16 @@
     "autoeq-report-wasm": "cargo test -p autoeq-report-wasm --lib --all-features",
     "autoeq-report-wasm-shell": "cargo test -p autoeq-report-wasm-shell --all-features",
     "autoeq-workflow": "cargo test -p autoeq-workflow --lib --all-features",
-    "roomeq-analysis": "cargo test -p roomeq-analysis --lib --all-features",
     "roomeq-cli": "cargo test -p roomeq-cli --lib --all-features",
     "roomeq-dsp": "cargo test -p roomeq-dsp --lib --all-features",
     "roomeq-engine": "cargo test -p roomeq-engine --lib --all-features",
-    "roomeq-export": "cargo test -p roomeq-export --lib --tests --all-features",
     "roomeq-model": "cargo test -p roomeq-model --lib --all-features",
     "roomeq-qa": "cargo test -p roomeq-qa --lib --all-features",
     "roomeq-quality": "cargo test -p roomeq-quality --lib --all-features",
     "roomeq-synthetic": "cargo test -p roomeq-synthetic --lib --all-features",
     "roomeq-workflow": "cargo test -p roomeq-workflow --lib --all-features"
   },
-  "workspace_package_count": 25,
+  "workspace_package_count": 20,
   "numerical_qa": {
     "package": "autoeq-qa",
     "manifest": "crates/autoeq-qa/validation-manifest.toml",
@@ -295,24 +241,6 @@
     "autoeq-report-gpui"
   ],
   "forbidden_dependency_closures": {
-    "autoeq-objective": [
-      "autoeq-optim",
-      "math-optimisation",
-      "sotf-metaheuristics-nature",
-      "roomeq-model",
-      "roomeq-engine",
-      "roomeq-workflow",
-      "autoeq-cli",
-      "roomeq-cli",
-      "roomeq-qa"
-    ],
-    "roomeq-export": [
-      "roomeq-engine",
-      "roomeq-workflow",
-      "autoeq-optim",
-      "roomeq-cli",
-      "roomeq-qa"
-    ],
     "roomeq-dsp": [
       "autoeq-optim",
       "autoeq-objective",
@@ -354,19 +282,10 @@
   },
   "explicit_library_exports": true,
   "forbidden_direct_external_dependencies": {
-    "autoeq-artifacts": [
-      "clap"
-    ],
     "autoeq-core": [
       "clap"
     ],
-    "autoeq-fir": [
-      "clap"
-    ],
     "autoeq-measurements": [
-      "clap"
-    ],
-    "autoeq-objective": [
       "clap"
     ],
     "autoeq-optim": [
@@ -384,16 +303,10 @@
     "autoeq-workflow": [
       "clap"
     ],
-    "roomeq-analysis": [
-      "clap"
-    ],
     "roomeq-dsp": [
       "clap"
     ],
     "roomeq-engine": [
-      "clap"
-    ],
-    "roomeq-export": [
       "clap"
     ],
     "roomeq-model": [
@@ -410,13 +323,6 @@
     ]
   },
   "owner_size_budgets": {
-    "autoeq-artifacts": {
-      "source_tree_lines": 973,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 574,
-      "source_files": 4,
-      "external_test_files": 2
-    },
     "autoeq-cli": {
       "source_tree_lines": 12173,
       "external_test_tree_lines": 2551,
@@ -425,38 +331,24 @@
       "external_test_files": 14
     },
     "autoeq-core": {
-      "source_tree_lines": 11569,
+      "source_tree_lines": 13491,
       "external_test_tree_lines": 25,
       "largest_source_file_lines": 1080,
-      "source_files": 34,
+      "source_files": 55,
       "external_test_files": 2
     },
-    "autoeq-fir": {
-      "source_tree_lines": 1327,
-      "external_test_tree_lines": 684,
-      "largest_source_file_lines": 1312,
-      "source_files": 3,
-      "external_test_files": 7
-    },
     "autoeq-measurements": {
-      "source_tree_lines": 13154,
-      "external_test_tree_lines": 25,
+      "source_tree_lines": 13526,
+      "external_test_tree_lines": 127,
       "largest_source_file_lines": 2141,
       "source_files": 43,
       "external_test_files": 2
     },
-    "autoeq-objective": {
-      "source_tree_lines": 13053,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 1779,
-      "source_files": 67,
-      "external_test_files": 2
-    },
     "autoeq-optim": {
-      "source_tree_lines": 20515,
+      "source_tree_lines": 36128,
       "external_test_tree_lines": 553,
       "largest_source_file_lines": 2598,
-      "source_files": 45,
+      "source_files": 151,
       "external_test_files": 4
     },
     "autoeq-optim-types": {
@@ -515,13 +407,6 @@
       "source_files": 15,
       "external_test_files": 2
     },
-    "roomeq-analysis": {
-      "source_tree_lines": 12869,
-      "external_test_tree_lines": 141,
-      "largest_source_file_lines": 1125,
-      "source_files": 53,
-      "external_test_files": 3
-    },
     "roomeq-cli": {
       "source_tree_lines": 8883,
       "external_test_tree_lines": 3424,
@@ -537,24 +422,17 @@
       "external_test_files": 2
     },
     "roomeq-engine": {
-      "source_tree_lines": 78042,
-      "external_test_tree_lines": 208,
+      "source_tree_lines": 91352,
+      "external_test_tree_lines": 1868,
       "largest_source_file_lines": 7274,
-      "source_files": 187,
-      "external_test_files": 3
-    },
-    "roomeq-export": {
-      "source_tree_lines": 12262,
-      "external_test_tree_lines": 302,
-      "largest_source_file_lines": 1596,
-      "source_files": 29,
-      "external_test_files": 3
+      "source_files": 297,
+      "external_test_files": 11
     },
     "roomeq-model": {
       "source_tree_lines": 27136,
       "external_test_tree_lines": 621,
       "largest_source_file_lines": 3332,
-      "source_files": 99,
+      "source_files": 139,
       "external_test_files": 5
     },
     "roomeq-qa": {
@@ -579,70 +457,285 @@
       "external_test_files": 2
     },
     "roomeq-workflow": {
-      "source_tree_lines": 112077,
-      "external_test_tree_lines": 7961,
+      "source_tree_lines": 130965,
+      "external_test_tree_lines": 9132,
       "largest_source_file_lines": 11682,
-      "source_files": 125,
-      "external_test_files": 11
+      "source_files": 383,
+      "external_test_files": 26
     }
   },
   "owner_size_baseline_exceptions": [
-    {"package": "autoeq-artifacts", "metric": "external_test_tree_lines", "ceiling": 100, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged regression test reservation_crash.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-artifacts", "metric": "source_tree_lines", "ceiling": 1231, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-cli", "metric": "external_test_tree_lines", "ceiling": 2575, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged regression test requested_report.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-cli", "metric": "source_files", "ceiling": 55, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-core", "metric": "source_files", "ceiling": 53, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-core", "metric": "source_tree_lines", "ceiling": 12173, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size after Wave 0 changes", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-fir", "metric": "external_test_tree_lines", "ceiling": 1387, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size after Dec 4-5 / Wave 0 changes", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-measurements", "metric": "external_test_tree_lines", "ceiling": 83, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged regression test invalid_csv_measurements.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-measurements", "metric": "source_files", "ceiling": 66, "classification": "file-split-inflation", "reason": "ratcheted down after M3 deletion of bandwidth_study.rs", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-measurements", "metric": "source_tree_lines", "ceiling": 13281, "classification": "pre-existing-growth", "reason": "ratcheted down after M3 deletion of bandwidth_study.rs and interpolation deduplication", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-objective", "metric": "source_files", "ceiling": 72, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-objective", "metric": "source_tree_lines", "ceiling": 13932, "classification": "pre-existing-growth", "reason": "Wave 0 B13 fix and unit tests in autoeq-objective; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-optim", "metric": "source_files", "ceiling": 81, "classification": "file-split-inflation", "reason": "ratcheted down after M3 deletion of perceptual_promotion.rs", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-optim", "metric": "source_tree_lines", "ceiling": 20879, "classification": "pre-existing-growth", "reason": "ratcheted after M3 deletion of perceptual_promotion.rs and Wave 0 B4 fix/tests", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-plot", "metric": "external_test_tree_lines", "ceiling": 26, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged test tonal_balance_validation.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-plot", "metric": "source_tree_lines", "ceiling": 1635, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged edits in trend_lines.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-qa", "metric": "external_test_files", "ceiling": 153, "classification": "file-split-inflation", "reason": "ratcheted down after M3 removal of rw07/rw08/ra06/rq06/rq07 Wolfram test files", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-qa", "metric": "source_files", "ceiling": 32, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-qa", "metric": "source_tree_lines", "ceiling": 5613, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size after Dec 4-5 / Wave 0 changes", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-report-gpui", "metric": "largest_source_file_lines", "ceiling": 1130, "classification": "unsplit-large-file", "reason": "pre-existing largest file growth; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-report-gpui", "metric": "source_files", "ceiling": 13, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-gpui", "metric": "source_tree_lines", "ceiling": 3055, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-report-native", "metric": "external_test_files", "ceiling": 1, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-native", "metric": "external_test_tree_lines", "ceiling": 43, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-native", "metric": "largest_source_file_lines", "ceiling": 808, "classification": "unsplit-large-file", "reason": "largest file predates partition target; split under owner step", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-native", "metric": "source_files", "ceiling": 6, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-native", "metric": "source_tree_lines", "ceiling": 2323, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-wasm", "metric": "external_test_tree_lines", "ceiling": 199, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged test target_offset_grids.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-report-wasm", "metric": "source_files", "ceiling": 126, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-report-wasm", "metric": "source_tree_lines", "ceiling": 29290, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size", "baselined_on": "2026-12-05"},
-    {"package": "autoeq-workflow", "metric": "source_files", "ceiling": 35, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "autoeq-workflow", "metric": "source_tree_lines", "ceiling": 7365, "classification": "pre-existing-growth", "reason": "Wave 0 B2 fix and unit tests in workflow/optimize.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-analysis", "metric": "source_files", "ceiling": 54, "classification": "file-split-inflation", "reason": "ratcheted down after M3 deletion of reflection_cancel.rs", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-cli", "metric": "external_test_files", "ceiling": 17, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-cli", "metric": "external_test_tree_lines", "ceiling": 4849, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-cli", "metric": "source_files", "ceiling": 51, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-cli", "metric": "source_tree_lines", "ceiling": 11047, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-dsp", "metric": "source_tree_lines", "ceiling": 1258, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-engine", "metric": "external_test_files", "ceiling": 4, "classification": "file-split-inflation", "reason": "Dec 4-5 staged tests physical_route_nyquist.rs and shared_bass_verdict.rs; ceiling freezes measured count", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-engine", "metric": "external_test_tree_lines", "ceiling": 369, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged tests physical_route_nyquist.rs and shared_bass_verdict.rs; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-engine", "metric": "source_files", "ceiling": 241, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-export", "metric": "external_test_tree_lines", "ceiling": 777, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-export", "metric": "source_files", "ceiling": 57, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-export", "metric": "source_tree_lines", "ceiling": 15827, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged/unstaged edits in roomeq-export; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-model", "metric": "source_files", "ceiling": 138, "classification": "file-split-inflation", "reason": "ratcheted down after M3 deletion of reference_registry.rs", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-model", "metric": "source_tree_lines", "ceiling": 27710, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size after M3 deletion of reference_registry.rs", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-qa", "metric": "external_test_tree_lines", "ceiling": 1299, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-qa", "metric": "source_files", "ceiling": 141, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-qa", "metric": "source_tree_lines", "ceiling": 33552, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-quality", "metric": "external_test_tree_lines", "ceiling": 233, "classification": "pre-existing-growth", "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-quality", "metric": "source_files", "ceiling": 76, "classification": "file-split-inflation", "reason": "ratcheted down after M3 deletion of perceptual/ABX and preset_switch modules", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-synthetic", "metric": "largest_source_file_lines", "ceiling": 886, "classification": "unsplit-large-file", "reason": "largest file predates partition target; split under owner step", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-synthetic", "metric": "source_tree_lines", "ceiling": 4609, "classification": "pre-existing-growth", "reason": "Dec 4-5 staged edits in roomeq-synthetic; ceiling freezes measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-workflow", "metric": "external_test_files", "ceiling": 22, "classification": "file-split-inflation", "reason": "r2factor file splitting raised counts; lines tracked by separate budgets", "baselined_on": "2026-12-01"},
-    {"package": "roomeq-workflow", "metric": "external_test_tree_lines", "ceiling": 8268, "classification": "pre-existing-growth", "reason": "ratcheted down to measured size", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-workflow", "metric": "source_files", "ceiling": 316, "classification": "file-split-inflation", "reason": "ratcheted down after M3 deletions in roomeq-workflow", "baselined_on": "2026-12-05"},
-    {"package": "roomeq-workflow", "metric": "source_tree_lines", "ceiling": 112964, "classification": "pre-existing-growth", "reason": "ratcheted down after M3 deletions and M2 fixes in roomeq-workflow", "baselined_on": "2026-12-05"}
+    {
+      "package": "autoeq-cli",
+      "metric": "external_test_tree_lines",
+      "ceiling": 2575,
+      "classification": "pre-existing-growth",
+      "reason": "Dec 4-5 staged regression test requested_report.rs; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-cli",
+      "metric": "source_files",
+      "ceiling": 55,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-measurements",
+      "metric": "source_files",
+      "ceiling": 66,
+      "classification": "file-split-inflation",
+      "reason": "ratcheted down after M3 deletion of bandwidth_study.rs",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-plot",
+      "metric": "external_test_tree_lines",
+      "ceiling": 26,
+      "classification": "pre-existing-growth",
+      "reason": "Dec 4-5 staged test tonal_balance_validation.rs; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-plot",
+      "metric": "source_tree_lines",
+      "ceiling": 1635,
+      "classification": "pre-existing-growth",
+      "reason": "Dec 4-5 staged edits in trend_lines.rs; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-qa",
+      "metric": "external_test_files",
+      "ceiling": 153,
+      "classification": "file-split-inflation",
+      "reason": "ratcheted down after M3 removal of rw07/rw08/ra06/rq06/rq07 Wolfram test files",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-qa",
+      "metric": "source_files",
+      "ceiling": 32,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-qa",
+      "metric": "source_tree_lines",
+      "ceiling": 5613,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size after Dec 4-5 / Wave 0 changes",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-report-gpui",
+      "metric": "largest_source_file_lines",
+      "ceiling": 1130,
+      "classification": "unsplit-large-file",
+      "reason": "pre-existing largest file growth; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-report-gpui",
+      "metric": "source_files",
+      "ceiling": 13,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-gpui",
+      "metric": "source_tree_lines",
+      "ceiling": 3055,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-report-native",
+      "metric": "external_test_files",
+      "ceiling": 1,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-native",
+      "metric": "external_test_tree_lines",
+      "ceiling": 43,
+      "classification": "pre-existing-growth",
+      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-native",
+      "metric": "largest_source_file_lines",
+      "ceiling": 808,
+      "classification": "unsplit-large-file",
+      "reason": "largest file predates partition target; split under owner step",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-native",
+      "metric": "source_files",
+      "ceiling": 6,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-native",
+      "metric": "source_tree_lines",
+      "ceiling": 2323,
+      "classification": "pre-existing-growth",
+      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-wasm",
+      "metric": "external_test_tree_lines",
+      "ceiling": 199,
+      "classification": "pre-existing-growth",
+      "reason": "Dec 4-5 staged test target_offset_grids.rs; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-report-wasm",
+      "metric": "source_files",
+      "ceiling": 126,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-report-wasm",
+      "metric": "source_tree_lines",
+      "ceiling": 29290,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "autoeq-workflow",
+      "metric": "source_files",
+      "ceiling": 35,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "autoeq-workflow",
+      "metric": "source_tree_lines",
+      "ceiling": 7365,
+      "classification": "pre-existing-growth",
+      "reason": "Wave 0 B2 fix and unit tests in workflow/optimize.rs; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "roomeq-cli",
+      "metric": "external_test_files",
+      "ceiling": 17,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-cli",
+      "metric": "external_test_tree_lines",
+      "ceiling": 4849,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "roomeq-cli",
+      "metric": "source_files",
+      "ceiling": 51,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-cli",
+      "metric": "source_tree_lines",
+      "ceiling": 11047,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "roomeq-dsp",
+      "metric": "source_tree_lines",
+      "ceiling": 1258,
+      "classification": "pre-existing-growth",
+      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-model",
+      "metric": "source_tree_lines",
+      "ceiling": 27710,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size after M3 deletion of reference_registry.rs",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "roomeq-qa",
+      "metric": "external_test_tree_lines",
+      "ceiling": 1299,
+      "classification": "pre-existing-growth",
+      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-qa",
+      "metric": "source_files",
+      "ceiling": 141,
+      "classification": "file-split-inflation",
+      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-qa",
+      "metric": "source_tree_lines",
+      "ceiling": 33552,
+      "classification": "pre-existing-growth",
+      "reason": "ratcheted down to measured size",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "roomeq-quality",
+      "metric": "external_test_tree_lines",
+      "ceiling": 233,
+      "classification": "pre-existing-growth",
+      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-quality",
+      "metric": "source_files",
+      "ceiling": 76,
+      "classification": "file-split-inflation",
+      "reason": "ratcheted down after M3 deletion of perceptual/ABX and preset_switch modules",
+      "baselined_on": "2026-12-05"
+    },
+    {
+      "package": "roomeq-synthetic",
+      "metric": "largest_source_file_lines",
+      "ceiling": 886,
+      "classification": "unsplit-large-file",
+      "reason": "largest file predates partition target; split under owner step",
+      "baselined_on": "2026-12-01"
+    },
+    {
+      "package": "roomeq-synthetic",
+      "metric": "source_tree_lines",
+      "ceiling": 4609,
+      "classification": "pre-existing-growth",
+      "reason": "Dec 4-5 staged edits in roomeq-synthetic; ceiling freezes measured size",
+      "baselined_on": "2026-12-05"
+    }
   ]
 }

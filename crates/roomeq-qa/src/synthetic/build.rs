@@ -977,10 +977,10 @@ mod tests {
         else {
             panic!("expected an in-memory left-channel fixture");
         };
-        let modes = roomeq_analysis::impulse_analysis::detect_room_modes(
+        let modes = roomeq_engine::analysis::impulse_analysis::detect_room_modes(
             &curve.freq,
             &curve.spl,
-            &roomeq_analysis::impulse_analysis::DecomposedCorrectionConfig::default(),
+            &roomeq_engine::analysis::impulse_analysis::DecomposedCorrectionConfig::default(),
         );
         assert!(
             modes.iter().any(|mode| (mode.frequency - 28.0).abs() < 5.0),

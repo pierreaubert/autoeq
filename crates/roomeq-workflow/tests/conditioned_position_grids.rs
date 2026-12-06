@@ -2,7 +2,7 @@
 use autoeq_measurements::{
     InlineMeasurement, MeasurementMultiple, MeasurementRef, MeasurementSource,
 };
-use roomeq_analysis::spatial_robustness::{
+use roomeq_engine::analysis::spatial_robustness::{
     SpatialRobustnessConfig, analyze_spatial_robustness_weighted,
 };
 use roomeq_workflow::channel_measurements::prepare_channel_measurements_with_frequency_samples;

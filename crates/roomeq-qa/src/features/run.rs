@@ -3,7 +3,7 @@ use super::consts::SLOPE_FMAX;
 use super::consts::SLOPE_FMIN;
 use super::consts::TEMP_DIR_COUNTER;
 use super::consts::make_baseline;
-use super::misc::avg_epa_preference;
+use super::helpers::avg_epa_preference;
 use super::types::StepResult;
 use super::types::feature_steps;
 use anyhow::{Context, Result, anyhow};

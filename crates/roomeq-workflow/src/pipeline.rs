@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use autoeq_artifacts::{ArtifactStore, FsArtifactStore};
+use crate::artifacts::{ArtifactStore, FsArtifactStore};
 use roomeq_engine::{
     EngineRequest, PipelineObserver, RoomEngine, room_result::RoomOptimizationResult,
 };
@@ -223,7 +223,7 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
 
-    use autoeq_artifacts::MemoryArtifactStore;
+    use crate::artifacts::MemoryArtifactStore;
     use roomeq_engine::{PipelineControl, PipelineEvent};
 
     use super::*;

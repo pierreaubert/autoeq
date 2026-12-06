@@ -17,7 +17,7 @@ mod compute;
 mod decode;
 mod gd_opt_config;
 mod group_delay_opt_summary;
-mod misc;
+mod helpers;
 mod optimize;
 #[cfg(test)]
 mod tests;
@@ -26,6 +26,6 @@ mod types;
 pub use build::*;
 pub use gd_opt_config::*;
 pub use group_delay_opt_summary::*;
-pub use misc::*;
+pub use helpers::*;
 pub use optimize::*;
 pub use types::*;

@@ -15,8 +15,8 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::Curve;
-use roomeq_analysis::spatial_robustness::{
+use roomeq_engine::analysis::Curve;
+use roomeq_engine::analysis::spatial_robustness::{
     BootstrapConfig, SpatialRobustnessConfig, bootstrap_band, correction_depth_mask,
     try_rms_average_weighted, try_spatial_std_dev_weighted,
 };

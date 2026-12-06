@@ -109,7 +109,7 @@ pub(super) fn assess_mono_bass_sums(
     }
     let grid = &delivered[0].freq;
     for (index, curve) in delivered.iter().enumerate() {
-        if !roomeq_analysis::frequency_grid::same_frequency_grid(grid, &curve.freq) {
+        if !roomeq_engine::analysis::frequency_grid::same_frequency_grid(grid, &curve.freq) {
             return Err(format!("mono-bass input {index} leaves the common grid"));
         }
         if curve.spl.len() != grid.len() {

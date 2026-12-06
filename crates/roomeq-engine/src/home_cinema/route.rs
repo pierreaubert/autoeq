@@ -1,5 +1,5 @@
 use super::crossover::crossover_filters_for_headroom;
-use super::misc::is_linear_phase_crossover_type;
+use super::helpers::is_linear_phase_crossover_type;
 pub use super::types::*;
 use autoeq_core::response;
 use num_complex::Complex64;

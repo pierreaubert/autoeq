@@ -70,10 +70,10 @@ pub fn build_target_tilt_curve(
             );
             0.0
         } else {
-            let slope = roomeq_analysis::slope::estimate_slope_db_per_octave(
+            let slope = crate::analysis::slope::estimate_slope_db_per_octave(
                 curve,
-                roomeq_analysis::slope::DEFAULT_SLOPE_MIN_FREQ,
-                roomeq_analysis::slope::DEFAULT_SLOPE_MAX_FREQ,
+                crate::analysis::slope::DEFAULT_SLOPE_MIN_FREQ,
+                crate::analysis::slope::DEFAULT_SLOPE_MAX_FREQ,
             )
             .unwrap_or(0.0);
             info!(
@@ -204,7 +204,7 @@ pub fn build_target_context_with_prepared_target(
         })
         .unwrap_or_else(|| flatness_score_in_range(curve, min_freq, max_freq));
     let channel_mean_spl =
-        roomeq_analysis::response_metrics::mean_response_in_range(curve, min_freq, max_freq);
+        crate::analysis::response_metrics::mean_response_in_range(curve, min_freq, max_freq);
 
     Ok(TargetContext {
         target_tilt_curve,
@@ -217,7 +217,7 @@ pub fn build_target_context_with_prepared_target(
 }
 
 pub fn flatness_score_in_range(curve: &Curve, min_freq: f64, max_freq: f64) -> f64 {
-    let mean = roomeq_analysis::response_metrics::mean_response_in_range(curve, min_freq, max_freq);
+    let mean = crate::analysis::response_metrics::mean_response_in_range(curve, min_freq, max_freq);
     let normalized_spl = &curve.spl - mean;
     autoeq_optim::loss::flat_loss(&curve.freq, &normalized_spl, min_freq, max_freq)
 }

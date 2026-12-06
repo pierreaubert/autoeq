@@ -1,4 +1,4 @@
-use super::super::misc::CTC_ARTIFACT_VERSION;
+use super::super::helpers::CTC_ARTIFACT_VERSION;
 use super::super::types::maybe_generate_recommended_xtc;
 use roomeq_model::{CtcConfig, CtcMeasurementConfig, CtcWindowConfig, SystemConfig};
 use std::collections::HashMap;

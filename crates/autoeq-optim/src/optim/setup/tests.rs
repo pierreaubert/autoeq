@@ -1,4 +1,4 @@
-use super::misc::initial_guess;
+use super::helpers::initial_guess;
 use super::{
     q_max_for_frequency_range, setup_bounds, setup_drivers_bounds,
     setup_drivers_bounds_fixed_freqs, setup_drivers_objective_data, setup_multisub_bounds,

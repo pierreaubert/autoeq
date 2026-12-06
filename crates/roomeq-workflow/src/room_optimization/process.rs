@@ -1,4 +1,4 @@
-use super::misc::generic_channel_progress_iterations;
+use super::helpers::generic_channel_progress_iterations;
 use super::room_optimization_progress::RoomOptimizationProgress;
 use super::room_optimization_progress::SharedPipelineObserver;
 use super::room_optimization_progress::send_progress;

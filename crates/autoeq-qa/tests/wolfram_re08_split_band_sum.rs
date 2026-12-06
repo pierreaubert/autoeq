@@ -15,8 +15,8 @@ use autoeq_qa::{
 };
 use ndarray::Array1;
 use num_complex::Complex64;
-use roomeq_analysis::Curve;
-use roomeq_analysis::crossover_utils::split_curve_at_frequency;
+use roomeq_engine::analysis::Curve;
+use roomeq_engine::analysis::crossover_utils::split_curve_at_frequency;
 
 const CASE: &str = "re08_split_band_sum";
 const CASE_ID: &str = "autoeq-qa.re08-split-band-sum.v1";

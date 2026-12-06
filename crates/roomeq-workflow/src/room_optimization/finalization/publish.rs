@@ -29,7 +29,7 @@ pub(in super::super) fn publish_baseline(
     config: &RoomConfig,
     fs: f64,
     dir: &Path,
-    store: &dyn autoeq_artifacts::ArtifactStore,
+    store: &dyn crate::artifacts::ArtifactStore,
     reason: &str,
     trials: Vec<StageCheck>,
 ) -> Result<()> {
@@ -173,7 +173,7 @@ pub(super) fn publish_baseline_with_alignment(
     config: &RoomConfig,
     fs: f64,
     dir: &Path,
-    store: &dyn autoeq_artifacts::ArtifactStore,
+    store: &dyn crate::artifacts::ArtifactStore,
     reason: &str,
     mut trials: Vec<StageCheck>,
     allow_alignment: bool,

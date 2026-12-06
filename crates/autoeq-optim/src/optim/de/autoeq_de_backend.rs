@@ -37,7 +37,7 @@ impl FilterOptimizer for AutoeqDeBackend {
         if lower_bounds.len() != upper_bounds.len() {
             return None;
         }
-        let (_, population_size, generation_limit) = super::misc::derive_de_budget(
+        let (_, population_size, generation_limit) = super::helpers::derive_de_budget(
             lower_bounds,
             upper_bounds,
             params.population,

@@ -9,7 +9,7 @@ use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, complex_rel_error, emit_result, provenance};
 use ndarray::Array1;
 use num_complex::Complex64;
-use roomeq_analysis::crossover_utils::compute_lr24_crossover_responses;
+use roomeq_engine::analysis::crossover_utils::compute_lr24_crossover_responses;
 
 const CASE: &str = "ra01_lr24_crossover";
 const CASE_ID: &str = "autoeq-qa.ra01-lr24-crossover.v1";

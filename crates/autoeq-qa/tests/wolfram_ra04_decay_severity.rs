@@ -10,11 +10,11 @@
 //! documented 15% approximation budget plus exact confidence/domain gates.
 
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance, rel_error, require_reference};
-use roomeq_analysis::impulse_analysis::{
+use roomeq_engine::analysis::impulse_analysis::{
     MIN_MODE_DECAY_CONFIDENCE, ModeDecayEstimate, RoomMode, estimate_mode_decays,
     measured_temporal_severity_db,
 };
-use roomeq_analysis::temporal_targets::{
+use roomeq_engine::analysis::temporal_targets::{
     DECAY_THRESHOLD_MAX_HZ, DECAY_THRESHOLD_MIN_HZ, decay_threshold_domain_contains,
     max_acceptable_decay_time, max_acceptable_decay_time_checked, max_acceptable_q,
     q_for_decay_time, temporal_severity,

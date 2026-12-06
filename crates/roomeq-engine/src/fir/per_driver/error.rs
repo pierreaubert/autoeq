@@ -38,7 +38,7 @@ pub fn assess_per_driver_phase_target(
     band: [f64; 2],
     fs: f64,
 ) -> Result<Vec<f64>, PerDriverPhaseError> {
-    use roomeq_analysis::excess_phase::{
+    use crate::analysis::excess_phase::{
         Assessment, ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase,
     };
     curve

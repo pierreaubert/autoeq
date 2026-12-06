@@ -12,7 +12,7 @@ use super::consts::SCORECARD_SHARPNESS_EPSILON;
 use super::consts::SCORECARD_SHARPNESS_MAX;
 use super::consts::SCORECARD_SHARPNESS_MIN;
 use super::group::group_delay_std_dev;
-use super::misc::convergence_epsilon;
+use super::helpers::convergence_epsilon;
 use super::mutation::Mutation;
 use super::peak::{measured_band, peak_deviation_db};
 use super::types::ElectricalAssessment;

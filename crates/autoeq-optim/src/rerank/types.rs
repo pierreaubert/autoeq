@@ -37,7 +37,7 @@ pub struct ShortlistCandidate {
     /// Detailed physical evaluation at nomination, when assessed.
     /// Carry-only: reranking still orders by the evaluator score.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub evaluation: Option<autoeq_objective::optim::ObjectiveEvaluation>,
+    pub evaluation: Option<crate::optim::ObjectiveEvaluation>,
 }
 
 /// Bounded shortlist with its provenance.

@@ -1,8 +1,8 @@
 use super::consts::GD_QA_SYNTHETIC_COHERENCE;
 use super::consts::set_gd_adaptive_fixture_phase;
 use super::group_delay_qa_profile::GroupDelayQaProfile;
-use super::misc::gd_trusted_measurement_paths;
-use super::misc::source_base_measurement_path;
+use super::helpers::gd_trusted_measurement_paths;
+use super::helpers::source_base_measurement_path;
 use anyhow::{Result, anyhow};
 use roomeq_model::{
     MeasurementMultiple, MeasurementRef, MeasurementSingle, MeasurementSource, RoomConfig,

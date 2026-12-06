@@ -27,8 +27,8 @@ use tokio::task::JoinSet;
 mod bench_row;
 #[path = "benchmark/consts.rs"]
 mod consts;
-#[path = "benchmark/misc.rs"]
-mod misc;
+#[path = "benchmark/helpers.rs"]
+mod helpers;
 #[path = "benchmark/print.rs"]
 mod print;
 #[cfg(test)]
@@ -45,14 +45,14 @@ use consts::DATA_CACHED;
 use consts::DATA_GENERATED;
 use consts::SCORE_OPTIMIZER_LABELS;
 use consts::tied_best_mask;
-use misc::finite_diff;
-use misc::fmt_opt_f64;
-use misc::list_speakers;
-use misc::percentage;
-use misc::push_finite_diff;
-use misc::read_metadata_pref_score;
-use misc::run_one;
-use misc::{record_scenario, require_complete_benchmark};
+use helpers::finite_diff;
+use helpers::fmt_opt_f64;
+use helpers::list_speakers;
+use helpers::percentage;
+use helpers::push_finite_diff;
+use helpers::read_metadata_pref_score;
+use helpers::run_one;
+use helpers::{record_scenario, require_complete_benchmark};
 use print::print_distribution_stats;
 use print::print_pairwise_stats;
 use std::sync::Mutex;
@@ -699,7 +699,7 @@ mod worker_drain_tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use super::misc::{ActiveRunControl, BlockingOutcome, await_blocking_worker};
+    use super::helpers::{ActiveRunControl, BlockingOutcome, await_blocking_worker};
     use super::{
         BenchRow, ShutdownSignal, SignalTaskGuard, join_workers_then_flush,
         remember_worker_failure, write_bench_row,

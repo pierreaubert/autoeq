@@ -1,4 +1,4 @@
-use super::misc::band_metrics;
+use super::helpers::band_metrics;
 pub use super::types::*;
 use crate::room_result::ChannelOptimizationResult;
 use autoeq_core::{Curve, interpolate_log_space};

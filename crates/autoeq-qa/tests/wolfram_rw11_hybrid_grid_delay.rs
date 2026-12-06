@@ -3,7 +3,7 @@
 //! Oracle: `wolfram/rw11_hybrid_grid_delay.wls` (independently derived
 //! hybrid grid + clipping, OLS bulk-delay fit from the linear-phase
 //! definition, delay-restored phase). The Rust test calls the real
-//! `roomeq_analysis::frequency_grid` and `autoeq_core::phase_utils`
+//! `roomeq_engine::analysis::frequency_grid` and `autoeq_core::phase_utils`
 //! kernels the measurement reduction uses. Grid 1e-12 relative
 //! (class N); delay/residual/restored absolute in ms/degrees
 //! (class N/A with Hilbert interpolation budget).
@@ -16,7 +16,7 @@ use autoeq_core::phase_utils::{
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::frequency_grid::{
+use roomeq_engine::analysis::frequency_grid::{
     clipped_room_eq_frequency_grid, room_eq_hybrid_frequency_grid,
 };
 

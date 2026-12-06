@@ -1,7 +1,7 @@
 use super::consts::CEA2034_CURVE_NAMES;
 use super::consts::CEA2034_CURVE_NAMES_DI;
 use super::consts::CEA2034_CURVE_NAMES_FULL;
-use super::misc::shorten_curve_name;
+use super::helpers::shorten_curve_name;
 use crate::filter_color::filter_color;
 use autoeq_report_wasm::{DashOption, Series};
 use ndarray::Array1;

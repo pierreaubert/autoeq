@@ -7,7 +7,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance, rel_error};
-use roomeq_analysis::frequency_grid::room_eq_hybrid_frequency_grid;
+use roomeq_engine::analysis::frequency_grid::room_eq_hybrid_frequency_grid;
 
 const CASE: &str = "ra01_hybrid_grid";
 const CASE_ID: &str = "autoeq-qa.ra01-hybrid-grid.v1";

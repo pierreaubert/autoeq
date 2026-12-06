@@ -13,8 +13,8 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::Curve;
-use roomeq_analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
+use roomeq_engine::analysis::Curve;
+use roomeq_engine::analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
 
 const CASE: &str = "ra08_area_interp";
 const CASE_ID: &str = "autoeq-qa.ra08-area-interp.v1";

@@ -9,7 +9,7 @@
 
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance, rel_error, require_reference};
 use ndarray::Array1;
-use roomeq_analysis::impulse_analysis::{
+use roomeq_engine::analysis::impulse_analysis::{
     DecomposedCorrectionConfig, NullDetectionConfig, build_null_suppression_mask,
     detect_narrow_nulls, detect_room_modes,
 };

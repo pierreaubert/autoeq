@@ -20,13 +20,13 @@ use clap::Parser;
 use roomeq_workflow::load_config;
 
 mod consts;
-mod misc;
+mod helpers;
 mod run;
 mod step_result;
 mod types;
 
-use misc::discover_recordings;
-use misc::find_project_root;
+use helpers::discover_recordings;
+use helpers::find_project_root;
 use run::run_pass;
 use step_result::print_pass_results;
 use step_result::validate_pass;

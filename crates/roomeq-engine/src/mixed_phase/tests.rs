@@ -1,8 +1,8 @@
 use super::generate::generate_excess_phase_fir;
 use super::generate::generate_excess_phase_fir_with_depth;
 use super::generate::generate_phase_only_fir;
-use super::misc::interpolate_phase_log_space;
-use super::misc::smooth_phase_log_freq;
+use super::helpers::interpolate_phase_log_space;
+use super::helpers::smooth_phase_log_freq;
 use super::mixed_phase_config::MixedPhaseConfig;
 use super::mixed_phase_config::decompose_phase;
 use crate::Curve;

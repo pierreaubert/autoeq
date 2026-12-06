@@ -191,7 +191,7 @@ fn capture_handoff_takes_populate_measured_acoustics() {
     use roomeq_model::{MeasurementMultiple, MeasurementRef, RecordingConfiguration};
 
     let dir = tempfile::tempdir().expect("tempdir");
-    let digest = |bytes: &[u8]| autoeq_artifacts::sha256_hex(bytes);
+    let digest = |bytes: &[u8]| crate::artifacts::sha256_hex(bytes);
     // ESS stimulus (100 ms silence head, as in real captures) and a
     // recording through a two-tap room (direct plus a 10 ms reflection).
     let ratio = (20000.0_f64 / 20.0).ln();

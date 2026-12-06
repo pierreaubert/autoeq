@@ -1,5 +1,5 @@
-use super::misc::a_weighting;
-use super::misc::c_weighting;
+use super::helpers::a_weighting;
+use super::helpers::c_weighting;
 use super::types::WeightingType;
 use ndarray::Array1;
 use num_complex::Complex64;

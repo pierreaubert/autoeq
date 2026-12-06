@@ -185,9 +185,9 @@ fn home_cinema_retains_every_dba_driver_in_graph_and_export() {
                 "{id} lost its own measured phase"
             );
         }
-        let yaml = roomeq_export::render_dsp_graph(
+        let yaml = roomeq_workflow::export_formats::render_dsp_graph(
             &roundtrip,
-            roomeq_export::ExportFormat::CamillaDsp,
+            roomeq_workflow::export_formats::ExportFormat::CamillaDsp,
             sample_rate,
         )
         .unwrap();

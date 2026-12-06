@@ -1,7 +1,7 @@
 //! CLI value names mapped into export-library domain types.
 
 use clap::builder::{EnumValueParser, TypedValueParser};
-use roomeq_export::ExportFormat;
+use roomeq_workflow::export_formats::ExportFormat;
 
 /// Supported export formats for DSP chain output
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]

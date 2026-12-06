@@ -4,11 +4,11 @@
 mod common;
 
 use autoeq_core::PeqModel;
-use autoeq_objective::optim::{
+use autoeq_optim::optim::{
     MultiObjectiveData, ObjectiveData, ObjectiveDataBuilder, compute_base_fitness,
     compute_pareto_objectives,
 };
-use autoeq_objective::roomeq_types::MultiMeasurementStrategy;
+use autoeq_optim::roomeq_types::MultiMeasurementStrategy;
 use ndarray::{Array1, array};
 
 /// Create a minimal ObjectiveData for testing with a given deviation curve.

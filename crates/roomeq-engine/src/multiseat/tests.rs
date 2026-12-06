@@ -6,7 +6,7 @@ use super::consts::select_modal_mode_count;
 use super::consts::{MSO_ALLPASS_Q_MAX, MSO_ALLPASS_Q_MIN};
 use super::extension::extension_preservation_penalty;
 use super::interpolate::interpolate_curve_to_grid;
-use super::misc::variance_from_responses;
+use super::helpers::variance_from_responses;
 use super::modal::modal_projection_loss;
 use super::mso::mso_objective_regressed;
 use super::mso_objective_context::MsoObjectiveContext;
@@ -23,7 +23,7 @@ use crate::Curve;
 use ndarray::Array1;
 use num_complex::Complex64;
 
-mod misc;
+mod helpers;
 
 /// Compute variance of SPL across all seats for given gains and delays.
 /// Used for before/after reporting regardless of which strategy was chosen.

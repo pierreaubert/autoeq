@@ -61,11 +61,11 @@ pub(super) fn relocate_resources(
     result: &mut RoomOptimizationResult,
     prefix: &Path,
     output_dir: &Path,
-    store: &dyn autoeq_artifacts::ArtifactStore,
+    store: &dyn crate::artifacts::ArtifactStore,
     fs: f64,
 ) -> Result<()> {
     let references =
-        roomeq_export::checked_convolution_resource_references(&result.to_dsp_chain_output())
+        crate::export_formats::checked_convolution_resource_references(&result.to_dsp_chain_output())
             .map_err(|error| AutoeqError::InvalidMeasurement {
                 message: error.to_string(),
             })?;

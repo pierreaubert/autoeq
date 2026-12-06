@@ -222,7 +222,7 @@ fn optimize_kautz_modal(
         .decomposed_correction
         .as_ref()
         .map(
-            |config| roomeq_analysis::impulse_analysis::DecomposedCorrectionConfig {
+            |config| crate::analysis::impulse_analysis::DecomposedCorrectionConfig {
                 schroeder_freq: config.schroeder_freq,
                 transition_width_oct: config.transition_width_oct,
                 min_mode_q: config.min_mode_q,
@@ -238,7 +238,7 @@ fn optimize_kautz_modal(
             },
         )
         .unwrap_or_default();
-    let mut room_modes = roomeq_analysis::impulse_analysis::detect_room_modes(
+    let mut room_modes = crate::analysis::impulse_analysis::detect_room_modes(
         &optimization_curve.freq,
         &optimization_curve.spl,
         &detection_config,
@@ -286,7 +286,7 @@ fn optimize_kautz_modal(
         .map(|mode| (mode.frequency, mode.q))
         .collect();
     let mut kautz = KautzFilter::from_room_modes(&mode_tuples, request.sample_rate);
-    let measured_mean = roomeq_analysis::response_metrics::mean_response_in_range(
+    let measured_mean = crate::analysis::response_metrics::mean_response_in_range(
         optimization_curve,
         request.optimizer.min_freq,
         request.optimizer.max_freq,

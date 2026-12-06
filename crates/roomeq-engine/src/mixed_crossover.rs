@@ -5,7 +5,7 @@ use autoeq_optim::optim::OptimProgressCallback;
 use log::info;
 use math_audio_iir_fir::Biquad;
 use num_complex::Complex64;
-use roomeq_analysis::crossover_utils::split_curve_at_frequency;
+use crate::analysis::crossover_utils::split_curve_at_frequency;
 use roomeq_model::{CurveData, MixedModeConfig, OptimizerConfig};
 
 use crate::channel_result::subtract_target_tilt;
@@ -276,7 +276,7 @@ pub fn process_mixed_crossover(
     );
     let neutral_final = subtract_target_tilt(&neutral_output_curve, request.target);
     let (norm_range, mean_final) =
-        roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral_final);
+        crate::analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral_final);
     let normalized_final_spl = &neutral_final.spl - mean_final;
     // Score on usable support only: multi-segment gap bins are display
     // samples, not measurements. Prepared-aware mixed requests select the

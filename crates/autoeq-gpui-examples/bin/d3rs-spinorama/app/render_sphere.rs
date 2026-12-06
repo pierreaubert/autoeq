@@ -16,4 +16,4 @@ use gpui_design::DesignExt;
 use gpui_ui_kit::Slider;
 use gpui_ui_kit::theme::ThemeExt;
 
-mod misc;
+mod helpers;

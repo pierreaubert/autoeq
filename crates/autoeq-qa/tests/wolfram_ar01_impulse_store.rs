@@ -9,7 +9,7 @@
 //! values (Q); missing keys read back as absent (X). No signal
 //! transform is asserted: transport identity only.
 
-use autoeq_artifacts::{ArtifactStore, FsArtifactStore, MemoryArtifactStore};
+use roomeq_workflow::artifacts::{ArtifactStore, FsArtifactStore, MemoryArtifactStore};
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance, require_reference};
 use std::path::PathBuf;
 

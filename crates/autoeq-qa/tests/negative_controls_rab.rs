@@ -105,7 +105,7 @@ fn ra04_power_vs_amplitude_db_fails_tolerance() {
 /// Endpoint clamping outside 32-250 Hz must not pass as a valid limit.
 #[test]
 fn ra04_out_of_domain_clamp_fails_gate() {
-    use roomeq_analysis::temporal_targets::{max_acceptable_decay_time_checked, temporal_severity};
+    use roomeq_engine::analysis::temporal_targets::{max_acceptable_decay_time_checked, temporal_severity};
     for f in [20.0, 300.0] {
         assert!(
             max_acceptable_decay_time_checked(f, false).is_none(),
@@ -125,7 +125,7 @@ fn ra04_out_of_domain_clamp_fails_gate() {
 /// estimate by twice the planted delay.
 #[test]
 fn ra05_sign_flipped_delay_fails_tolerance() {
-    use roomeq_analysis::excess_phase::{ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase};
+    use roomeq_engine::analysis::excess_phase::{ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase};
     let payload = load_golden("ra05_delay_excess_phase");
     let freqs = vec_f64(&payload, "grid_hz");
     let phase: Vec<f64> = vec_f64(&payload, "phase_delay_deg");
@@ -150,7 +150,7 @@ fn ra05_sign_flipped_delay_fails_tolerance() {
         sample_rate_hz: payload["sample_rate_hz"].as_f64().unwrap(),
     };
     match assess_excess_phase(&input, &cfg) {
-        roomeq_analysis::excess_phase::Assessment::Supported(report) => {
+        roomeq_engine::analysis::excess_phase::Assessment::Supported(report) => {
             let err =
                 (report.bulk_delay_s - payload["expected_bulk_delay_s"].as_f64().unwrap()).abs();
             assert!(
@@ -160,7 +160,7 @@ fn ra05_sign_flipped_delay_fails_tolerance() {
         }
         // A polarity-flipped delay also fails the window-sensitivity gate
         // (Unknown): either way the defect is detected, never passed.
-        roomeq_analysis::excess_phase::Assessment::Unknown { reason, .. } => {
+        roomeq_engine::analysis::excess_phase::Assessment::Unknown { reason, .. } => {
             assert!(
                 reason.contains("window") || reason.contains("bulk-delay"),
                 "unexpected Unknown reason: {reason}"
@@ -186,7 +186,7 @@ fn ra05_dropped_factor_two_fails_gd_budget() {
 /// Sub-floor SNR must gate to Unknown, never to a Supported verdict.
 #[test]
 fn ra05_low_snr_gates_to_unknown() {
-    use roomeq_analysis::excess_phase::{Assessment, ExcessPhaseConfig, ExcessPhaseInput};
+    use roomeq_engine::analysis::excess_phase::{Assessment, ExcessPhaseConfig, ExcessPhaseInput};
     let payload = load_golden("ra05_delay_excess_phase");
     let freqs = vec_f64(&payload, "grid_hz");
     let n = freqs.len();
@@ -211,7 +211,7 @@ fn ra05_low_snr_gates_to_unknown() {
     };
     assert!(
         matches!(
-            roomeq_analysis::excess_phase::assess_excess_phase(&input, &cfg),
+            roomeq_engine::analysis::excess_phase::assess_excess_phase(&input, &cfg),
             Assessment::Unknown { .. }
         ),
         "sub-floor SNR must gate to Unknown"

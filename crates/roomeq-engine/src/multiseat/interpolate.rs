@@ -1,10 +1,10 @@
-use super::misc::find_bracket_indices;
+use super::helpers::find_bracket_indices;
 use super::multi_seat_measurements::MultiSeatMeasurements;
 use crate::Curve;
 use crate::error::{AutoeqError, Result};
 use ndarray::Array1;
 use num_complex::Complex64;
-use roomeq_analysis::listening_area::InterpolatedResponse;
+use crate::analysis::listening_area::InterpolatedResponse;
 
 /// Convert evidence-interpolated curves to complex pressure on `freqs`.
 ///
@@ -271,7 +271,7 @@ pub fn interpolate_curve_to_grid_delay_removed(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use roomeq_analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
+    use crate::analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
 
     fn opposed_area() -> ListeningArea<1> {
         let freq = Array1::from(vec![40.0, 80.0, 160.0]);

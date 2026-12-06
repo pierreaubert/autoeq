@@ -47,7 +47,7 @@ fn capture_canonical_mso_output_loss(seed: u64) -> Option<String> {
     config.optimizer.seed = Some(seed);
     config.optimizer.parallel_threads = Some(1);
     let dir = tempfile::tempdir().unwrap();
-    let store = autoeq_artifacts::FsArtifactStore::new();
+    let store = crate::artifacts::FsArtifactStore::new();
     let captures = seat_replay::capture_training(&config).unwrap();
     let mut result = optimize_room_impl_with_frequency_samples(
         &config,
@@ -225,9 +225,9 @@ fn capture_canonical_mso_output_loss(seed: u64) -> Option<String> {
             48_000.0,
         );
         let electrical = diagnostic_strength_electrical(&safety_candidate, 48_000.0, dir.path());
-        let camilladsp = roomeq_export::render_dsp_graph(
+        let camilladsp = crate::export_formats::render_dsp_graph(
             &safety_candidate.to_dsp_chain_output(),
-            roomeq_export::ExportFormat::CamillaDsp,
+            crate::export_formats::ExportFormat::CamillaDsp,
             48_000.0,
         );
         strength_trials.push(serde_json::json!({
@@ -433,7 +433,7 @@ fn reducing_eq_cuts_can_exceed_electrical_full_scale_with_fixed_gain() {
 fn validation_bundle_matches_final_pipeline_playback_evidence() {
     let mut config = minimal_room_config(ProcessingMode::LowLatency);
     config.optimizer.validation_bundle = Some(roomeq_model::ValidationBundleConfig::default());
-    let store = autoeq_artifacts::MemoryArtifactStore::new();
+    let store = crate::artifacts::MemoryArtifactStore::new();
     let dir = tempfile::tempdir().unwrap();
     let validation = HashMap::from([("left".to_string(), vec![flat_curve()])]);
     let context = crate::WorkflowContext {
@@ -496,7 +496,7 @@ fn validation_bundle_matches_final_pipeline_playback_evidence() {
 fn rejected_final_seat_validation_does_not_publish_validation_bundle() {
     let mut config = minimal_room_config(ProcessingMode::LowLatency);
     config.optimizer.validation_bundle = Some(roomeq_model::ValidationBundleConfig::default());
-    let store = autoeq_artifacts::MemoryArtifactStore::new();
+    let store = crate::artifacts::MemoryArtifactStore::new();
     let dir = tempfile::tempdir().unwrap();
     let curve = crate::test_fixtures::single_channel_room_result("left").channel_results["left"]
         .initial_curve
@@ -610,7 +610,7 @@ fn optimize_room_pipeline_impl_direct_call() {
         sample_rate: 48000.0,
         probe_arrival_overrides: None,
     };
-    let store = autoeq_artifacts::MemoryArtifactStore::new();
+    let store = crate::artifacts::MemoryArtifactStore::new();
     let validation_measurements = HashMap::new();
     let context = crate::WorkflowContext {
         output_dir: None,
@@ -842,7 +842,7 @@ fn assemble_workflow_result_observer_stop_on_summary() {
         None,
         None,
         &observer,
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(
@@ -957,7 +957,7 @@ fn assemble_generic_result_with_observer_emits_events() {
         48000.0,
         None,
         &observer,
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     )
     .unwrap();
@@ -991,7 +991,7 @@ fn assemble_generic_result_multiple_channels_time_alignment() {
         48000.0,
         None,
         &observer_none(),
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     )
     .unwrap();

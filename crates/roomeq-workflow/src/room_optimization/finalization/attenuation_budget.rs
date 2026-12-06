@@ -18,7 +18,7 @@ fn sub_outputs(result: &RoomOptimizationResult, config: &RoomConfig) -> BTreeSet
     }
     crate::electrical_headroom::independent_graph_output_ports(&result.channels)
         .into_iter()
-        .filter(|((channel, _), _)| super::super::misc::is_subwoofer_channel(config, channel))
+        .filter(|((channel, _), _)| super::super::helpers::is_subwoofer_channel(config, channel))
         .map(|(_, output)| output)
         .collect()
 }
@@ -126,7 +126,7 @@ mod tests {
             &config,
             48_000.0,
             dir.path(),
-            &autoeq_artifacts::FsArtifactStore::new(),
+            &crate::artifacts::FsArtifactStore::new(),
             "no_candidate_within_electrical_acoustic_limits",
             Vec::new(),
         )

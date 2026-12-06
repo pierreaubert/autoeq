@@ -24,8 +24,8 @@ pub(super) const WAVELET_IMPORT_NOTICE: &str = "Wavelet normalizes imported prof
 /// alignment, which the exporter cannot recover), so this only surfaces what
 /// is already knowable from configuration.
 pub(super) fn export_preflight_warnings(config: &RoomConfig, format: ExportFormat) -> Vec<String> {
-    use roomeq_export::ExportConfigAdviceCode;
-    roomeq_export::query_config_export_advice(config, format)
+    use roomeq_workflow::export_formats::ExportConfigAdviceCode;
+    roomeq_workflow::export_formats::query_config_export_advice(config, format)
         .into_iter()
         .map(|advice| match advice.code {
             ExportConfigAdviceCode::RoutedBassManagement => format!(

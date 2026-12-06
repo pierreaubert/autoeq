@@ -13,7 +13,7 @@ pub mod resume;
 mod build;
 mod config;
 mod load;
-mod misc;
+mod helpers;
 mod optimize;
 #[cfg(test)]
 mod tests;

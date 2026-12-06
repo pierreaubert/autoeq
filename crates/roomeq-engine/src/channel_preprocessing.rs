@@ -67,7 +67,7 @@ pub fn preprocess_channel(
     let curve = cea2034.curve;
     let usable_curve = prepared.usable_curve(&curve)?;
     let (mut norm_range, _) =
-        roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&usable_curve);
+        crate::analysis::response_metrics::detect_fullrange_passband_and_mean(&usable_curve);
     if usable_curve
         .freq
         .last()
@@ -134,7 +134,7 @@ pub fn preprocess_channel(
         target.max_freq,
     )
     .unwrap_or_else(|| {
-        roomeq_analysis::response_metrics::mean_response_in_range(
+        crate::analysis::response_metrics::mean_response_in_range(
             &usable_curve,
             target.min_freq,
             target.max_freq,

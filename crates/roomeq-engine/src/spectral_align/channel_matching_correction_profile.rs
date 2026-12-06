@@ -1,7 +1,7 @@
 use super::consts::MIN_CORRECTION_DB;
 use super::grid::align_curves_to_common_grid;
-use super::misc::estimate_correction_q;
-use super::misc::smooth_for_peak_finding;
+use super::helpers::estimate_correction_q;
+use super::helpers::smooth_for_peak_finding;
 use super::types::ChannelMatchingResult;
 use log::warn;
 use math_audio_iir_fir::Biquad;
@@ -69,7 +69,7 @@ impl ChannelMatchingCorrectionProfile {
 }
 
 pub fn reliable_upper_passband_hz(curve: &autoeq_core::Curve) -> Option<f64> {
-    let upper_hz = roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(curve)
+    let upper_hz = crate::analysis::response_metrics::detect_fullrange_passband_and_mean(curve)
         .0?
         .1;
     (upper_hz.is_finite() && upper_hz > 0.0).then_some(upper_hz)
@@ -108,7 +108,7 @@ pub fn correct_inter_channel_deviation_with_profile(
     };
     let aligned_curves;
     let final_curves = if final_curves.values().any(|curve| {
-        !roomeq_analysis::frequency_grid::same_frequency_grid(&first_curve.freq, &curve.freq)
+        !crate::analysis::frequency_grid::same_frequency_grid(&first_curve.freq, &curve.freq)
     }) {
         let Some(aligned) = align_curves_to_common_grid(final_curves) else {
             warn!(

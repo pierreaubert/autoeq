@@ -35,7 +35,6 @@ tokio = { workspace = true }
 urlencoding = { workspace = true }
 
 [dev-dependencies]
-autoeq-objective = { workspace = true }
 autoeq-measurements = { workspace = true }
 proptest = { workspace = true }
 roomeq-model = { workspace = true }

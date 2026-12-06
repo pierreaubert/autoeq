@@ -1,7 +1,7 @@
 use super::consts::SFM_EPS;
 use super::consts::spl_from_complex_responses;
 use super::interpolate::interpolate_all_measurements;
-use super::misc::allpass_complex_response;
+use super::helpers::allpass_complex_response;
 use super::multi_seat_measurements::MultiSeatMeasurements;
 use super::multi_seat_measurements::create_eval_frequency_grid;
 use super::types::MultiSeatOptimizationResult;
@@ -26,7 +26,7 @@ pub fn compute_multiseat_combined_curves(
     sample_rate: f64,
 ) -> Result<Vec<Curve>> {
     let (min_freq, max_freq) = freq_range;
-    let Some((common_min, common_max)) = roomeq_analysis::frequency_grid::common_frequency_range(
+    let Some((common_min, common_max)) = crate::analysis::frequency_grid::common_frequency_range(
         measurements.measurements.iter().flat_map(|sub| sub.iter()),
     ) else {
         return Err(AutoeqError::InvalidMeasurement {

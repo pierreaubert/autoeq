@@ -77,7 +77,7 @@ pub(crate) fn align_two_band_target_levels(
                         spl: &evaluated.spl - &target.spl,
                         ..Curve::default()
                     };
-                    roomeq_analysis::response_metrics::mean_response_in_range(
+                    crate::analysis::response_metrics::mean_response_in_range(
                         &residual,
                         config.min_freq,
                         config.max_freq,
@@ -399,7 +399,7 @@ mod tests {
             ..corrected
         };
         assert!(
-            roomeq_analysis::response_metrics::mean_response_in_range(&residual, 20.0, 200.0).abs()
+            crate::analysis::response_metrics::mean_response_in_range(&residual, 20.0, 200.0).abs()
                 < 0.02
         );
         assert!(gains[0] > 1.0 && gains[1] < -1.0, "{gains:?}");

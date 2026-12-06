@@ -34,7 +34,7 @@ num-complex = { workspace = true }
 num_cpus = { workspace = true }
 rand = { workspace = true }
 rand_chacha = { workspace = true }
-autoeq-objective = { workspace = true }
+rayon = { workspace = true }
 autoeq-optim-types = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -43,9 +43,24 @@ sha2 = { workspace = true }
 metaheuristics-nature = { workspace = true, optional = true }
 
 [dev-dependencies]
+autoeq-report-wasm = { workspace = true }
+clap = { workspace = true }
 criterion = "0.8.2"
-rayon = "1.11"
 stats_alloc = "0.1.10"
+
+[[example]]
+name = "headphone_loss_demo"
+path = "examples/headphone_loss_demo.rs"
+test = false
+
+[[example]]
+name = "headphone_loss_validation"
+path = "examples/headphone_loss_validation.rs"
+test = false
+
+[[bench]]
+name = "objective_hot_path"
+harness = false
 
 [[bench]]
 name = "solver_generation"

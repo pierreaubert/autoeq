@@ -8,7 +8,7 @@
 //! observations, so QA can assert against ground truth without calling the
 //! production code under test.
 
-use super::misc::gaussian_noise_vec;
+use super::helpers::gaussian_noise_vec;
 use crate::Curve;
 use crate::error::{AutoeqError, Result};
 use ndarray::Array1;

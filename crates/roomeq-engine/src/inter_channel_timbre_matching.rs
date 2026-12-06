@@ -156,7 +156,7 @@ pub fn compute_inter_channel_timbre_matching_with_threshold(
             continue;
         }
 
-        let grids_differ = !roomeq_analysis::frequency_grid::same_frequency_grid(
+        let grids_differ = !crate::analysis::frequency_grid::same_frequency_grid(
             &curve.freq,
             &reference_curve.freq,
         );
@@ -249,7 +249,7 @@ pub fn compute_inter_channel_timbre_matching(
 }
 
 fn validate_curve(curve: &Curve, role: &str, name: &str) -> Result<()> {
-    if !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+    if !crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
         || curve.spl.len() != curve.freq.len()
         || curve.spl.iter().any(|value| !value.is_finite())
     {
@@ -292,7 +292,7 @@ pub fn pairwise_normalized_timbre_spread_db(
         return None;
     }
     let reference =
-        if roomeq_analysis::frequency_grid::same_frequency_grid(&channel.freq, &reference.freq) {
+        if crate::analysis::frequency_grid::same_frequency_grid(&channel.freq, &reference.freq) {
             reference.clone()
         } else {
             autoeq_core::interpolate_log_space(&channel.freq, reference)

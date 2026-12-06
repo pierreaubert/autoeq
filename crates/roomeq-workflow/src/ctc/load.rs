@@ -1,6 +1,6 @@
 use super::fft::fft_real_to_half_spectrum;
-use super::misc::read_wav_channels_f64;
-use super::misc::two_channel_ir_spectrum;
+use super::helpers::read_wav_channels_f64;
+use super::helpers::two_channel_ir_spectrum;
 use super::types::MatrixSpectrum;
 use super::types::build_matrix_spectrum;
 use math_audio_dsp::{

@@ -93,8 +93,8 @@ pub(super) fn diagnostic_graph_hashes(
     let playback_bytes = serde_json::to_vec(&playback_projection)
         .map_err(|error| failed(format!("serialize playback graph projection: {error}")))?;
     Ok(DiagnosticGraphHashes {
-        serialized_projection_sha256: autoeq_artifacts::sha256_hex(&serialized_bytes),
-        playback_projection_sha256: autoeq_artifacts::sha256_hex(&playback_bytes),
+        serialized_projection_sha256: crate::artifacts::sha256_hex(&serialized_bytes),
+        playback_projection_sha256: crate::artifacts::sha256_hex(&playback_bytes),
     })
 }
 

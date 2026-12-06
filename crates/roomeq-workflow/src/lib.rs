@@ -1,6 +1,8 @@
 //! RoomEQ application workflows and resource adapters.
 
 pub mod arrival;
+/// Artifact storage contracts for AutoEQ reports, exports, and sidecars.
+pub mod artifacts;
 pub mod capture_handoff;
 pub mod cea2034;
 pub(crate) mod chain_realization;
@@ -18,6 +20,8 @@ pub mod eq_resources;
 pub mod evidence_intake;
 pub mod executor;
 pub mod export;
+/// External DSP format renderers, conformance checks, and package builders.
+pub mod export_formats;
 pub mod final_ledger;
 pub mod fir;
 pub mod group_measurements;
@@ -85,7 +89,7 @@ pub use room_optimization::{
     optimize_speaker,
 };
 pub use room_recovery::{RoomRecoveryOpen, RoomRecoverySession, RoomRecoveryStatus};
-pub use roomeq_export::{
+pub use crate::export_formats::{
     ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportConfigAdvice,
     ExportConfigAdviceCode, ExportFormat, query_config_export_advice, query_export_capabilities,
     query_export_capabilities_at_sample_rate, query_export_capability,

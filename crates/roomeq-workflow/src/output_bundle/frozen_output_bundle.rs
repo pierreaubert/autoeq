@@ -53,7 +53,7 @@ impl FrozenOutputBundle {
         sample_rate_hz: f64,
         version: roomeq_model::DspIdentityVersion,
     ) -> anyhow::Result<String> {
-        Ok(roomeq_export::identity::canonical_dsp_identity_for_version(
+        Ok(crate::export_formats::identity::canonical_dsp_identity_for_version(
             self.output(),
             sample_rate_hz,
             &self.convolution_resources(),
@@ -62,9 +62,9 @@ impl FrozenOutputBundle {
         .dsp_identity)
     }
 
-    pub(super) fn convolution_resources(&self) -> Vec<roomeq_export::ConvolutionResource> {
+    pub(super) fn convolution_resources(&self) -> Vec<crate::export_formats::ConvolutionResource> {
         self.resources()
-            .map(|resource| roomeq_export::ConvolutionResource {
+            .map(|resource| crate::export_formats::ConvolutionResource {
                 reference: resource.relative_path().to_owned(),
                 bytes: resource.bytes_arc(),
             })

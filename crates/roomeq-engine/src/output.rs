@@ -5,7 +5,7 @@ pub use roomeq_dsp::output::{biquad, create};
 mod build;
 mod compute;
 mod epa_flatness;
-mod misc;
+mod helpers;
 mod mixed_phase_transport;
 #[cfg(test)]
 mod tests;
@@ -16,7 +16,7 @@ pub use compute::*;
 pub use epa_flatness::{
     compute_epa_spectral_flatness, compute_epa_spectral_flatness_with_correction_band,
 };
-pub use misc::*;
+pub use helpers::*;
 pub use mixed_phase_transport::{create_mixed_phase_convolution_plugin, take_mixed_phase_reports};
 pub use roomeq_dsp::output::create::*;
 pub use roomeq_dsp::output::{biquad_to_json, biquad_to_warped_json};

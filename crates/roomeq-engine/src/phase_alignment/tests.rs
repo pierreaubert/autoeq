@@ -1,9 +1,9 @@
-use super::misc::a_weighting;
-use super::misc::c_weighting;
-use super::misc::create_common_freq_grid;
-use super::misc::golden_section_maximize;
-use super::misc::interpolate_curve_complex;
-use super::misc::maximize_delay_globally;
+use super::helpers::a_weighting;
+use super::helpers::c_weighting;
+use super::helpers::create_common_freq_grid;
+use super::helpers::golden_section_maximize;
+use super::helpers::interpolate_curve_complex;
+use super::helpers::maximize_delay_globally;
 use super::optimize::optimize_phase_alignment;
 use super::optimize::optimize_phase_alignment_batch;
 use super::optimize::optimize_phase_alignment_with_options;

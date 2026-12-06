@@ -8,8 +8,8 @@ use super::super::de::{
 };
 use super::super::run_descriptor::OptimizationRunResult;
 use super::super::{ObjectiveData, optimize_filters_with_algo_override};
-use super::misc::initial_guess;
-use super::misc::resolves_to_backend;
+use super::helpers::initial_guess;
+use super::helpers::resolves_to_backend;
 use super::progress_callback_config::ProgressCallbackConfig;
 use super::setup_bounds;
 use super::types::OptimizationOutput;

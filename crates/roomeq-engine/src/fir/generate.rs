@@ -1,7 +1,7 @@
 use super::apply::{gd_delay_padding_samples, realize_gd_fir_delay};
 use crate::Curve;
 use crate::eq::{EqResources, PreparedEqTarget};
-pub use autoeq_fir::FirPhase;
+pub use crate::fir_design::FirPhase;
 use ndarray::Array1;
 use roomeq_model::OptimizerConfig;
 use std::error::Error;
@@ -166,12 +166,12 @@ pub fn prepared_fir_target_curve(
             }
         }
     };
-    let measurement_mean = roomeq_analysis::response_metrics::mean_response_in_range(
+    let measurement_mean = crate::analysis::response_metrics::mean_response_in_range(
         measurement,
         active_min_freq,
         active_max_freq,
     );
-    let target_mean = roomeq_analysis::response_metrics::mean_response_in_range(
+    let target_mean = crate::analysis::response_metrics::mean_response_in_range(
         &target,
         active_min_freq,
         active_max_freq,
@@ -219,7 +219,7 @@ pub fn apply_neutral_target_tilt(
     };
     let [active_min_freq, active_max_freq] = config.active_correction_band();
     let tilt = autoeq_core::interpolate_log_space(&target.freq, &tilt);
-    let tilt_mean = roomeq_analysis::response_metrics::mean_response_in_range(
+    let tilt_mean = crate::analysis::response_metrics::mean_response_in_range(
         &tilt,
         active_min_freq,
         active_max_freq,
@@ -458,12 +458,12 @@ fn generate_fir_correction_prepared_raw(
     // validate before allocations or unchecked numerical design kernels.
     if !sample_rate.is_finite()
         || sample_rate <= 0.0
-        || sample_rate > autoeq_fir::MAX_CHECKED_SAMPLE_RATE
+        || sample_rate > crate::fir_design::MAX_CHECKED_SAMPLE_RATE
     {
-        return Err(autoeq_fir::FirDesignError::InvalidSampleRate { value: sample_rate }.into());
+        return Err(crate::fir_design::FirDesignError::InvalidSampleRate { value: sample_rate }.into());
     }
-    if !(autoeq_fir::MIN_CHECKED_TAPS..=autoeq_fir::MAX_CHECKED_TAPS).contains(&n_taps) {
-        return Err(autoeq_fir::FirDesignError::InvalidTapCount { n_taps }.into());
+    if !(crate::fir_design::MIN_CHECKED_TAPS..=crate::fir_design::MAX_CHECKED_TAPS).contains(&n_taps) {
+        return Err(crate::fir_design::FirDesignError::InvalidTapCount { n_taps }.into());
     }
     if measurement.freq.len() < 2 {
         return Err("Prepared FIR measurement needs at least two frequency bins".into());
@@ -474,7 +474,7 @@ fn generate_fir_correction_prepared_raw(
         || active_max_freq <= active_min_freq
         || active_max_freq > sample_rate / 2.0
     {
-        return Err(autoeq_fir::FirDesignError::UnsupportedFrequencySpan {
+        return Err(crate::fir_design::FirDesignError::UnsupportedFrequencySpan {
             min_freq: active_min_freq,
             max_freq: active_max_freq,
             nyquist: sample_rate / 2.0,

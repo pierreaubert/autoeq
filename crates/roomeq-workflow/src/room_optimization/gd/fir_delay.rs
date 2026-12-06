@@ -1,5 +1,5 @@
 use super::super::*;
-use super::misc::tag_group_delay_plugin;
+use super::helpers::tag_group_delay_plugin;
 use roomeq_engine::fir::{gd_delay_padding_samples, realize_gd_fir_delay};
 
 /// Realize the whole delay schedule before changing any live chain. Common
@@ -81,10 +81,10 @@ pub(super) fn apply_phase_linear_delay_target(
         // Claim each destination atomically while preparing the batch:
         // two channels whose names sanitize alike must not be handed the
         // same not-yet-written path.
-        let reservation = autoeq_artifacts::roomeq::reserve_convolution_artifact(
+        let reservation = crate::artifacts::roomeq::reserve_convolution_artifact(
             directory,
             &name,
-            autoeq_artifacts::roomeq::ConvolutionArtifactKind::Fir,
+            crate::artifacts::roomeq::ConvolutionArtifactKind::Fir,
             sample_rate,
         )
         .map_err(|error| format!("cannot reserve GD FIR for '{name}': {error}"))?;

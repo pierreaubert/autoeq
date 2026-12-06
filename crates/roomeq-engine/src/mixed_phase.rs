@@ -13,7 +13,7 @@
 //! Reference: Patent EP2104374B1
 
 mod generate;
-mod misc;
+mod helpers;
 mod mixed_phase_config;
 #[cfg(test)]
 mod tests;

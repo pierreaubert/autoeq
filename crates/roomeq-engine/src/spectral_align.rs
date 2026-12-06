@@ -16,7 +16,7 @@ mod compute;
 mod consts;
 mod create;
 mod grid;
-mod misc;
+mod helpers;
 #[cfg(test)]
 mod tests;
 mod types;

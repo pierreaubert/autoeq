@@ -6,8 +6,8 @@ use super::extension::extension_indices;
 use super::mean::mean_level;
 use super::mean::mean_output_loss_penalty;
 use super::mean::mean_response_curve;
-use super::misc::peak_response_curve;
-use super::misc::violation_rms_db;
+use super::helpers::peak_response_curve;
+use super::helpers::violation_rms_db;
 use ndarray::Array1;
 
 #[derive(Debug, Clone)]

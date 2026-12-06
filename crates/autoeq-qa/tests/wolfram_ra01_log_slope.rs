@@ -9,7 +9,7 @@ use autoeq_core::Curve;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::slope::estimate_slope_db_per_octave;
+use roomeq_engine::analysis::slope::estimate_slope_db_per_octave;
 
 const CASE: &str = "ra01_log_slope";
 const CASE_ID: &str = "autoeq-qa.ra01-log-slope.v1";

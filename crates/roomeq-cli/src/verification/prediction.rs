@@ -194,7 +194,7 @@ pub(super) fn generate(
     graph: &DspGraph,
     request: &BundleRequest,
     manifest: &Path,
-    captured_firs: &[roomeq_export::ConvolutionResource],
+    captured_firs: &[roomeq_workflow::export_formats::ConvolutionResource],
 ) -> Result<(Vec<IrComparisonPlan>, serde_json::Value)> {
     let bytes = std::fs::read(manifest).context("Cannot read prediction input manifest")?;
     let inputs: PredictionRequest =

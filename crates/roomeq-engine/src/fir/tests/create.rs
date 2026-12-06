@@ -41,7 +41,7 @@ fn test_kirkeby_with_phase_data() {
     );
 
     let coeffs =
-        autoeq_fir::generate_kirkeby_correction(&measurement, &target, 48000.0, 4096, 20.0, 1000.0);
+        crate::fir_design::generate_kirkeby_correction(&measurement, &target, 48000.0, 4096, 20.0, 1000.0);
 
     assert_eq!(coeffs.len(), 4096);
     assert!(coeffs.iter().any(|&x| x.abs() > 1e-10));
@@ -60,7 +60,7 @@ fn test_kirkeby_without_phase_data() {
     );
 
     let coeffs =
-        autoeq_fir::generate_kirkeby_correction(&measurement, &target, 48000.0, 4096, 20.0, 1000.0);
+        crate::fir_design::generate_kirkeby_correction(&measurement, &target, 48000.0, 4096, 20.0, 1000.0);
 
     assert_eq!(coeffs.len(), 4096);
 }

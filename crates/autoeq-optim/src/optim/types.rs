@@ -1,6 +1,6 @@
 //! Backend execution callbacks and shared objective inputs.
 
-pub use autoeq_objective::optim::types::MultiObjectiveData;
+pub use super::objective_data::MultiObjectiveData;
 
 /// Progress callback: (iteration, best_loss, epa_preference) -> continue/stop
 ///
@@ -9,7 +9,7 @@ pub use autoeq_objective::optim::types::MultiObjectiveData;
 pub type OptimProgressCallback =
     Box<dyn FnMut(usize, f64, Option<f64>) -> crate::de::CallbackAction + Send>;
 
-use autoeq_objective::optim::PhysicalResidual;
+use crate::optim::PhysicalResidual;
 
 /// Pareto-optimal filter solution
 #[derive(Debug, Clone)]

@@ -21,7 +21,7 @@ pub(super) fn optimize_room_impl_with_frequency_samples(
     output_dir: Option<&Path>,
     probe_arrival_overrides: Option<&HashMap<String, f64>>,
     observer: Option<Box<dyn PipelineObserver>>,
-    store: &dyn autoeq_artifacts::ArtifactStore,
+    store: &dyn crate::artifacts::ArtifactStore,
     frequency_samples: usize,
 ) -> Result<RoomOptimizationResult> {
     optimize_room_impl_with_recovery_and_frequency_samples(

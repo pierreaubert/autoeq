@@ -11,12 +11,7 @@ pub use autoeq_optim::optim::run_control::OptimizerRunControl;
 pub use autoeq_optim::optim::{OptimProgressCallback, OptimizerConfidence, OptimizerRunEvidence};
 /// Acoustic analysis used by engine and workflow orchestration without adding
 /// parallel ownership of the underlying implementations.
-pub mod analysis {
-    pub use roomeq_analysis::{
-        crossover_utils, frequency_grid, ir_waveform, quasi_anechoic, response_metrics, slope,
-        time_align,
-    };
-}
+pub mod analysis;
 pub mod error {
     pub use autoeq_core::error::{AutoeqError, Result};
 }
@@ -144,6 +139,8 @@ pub mod eq;
 pub mod excursion;
 /// RoomEQ FIR correction design.
 pub mod fir;
+/// FIR filter design and serialization.
+pub mod fir_design;
 /// Group-delay optimization and IIR all-pass alignment.
 pub mod gd_opt;
 /// Pure group and topology execution helpers.
@@ -193,7 +190,7 @@ pub mod segment_support;
 pub mod spectral_align;
 pub mod summation_search;
 pub mod target_enforcement;
-pub use roomeq_analysis::spatial_robustness;
+pub use analysis::spatial_robustness;
 /// Evidence-aware operation gating and local constraint evaluation (E1).
 pub mod evidence_gate;
 /// Supporting-source room compensation filter design.
@@ -202,7 +199,7 @@ pub mod supporting_source;
 pub mod topology;
 /// Path-free time-alignment analysis used by workflow preparation.
 pub mod time_align {
-    pub use roomeq_analysis::time_align::{
+    pub use crate::analysis::time_align::{
         ArrivalTimeResult, ProbeDelayResult, detect_delay_with_probe, find_arrival_time_samples,
     };
 }

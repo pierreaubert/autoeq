@@ -1,4 +1,4 @@
-use super::misc::interpolate_phase_log_space;
+use super::helpers::interpolate_phase_log_space;
 use super::mixed_phase_config::MixedPhaseConfig;
 use math_audio_iir_fir::{FirDesignConfig, FirPhase, PreRingingConfig};
 use ndarray::Array1;

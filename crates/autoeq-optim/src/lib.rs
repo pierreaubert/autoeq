@@ -79,18 +79,18 @@ pub mod roomeq {
     }
 }
 
-pub use autoeq_objective::constraints;
-pub use autoeq_objective::optim::ObjectiveEvaluation;
+pub mod constraints;
+pub use optim::evaluation::ObjectiveEvaluation;
 pub use autoeq_optim_types::OptimizationConfig;
 pub mod driver_optimization;
 pub mod initial_guess;
-pub use autoeq_objective::loss;
+pub mod loss;
 pub mod optim;
-pub use autoeq_objective::penalty_mode;
+pub mod penalty_mode;
 pub mod problem;
 pub mod rerank;
-pub use autoeq_objective::roomeq_types;
-pub use autoeq_objective::smoothness_penalty_config;
+pub mod roomeq_types;
+pub mod smoothness_penalty_config;
 
 #[cfg(test)]
 mod psycho_fast;

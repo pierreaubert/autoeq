@@ -118,7 +118,7 @@ pub fn average_power_curve(curves: &[Curve]) -> Result<Curve> {
 }
 
 pub fn flat_loss_score(curve: &Curve, min_freq: f64, max_freq: f64) -> f64 {
-    let mean = roomeq_analysis::response_metrics::mean_response_in_range(curve, min_freq, max_freq);
+    let mean = crate::analysis::response_metrics::mean_response_in_range(curve, min_freq, max_freq);
     let normalized = &curve.spl - mean;
     autoeq_optim::loss::flat_loss(&curve.freq, &normalized, min_freq, max_freq)
 }

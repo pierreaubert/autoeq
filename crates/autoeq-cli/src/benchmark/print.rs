@@ -1,5 +1,5 @@
 use super::consts::PAIR_TIE_EPS;
-use super::misc::percentage;
+use super::helpers::percentage;
 use super::types::distribution_summary;
 
 pub(super) fn print_distribution_stats(name: &str, data: &[f64]) {

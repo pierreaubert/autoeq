@@ -2,14 +2,14 @@ use super::curve_has_usable_phase;
 use crate::Curve;
 
 pub fn is_valid_frequency_grid(freq: &ndarray::Array1<f64>) -> bool {
-    roomeq_analysis::frequency_grid::is_valid_frequency_grid(freq)
+    crate::analysis::frequency_grid::is_valid_frequency_grid(freq)
 }
 
 pub fn same_frequency_grid(
     reference: &ndarray::Array1<f64>,
     candidate: &ndarray::Array1<f64>,
 ) -> bool {
-    roomeq_analysis::frequency_grid::same_frequency_grid(reference, candidate)
+    crate::analysis::frequency_grid::same_frequency_grid(reference, candidate)
 }
 
 pub fn all_curves_have_usable_phase(curves: &[&Curve]) -> bool {
@@ -20,10 +20,10 @@ pub fn all_curves_share_frequency_grid(curves: &[&Curve]) -> bool {
     let Some(reference) = curves.first() else {
         return false;
     };
-    roomeq_analysis::frequency_grid::is_valid_frequency_grid(&reference.freq)
+    crate::analysis::frequency_grid::is_valid_frequency_grid(&reference.freq)
         && curves.iter().skip(1).all(|curve| {
-            roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
-                && roomeq_analysis::frequency_grid::same_frequency_grid(
+            crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+                && crate::analysis::frequency_grid::same_frequency_grid(
                     &reference.freq,
                     &curve.freq,
                 )

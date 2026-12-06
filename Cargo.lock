@@ -309,17 +309,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "autoeq-artifacts"
-version = "0.5.2"
-dependencies = [
- "autoeq-core",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
-]
-
-[[package]]
 name = "autoeq-cli"
 version = "0.5.6"
 dependencies = [
@@ -327,7 +316,6 @@ dependencies = [
  "assert_fs",
  "autoeq-core",
  "autoeq-measurements",
- "autoeq-objective",
  "autoeq-optim",
  "autoeq-optim-types",
  "autoeq-plot",
@@ -367,20 +355,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "autoeq-fir"
-version = "0.5.4"
-dependencies = [
- "autoeq-core",
- "autoeq-measurements",
- "hound",
- "math-iir-fir",
- "ndarray",
- "num-complex",
- "rustfft",
- "tempfile",
-]
-
-[[package]]
 name = "autoeq-measurements"
 version = "0.5.7"
 dependencies = [
@@ -404,35 +378,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "autoeq-objective"
-version = "0.5.3"
+name = "autoeq-optim"
+version = "0.5.68"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
  "autoeq-optim-types",
  "autoeq-report-wasm",
  "clap",
- "criterion",
- "log",
- "math-dsp",
- "math-iir-fir",
- "ndarray",
- "num-complex",
- "rayon",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "autoeq-optim"
-version = "0.5.68"
-dependencies = [
- "autoeq-core",
- "autoeq-measurements",
- "autoeq-objective",
- "autoeq-optim-types",
  "criterion",
  "log",
  "math-dsp",
@@ -480,9 +433,7 @@ dependencies = [
 name = "autoeq-qa"
 version = "0.5.6"
 dependencies = [
- "autoeq-artifacts",
  "autoeq-core",
- "autoeq-fir",
  "autoeq-measurements",
  "autoeq-optim",
  "autoeq-optim-types",
@@ -492,9 +443,7 @@ dependencies = [
  "csv",
  "ndarray",
  "num-complex",
- "roomeq-analysis",
  "roomeq-engine",
- "roomeq-export",
  "roomeq-model",
  "roomeq-qa",
  "roomeq-quality",
@@ -3817,35 +3766,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
-name = "roomeq-analysis"
-version = "0.5.12"
-dependencies = [
- "autoeq-core",
- "hound",
- "log",
- "math-dsp",
- "math-iir-fir",
- "math-rir",
- "ndarray",
- "num-complex",
- "rand",
- "rand_chacha",
- "roomeq-model",
- "rustfft",
- "schemars",
- "serde",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
 name = "roomeq-cli"
 version = "0.5.13"
 dependencies = [
  "anyhow",
  "autoeq-core",
  "autoeq-measurements",
- "autoeq-objective",
  "autoeq-optim",
  "autoeq-report-native",
  "clap",
@@ -3857,7 +3783,6 @@ dependencies = [
  "ndarray",
  "num-complex",
  "roomeq-engine",
- "roomeq-export",
  "roomeq-model",
  "roomeq-quality",
  "roomeq-workflow",
@@ -3883,7 +3808,6 @@ name = "roomeq-engine"
 version = "0.5.87"
 dependencies = [
  "autoeq-core",
- "autoeq-fir",
  "autoeq-measurements",
  "autoeq-optim",
  "hound",
@@ -3898,7 +3822,6 @@ dependencies = [
  "oxiblas-ndarray",
  "rand",
  "rand_chacha",
- "roomeq-analysis",
  "roomeq-dsp",
  "roomeq-model",
  "roomeq-quality",
@@ -3909,24 +3832,7 @@ dependencies = [
  "sha2",
  "sotf-nalgebra",
  "tempfile",
-]
-
-[[package]]
-name = "roomeq-export"
-version = "0.5.11"
-dependencies = [
- "anyhow",
- "autoeq-core",
- "hound",
- "math-iir-fir",
- "num-complex",
- "roomeq-dsp",
- "roomeq-model",
- "roomeq-quality",
- "serde",
- "serde_json",
- "tempfile",
- "zip",
+ "thiserror",
 ]
 
 [[package]]
@@ -3961,7 +3867,6 @@ dependencies = [
  "ndarray",
  "rand",
  "rand_chacha",
- "roomeq-analysis",
  "roomeq-engine",
  "roomeq-model",
  "roomeq-quality",
@@ -4006,7 +3911,6 @@ name = "roomeq-workflow"
 version = "0.5.39"
 dependencies = [
  "anyhow",
- "autoeq-artifacts",
  "autoeq-core",
  "autoeq-measurements",
  "chrono",
@@ -4020,9 +3924,8 @@ dependencies = [
  "ndarray",
  "num-complex",
  "rayon",
- "roomeq-analysis",
+ "roomeq-dsp",
  "roomeq-engine",
- "roomeq-export",
  "roomeq-model",
  "roomeq-quality",
  "roomeq-synthetic",
@@ -4038,6 +3941,7 @@ dependencies = [
  "stats_alloc",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]

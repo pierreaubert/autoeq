@@ -1,6 +1,6 @@
 use super::logical::logical_channel_names;
 use super::matching::matching_group_key_for_role;
-use super::misc::detect_layout_name;
+use super::helpers::detect_layout_name;
 use super::role::role_for_channel;
 use super::role::role_profile_base;
 use super::role::role_slope_offset;

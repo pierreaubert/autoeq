@@ -1,5 +1,5 @@
 use super::consts::SFM_EPS;
-use super::misc::allpass_complex_response;
+use super::helpers::allpass_complex_response;
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
 use ndarray::Array1;
 use num_complex::Complex64;

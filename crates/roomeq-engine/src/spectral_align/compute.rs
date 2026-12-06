@@ -22,7 +22,7 @@ pub fn upper_band_target_reference(
         || curve.freq != target.freq
         || curve.freq.len() != curve.spl.len()
         || target.spl.len() != curve.freq.len()
-        || !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+        || !crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
     {
         return None;
     }
@@ -43,7 +43,7 @@ pub fn measured_target_reference(curve: &Curve, target: &Curve) -> Option<f64> {
     if curve.freq != target.freq
         || curve.freq.len() != curve.spl.len()
         || target.spl.len() != curve.freq.len()
-        || !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+        || !crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
     {
         return None;
     }
@@ -55,7 +55,7 @@ pub fn measured_target_reference(curve: &Curve, target: &Curve) -> Option<f64> {
         spl: &curve.spl - &target.spl,
         ..Curve::default()
     };
-    let (band, _) = roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral);
+    let (band, _) = crate::analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral);
     let (mut lower, mut upper) = band?;
     // Use the same midrange reference as speaker calibration when supported.
     // Moving the correction ceiling must not move this reference into treble
@@ -85,7 +85,7 @@ pub fn limited_correction_target_reference(
         || curve.freq != target.freq
         || curve.spl.len() != target.spl.len()
         || curve.freq.len() != curve.spl.len()
-        || !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+        || !crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
     {
         return None;
     }
@@ -94,7 +94,7 @@ pub fn limited_correction_target_reference(
         spl: &curve.spl - &target.spl,
         ..Curve::default()
     };
-    let (band, _) = roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral);
+    let (band, _) = crate::analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral);
     let (low, high) = band?;
     let reference_low = low.max(500.0);
     let reference_high = high.min(2_000.0);
@@ -157,7 +157,7 @@ pub fn compute_spectral_alignment(
     let first_curve = curves.values().next().unwrap();
     let aligned_curves;
     let curves = if curves.values().any(|curve| {
-        !roomeq_analysis::frequency_grid::same_frequency_grid(&first_curve.freq, &curve.freq)
+        !crate::analysis::frequency_grid::same_frequency_grid(&first_curve.freq, &curve.freq)
     }) {
         let Some(aligned) = align_curves_to_common_grid(curves) else {
             warn!("Spectral alignment skipped: channels have no valid shared frequency span");
@@ -332,7 +332,7 @@ pub fn compute_inter_channel_deviation(
     };
     let aligned_curves;
     let final_curves = if final_curves.values().any(|curve| {
-        !roomeq_analysis::frequency_grid::same_frequency_grid(&first_curve.freq, &curve.freq)
+        !crate::analysis::frequency_grid::same_frequency_grid(&first_curve.freq, &curve.freq)
     }) {
         let Some(aligned) = align_curves_to_common_grid(final_curves) else {
             warn!("Inter-channel deviation skipped: channels have no valid shared frequency span");
@@ -440,8 +440,8 @@ pub fn compute_target_alignment(
     max_freq: f64,
     sample_rate: f64,
 ) -> Option<SpectralAlignmentResult> {
-    if !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
-        || !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&target.freq)
+    if !crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+        || !crate::analysis::frequency_grid::is_valid_frequency_grid(&target.freq)
         || curve.spl.len() != curve.freq.len()
         || target.spl.len() != target.freq.len()
         || curve.spl.iter().any(|value| !value.is_finite())
@@ -451,7 +451,7 @@ pub fn compute_target_alignment(
     }
 
     let aligned_target =
-        if roomeq_analysis::frequency_grid::same_frequency_grid(&curve.freq, &target.freq) {
+        if crate::analysis::frequency_grid::same_frequency_grid(&curve.freq, &target.freq) {
             target.clone()
         } else {
             autoeq_core::interpolate_log_space(&curve.freq, target)

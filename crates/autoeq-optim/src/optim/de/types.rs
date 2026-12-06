@@ -1,5 +1,5 @@
 use super::super::{ObjectiveData, PenaltyMode};
-use super::misc::derive_de_budget;
+use super::helpers::derive_de_budget;
 
 /// Common setup for DE-based optimization
 ///

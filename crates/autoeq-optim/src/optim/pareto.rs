@@ -6,7 +6,7 @@
 
 use crate::OptimParams;
 use crate::optim::ObjectiveData;
-use autoeq_objective::optim::compute_detailed_fitness;
+use crate::optim::compute_detailed_fitness;
 
 pub use super::types::{ParetoFilter, extract_non_dominated, print_pareto_front};
 
@@ -76,7 +76,7 @@ pub fn pareto_optimization(
 #[cfg(test)]
 mod pareto_front_tests {
     use super::{ParetoFilter, extract_non_dominated};
-    use autoeq_objective::optim::PhysicalResidual;
+    use crate::optim::PhysicalResidual;
 
     fn entry(loss: f64, num_filters: usize, converged: bool) -> ParetoFilter {
         entry_with_rms(loss, num_filters, converged, None)
@@ -100,14 +100,14 @@ mod pareto_front_tests {
                 target_weighted_rms_db: rms,
                 p95_abs_residual_db: rms,
                 worst_abs_residual_db: rms,
-                band_rms_db: autoeq_objective::optim::BandRms {
+                band_rms_db: crate::optim::BandRms {
                     bass: Some(rms),
                     mid: None,
                     treble: None,
                 },
                 worst_band: None,
                 target_samples_sha256: None,
-                weighting: autoeq_objective::optim::RESIDUAL_WEIGHTING_IDENTITY.into(),
+                weighting: crate::optim::RESIDUAL_WEIGHTING_IDENTITY.into(),
             }),
         }
     }

@@ -10,7 +10,7 @@ mod consts;
 mod extension;
 mod interpolate;
 mod mean;
-mod misc;
+mod helpers;
 mod modal;
 mod modal_basis;
 mod mso;

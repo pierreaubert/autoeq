@@ -1,5 +1,5 @@
-use super::misc::differential_evolution_minimize;
-use super::misc::grouped_home_cinema_roles;
+use super::helpers::differential_evolution_minimize;
+use super::helpers::grouped_home_cinema_roles;
 use super::types::SubDriverInfo;
 use crate::Curve;
 use crate::home_cinema;
@@ -180,7 +180,7 @@ pub fn refine_bass_management_sub_outputs(
         &initial,
         &objective,
         config.optimizer.population,
-        super::misc::bass_stage_evaluation_limit(config),
+        super::helpers::bass_stage_evaluation_limit(config),
         config.optimizer.seed.unwrap_or(0x5ab_014),
     );
     if best_score >= baseline - 1.0e-6 {

@@ -6,7 +6,7 @@ mod crossover;
 mod estimated;
 mod logical;
 mod matching;
-mod misc;
+mod helpers;
 mod resolve;
 mod resolved;
 mod role;
@@ -21,7 +21,7 @@ pub use crossover::*;
 pub use estimated::*;
 #[allow(unused_imports)]
 pub use matching::*;
-pub use misc::*;
+pub use helpers::*;
 pub use resolve::*;
 pub use resolved::*;
 #[allow(unused_imports)]

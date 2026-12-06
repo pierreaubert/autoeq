@@ -3,8 +3,8 @@ use super::compute::compute_sum_gd;
 use super::compute::compute_sum_gd_rms;
 use super::gd_opt_config::GdOptConfig;
 use super::gd_opt_config::param_count;
-use super::misc::derive_band;
-use super::misc::weighted_median;
+use super::helpers::derive_band;
+use super::helpers::weighted_median;
 use super::optimize::optimize_group_delay;
 use super::optimize::optimize_group_delay_adaptive;
 use super::optimize::optimize_group_delay_for_mode;
@@ -14,11 +14,11 @@ use roomeq_model::{MixedModeConfig, ProcessingMode};
 use std::f64::consts::PI;
 
 mod make;
-mod misc;
+mod helpers;
 
 use make::make_delayed_channel;
 use make::make_delayed_channel_with_allpass;
-use misc::log_freq_grid;
+use helpers::log_freq_grid;
 
 #[test]
 fn test_derive_band() {

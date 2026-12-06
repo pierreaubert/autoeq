@@ -8,7 +8,7 @@
 //! optional A-weighting for perceptually-relevant energy computation.
 
 mod compute;
-mod misc;
+mod helpers;
 mod optimize;
 mod phase_alignment_opt_config;
 #[cfg(test)]

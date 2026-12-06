@@ -16,13 +16,35 @@
 //! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 pub use backend::{AlgorithmType, ConstraintCapabilities, FilterOptimizer, FilterOptimizerOutput};
-// Objective evaluation lives in `autoeq-objective` (refactor-20261025
-// Phase 3c); these re-exports preserve every historical module path.
-use autoeq_objective::optim::{
-    clamp, compute, misc, objective_data, objective_data_builder, penalty_mode, resolution_guard,
-    smoothness_penalty_config,
+/// Strategy-based objective functions.
+pub mod loss;
+pub mod prepared_objective;
+/// Hard objective-evaluation budgets and cooperative cancellation.
+pub mod run_control;
+pub mod clamp;
+pub mod compute;
+/// Named physical components of an objective evaluation.
+pub mod evaluation;
+pub mod matched_resolution;
+pub mod helpers;
+pub mod objective_data;
+pub mod objective_data_builder;
+pub mod resolution_guard;
+/// Penalty configuration mode (crate-root module, re-exported here
+/// for the historical `optim::penalty_mode` path).
+pub mod penalty_mode {
+    pub use crate::penalty_mode::*;
+}
+/// Smoothness regularizer configuration (crate-root module,
+/// re-exported here for the historical path).
+pub mod smoothness_penalty_config {
+    pub use crate::smoothness_penalty_config::*;
+}
+pub use evaluation::{
+    BandResidual, BandRms, FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation,
+    PenaltyBreakdown, PhysicalResidual, RESIDUAL_WEIGHTING_IDENTITY, SeatResidual,
+    physical_residual, physical_residual_with_target, target_samples_sha256,
 };
-pub use autoeq_objective::optim::{loss, prepared_objective, run_control};
 
 /// Optimizer termination message and objective value, for success or failure.
 ///

@@ -1,4 +1,4 @@
-use super::misc::pipeline_stopped_error;
+use super::helpers::pipeline_stopped_error;
 use roomeq_engine::pipeline::{
     PipelineControl, PipelineEvent, PipelineObserver, PipelineStepId, PipelineStepStatus,
 };

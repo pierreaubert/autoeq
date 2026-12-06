@@ -16,7 +16,7 @@ use autoeq_measurements::read::{
     PsychoacousticSmoothingConfig, create_log_frequency_grid, normalize_and_interpolate_response,
     read_curve_from_csv, smooth_psychoacoustic,
 };
-use autoeq_objective::loss::{CrossoverType, DriverMeasurement, DriversLossData};
+use autoeq_optim::loss::{CrossoverType, DriverMeasurement, DriversLossData};
 use autoeq_workflow::workflow::{
     VisualizationGridConfig, compute_visualization_curves, optimize_drivers_crossover,
     optimize_headphone, optimize_multisub,
@@ -108,7 +108,7 @@ fn test_optimize_headphone_happy_path() {
 
     let mut args = Args::headphone_defaults();
     args.num_filters = 3;
-    args.loss = autoeq_objective::LossType::HeadphoneFlat;
+    args.loss = autoeq_optim::LossType::HeadphoneFlat;
     args.maxeval = 500;
     args.population = 40;
     args.seed = Some(42);

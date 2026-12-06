@@ -1,11 +1,11 @@
 #![allow(dead_code)]
 use super::super::*;
-use super::misc::bass_consistency_rms_db;
-use super::misc::dialog_band_roughness_rms_db;
-use super::misc::group_mean_deviation_rms_db;
-use super::misc::headroom_peak_boost_db;
-use super::misc::max_optional;
-use super::misc::mean;
+use super::helpers::bass_consistency_rms_db;
+use super::helpers::dialog_band_roughness_rms_db;
+use super::helpers::group_mean_deviation_rms_db;
+use super::helpers::headroom_peak_boost_db;
+use super::helpers::max_optional;
+use super::helpers::mean;
 use super::types::RoleChannelMatchingGroup;
 use super::types::channel_matching_role_key;
 

@@ -11,8 +11,8 @@
 
 use autoeq_core::Curve;
 use autoeq_core::response::compute_fir_complex_response;
-use autoeq_fir::FirPhase;
-use autoeq_fir::{
+use roomeq_engine::fir_design::FirPhase;
+use roomeq_engine::fir_design::{
     FirDesignError, generate_fir_from_response_checked, generate_kirkeby_correction_checked,
     generate_kirkeby_correction_with_phase_checked, resolve_target_db_on_measurement_grid,
     save_fir_wav,

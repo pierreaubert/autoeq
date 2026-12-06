@@ -1,6 +1,6 @@
-use super::misc::octave_intervals;
-use super::misc::pressure2spl;
-use super::misc::spl2pressure;
+use super::helpers::octave_intervals;
+use super::helpers::pressure2spl;
+use super::helpers::spl2pressure;
 use super::score::score_peq_approx;
 use super::types::ScoreMetrics;
 use crate::Curve;

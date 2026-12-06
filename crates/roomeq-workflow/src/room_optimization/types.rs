@@ -1,7 +1,7 @@
 use super::phase::*;
 use super::room_optimization_progress::send_progress;
 use super::room_optimization_progress::{RoomOptimizationProgress, SharedPipelineObserver};
-use autoeq_artifacts::ArtifactStore;
+use crate::artifacts::ArtifactStore;
 use math_audio_iir_fir::Biquad;
 use roomeq_engine::pipeline::{PipelineStepId, PipelineStepStatus};
 use roomeq_model::Curve;

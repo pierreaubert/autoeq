@@ -3,7 +3,7 @@ use ndarray::Array1;
 use std::collections::HashMap;
 
 fn curve_is_usable(curve: &Curve) -> bool {
-    roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
+    crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq)
         && curve.spl.len() == curve.freq.len()
         && curve.spl.iter().all(|level| level.is_finite())
 }
@@ -24,7 +24,7 @@ pub(super) fn align_curves_to_common_grid(
     }
 
     let (common_min, common_max) =
-        roomeq_analysis::frequency_grid::common_frequency_range(curves.values())?;
+        crate::analysis::frequency_grid::common_frequency_range(curves.values())?;
     let mut candidates: Vec<(&str, usize, Vec<f64>)> = curves
         .iter()
         .map(|(name, curve)| {
@@ -107,7 +107,7 @@ mod tests {
             aligned["dense"].freq.to_vec(),
             vec![30.0, 60.0, 120.0, 240.0, 400.0]
         );
-        assert!(roomeq_analysis::frequency_grid::same_frequency_grid(
+        assert!(crate::analysis::frequency_grid::same_frequency_grid(
             &aligned["dense"].freq,
             &aligned["sparse"].freq
         ));

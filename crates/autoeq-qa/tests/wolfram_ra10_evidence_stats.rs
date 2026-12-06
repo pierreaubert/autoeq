@@ -22,12 +22,12 @@ use autoeq_core::evidence::CaptureKind;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_analysis::Curve;
-use roomeq_analysis::evidence::{
+use roomeq_engine::analysis::Curve;
+use roomeq_engine::analysis::evidence::{
     BandSupport, ConfidencePolicy, EstimatorKind, assess_band_support, compute_band_repeatability,
     compute_band_seat_spread, phase_uncertainty_deg,
 };
-use roomeq_analysis::quasi_anechoic::{
+use roomeq_engine::analysis::quasi_anechoic::{
     DetailVerdict, GateLabel, PhaseSourceVerdict, QuasiAnechoicInput, gate_label_for,
     validate_quasi_anechoic,
 };

@@ -211,8 +211,8 @@ pub fn common_eq_seat_pair(seed: u64) -> Result<CommonEqSeatPair> {
     );
     let seat_a_raw = crate::apply_known_eq(&tilt, &modes_a, SPATIAL_SAMPLE_RATE_HZ);
     let seat_b_raw = crate::apply_known_eq(&tilt, &modes_b, SPATIAL_SAMPLE_RATE_HZ);
-    let noise_a = super::misc::gaussian_noise_vec(seat_a_raw.spl.len(), 0.2, seed.wrapping_add(1));
-    let noise_b = super::misc::gaussian_noise_vec(seat_b_raw.spl.len(), 0.2, seed.wrapping_add(2));
+    let noise_a = super::helpers::gaussian_noise_vec(seat_a_raw.spl.len(), 0.2, seed.wrapping_add(1));
+    let noise_b = super::helpers::gaussian_noise_vec(seat_b_raw.spl.len(), 0.2, seed.wrapping_add(2));
     let seat_a = Curve {
         freq: seat_a_raw.freq.clone(),
         spl: &seat_a_raw.spl + &Array1::from(noise_a),

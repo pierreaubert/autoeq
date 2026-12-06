@@ -102,7 +102,7 @@ dev:
 # Ordinary library development set; keep in sync with `default-members`
 # in Cargo.toml and `build_lanes` in scripts/crate_partition_policy.json
 # (the partition checker enforces the latter against Cargo metadata).
-lib_packages := "-p autoeq-core -p autoeq-artifacts -p autoeq-fir -p autoeq-plot -p autoeq-measurements -p autoeq-optim -p autoeq-optim-types -p autoeq-objective -p autoeq-workflow -p roomeq-model -p roomeq-analysis -p roomeq-dsp -p roomeq-quality -p roomeq-engine -p roomeq-export -p roomeq-synthetic -p roomeq-workflow"
+lib_packages := "-p autoeq-core -p roomeq-workflow -p roomeq-engine -p autoeq-plot -p autoeq-measurements -p autoeq-optim -p autoeq-optim-types -p autoeq-optim -p autoeq-workflow -p roomeq-model -p roomeq-engine -p roomeq-dsp -p roomeq-quality -p roomeq-engine -p roomeq-workflow -p roomeq-synthetic -p roomeq-workflow"
 
 [group('test')]
 check:
@@ -278,7 +278,7 @@ bench-autoeq-speaker:
 
 [group('examples')]
 examples-autoeq:
-	{{cargo}} run -p autoeq-objective --release --example headphone_loss_validation
+	{{cargo}} run -p autoeq-optim --release --example headphone_loss_validation
 
 # ----------------------------------------------------------------------
 # PUBLISH
@@ -294,7 +294,7 @@ publish-autoeq:
 
 [group('demo')]
 demo-headphone-loss:
-	{{cargo}} run -p autoeq-objective --release --example headphone_loss_demo -- \
+	{{cargo}} run -p autoeq-optim --release --example headphone_loss_demo -- \
 	--spl "./data_tests/headphones/asr/bowerwilkins_p7/Bowers & Wilkins P7.csv" \
 	--target "./data_tests/targets/harman-over-ear-2018.csv"
 

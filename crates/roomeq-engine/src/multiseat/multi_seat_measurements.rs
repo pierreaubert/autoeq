@@ -46,7 +46,7 @@ impl MultiSeatMeasurements {
             }
 
             for (seat_idx, curve) in sub_measurements.iter().enumerate() {
-                if !roomeq_analysis::frequency_grid::is_valid_frequency_grid(&curve.freq) {
+                if !crate::analysis::frequency_grid::is_valid_frequency_grid(&curve.freq) {
                     return Err(AutoeqError::InvalidMeasurement {
                         message: format!(
                             "MSO measurement sub {} seat {} has an invalid frequency grid",

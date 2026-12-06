@@ -1,10 +1,10 @@
-use super::super::misc::is_subwoofer_channel;
+use super::super::helpers::is_subwoofer_channel;
 use super::super::room_optimization_result::RoomOptimizationResult;
 use super::super::types::ChannelOptimizationResult;
 use super::super::*;
-use super::misc::apply_channel_matching_correction;
-use super::misc::final_score_band_for_channel;
-use super::misc::recompute_curve_flatness_score;
+use super::helpers::apply_channel_matching_correction;
+use super::helpers::final_score_band_for_channel;
+use super::helpers::recompute_curve_flatness_score;
 use super::role::role_aware_channel_matching_groups_with_keys;
 use super::types::RoleChannelMatchingProfile;
 
@@ -69,7 +69,7 @@ pub(in super::super) fn channel_matching_worsens_reported_scores(
     config: &RoomConfig,
     baseline: &HashMap<String, ChannelOptimizationResult>,
 ) -> Option<(String, f64, f64)> {
-    let applied_crossover_hz = super::misc::applied_bass_crossover_hz(result);
+    let applied_crossover_hz = super::helpers::applied_bass_crossover_hz(result);
     result.channel_results.iter().find_map(|(name, ch)| {
         let before = baseline.get(name)?.post_score;
         let (score_min, score_max) =

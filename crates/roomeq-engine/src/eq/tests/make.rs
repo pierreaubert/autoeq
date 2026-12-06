@@ -1,4 +1,4 @@
-use super::super::misc::trim_ir_length_to_noise_floor;
+use super::super::helpers::trim_ir_length_to_noise_floor;
 use super::super::multi_eq_auto_optimizer_context::MultiEqAutoOptimizerContext;
 use super::super::multi_eq_auto_optimizer_context::resolve_multi_measurement_auto_optimizer_config;
 use super::super::optimize::optimize_channel_eq;

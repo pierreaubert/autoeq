@@ -7,7 +7,7 @@
 //! would risk the direct sound. Refusal keeps independently supported
 //! magnitude processing; it never invents support.
 
-use roomeq_analysis::excess_phase::{
+use roomeq_engine::analysis::excess_phase::{
     Assessment, ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase,
 };
 use roomeq_engine::target_enforcement::enforce_target_chain;

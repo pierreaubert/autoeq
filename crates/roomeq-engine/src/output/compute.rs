@@ -1,4 +1,4 @@
-use super::misc::same_frequency_grid;
+use super::helpers::same_frequency_grid;
 use autoeq_optim::loss::epa::score::{
     EpaChannelRole, compute_epa_multichannel_normalized, compute_epa_normalized,
     epa_channel_energy_weight, infer_epa_channel_role, reference_band_energy_db,

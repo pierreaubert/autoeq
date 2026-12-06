@@ -1,4 +1,4 @@
-use super::misc::processing_mode_name;
+use super::helpers::processing_mode_name;
 use super::scenario_kind::ScenarioKind;
 use super::scenario_kind::required_scenarios;
 use roomeq_model::{RoomConfig, SpeakerConfig};

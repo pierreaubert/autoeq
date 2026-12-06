@@ -1,6 +1,6 @@
 use super::gd_opt_config::GdOptConfig;
-use super::misc::unwrap_phase_diff;
-use super::misc::weighted_median;
+use super::helpers::unwrap_phase_diff;
+use super::helpers::weighted_median;
 use super::types::ChannelMeasurementInput;
 use super::types::ChannelParams;
 use super::types::GroupDelayOptResult;

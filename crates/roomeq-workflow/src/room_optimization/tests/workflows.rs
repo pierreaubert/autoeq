@@ -54,7 +54,7 @@ fn optimize_room_impl_stereo_2_1_workflow_succeeds() {
         None,
         None,
         None,
-        &autoeq_artifacts::MemoryArtifactStore::new(),
+        &crate::artifacts::MemoryArtifactStore::new(),
         crate::DEFAULT_FREQUENCY_SAMPLES,
     );
     assert!(

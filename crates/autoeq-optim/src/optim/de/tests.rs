@@ -1,5 +1,5 @@
 use super::super::{ObjectiveData, ObjectiveDataBuilder};
-use super::misc::MIN_DE_GENERATIONS;
+use super::helpers::MIN_DE_GENERATIONS;
 use super::types::setup_de_common;
 use ndarray::Array1;
 

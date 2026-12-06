@@ -1,6 +1,6 @@
-use super::misc::pressure2spl;
-use super::misc::spl2pressure;
-use super::misc::spl2pressure2;
+use super::helpers::pressure2spl;
+use super::helpers::spl2pressure;
+use super::helpers::spl2pressure2;
 use ndarray::{Array1, Array2, Axis, Slice};
 
 /// Compute the CEA2034 spinorama from SPL data (internal implementation)

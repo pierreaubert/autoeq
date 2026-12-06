@@ -3,7 +3,7 @@
 use autoeq_core::interpolate_log_space;
 use autoeq_core::phase_utils::unwrap_phase_degrees;
 use autoeq_core::{AutoeqError, Curve, Result};
-use roomeq_analysis::frequency_grid::{is_valid_frequency_grid, same_frequency_grid};
+use crate::analysis::frequency_grid::{is_valid_frequency_grid, same_frequency_grid};
 use roomeq_model::home_cinema::role_for_channel;
 use roomeq_model::{HeightChannelAlignmentConfig, HomeCinemaRole, HomeCinemaRoleGroup};
 use std::collections::HashMap;
@@ -325,12 +325,12 @@ pub fn compute_height_channel_alignment_with_coherence_threshold(
                         shelf_only.flat_gain_db = 0.0;
                         let shelf_corrected =
                             apply_alignment_to_curve(channel_curve, &shelf_only, sample_rate);
-                        let before = roomeq_analysis::response_metrics::mean_response_in_range(
+                        let before = crate::analysis::response_metrics::mean_response_in_range(
                             channel_curve,
                             min_freq,
                             max_freq,
                         );
-                        let after = roomeq_analysis::response_metrics::mean_response_in_range(
+                        let after = crate::analysis::response_metrics::mean_response_in_range(
                             &shelf_corrected,
                             min_freq,
                             max_freq,

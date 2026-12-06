@@ -85,16 +85,16 @@ pub(in super::super) fn post_generate_fir(
     });
     match coefficients {
         Ok(coeffs) => {
-            let mut filename = autoeq_artifacts::roomeq::convolution_artifact_filename(
+            let mut filename = crate::artifacts::roomeq::convolution_artifact_filename(
                 name,
-                autoeq_artifacts::roomeq::ConvolutionArtifactKind::Fir,
+                crate::artifacts::roomeq::ConvolutionArtifactKind::Fir,
                 sample_rate,
             );
             if let Some(out_dir) = output_dir {
-                let mut reserved = match autoeq_artifacts::roomeq::reserve_convolution_artifact(
+                let mut reserved = match crate::artifacts::roomeq::reserve_convolution_artifact(
                     out_dir,
                     name,
-                    autoeq_artifacts::roomeq::ConvolutionArtifactKind::Fir,
+                    crate::artifacts::roomeq::ConvolutionArtifactKind::Fir,
                     sample_rate,
                 ) {
                     Ok(reserved) => reserved,
@@ -216,16 +216,16 @@ pub(in super::super) fn post_generate_mixed_phase_fir(
                     &residual,
                 );
 
-            let mut filename = autoeq_artifacts::roomeq::convolution_artifact_filename(
+            let mut filename = crate::artifacts::roomeq::convolution_artifact_filename(
                 name,
-                autoeq_artifacts::roomeq::ConvolutionArtifactKind::ExcessPhaseFir,
+                crate::artifacts::roomeq::ConvolutionArtifactKind::ExcessPhaseFir,
                 sample_rate,
             );
             if let Some(out_dir) = output_dir {
-                let mut reserved = autoeq_artifacts::roomeq::reserve_convolution_artifact(
+                let mut reserved = crate::artifacts::roomeq::reserve_convolution_artifact(
                     out_dir,
                     name,
-                    autoeq_artifacts::roomeq::ConvolutionArtifactKind::ExcessPhaseFir,
+                    crate::artifacts::roomeq::ConvolutionArtifactKind::ExcessPhaseFir,
                     sample_rate,
                 )
                 .map_err(|e| {

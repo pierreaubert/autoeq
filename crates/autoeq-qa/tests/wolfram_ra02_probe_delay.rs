@@ -9,7 +9,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_analysis::time_align::detect_delay_with_probe;
+use roomeq_engine::analysis::time_align::detect_delay_with_probe;
 
 const CASE: &str = "ra02_probe_delay";
 const CASE_ID: &str = "autoeq-qa.ra02-probe-delay.v1";

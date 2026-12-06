@@ -775,7 +775,7 @@ fn kautz_playback_fit_honors_prepared_target_without_forcing_correction() {
     config.optimizer.min_freq = 20.0;
     config.optimizer.max_freq = 500.0;
     let mut desired = curve.clone();
-    desired.spl -= roomeq_analysis::response_metrics::mean_response_in_range(&curve, 20.0, 500.0);
+    desired.spl -= crate::analysis::response_metrics::mean_response_in_range(&curve, 20.0, 500.0);
     let resources = EqResources {
         target: Some(crate::eq::PreparedEqTarget::Curve(Box::new(desired))),
         ..EqResources::default()

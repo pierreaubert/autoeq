@@ -13,7 +13,7 @@ use super::generate::try_generate_flat_curve;
 use super::generate::try_generate_harman_tilt_curve;
 use super::generate::try_generate_speaker_rolloff_curve;
 use super::generate::try_generate_subwoofer_rolloff_curve;
-use super::misc::apply_known_eq;
+use super::helpers::apply_known_eq;
 use math_audio_iir_fir::Biquad;
 
 use math_audio_iir_fir::BiquadFilterType;

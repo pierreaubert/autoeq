@@ -5,7 +5,7 @@
 //! cookbook evaluation in raw-a0 form with serial preamp gain and
 //! exact-sample delay; never calls the Rust export). The test renders
 //! both external representations from a small DSP graph via
-//! `roomeq_export::render_dsp_graph`, parses each one independently,
+//! `roomeq_workflow::export_formats::render_dsp_graph`, parses each one independently,
 //! and evaluates the documented a0 = 1 denominator convention
 //! H = (b0+b1 z^-1+b2 z^-2)/(1+a1 z^-1+a2 z^-2). Tolerance 1e-9
 //! relative on the complex transfer (A), 1e-12 on exported
@@ -14,7 +14,7 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, complex_rel_error, emit_result, provenance};
 use num_complex::Complex64;
-use roomeq_export::{ExportFormat, render_dsp_graph};
+use roomeq_workflow::export_formats::{ExportFormat, render_dsp_graph};
 use roomeq_model::{ChannelDspChain, DspGraph, OptimizationMetadata, PluginConfigWrapper};
 use std::collections::HashMap;
 use std::f64::consts::PI;

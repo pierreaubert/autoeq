@@ -5,7 +5,7 @@
 pub mod audibility_veto;
 mod consts;
 pub mod exact_recovery;
-mod misc;
+mod helpers;
 mod multi_eq_auto_optimizer_context;
 mod optimize;
 mod prepared_single_channel_eq;

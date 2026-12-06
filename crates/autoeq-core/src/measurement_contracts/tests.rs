@@ -58,7 +58,7 @@ fn estimated_position_gate_names_every_fallback() {
     assert_eq!(mirror.gated(), Err("mirror_ambiguous"));
 
     let mut rms = gated_position();
-    rms.rms_residual_m = Some(0.006);
+    rms.rms_residual_m = Some(ESTIMATED_POSITION_MAX_RMS_M + 0.001);
     assert_eq!(rms.gated(), Err("residual_high"));
 
     let mut rms_missing = gated_position();
@@ -66,7 +66,7 @@ fn estimated_position_gate_names_every_fallback() {
     assert_eq!(rms_missing.gated(), Err("residual_high"));
 
     let mut sigma = gated_position();
-    sigma.sigma_m = Some([0.004, 0.011, 0.006]);
+    sigma.sigma_m = Some([0.004, ESTIMATED_POSITION_MAX_SIGMA_M + 0.001, 0.006]);
     assert_eq!(sigma.gated(), Err("sigma_high"));
 
     let mut sigma_missing = gated_position();

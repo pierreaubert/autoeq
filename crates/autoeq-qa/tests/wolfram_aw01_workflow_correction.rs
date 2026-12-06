@@ -10,7 +10,7 @@
 //! 1e-6 dB absolute (class A; cross-libm budget).
 
 use autoeq_core::{Curve, PeqModel};
-use autoeq_plot::x2peq::compute_peq_response_from_x;
+use autoeq_workflow::plot::x2peq::compute_peq_response_from_x;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_all_finite, assert_case_id, emit_result, provenance};
 use autoeq_workflow::build_target_curve_by_name;

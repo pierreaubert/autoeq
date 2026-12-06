@@ -43,7 +43,7 @@ fn nsga_dispatch_report(
     returned_parameters: &[f64],
     nfev: usize,
     generations: usize,
-) -> Result<autoeq_optim_types::ParetoDispatchReport, String> {
+) -> Result<autoeq_core::optim_types::ParetoDispatchReport, String> {
     if judged.members.len() != judged.source_indices.len()
         || judged.members.len() != scalar_scores.len()
         || selection.points.len() != judged.members.len()
@@ -60,15 +60,15 @@ fn nsga_dispatch_report(
             if original.crowding_distance < 0.0 {
                 return Err("NSGA reported a negative crowding distance".to_string());
             }
-            Some(autoeq_optim_types::ParetoCrowdingDistance::Finite(
+            Some(autoeq_core::optim_types::ParetoCrowdingDistance::Finite(
                 original.crowding_distance,
             ))
         } else if original.crowding_distance == f64::INFINITY {
-            Some(autoeq_optim_types::ParetoCrowdingDistance::Unbounded)
+            Some(autoeq_core::optim_types::ParetoCrowdingDistance::Unbounded)
         } else {
             return Err("NSGA reported an invalid crowding distance".to_string());
         };
-        candidates.push(autoeq_optim_types::ParetoCandidateEvidence {
+        candidates.push(autoeq_core::optim_types::ParetoCandidateEvidence {
             source_index,
             search_parameters: original.x.as_slice().unwrap_or(&[]).to_vec(),
             search_objectives: original.objectives.clone(),
@@ -105,7 +105,7 @@ fn nsga_dispatch_report(
     )
     .and_then(|(runner_up, margin, flip)| {
         judged.source_indices.get(runner_up).map(|&source| {
-            autoeq_optim_types::SelectionSensitivity {
+            autoeq_core::optim_types::SelectionSensitivity {
                 runner_up_candidate_index: runner_up,
                 runner_up_source_index: source,
                 margin,
@@ -126,13 +126,13 @@ fn nsga_dispatch_report(
             }
         })
         .collect();
-    Ok(autoeq_optim_types::ParetoDispatchReport {
+    Ok(autoeq_core::optim_types::ParetoDispatchReport {
         schema: "roomeq.pareto_dispatch/v1".to_string(),
         backend: backend_name.to_string(),
         submitted_count: judged.submitted,
         refused_source_indices: judged.refused_source_indices.clone(),
         candidates,
-        selection: autoeq_optim_types::ParetoSelectionEvidence {
+        selection: autoeq_core::optim_types::ParetoSelectionEvidence {
             rule: selection.selection.rule.clone(),
             weights: selection.selection.weights.clone(),
             ideal: selection.selection.ideal.clone(),

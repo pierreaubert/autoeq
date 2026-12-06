@@ -3,9 +3,7 @@
 import math
 import sys
 
-from .native_ir_group_delay import compute_group_delay_from_ir
 
-from .data_extract import get_plottable_drivers
 
 
 def _playback_sample_rate(data):

@@ -466,7 +466,7 @@ mod tests {
     #[test]
     fn captured_python_curve_goldens_preserve_html_and_numeric_summaries() {
         let fixtures: Vec<Value> = serde_json::from_str(include_str!(
-            "../../../scripts/tests/fixtures/acoustic_curves_python_goldens.json"
+            "../tests/fixtures/acoustic_curves_python_goldens.json"
         ))
         .unwrap();
         for fixture in fixtures {

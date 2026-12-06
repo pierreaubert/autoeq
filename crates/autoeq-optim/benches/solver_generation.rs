@@ -1,6 +1,5 @@
 //! Solver-generation benchmarks using the shared evaluator fixtures.
 
-#[path = "../../autoeq-objective/benches/fixtures/mod.rs"]
 mod fixtures;
 
 use autoeq_optim::loss::LossType;

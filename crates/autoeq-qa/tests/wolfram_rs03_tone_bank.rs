@@ -9,7 +9,7 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use num_complex::Complex64;
-use roomeq_synthetic::stimulus::equal_energy_signal_a;
+use roomeq_model::synthetic::stimulus::equal_energy_signal_a;
 
 const CASE: &str = "rs03_tone_bank";
 const CASE_ID: &str = "autoeq-qa.rs03-tone-bank.v1";

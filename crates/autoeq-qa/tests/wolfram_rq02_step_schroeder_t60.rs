@@ -6,14 +6,14 @@
 //! least-squares fit on the declared -5..-35 dB segment, and a
 //! direct-sum Hilbert transform under the documented FFT
 //! convention; never calls Rust code). The test calls
-//! `roomeq_quality::{step_response, schroeder_decay_db, fit_t60,
+//! `roomeq_model::quality::{step_response, schroeder_decay_db, fit_t60,
 //! hilbert_envelope}` on the oracle fixture. Tolerance 1e-9
 //! absolute on step/decay (N), 1e-9 s on T60, 1e-9 on R-squared
 //! and envelope.
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_quality::{fit_t60, hilbert_envelope, schroeder_decay_db, step_response};
+use roomeq_model::quality::{fit_t60, hilbert_envelope, schroeder_decay_db, step_response};
 
 const CASE: &str = "rq02_step_schroeder_t60";
 const CASE_ID: &str = "autoeq-qa.rq02-step-schroeder-t60.v1";

@@ -3,7 +3,7 @@
 use super::super::ir;
 use super::{Artifact, Baseline, Revision, affected, artifact, current, read_artifact};
 use anyhow::{Context, Result, bail};
-use roomeq_quality::field_decision::{FieldEvidenceClass, FieldTakeV1};
+use roomeq_model::quality::field_decision::{FieldEvidenceClass, FieldTakeV1};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -13,7 +13,7 @@ struct FieldProtocolInput {
     stimulus_hash: String,
     sample_rate_hz: u32,
     baseline_repeat_id: String,
-    protocol: roomeq_quality::field_decision::FieldProtocolV1,
+    protocol: roomeq_model::quality::field_decision::FieldProtocolV1,
 }
 
 #[derive(Debug, Deserialize)]
@@ -201,7 +201,7 @@ pub(super) fn evaluate_field(
     baseline: Option<&Baseline>,
     evidence_path: Option<&Path>,
 ) -> Result<(serde_json::Value, Vec<Artifact>, i32)> {
-    use roomeq_quality::field_decision::{
+    use roomeq_model::quality::field_decision::{
         FieldDecisionV1, FieldSeatInputV1, evaluate_field_decision, field_retake_needs,
     };
     let protocol_artifact = revision

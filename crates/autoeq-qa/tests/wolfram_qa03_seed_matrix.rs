@@ -8,9 +8,9 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use roomeq_model::{StageCheck, StageCheckKind, StageOutcome, StageStatus};
-use roomeq_qa::matrix::{CaseStatus, MatrixCase, QaMatrix};
-use roomeq_qa::stage_contracts::validate_trace;
-use roomeq_quality::worst_tail_mean;
+use autoeq_qa::roomeq_qa::matrix::{CaseStatus, MatrixCase, QaMatrix};
+use autoeq_qa::roomeq_qa::stage_contracts::validate_trace;
+use roomeq_model::quality::worst_tail_mean;
 
 const CASE: &str = "qa03_seed_matrix";
 const CASE_ID: &str = "autoeq-qa.qa03-seed-matrix.v1";

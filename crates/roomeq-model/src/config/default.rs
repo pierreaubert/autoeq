@@ -492,7 +492,7 @@ pub(super) fn default_loss_type() -> String {
 }
 
 pub(super) fn default_algorithm() -> String {
-    "autoeq:cmaes".to_string()
+    "autoeq:hybrid-lm".to_string()
 }
 
 pub(super) fn default_strategy() -> String {
@@ -552,7 +552,7 @@ pub(super) fn default_refine() -> bool {
 }
 
 pub(super) fn default_local_algo() -> String {
-    "cobyla".to_string()
+    "autoeq:lm".to_string()
 }
 
 pub(super) fn default_psychoacoustic() -> bool {

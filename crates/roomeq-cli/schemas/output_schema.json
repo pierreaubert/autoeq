@@ -5541,7 +5541,7 @@
       "type": "object"
     },
     "EpaProvenance": {
-      "description": "Provenance for shipped EPA psychoacoustic scores.\n\nEPA dimensions are predicted from frequency responses by a spectral\ndiagnostic model; they are not measured audibility and never substitute\nfor listening evidence. This block names the model and the calibration\nit assumed so every score stays checkable.",
+      "description": "it assumed so every score stays checkable.",
       "properties": {
         "listening_level_phon": {
           "description": "Listening level the diagnostic assumed, in phon.",
@@ -7326,7 +7326,7 @@
       "type": "object"
     },
     "LevelMatchedEpaMetrics": {
-      "description": "Level-controlled EPA diagnostic, separate from delivered SPL and safety.\nMatching pressure energy is not equal-loudness calibration or a listening test.",
+      "description": "Provenance for shipped EPA psychoacoustic scores.\n\nEPA dimensions are predicted from frequency responses by a spectral\ndiagnostic model; they are not measured audibility and never substitute\nfor listening evidence. This block names the model and the calibration\nLevel-controlled EPA diagnostic, separate from delivered SPL and safety.\nMatching pressure energy is not equal-loudness calibration or a listening test.",
       "properties": {
         "frequency_grid_sha256": {
           "description": "SHA256 of the frozen baseline evaluation grid (little-endian f64).",
@@ -9062,7 +9062,7 @@
       "description": "Optimizer configuration",
       "properties": {
         "algorithm": {
-          "default": "autoeq:cmaes",
+          "default": "autoeq:hybrid-lm",
           "description": "Optimization algorithm",
           "type": "string"
         },
@@ -9342,7 +9342,7 @@
           ]
         },
         "local_algo": {
-          "default": "cobyla",
+          "default": "autoeq:lm",
           "description": "Local optimizer algorithm for refinement stage",
           "type": "string"
         },
@@ -12213,7 +12213,7 @@
         "optimizer": {
           "$ref": "#/$defs/OptimizerConfig",
           "default": {
-            "algorithm": "autoeq:cmaes",
+            "algorithm": "autoeq:hybrid-lm",
             "asymmetric_loss": true,
             "atolerance": 1e-05,
             "elimination_threshold": 0.005,
@@ -12230,7 +12230,7 @@
               "physical_drive_weight": 0.0,
               "subwoofer_limiter": false
             },
-            "local_algo": "cobyla",
+            "local_algo": "autoeq:lm",
             "loss_type": "flat",
             "max_crossover_cancellation_db": 3.0,
             "max_db": 4.0,

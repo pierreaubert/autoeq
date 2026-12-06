@@ -6,7 +6,7 @@ use super::types::ObservedOutcome;
 use super::types::build_report;
 use super::types::record_outcome;
 use super::write::write_report;
-use roomeq_qa::registry::load_registry;
+use autoeq_qa::roomeq_qa::registry::load_registry;
 use serde_json::Value;
 
 #[test]

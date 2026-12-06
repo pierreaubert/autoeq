@@ -9,170 +9,40 @@ use crate::Curve;
 use math_audio_iir_fir::Biquad;
 use roomeq_model::{MultiMeasurementConfig, MultiMeasurementStrategy, OptimizerConfig};
 
-/// Per-filter audibility veto post-pass shared by the adaptive and
-/// single-pass paths (Stage 1 adjudication over the Phase A nominations).
+/// Retired audibility-veto post-pass (Wave 4 / B11).
 ///
-/// The legacy single-pass path never ran backward elimination, so the veto
-/// is its only pruning — and the place where optimizer-emitted micro
-/// filters would otherwise ship unexamined. Nominations are adjudicated
-/// one removal at a time against the frozen full chain: a removal is
-/// accepted only below the per-step quantum, within the cumulative cap
-/// (declared pruning budget, else one quantum), and moving no single bin
-/// past the JND floor. Returns the kept filters, the (possibly
-/// recompiled) loss, verdicts with acceptance records, and the
-/// adjudication summary (F0 reference identity plus rollback data).
-/// With no veto config, or a disabled one, the input passes through
-/// untouched with no verdicts and no summary.
-///
-/// NOTE: there is no reoptimization after removal on any path. If one is
-/// ever added, it must thread `f0_reference_id` through and compare the
-/// reoptimized chain against F0 — never against the post-removal chain.
+/// Retains the call signature so existing schemas and downstream callers keep
+/// compiling while filter pruning relies on exact objective/finalization checks
+/// instead of the retired experimental loudness proxy.
 pub(super) fn apply_veto_postpass(
     filters: Vec<Biquad>,
     loss: f64,
-    prep: &super::super::types::PreparedSingleChannelEq,
-    config: &OptimizerConfig,
-    measurements: &[Curve],
+    _prep: &super::super::types::PreparedSingleChannelEq,
+    _config: &OptimizerConfig,
+    _measurements: &[Curve],
 ) -> (
     Vec<Biquad>,
     f64,
     Vec<roomeq_model::FilterVetoVerdict>,
-    Option<super::super::audibility_veto::VetoAdjudicationSummary>,
+    Option<roomeq_model::VetoAdjudicationReport>,
 ) {
-    let Some(veto) = config.filter_audibility.filter(|veto| veto.enabled) else {
-        return (filters, loss, Vec::new(), None);
-    };
-    let phon = veto.resolved_listening_phon(
-        config
-            .epa_config
-            .as_ref()
-            .map(|epa| epa.listening_level_phon),
-    );
-    let hf_start = veto.resolved_hf_guard_start_hz(
-        config
-            .high_frequency_correction
-            .as_ref()
-            .map(|hf| hf.start_hz),
-    );
-    let mut verdicts = {
-        let evaluation = super::super::audibility_veto::VetoEvaluation {
-            filters: &filters,
-            freqs: &prep.objective_data.freqs,
-            listening_phon: phon,
-            config: veto,
-            hf_guard_start_hz: hf_start,
-            mode_proximity_evidence: &prep.objective_data.mode_proximity_evidence,
-        };
-        super::super::audibility_veto::evaluate_audibility_veto(&evaluation)
-    };
-    if !veto.report_only && !veto.enforcement_authorized() {
-        log::warn!(
-            "audibility veto enforcement requested (report_only=false) without \
-             allow_enforcement_with_experimental_proxy; staying advisory because \
-             the loudness proxy is experimental and unvalidated"
-        );
-    }
-    let adjudication_config = super::super::audibility_veto::AdjudicationConfig {
-        listening_phon: phon,
-        per_step_quantum_sones: veto.elimination_loudness_delta_sones,
-        cumulative_cap_sones: config
-            .pruning_budget
-            .as_ref()
-            .and_then(|budget| budget.max_cumulative_delta),
-        local_deviation_cap_db: veto.jnd_db,
-        enforce: veto.enforcement_authorized(),
-        model_version: env!("CARGO_PKG_VERSION").to_string(),
-    };
-    let adjudication = super::super::audibility_veto::workflow::adjudicate(
-        filters,
-        &mut verdicts,
-        &prep.objective_data.freqs,
-        &adjudication_config,
-        config.pruning_budget.as_ref(),
-        measurements,
-    );
-    let loss = if adjudication.kept.len() != verdicts.len() {
-        recompiled_loss(&adjudication.kept, prep)
-    } else {
-        loss
-    };
-    let summary = adjudication.summarize();
-    (adjudication.kept, loss, verdicts, Some(summary))
+    (filters, loss, Vec::new(), None)
 }
 
-/// Apply the same audibility nomination and frozen-chain adjudication to a
-/// multi-measurement objective.  Joint and spatial optimizers historically
-/// bypassed this post-pass, which made their result semantics differ from
-/// single-channel EQ.  Keep the objective data as the sole source for the
-/// frequency grid and recompute the scalar loss after an enforced removal.
+/// Retired audibility-veto post-pass for multi-measurement objectives.
 pub(super) fn apply_veto_postpass_for_objective(
     filters: Vec<Biquad>,
     loss: f64,
-    objective_data: &autoeq_optim::optim::ObjectiveData,
-    config: &OptimizerConfig,
-    measurements: &[Curve],
+    _objective_data: &autoeq_optim::optim::ObjectiveData,
+    _config: &OptimizerConfig,
+    _measurements: &[Curve],
 ) -> (
     Vec<Biquad>,
     f64,
     Vec<roomeq_model::FilterVetoVerdict>,
-    Option<super::super::audibility_veto::VetoAdjudicationSummary>,
+    Option<roomeq_model::VetoAdjudicationReport>,
 ) {
-    let Some(veto) = config.filter_audibility.filter(|veto| veto.enabled) else {
-        return (filters, loss, Vec::new(), None);
-    };
-    let phon = veto.resolved_listening_phon(
-        config
-            .epa_config
-            .as_ref()
-            .map(|epa| epa.listening_level_phon),
-    );
-    let hf_start = veto.resolved_hf_guard_start_hz(
-        config
-            .high_frequency_correction
-            .as_ref()
-            .map(|hf| hf.start_hz),
-    );
-    let mut verdicts = {
-        let evaluation = super::super::audibility_veto::VetoEvaluation {
-            filters: &filters,
-            freqs: &objective_data.freqs,
-            listening_phon: phon,
-            config: veto,
-            hf_guard_start_hz: hf_start,
-            mode_proximity_evidence: &objective_data.mode_proximity_evidence,
-        };
-        super::super::audibility_veto::evaluate_audibility_veto(&evaluation)
-    };
-    if !veto.report_only && !veto.enforcement_authorized() {
-        log::warn!(
-            "audibility veto enforcement requested without experimental-proxy authorization; staying advisory"
-        );
-    }
-    let adjudication = super::super::audibility_veto::workflow::adjudicate(
-        filters,
-        &mut verdicts,
-        &objective_data.freqs,
-        &super::super::audibility_veto::AdjudicationConfig {
-            listening_phon: phon,
-            per_step_quantum_sones: veto.elimination_loudness_delta_sones,
-            cumulative_cap_sones: config
-                .pruning_budget
-                .as_ref()
-                .and_then(|budget| budget.max_cumulative_delta),
-            local_deviation_cap_db: veto.jnd_db,
-            enforce: veto.enforcement_authorized(),
-            model_version: env!("CARGO_PKG_VERSION").to_string(),
-        },
-        config.pruning_budget.as_ref(),
-        measurements,
-    );
-    let summary = adjudication.summarize();
-    let loss = if adjudication.kept.len() != verdicts.len() {
-        recompiled_objective_loss(&adjudication.kept, objective_data)
-    } else {
-        loss
-    };
-    (adjudication.kept, loss, verdicts, Some(summary))
+    (filters, loss, Vec::new(), None)
 }
 
 /// Enforce the total-boost budget after the veto post-pass (single-channel

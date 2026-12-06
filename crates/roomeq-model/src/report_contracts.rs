@@ -3,7 +3,7 @@
 
 pub use crate::config::UpperBandAcousticBound;
 pub use crate::output::assess_realized_processing;
-pub use autoeq_optim_types::{
+pub use autoeq_core::optim_types::{
     InputNormalizationEvidence, MultiInputNormalizationEvidence, NormalizationPopulation,
     NormalizationReferencePolicy, ParetoCandidateEvidence, ParetoCrowdingDistance,
     ParetoDispatchReport, ParetoSelectionEvidence, SelectionSensitivity,

@@ -14,7 +14,7 @@ use super::gain_adjustment::project_gains_onto_envelopes;
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than
 /// frequency/Q/gain triplets, so per-filter and composite PEQ envelope rules
 pub use crate::loss::is_peq_layout_loss;
-pub use autoeq_optim_types::QAdjustment;
+pub use autoeq_core::optim_types::QAdjustment;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

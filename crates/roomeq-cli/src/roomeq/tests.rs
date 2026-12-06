@@ -1010,6 +1010,8 @@ fn export_preflight_explains_conditional_capabilities() {
 
 #[test]
 fn known_algorithms_resolve_and_unknown_ones_do_not() {
+    assert!(is_known_algorithm("autoeq:hybrid-lm"));
+    assert!(is_known_algorithm("autoeq:lm"));
     assert!(is_known_algorithm("autoeq:cmaes"));
     assert!(is_known_algorithm("autoeq:de"));
     assert!(is_known_algorithm("autoeq:cobra"));
@@ -1048,7 +1050,8 @@ fn schema_and_defaults_cover_continuous_area_and_bootstrap() {
     );
     let defaults = roomeq_model::RoomConfig::default();
     assert_eq!(defaults.optimizer.strategy, "lshade");
-    assert_eq!(defaults.optimizer.algorithm, "autoeq:cmaes");
+    assert_eq!(defaults.optimizer.algorithm, "autoeq:hybrid-lm");
+    assert_eq!(defaults.optimizer.local_algo, "autoeq:lm");
 }
 
 #[test]

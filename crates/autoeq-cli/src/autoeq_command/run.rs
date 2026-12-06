@@ -10,7 +10,7 @@ use super::runopt;
 use super::validate::validate_checkpoint_mode;
 use super::validate::validate_product_config_dispatch;
 use anyhow::{Context, Result, anyhow};
-use autoeq_plot as plot;
+use autoeq_workflow::plot;
 use clap::Parser;
 use log::warn;
 use log::{error, info};
@@ -623,7 +623,7 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
             output_path.with_extension("html").display()
         );
         if let Err(e) = plot::plot_results(
-            &autoeq_plot::PlotConfig::from(&args),
+            &autoeq_workflow::plot::PlotConfig::from(&args),
             &opt_result.params,
             &input_curve,
             &target_curve,
@@ -848,7 +848,7 @@ pub(super) async fn run_multi_driver_optimization(args: &crate::cli::Args) -> Re
             "📊 Generating report: {}",
             output_path.with_extension("html").display()
         );
-        if let Err(e) = autoeq_plot::plot_drivers_results(
+        if let Err(e) = autoeq_workflow::plot::plot_drivers_results(
             &drivers_data,
             gains,
             xover_freqs,

@@ -142,7 +142,7 @@ pub(crate) fn finalize_result_ledger(
             ..Default::default()
         },
     )?;
-    let evidence = roomeq_quality::graph_acceptance_evidence(&output, sample_rate_hz)?;
+    let evidence = roomeq_model::quality::graph_acceptance_evidence(&output, sample_rate_hz)?;
     output
         .correction_decisions
         .as_mut()

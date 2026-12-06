@@ -41,16 +41,16 @@ pub fn benchmark_cell_specs() -> Result<Vec<BenchmarkCellSpec>, String> {
         })
         .collect::<Vec<_>>();
     backends.sort_by(|left, right| left.0.cmp(&right.0));
-    if backends.len() != 13 {
+    if backends.len() != 15 {
         return Err(format!(
-            "controlled matrix expects 13 registered backends, found {}",
+            "controlled matrix expects 15 registered backends, found {}",
             backends.len()
         ));
     }
     let callback_count = backends.iter().filter(|(_, callback)| *callback).count();
-    if callback_count != 9 {
+    if callback_count != 11 {
         return Err(format!(
-            "controlled matrix expects 9 callback-capable backends, found {callback_count}"
+            "controlled matrix expects 11 callback-capable backends, found {callback_count}"
         ));
     }
     let analytic_case = manifest
@@ -59,7 +59,7 @@ pub fn benchmark_cell_specs() -> Result<Vec<BenchmarkCellSpec>, String> {
         .find(|case| case.kind == "analytic_peq" && case.domain == "headphone")
         .ok_or_else(|| "fixed manifest has no analytic headphone case".to_string())?;
 
-    let mut specs = Vec::with_capacity(841);
+    let mut specs = Vec::with_capacity(EXPECTED_CELL_COUNT);
     let context = CellSpecBuildContext {
         manifest: &manifest,
         manifest_sha256: &manifest_sha,

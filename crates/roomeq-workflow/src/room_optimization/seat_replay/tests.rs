@@ -1030,7 +1030,7 @@ fn completed_routed_rejection_retains_native_gate_evidence() {
         report.acoustic_quality.as_ref().unwrap().final_seats.len(),
         2
     );
-    let checks = roomeq_quality::runtime_acceptance_failure_checks(report);
+    let checks = roomeq_model::quality::runtime_acceptance_failure_checks(report);
     assert!(
         checks
             .iter()

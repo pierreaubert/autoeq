@@ -71,6 +71,10 @@ pub fn render_algorithm_list() -> String {
                 "autoeq:nsga2" => " | NSGA-II multi-objective optimization",
                 "autoeq:nsga3" => " | NSGA-III many-objective optimization",
                 "autoeq:de" => " | Adaptive Differential Evolution with constraint handling",
+                "autoeq:lm" => " | Pure-Rust analytical Levenberg-Marquardt local refinement",
+                "autoeq:hybrid-lm" => {
+                    " | Multi-start analytical Levenberg-Marquardt with bounded DE escape"
+                }
                 _ => "",
             };
             let _ = writeln!(out, "{}", description);

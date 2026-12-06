@@ -179,3 +179,7 @@ pub use report_contracts::{
     UsefulOutputEvidence, VetoAdjudicationReport, assess_realized_processing, playback_summary,
     processing_fallback_reason,
 };
+
+pub mod dsp;
+pub mod quality;
+pub mod synthetic;

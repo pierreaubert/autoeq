@@ -330,10 +330,7 @@ pub fn process_mixed_crossover(
     channel.eq_response = Some(output::compute_eq_response(&initial_data, &final_data));
 
     let audibility_veto = eq_result.audibility_veto.clone();
-    let veto_adjudication = eq_result
-        .veto_adjudication
-        .as_ref()
-        .map(crate::eq::audibility_veto::VetoAdjudicationSummary::to_report);
+    let veto_adjudication = eq_result.veto_adjudication.clone();
     Ok(ChannelProcessingResult {
         channel,
         pre_score: request.pre_score,

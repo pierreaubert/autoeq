@@ -21,7 +21,7 @@ const STAGE: &str = "final_correlated_bass_acceptance";
 /// diagnostics. The physical sub array, where every output carries the
 /// same signal, keeps the worst-bin measure in the optimizer.
 fn efficiency_regression(before: &[Curve], after: &[Curve]) -> Result<(f64, f64)> {
-    roomeq_quality::correlated_bass_band_efficiency_regression(
+    roomeq_model::quality::correlated_bass_band_efficiency_regression(
         before,
         after,
         super::MONO_BASS_MAX_HZ,

@@ -32,7 +32,7 @@ pub mod loss {
 /// Runtime correction quality and acceptance contracts used at the engine
 /// execution boundary.
 pub mod quality {
-    pub use roomeq_quality::{
+    pub use roomeq_model::quality::{
         AcceptanceBundle, AcceptanceReport, AcceptanceThresholds, AcceptanceViolation,
         AcousticBaselinePlatform, AcousticCorpusBaseline, AcousticCorpusBaselineEntry,
         AcousticCorpusManifest, AcousticCorpusScenario, AcousticEnvironment, AcousticMetrics,
@@ -167,7 +167,7 @@ pub mod multisub;
 pub mod output;
 pub mod phase_alignment;
 /// Resolve canonical physical routing independently of playback backends.
-pub use roomeq_dsp::physical_routing;
+pub use roomeq_model::dsp::physical_routing;
 #[cfg(test)]
 mod physical_routing_integration_tests;
 /// Prepared pipeline requests, observable events, and the production execution port.

@@ -13,23 +13,23 @@ pub(super) mod evidence_validation_tests {
     use super::super::*;
     use super::*;
 
-    fn pareto_report(parameters: Vec<f64>) -> autoeq_optim_types::ParetoDispatchReport {
-        autoeq_optim_types::ParetoDispatchReport {
+    fn pareto_report(parameters: Vec<f64>) -> autoeq_core::optim_types::ParetoDispatchReport {
+        autoeq_core::optim_types::ParetoDispatchReport {
             schema: "roomeq.pareto_dispatch/v1".into(),
             backend: "autoeq:nsga2".into(),
             submitted_count: 1,
             refused_source_indices: Vec::new(),
-            candidates: vec![autoeq_optim_types::ParetoCandidateEvidence {
+            candidates: vec![autoeq_core::optim_types::ParetoCandidateEvidence {
                 source_index: 0,
                 search_parameters: parameters.clone(),
                 search_objectives: vec![1.0],
                 validated_parameters: parameters.clone(),
                 validated_objectives: vec![1.0],
                 rank: Some(0),
-                crowding_distance: Some(autoeq_optim_types::ParetoCrowdingDistance::Unbounded),
+                crowding_distance: Some(autoeq_core::optim_types::ParetoCrowdingDistance::Unbounded),
                 scalar_loss: Some(1.0),
             }],
-            selection: autoeq_optim_types::ParetoSelectionEvidence {
+            selection: autoeq_core::optim_types::ParetoSelectionEvidence {
                 rule: "normalized_compromise".into(),
                 weights: vec![1.0],
                 ideal: vec![1.0],

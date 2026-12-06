@@ -75,7 +75,7 @@ pub fn compute_epa_spectral_flatness_with_correction_band(
     {
         return Err("invalid EPA spectral-flatness configuration".into());
     }
-    let samples = roomeq_quality::frozen_grid_residual_samples(pre, post, target, receipt)?;
+    let samples = roomeq_model::quality::frozen_grid_residual_samples(pre, post, target, receipt)?;
     if config.flatness_erb_weight == 0.0
         && !samples.frequencies_hz.iter().any(|frequency| {
             let weight = if *frequency >= bands.bass_min && *frequency <= bands.bass_max {
@@ -208,13 +208,13 @@ mod tests {
             spl: vec![80.0, 80.0, 86.0, 86.0].into(),
             ..baseline.clone()
         };
-        let quality = roomeq_quality::evaluate_acoustic_quality(
+        let quality = roomeq_model::quality::evaluate_acoustic_quality(
             std::slice::from_ref(&baseline),
             std::slice::from_ref(&baseline),
             &[],
             &[],
             Some(&baseline),
-            roomeq_quality::QualityEvaluationConfig {
+            roomeq_model::quality::QualityEvaluationConfig {
                 min_freq_hz: 20.0,
                 max_freq_hz: 20_000.0,
                 normalize_level: false,
@@ -291,13 +291,13 @@ mod tests {
             spl: Array1::zeros(pre.freq.len()),
             ..pre.clone()
         };
-        let score = roomeq_quality::evaluate_acoustic_quality(
+        let score = roomeq_model::quality::evaluate_acoustic_quality(
             std::slice::from_ref(&pre),
             std::slice::from_ref(&pre),
             &[],
             &[],
             Some(&target),
-            roomeq_quality::QualityEvaluationConfig {
+            roomeq_model::quality::QualityEvaluationConfig {
                 min_freq_hz: 20.0,
                 max_freq_hz: 20_000.0,
                 normalize_level: true,

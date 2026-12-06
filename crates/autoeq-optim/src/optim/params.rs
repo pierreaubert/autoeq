@@ -1,13 +1,13 @@
 //! Shared optimization parameters used by both AutoEQ CLI and RoomEQ.
 //!
 //! [`OptimParams`] decouples the optimization infrastructure from the CLI
-//! argument struct (`autoeq_optim_types::OptimizationConfig`), allowing roomeq to use the same
+//! argument struct (`autoeq_core::optim_types::OptimizationConfig`), allowing roomeq to use the same
 //! optimization functions without constructing fake `OptimizationConfig` values.
 
 use crate::loss::LossType;
 use crate::optim::SmoothnessPenaltyConfig;
 use autoeq_core::param_utils::{PeqLayout, freq_to_log10};
-use autoeq_optim_types::OptimizationConfig;
+use autoeq_core::optim_types::OptimizationConfig;
 
 pub use autoeq_core::PeqModel;
 
@@ -41,7 +41,7 @@ pub struct FrequencyQPolicy {
     pub high_max_q: Option<f64>,
 }
 
-/// Optimization-relevant parameters extracted from either `autoeq_optim_types::OptimizationConfig`
+/// Optimization-relevant parameters extracted from either `autoeq_core::optim_types::OptimizationConfig`
 /// (for the autoeq binary) or `roomeq::OptimizerConfig` (for room EQ).
 ///
 /// The optimization functions (`setup_objective_data`, `setup_bounds`,
@@ -87,7 +87,7 @@ pub struct OptimParams {
     /// authoritative backend inputs; this carries scope, the separate
     /// validation allowance, plateau, and latency for enforcement and
     /// resolved reporting.
-    pub search_budget: Option<autoeq_optim_types::ResolvedSearchBudget>,
+    pub search_budget: Option<autoeq_core::optim_types::ResolvedSearchBudget>,
     /// How many deliberately constructed candidates (explicit warm
     /// start, smart guesses, Halton points) the DE seeding pool keeps.
     /// `1` preserves the legacy single-`x0` behavior; larger quotas
@@ -158,7 +158,7 @@ impl From<&OptimizationConfig> for OptimParams {
             population: args.population,
             maxeval: args.maxeval,
             search_budget: args
-                .resolved_search_budget(autoeq_optim_types::SearchBudgetScope::Channel),
+                .resolved_search_budget(autoeq_core::optim_types::SearchBudgetScope::Channel),
             de_seed_quota: 1,
             plateau_window: None,
             refine: args.refine,

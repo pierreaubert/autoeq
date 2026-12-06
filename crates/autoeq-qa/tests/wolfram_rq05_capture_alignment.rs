@@ -9,7 +9,7 @@ use autoeq_core::Curve;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;
-use roomeq_quality::{
+use roomeq_model::quality::{
     BandSplitPolicy, BassPolicy, CaptureTolerances, DeclaredAlignment, PlaybackBinding,
     PlaybackEvidenceKind, PlaybackLevel, compare_prediction_capture,
 };

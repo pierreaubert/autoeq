@@ -4,7 +4,7 @@
 //! transport helpers stay in the engine while the portable plugin
 //! builders live in `roomeq-dsp`.
 
-use roomeq_dsp::output::create_convolution_plugin;
+use roomeq_model::dsp::output::create_convolution_plugin;
 use roomeq_model::{ChannelDspChain, PluginConfigWrapper};
 use std::collections::HashMap;
 

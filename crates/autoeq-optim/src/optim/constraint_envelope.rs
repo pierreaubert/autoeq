@@ -21,7 +21,7 @@
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than
 /// frequency/Q/gain triplets, so per-filter and composite PEQ envelope rules
 pub use crate::loss::is_peq_layout_loss;
-pub use autoeq_optim_types::QAdjustment;
+pub use autoeq_core::optim_types::QAdjustment;
 
 #[path = "constraint_envelope/check.rs"]
 mod check;

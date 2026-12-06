@@ -155,7 +155,7 @@ impl EffectiveOptimizationEnvelope {
         if autoeq::optim::is_peq_layout_loss(objective_data.loss_type) {
             let expected_len = params
                 .num_filters
-                .checked_mul(autoeq_plot::param_utils::params_per_filter(
+                .checked_mul(autoeq_workflow::plot::param_utils::params_per_filter(
                     params.peq_model,
                 ))
                 .ok_or_else(|| String::from("optimizer PEQ parameter count overflowed"))?;

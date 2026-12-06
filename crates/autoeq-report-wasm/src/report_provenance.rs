@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn matches_captured_python_report_provenance_goldens() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../scripts/tests/fixtures/report_provenance_python_goldens.json"
+            "../tests/fixtures/report_provenance_python_goldens.json"
         ))
         .expect("golden fixture is valid JSON");
         for case in fixture["cases"].as_array().expect("cases array") {

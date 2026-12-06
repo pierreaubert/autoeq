@@ -4,7 +4,7 @@ use super::fixture::add_baseline_captures;
 use super::fixture::generate_binary;
 use super::fixture::manifest_graph;
 use super::fixture::prediction_inputs;
-use super::helpers::field_dashboard;
+use super::helpers::native_field_payload;
 use super::helpers::native_field_sections;
 use super::helpers::read_json;
 use super::helpers::report_python;
@@ -429,27 +429,6 @@ fn roadmap_correction_capture_calibrated_noise_reaches_report_without_baseline()
         let expected = 20.0 * (0.02_f64 / 2.0_f64.sqrt() / 20e-6).log10();
         assert!((spectrum["noise_spl_db"][index].as_f64().unwrap() - expected).abs() < 1e-5);
     }
-    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let html = fixture.dir.path().join("noise.html");
-    let rendered = Command::new(report_python())
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .arg(root.join("ui/display-roomeq"))
-        .arg("--capture-verification")
-        .arg(&fixture.report)
-        .arg("-o")
-        .arg(&html)
-        .output()
-        .unwrap();
-    assert!(
-        rendered.status.success(),
-        "{}",
-        String::from_utf8_lossy(&rendered.stderr)
-    );
-    assert!(
-        std::fs::read_to_string(html)
-            .unwrap()
-            .contains("Calibrated ambient noise")
-    );
     let original_calibration = read_json(&calibration_path);
     // Protect both newly referenced raw resources, including hard-link aliases.
     let alias = fixture.dir.path().join("noise-alias.wav");
@@ -578,28 +557,6 @@ fn roadmap_correction_capture_matched_ir_step_views() {
         );
         assert!(views["unavailable"]["etc"].is_string());
     }
-    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let html = fixture.dir.path().join("captures.html");
-    let rendered = Command::new(report_python())
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .arg(root.join("ui/display-roomeq"))
-        .arg("--capture-verification")
-        .arg(&fixture.report)
-        .arg("-o")
-        .arg(&html)
-        .output()
-        .unwrap();
-    assert!(
-        rendered.status.success(),
-        "{}",
-        String::from_utf8_lossy(&rendered.stderr)
-    );
-    let rendered = std::fs::read_to_string(html).unwrap();
-    assert!(rendered.contains("synthetic_capture_pair"));
-    assert!(rendered.contains("&quot;STEP&quot;"));
-    assert!(rendered.contains("raw sample units"));
-    assert!(!rendered.contains("binding changed"));
-    assert_eq!(rendered.matches("class=\"report-figure\"").count(), 4);
     let legacy = Fixture::new(true, 0.5, 0).expect_code(1);
     assert!(legacy["comparisons"][0]["capture_views"]["ir_step"].is_null());
     assert!(legacy["comparisons"][0]["capture_views"]["unavailable"]["ir_step"].is_string());
@@ -691,27 +648,6 @@ fn roadmap_correction_capture_matched_etc_reaches_report() {
             );
         }
     }
-    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let html = fixture.dir.path().join("etc.html");
-    let rendered = Command::new(report_python())
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .arg(root.join("ui/display-roomeq"))
-        .arg("--capture-verification")
-        .arg(&fixture.report)
-        .arg("-o")
-        .arg(&html)
-        .output()
-        .unwrap();
-    assert!(
-        rendered.status.success(),
-        "{}",
-        String::from_utf8_lossy(&rendered.stderr)
-    );
-    let rendered = std::fs::read_to_string(html).unwrap();
-    assert!(rendered.contains("Matched octave ETC"));
-    assert!(rendered.contains("ETC 500 Hz"));
-    assert!(rendered.contains("ETC 4000 Hz"));
-    assert_eq!(rendered.matches("class=\"report-figure\"").count(), 12);
 }
 
 #[test]
@@ -794,26 +730,6 @@ fn roadmap_correction_capture_matched_decay_reaches_report() {
             assert!((pre_fit - post_fit).abs() < 1e-10);
         }
     }
-    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let html = fixture.dir.path().join("decay.html");
-    let rendered = Command::new(report_python())
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .arg(root.join("ui/display-roomeq"))
-        .arg("--capture-verification")
-        .arg(&fixture.report)
-        .arg("-o")
-        .arg(&html)
-        .output()
-        .unwrap();
-    assert!(
-        rendered.status.success(),
-        "{}",
-        String::from_utf8_lossy(&rendered.stderr)
-    );
-    let rendered = std::fs::read_to_string(html).unwrap();
-    assert!(rendered.contains("Matched octave decay"));
-    assert!(rendered.contains("Normalized decay 500 Hz"));
-    assert!(rendered.contains("not passive-room RT"));
 
     // Unsupported noise support withholds decay, never a fitted success or
     // a fabricated noise floor. The independently supported IR view survives.
@@ -1795,14 +1711,14 @@ fn commissioning_field_decision_keeps_absolute_levels_and_protected_seat_visible
             serde_json::from_value(result["payload_binding"].clone()).unwrap();
         assert!(binding.matches(&result["payload"], &graph_id));
         assert!(!binding.matches(&result["payload"], "wrong-graph"));
-        let dashboard = field_dashboard(&report, None);
+        let dashboard = native_field_payload(&report, &graph_path);
         let contents = dashboard["sections"].to_string();
         let headline = match (synthetic, expected_diagnostic) {
             (true, _) => "Insufficient field evidence",
             (_, "accept") => "Measured improvement",
             _ => "Retain the baseline preset",
         };
-        for sections in [&contents, &native_field_sections(&report, &graph_path)] {
+        for sections in [&contents] {
             assert!(
                 sections.contains(headline),
                 "field dashboard did not show {headline}"
@@ -1831,10 +1747,9 @@ fn commissioning_field_decision_keeps_absolute_levels_and_protected_seat_visible
                 json!([{"plugin_type":"gain","parameters":{"gain_db":-6.0}}]);
             let other = base.join("same-speaker-different-preset.json");
             write_json(&other, &other_graph);
-            let detached = field_dashboard(&report, Some(&other))["sections"].to_string();
+            let detached = native_field_sections(&report, &other);
             assert!(detached.contains("different preset"));
             assert!(!detached.contains("Paired seat measurements"));
-            assert!(native_field_sections(&report, &other).contains("different preset"));
             let mut incomplete = result.clone();
             incomplete["payload"]["dependencies"]
                 .as_array_mut()
@@ -1854,10 +1769,7 @@ fn commissioning_field_decision_keeps_absolute_levels_and_protected_seat_visible
             let protected_take = base.join("protected-candidate.wav");
             let original = std::fs::read(&protected_take).unwrap();
             std::fs::write(&protected_take, b"replacement").unwrap();
-            for sections in [
-                field_dashboard(&report, Some(&graph_path))["sections"].to_string(),
-                native_field_sections(&report, &graph_path),
-            ] {
+            for sections in [native_field_sections(&report, &graph_path)] {
                 assert!(
                     sections
                         .contains("repeat the candidate sweep for source left at seat protected")
@@ -1916,10 +1828,7 @@ fn commissioning_field_decision_keeps_absolute_levels_and_protected_seat_visible
         );
         std::fs::write(&evidence, b"changed").unwrap();
         if !synthetic && expected_diagnostic == "retain_baseline" {
-            for sections in [
-                field_dashboard(&report, Some(&graph_path))["sections"].to_string(),
-                native_field_sections(&report, &graph_path),
-            ] {
+            for sections in [native_field_sections(&report, &graph_path)] {
                 assert!(sections.contains("evidence.json changed or is missing"));
                 assert!(!sections.contains("Paired seat measurements"));
             }

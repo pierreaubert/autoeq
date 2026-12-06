@@ -4,9 +4,118 @@ use super::helpers::test_temp_root;
 use roomeq_model::{RoomConfig, SpeakerConfig};
 use roomeq_workflow::{RoomPipeline, RoomPipelineRequest, final_ledger};
 
+const PYTHON_REPORT_PREAMBLE: &str = r#"
+import json, os, subprocess
+from scripts.src.payload_binding import (
+    ALGORITHM,
+    frozen_slim_provenance,
+    payload_digest,
+    slim_graph_digest,
+    verify_payload_binding,
+)
+
+def _produce(request):
+    producer = os.environ["AUTOEQ_REPORT_PRODUCER"]
+    completed = subprocess.run(
+        [producer],
+        input=json.dumps(request),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"report-producer failed: {completed.stderr}")
+    return json.loads(completed.stdout)
+
+def _verify_acceptance_evidence(data, verified, reason, identity):
+    if not verified:
+        return False, reason
+    evidence = (data.get("correction_decisions") or {}).get("acceptance_evidence")
+    if evidence is None:
+        return False, "no production acceptance views were recorded"
+    if evidence.get("version") != "acceptance-evidence-v1":
+        return False, "unsupported acceptance-evidence version"
+    payload = evidence.get("payload")
+    binding = evidence.get("binding") or {}
+    if (
+        binding.get("algorithm") != ALGORITHM
+        or binding.get("graph_identity") != identity
+        or payload_digest(payload, identity) != binding.get("sha256")
+    ):
+        return False, "acceptance-view payload or graph binding changed"
+    return True, "Acceptance-view payload binding verified."
+
+def correction_explanation_html(data, label=""):
+    verified, reason, _ = verify_payload_binding(data)
+    return _produce({
+        "operation": "evidence_section",
+        "builder": "correction_explanation",
+        "data": data,
+        "label": label,
+        "binding_verified": verified,
+        "binding_reason": reason,
+    })
+
+def acceptance_views_html(data, label=""):
+    verified, reason, identity = verify_payload_binding(data)
+    acc_verified, acc_reason = _verify_acceptance_evidence(data, verified, reason, identity)
+    return _produce({
+        "operation": "evidence_section",
+        "builder": "acceptance_views",
+        "data": data,
+        "label": label,
+        "binding_verified": verified,
+        "binding_reason": reason,
+        "binding_graph_identity": identity or "",
+        "acceptance_evidence_verified": acc_verified,
+        "acceptance_evidence_reason": acc_reason,
+    })
+
+def _prepared_and_options(data):
+    verified, reason, identity = verify_payload_binding(data)
+    acc_verified, acc_reason = _verify_acceptance_evidence(data, verified, reason, identity)
+    prov = frozen_slim_provenance(data)
+    slim_sha = prov["slim_graph_sha256"] if isinstance(prov, dict) else None
+    payload_sha = ((data.get("correction_decisions") or {}).get("payload_binding") or {}).get("sha256")
+    prepared = {
+        "schema_version": 1,
+        "graph": data,
+        "provenance": prov,
+        "target_snapshot": {"schema_version": 1, "state": "not_configured", "target": None},
+    }
+    options = {
+        "smoothed_octaves": 1.0,
+        "payload_binding": {
+            "verified": verified,
+            "reason": reason,
+            "graph_identity": identity,
+            "slim_graph_sha256": slim_sha,
+            "canonical_payload_sha256": payload_sha,
+            "acceptance_evidence_verified": acc_verified,
+            "acceptance_evidence_reason": acc_reason,
+        },
+        "header_provenance": {"generated_at": "2026-10-12T00:00:00Z"},
+    }
+    return prepared, options
+
+def report_html_sections(data):
+    prepared, options = _prepared_and_options(data)
+    result = _produce({"operation": "report_dataset", "data": prepared, "options": options})
+    return [s.get("html", "") for s in result["payload"]["sections"] if s.get("kind") == "html"]
+
+def comparison_html_sections(named_datasets):
+    modes = []
+    for name, data in named_datasets:
+        prepared, options = _prepared_and_options(data)
+        modes.append({"name": name, "prepared": prepared, "options": options})
+    result = _produce({"operation": "comparison_dataset", "modes": modes})
+    return [s.get("html", "") for s in result["payload"]["sections"] if s.get("kind") == "html"]
+"#;
+
 pub(super) fn assert_python_report(output: &roomeq_model::DspChainOutput, script: &str) {
     use std::io::Seek;
     use std::process::{Command, Stdio};
+    let full_script = format!("{PYTHON_REPORT_PREAMBLE}\n{script}");
     let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let python = std::env::var_os("ROOMEQ_REPORT_PYTHON").unwrap_or_else(|| {
         for candidate in [
@@ -37,7 +146,7 @@ pub(super) fn assert_python_report(output: &roomeq_model::DspChainOutput, script
     input.rewind().unwrap();
     let child = command
         .arg("-c")
-        .arg(script)
+        .arg(&full_script)
         .env("PYTHONDONTWRITEBYTECODE", "1")
         // Payload JSON is UTF-8; Windows Python otherwise decodes stdin
         // and files with the locale codepage, corrupting non-ASCII text.
@@ -266,16 +375,9 @@ pub(super) fn assert_joint_rejection_ledger(output: &roomeq_model::DspChainOutpu
     assert_python_report(
         output,
         r#"
-import json, os, re, sys, tempfile
+import sys, tempfile
 from pathlib import Path
-from scripts.src.payload_binding import verify_payload_binding
-from scripts.src.correction_explanation import correction_explanation_html
-from scripts.src.report import create_html_report, create_comparison_html_report
 from scripts.src.loaders import load_roomeq_json
-def payload_html_sections(rendered):
-    match = re.search(r'<script id="report-payload" type="application/json">(.*?)</script>', rendered, re.S)
-    assert match, 'report payload script tag missing'
-    return [s.get('html', '') for s in json.loads(match.group(1))['sections'] if s.get('kind') == 'html']
 def section_index(sections, marker):
     for i, html in enumerate(sections):
         if marker in html:
@@ -295,17 +397,15 @@ with tempfile.TemporaryDirectory(dir=os.environ['ROOMEQ_TEST_TMP_ROOT']) as dire
     path = root / 'joint.json'
     path.write_text(json.dumps(data))
     loaded = load_roomeq_json(path)
-    create_html_report(loaded, root / 'report.html', path)
-    rendered = (root / 'report.html').read_text()
-    sections = payload_html_sections(rendered)
+    sections = report_html_sections(loaded)
     verdict = section_index(sections, '<section class="playback-status"')
     explanation = section_index(sections, '<section class="correction-explanation"')
     views = section_index(sections, '<section class="acceptance-views"')
     assert verdict < explanation < views
     assert 'proposal reverted' in sections[explanation]
-    create_comparison_html_report([('joint', loaded), ('same', loaded)], root / 'comparison.html')
-    compared = (root / 'comparison.html').read_text()
-    assert sum('<section class="correction-explanation"' in html for html in payload_html_sections(compared)) == 2
+    compared_sections = comparison_html_sections([('joint', loaded), ('same', loaded)])
+    compared = "\n".join(compared_sections)
+    assert sum('<section class="correction-explanation"' in html for html in compared_sections) == 2
     assert compared.count('stage history, not approval of later routing or recorded playback') >= 2
 "#,
     );

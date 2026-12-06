@@ -19,10 +19,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OptimizerRunEvidence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub multi_input_normalization: Option<autoeq_optim_types::MultiInputNormalizationEvidence>,
+    pub multi_input_normalization: Option<autoeq_core::optim_types::MultiInputNormalizationEvidence>,
     /// Analysis conditioning recorded by the owning preparation path, when available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_normalization: Option<autoeq_optim_types::InputNormalizationEvidence>,
+    pub input_normalization: Option<autoeq_core::optim_types::InputNormalizationEvidence>,
     pub algorithm: String,
     pub termination: OptimizerTermination,
     pub converged: bool,
@@ -75,7 +75,7 @@ pub struct OptimizerRunEvidence {
     pub restart_history: Vec<OptimizerRestartEvidence>,
     /// Pareto selection evidence emitted by this exact optimizer invocation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pareto_report: Option<autoeq_optim_types::ParetoDispatchReport>,
+    pub pareto_report: Option<autoeq_core::optim_types::ParetoDispatchReport>,
     /// Envelope finalization report for the emitted parameters, when the
     /// emitter ran the shared choke-point. Dispatchers finalize before
     /// returning; engine emission re-checks and attaches the diagnostics
@@ -85,7 +85,7 @@ pub struct OptimizerRunEvidence {
     /// Effective resolved search budget for this invocation, when the
     /// dispatch path published one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effective_search_budget: Option<autoeq_optim_types::ResolvedSearchBudget>,
+    pub effective_search_budget: Option<autoeq_core::optim_types::ResolvedSearchBudget>,
 }
 
 impl OptimizerRunEvidence {

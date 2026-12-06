@@ -29,9 +29,9 @@ fn main() -> Result<()> {
         ensure!(args.next().is_none(), "unexpected argument");
         let mut stage: serde_json::Value = serde_json::from_slice(&fs::read(event)?)?;
         let graph = serde_json::from_value(stage["result"]["dsp_graph"].take())?;
-        let yaml = roomeq_export::render_dsp_graph(
+        let yaml = roomeq_workflow::export_formats::render_dsp_graph(
             &graph,
-            roomeq_export::ExportFormat::CamillaDsp,
+            roomeq_workflow::export_formats::ExportFormat::CamillaDsp,
             48_000.0,
         )?;
         fs::File::create_new(path)?.write_all(yaml.as_bytes())?;
@@ -52,7 +52,10 @@ fn main() -> Result<()> {
     let mut hashes = BTreeMap::new();
     let mut stage = |source: &Path, name: &str| -> Result<()> {
         let bytes = fs::read(source.join(name))?;
-        hashes.insert(name.to_owned(), autoeq_artifacts::sha256_hex(&bytes));
+        hashes.insert(
+            name.to_owned(),
+            roomeq_workflow::artifacts::sha256_hex(&bytes),
+        );
         fs::write(inputs.join(name), bytes)?;
         Ok(())
     };
@@ -87,7 +90,9 @@ fn main() -> Result<()> {
     .with_finalization_diagnostic_sink(FinalizationDiagnosticTrial::FullStrengthOutput, &trace)
     .run(None)?;
     let graph = result.to_dsp_chain_output();
-    let identity = roomeq_export::canonical_dsp_identity(&graph, 48_000.0, &[])?.dsp_identity;
+    let identity =
+        roomeq_workflow::export_formats::canonical_dsp_identity(&graph, 48_000.0, &[])?
+            .dsp_identity;
     fs::write(output.join("delivered.json"), serde_json::to_vec(&graph)?)?;
     fs::write(
         output.join("receipt.json"),

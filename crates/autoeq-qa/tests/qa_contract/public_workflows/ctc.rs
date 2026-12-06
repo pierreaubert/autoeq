@@ -3,7 +3,7 @@ use super::helpers::optimizer_config;
 use roomeq_model::{
     CtcConfig, CtcMeasurementConfig, CtcMeasurementFileConfig, CtcRegularizationConfig,
 };
-use roomeq_qa::registry::PublicWorkflowCaseSpec;
+use autoeq_qa::roomeq_qa::registry::PublicWorkflowCaseSpec;
 use std::collections::HashMap;
 use std::path::PathBuf;
 

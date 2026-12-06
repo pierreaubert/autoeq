@@ -7,7 +7,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_synthetic::spatial::{BassPolarity, CoherentSum, coherent_sum_db, shared_bass_fixture};
+use roomeq_model::synthetic::spatial::{BassPolarity, CoherentSum, coherent_sum_db, shared_bass_fixture};
 
 const CASE: &str = "rs02_coherent_sum";
 const CASE_ID: &str = "autoeq-qa.rs02-coherent-sum.v1";

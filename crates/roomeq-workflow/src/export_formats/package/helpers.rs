@@ -29,7 +29,7 @@ pub(super) fn rebind_ledger_to_packaged_graph(graph: &mut DspGraph) -> anyhow::R
             .and_then(serde_json::Value::as_f64)
             .context("acceptance diagnostics lack their analysis sample rate")?;
         carried.acceptance_evidence = Some(
-            roomeq_quality::graph_acceptance_evidence(graph, sample_rate)
+            roomeq_model::quality::graph_acceptance_evidence(graph, sample_rate)
                 .map_err(anyhow::Error::msg)?,
         );
     }

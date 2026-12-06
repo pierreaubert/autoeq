@@ -760,6 +760,21 @@ fn optimize_channel_eq_multi_inner_with_control(
         );
     }
 
+    if optim_params.num_filters == 0 {
+        let loss = autoeq_optim::optim::compute_fitness_penalties_ref(&[], &final_objective);
+        if !loss.is_finite() {
+            return Err("identity EQ objective is not finite".into());
+        }
+        return Ok(EqOptimizationResult {
+            filters: Vec::new(),
+            loss,
+            optimizer_evidence: Vec::new(),
+            audibility_veto: Vec::new(),
+            veto_adjudication: None,
+            search_checkpoints: Vec::new(),
+        });
+    }
+
     // Setup bounds and initial guess
     let (lower_bounds, upper_bounds) = autoeq_optim::optim::setup::setup_bounds(&optim_params);
     let mut x =

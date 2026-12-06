@@ -11,7 +11,7 @@ use super::consts::SUPPORT_FLAT;
 use super::consts::SUPPORT_PRIMARY;
 use super::ctc::ctc_wav;
 use super::types::FixtureFile;
-use roomeq_qa::registry::PublicWorkflowKind;
+use autoeq_qa::roomeq_qa::registry::PublicWorkflowKind;
 use sha2::{Digest, Sha256};
 
 pub(super) fn fixture_files(kind: PublicWorkflowKind, refusal: bool) -> Vec<FixtureFile> {

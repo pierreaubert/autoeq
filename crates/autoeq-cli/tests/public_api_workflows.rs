@@ -508,8 +508,8 @@ fn test_plot_results_writes_html() {
 
     let cea2034_curves: Option<HashMap<String, Curve>> = None;
 
-    let result = autoeq_plot::plot_results(
-        &autoeq_plot::PlotConfig::from(&args),
+    let result = autoeq_workflow::plot::plot_results(
+        &autoeq_workflow::plot::PlotConfig::from(&args),
         &optimized_params,
         &input,
         &target,

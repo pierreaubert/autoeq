@@ -11,7 +11,7 @@ pub(super) const RATE_CANARY_INVENTORY_SCHEMA: &str =
 
 pub(super) const RATE_CANARY_SAMPLE_RATES_HZ: [u32; 2] = [44_100, 96_000];
 
-pub(super) const RATE_CANARY_CELL_COUNT: usize = 112;
+pub(super) const RATE_CANARY_CELL_COUNT: usize = 124;
 
 pub(super) const RATE_CANARY_CASE_IDS: [&str; 3] = [
     "analytic_headphone_peq",
@@ -19,13 +19,15 @@ pub(super) const RATE_CANARY_CASE_IDS: [&str; 3] = [
     "measured_stereo_8361a",
 ];
 
-pub(super) const RATE_CANARY_BACKEND_NAMES: [&str; 13] = [
+pub(super) const RATE_CANARY_BACKEND_NAMES: [&str; 15] = [
     "autoeq:bo",
     "autoeq:cmaes",
     "autoeq:cobra",
     "autoeq:cobyla",
     "autoeq:de",
+    "autoeq:hybrid-lm",
     "autoeq:isres",
+    "autoeq:lm",
     "autoeq:nsga2",
     "autoeq:nsga3",
     "mh:de",
@@ -43,4 +45,4 @@ pub(super) const PROCESS_WATCHDOG_MILLIS: u64 = 30_000;
 
 pub(super) const SPEC_FILE_MAX_BYTES: u64 = 64 * 1024;
 
-pub(super) const EXPECTED_CELL_COUNT: usize = 841;
+pub(super) const EXPECTED_CELL_COUNT: usize = 969;

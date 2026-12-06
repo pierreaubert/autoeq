@@ -54,7 +54,7 @@ pub(crate) fn protect_shared_eq_seats(
         })
         .collect();
     let reason =
-        match roomeq_quality::evaluate_multi_seat_acceptance(seats, &post, &[], &[], &target) {
+        match roomeq_model::quality::evaluate_multi_seat_acceptance(seats, &post, &[], &[], &target) {
             Ok(assessment) if assessment.accepted() => return Ok(None),
             Ok(assessment) => format!(
                 "shared EQ reverted: protected-seat runtime acceptance failed: {:?}",

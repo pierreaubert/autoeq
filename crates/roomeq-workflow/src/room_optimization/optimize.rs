@@ -223,18 +223,7 @@ pub(super) fn optimize_room_candidate(
     )>,
     replay: FrozenCandidateReplay<'_>,
 ) -> Result<RoomOptimizationResult> {
-    let routed_pruning_requested = super::routed_pruning::requested(
-        request.config,
-        !context.validation_measurements.is_empty(),
-    );
-    let mut local_config = replay.search_config.clone();
-    if routed_pruning_requested {
-        // Routed nominations cannot authorize removal before the complete graph
-        // exists. The final pass uses the original requested enforcement policy.
-        if let Some(veto) = &mut local_config.optimizer.filter_audibility {
-            veto.report_only = true;
-        }
-    }
+    let local_config = replay.search_config.clone();
     let mut result = optimize_room_impl_with_recovery_and_frequency_samples(
         &local_config,
         request.sample_rate,
@@ -344,18 +333,7 @@ pub(super) fn optimize_room_candidate(
             context.artifact_store,
         )?;
     }
-    if routed_pruning_requested {
-        super::routed_pruning::apply(
-            &mut result,
-            replay.captures,
-            context.validation_measurements,
-            request.config,
-            request.sample_rate,
-            context.output_dir.unwrap_or_else(|| Path::new(".")),
-        );
-    }
-    // Routed pruning can alter physical demand after candidate selection.
-    // Check the delivered controls, not a cached pre-pruning assessment.
+    // Check the delivered controls against physical drive limits.
     super::finalization::verify_declared_physical_drive(
         &mut result,
         request.config,

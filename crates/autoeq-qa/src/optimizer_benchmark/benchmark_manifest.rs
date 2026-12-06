@@ -46,7 +46,7 @@ pub struct BenchmarkManifest {
     /// fields resolve to the same effective per-cell budget; the
     /// checked-in fixture intentionally omits it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub search_budget: Option<autoeq_optim_types::SearchBudgetPolicy>,
+    pub search_budget: Option<autoeq_core::optim_types::SearchBudgetPolicy>,
 }
 
 impl BenchmarkManifest {
@@ -55,12 +55,12 @@ impl BenchmarkManifest {
     pub fn resolved_search_budget(
         &self,
         seed: u64,
-    ) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+    ) -> Option<autoeq_core::optim_types::ResolvedSearchBudget> {
         let policy = match &self.search_budget {
             Some(policy) => policy.clone(),
             None => {
-                let mut policy = autoeq_optim_types::SearchBudgetPolicy::from_legacy(
-                    autoeq_optim_types::SearchBudgetScope::Pass,
+                let mut policy = autoeq_core::optim_types::SearchBudgetPolicy::from_legacy(
+                    autoeq_core::optim_types::SearchBudgetScope::Pass,
                     self.default_evaluation_budget,
                     0.0,
                     0.0,
@@ -70,7 +70,7 @@ impl BenchmarkManifest {
                 policy
             }
         };
-        Some(autoeq_optim_types::ResolvedSearchBudget {
+        Some(autoeq_core::optim_types::ResolvedSearchBudget {
             resolved_seed: policy.seed.or(Some(seed)),
             policy,
             stop_units: None,

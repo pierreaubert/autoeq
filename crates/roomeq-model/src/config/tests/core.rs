@@ -544,9 +544,10 @@ fn test_optimizer_config_stage0_advisory_defaults() {
 }
 
 #[test]
-fn test_optimizer_config_default_algorithm_is_cmaes() {
+fn test_optimizer_config_default_algorithm_is_hybrid_lm() {
     let config = OptimizerConfig::default();
-    assert_eq!(config.algorithm, "autoeq:cmaes");
+    assert_eq!(config.algorithm, "autoeq:hybrid-lm");
+    assert_eq!(config.local_algo, "autoeq:lm");
 }
 
 #[test]

@@ -310,7 +310,7 @@ pub fn pairwise_normalized_timbre_spread_db(
     }
     let channel = values.iter().map(|(value, _)| *value).collect::<Vec<_>>();
     let reference = values.iter().map(|(_, value)| *value).collect::<Vec<_>>();
-    roomeq_quality::normalized_timbre_spread_db(&[channel, reference])
+    roomeq_model::quality::normalized_timbre_spread_db(&[channel, reference])
 }
 
 #[cfg(test)]

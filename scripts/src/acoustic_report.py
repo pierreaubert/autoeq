@@ -9,11 +9,6 @@ is a roomeq/math-audio requirement, not a viewer estimate.
 
 import math
 
-from . import native_acoustic_summary as _native_summary
-from . import native_acoustic_curves as _native_curves
-from . import native_acoustic_t60 as _native_t60
-from . import native_acoustic_reflections as _native_reflections
-from .native_report import produce
 import json
 
 SPEED_OF_SOUND_M_S = 343.0
@@ -47,8 +42,13 @@ DEFAULT_T60_FLATNESS_TOLERANCE_S = 0.05
 
 
 def band_mean(freq, spl, lo_hz, hi_hz):
-    """Delegate to the canonical shared Rust/WASM report producer."""
-    return _native_curves.band_mean(freq, spl, lo_hz, hi_hz)
+    """Mean SPL across bins with `lo_hz <= f <= hi_hz`, or `None` if empty."""
+    vals = [
+        float(s)
+        for f, s in zip(freq, spl)
+        if lo_hz <= f <= hi_hz and math.isfinite(f) and math.isfinite(s)
+    ]
+    return sum(vals) / len(vals) if vals else None
 
 
 def _valid_curve_points(freq, spl):

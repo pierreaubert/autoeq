@@ -129,9 +129,9 @@ fn qqsa_qa02_wrong_seed_detected() {
         .zip(im.iter())
         .map(|(r, i)| Complex64::new(*r, *i))
         .collect();
-    let wrong_seed = roomeq_quality::perturb_transfer(
+    let wrong_seed = roomeq_model::quality::perturb_transfer(
         &transfer,
-        roomeq_quality::MeasurementNoise::Noisy { rms_db: 0.75 },
+        roomeq_model::quality::MeasurementNoise::Noisy { rms_db: 0.75 },
         12,
     );
     let err: f64 = wrong_seed

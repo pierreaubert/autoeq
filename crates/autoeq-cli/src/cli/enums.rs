@@ -1,7 +1,7 @@
 //! Terminal enum metadata mapped into parser-independent domain values.
 
 use autoeq_core::PeqModel;
-use autoeq_optim_types::LossType;
+use autoeq_core::optim_types::LossType;
 use clap::ValueEnum;
 use clap::builder::{EnumValueParser, TypedValueParser};
 

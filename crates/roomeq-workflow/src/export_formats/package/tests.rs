@@ -310,7 +310,7 @@ fn packaged_graph_rebinds_carried_ledger() {
     // Reference rewriting renames a.wav, so the pre-package binding
     // would go stale if it were carried forward unchanged.
     let stale_identity = canonical_graph_identity(&graph);
-    let evidence = roomeq_quality::graph_acceptance_evidence(&graph, 48_000.0).unwrap();
+    let evidence = roomeq_model::quality::graph_acceptance_evidence(&graph, 48_000.0).unwrap();
     let provisional = DecisionRecord {
         decision_id: "dec-history".to_string(),
         ledger_version: DECISION_LEDGER_VERSION.to_string(),

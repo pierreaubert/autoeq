@@ -8,7 +8,7 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, complex_rel_error, emit_result, provenance};
 use num_complex::Complex64;
-use roomeq_quality::{delay_oracle, log_frequency_grid, polarity_oracle};
+use roomeq_model::quality::{delay_oracle, log_frequency_grid, polarity_oracle};
 
 const CASE: &str = "rq08_delay_oracle";
 const CASE_ID: &str = "autoeq-qa.rq08-delay-oracle.v1";

@@ -64,7 +64,7 @@ pub(super) fn replay_scorecard_temporal(
         return if has_fir {
             roomeq_model::TemporalQualityEvidence::default()
         } else {
-            roomeq_quality::derive_temporal_quality_evidence(
+            roomeq_model::quality::derive_temporal_quality_evidence(
                 &[],
                 std::slice::from_ref(pre),
                 std::slice::from_ref(post),

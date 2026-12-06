@@ -119,27 +119,27 @@ fn controlled_summary_separates_budgets_and_refusals() {
 #[test]
 fn generated_matrix_has_exact_declared_cells_and_stage_quotas() {
     let specs = benchmark_cell_specs().expect("fixed specs");
-    assert_eq!(specs.len(), 841);
+    assert_eq!(specs.len(), 969);
     assert_eq!(
         specs
             .iter()
             .filter(|spec| spec.purpose == CellPurpose::Ordinary)
             .count(),
-        585
+        675
     );
     assert_eq!(
         specs
             .iter()
             .filter(|spec| spec.purpose == CellPurpose::Adaptive)
             .count(),
-        117
+        135
     );
     assert_eq!(
         specs
             .iter()
             .filter(|spec| spec.purpose == CellPurpose::Refinement)
             .count(),
-        117
+        135
     );
     assert_eq!(
         specs
@@ -153,7 +153,7 @@ fn generated_matrix_has_exact_declared_cells_and_stage_quotas() {
             .iter()
             .filter(|spec| spec.purpose == CellPurpose::ObserverStop)
             .count(),
-        9
+        11
     );
     assert_eq!(
         specs
@@ -209,14 +209,14 @@ fn duplicate_cell_spec_ids_are_rejected() {
 fn inventory_declares_the_full_matrix_and_is_deterministic() {
     let first = benchmark_cell_spec_inventory().expect("fixed inventory");
     let second = benchmark_cell_spec_inventory().expect("same fixed inventory");
-    assert_eq!(first.expected_cell_count, 841);
+    assert_eq!(first.expected_cell_count, 969);
     assert_eq!(first.cells.len(), first.expected_cell_count);
     // Pinned matrix identity. Regenerate with
     // `optimizer-benchmark --list-cell-specs` after any intentional
     // spec, fixture, registry, or optimizer-version change.
     assert_eq!(
         first.spec_inventory_sha256,
-        "5686ebd455f784565b73eb34ff42755d61084296bdec28b2ca7a128c3890c80a"
+        "475a7125f0bd2885b84aaeb7ba8dfb17ed69e10e23d002cc06e057701bd0df1b"
     );
     assert_eq!(first.spec_inventory_sha256, second.spec_inventory_sha256);
     assert_eq!(first.cells, second.cells);
@@ -227,10 +227,10 @@ fn multirate_canary_has_a_distinct_complete_inventory_and_ids() {
     let inventory = rate_canary_cell_spec_inventory().expect("rate canary inventory");
     let specs = rate_canary_cell_specs().expect("rate canary specs");
     assert_eq!(inventory.schema, RATE_CANARY_INVENTORY_SCHEMA);
-    assert_eq!(inventory.expected_cell_count, 112);
+    assert_eq!(inventory.expected_cell_count, 124);
     assert_eq!(inventory.sample_rates_hz, RATE_CANARY_SAMPLE_RATES_HZ);
     assert_eq!(inventory.cells, specs);
-    assert_eq!(specs.len(), 112);
+    assert_eq!(specs.len(), 124);
     assert_eq!(
         specs
             .iter()
@@ -259,7 +259,7 @@ fn multirate_canary_has_a_distinct_complete_inventory_and_ids() {
     ensure_unique_spec_ids(&specs).expect("rate-qualified IDs are unique");
 
     for (purpose, expected) in [
-        (CellPurpose::Ordinary, 78),
+        (CellPurpose::Ordinary, 90),
         (CellPurpose::Adaptive, 6),
         (CellPurpose::Refinement, 6),
         (CellPurpose::ParetoFront, 18),

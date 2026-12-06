@@ -271,8 +271,7 @@ fn roadmap_correction_admission_delivered_gains_have_bound_explanations() {
     assert_python_report(
         &output,
         r#"
-import json, sys
-from scripts.src.correction_explanation import correction_explanation_html
+import sys
 data = json.load(sys.stdin)
 html = correction_explanation_html(data)
 assert 'Gain present in the delivered DSP' in html, html
@@ -332,16 +331,9 @@ fn roadmap_correction_admission_report_binds_production_payload() {
     // Python independently recomputes the digest from the actual serialized
     // public output; it does not receive an oracle pass flag from Rust.
     let script = r#"
-import copy, json, os, re, sys, tempfile
+import copy, sys, tempfile
 from pathlib import Path
-from scripts.src.payload_binding import verify_payload_binding
-from scripts.src.correction_explanation import correction_explanation_html
 from scripts.src.loaders import load_roomeq_json
-from scripts.src.report import create_html_report, create_comparison_html_report
-def payload_html_sections(rendered):
-    match = re.search(r'<script id="report-payload" type="application/json">(.*?)</script>', rendered, re.S)
-    assert match, 'report payload script tag missing'
-    return [s.get('html', '') for s in json.loads(match.group(1))['sections'] if s.get('kind') == 'html']
 def section_index(sections, marker):
     for i, html in enumerate(sections):
         if marker in html:
@@ -352,7 +344,6 @@ valid, reason, _ = verify_payload_binding(data)
 assert valid, reason
 html = correction_explanation_html(data)
 assert 'Delivered payload and referenced resource bytes verified' in html
-from scripts.src.acceptance_views import acceptance_views_html
 views = acceptance_views_html(data)
 assert 'General magnitude' in views, views
 assert 'Fine magnitude' in views
@@ -373,19 +364,17 @@ with tempfile.TemporaryDirectory(dir=os.environ['ROOMEQ_TEST_TMP_ROOT']) as dire
     result_path.write_text(json.dumps(data), encoding='utf-8')
     loaded = load_roomeq_json(result_path)
     assert verify_payload_binding(loaded)[0]
-    report_path = root / 'report.html'
-    create_html_report(loaded, report_path, result_path)
-    rendered = report_path.read_text()
-    sections = payload_html_sections(rendered)
+    sections = report_html_sections(loaded)
+    rendered = "\n".join(sections)
     assert section_index(sections, '<section class="playback-status"') < section_index(sections, '<section class="correction-explanation"')
     assert 'Delivered payload and referenced resource bytes verified' in rendered
     assert section_index(sections, '<section class="correction-explanation"') < section_index(sections, '<section class="acceptance-views"')
     assert 'General magnitude' in rendered
-    create_comparison_html_report([('original', loaded), ('mutated', changed)], root / 'comparison.html')
-    compared = (root / 'comparison.html').read_text()
+    compared_sections = comparison_html_sections([('original', loaded), ('mutated', changed)])
+    compared = "\n".join(compared_sections)
     assert 'Delivered payload changed' in compared
     assert 'Not approved for playback' in compared
-assert sum('<section class="acceptance-views"' in html for html in payload_html_sections(compared)) == 2
+assert sum('<section class="acceptance-views"' in html for html in compared_sections) == 2
 "#;
     assert_python_report(&output, script);
 }

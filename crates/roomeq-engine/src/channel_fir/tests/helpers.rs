@@ -138,21 +138,21 @@ pub(super) fn external_target_keeps_pre_score_identical_across_fir_modes() {
     let room = config();
     let target = build_target_context("left", &room, &measurement, None);
     let features = preprocessed(&measurement);
-    let evaluation = roomeq_quality::QualityEvaluationConfig {
+    let evaluation = roomeq_model::quality::QualityEvaluationConfig {
         min_freq_hz: 20.0,
         max_freq_hz: 20_000.0,
         normalize_level: true,
         schroeder_hz: None,
     };
     let score = |target: &Curve| {
-        roomeq_quality::evaluate_acoustic_quality(
+        roomeq_model::quality::evaluate_acoustic_quality(
             std::slice::from_ref(&measurement),
             std::slice::from_ref(&measurement),
             &[],
             &[],
             Some(target),
             evaluation,
-            roomeq_quality::TemporalQualityEvidence::default(),
+            roomeq_model::quality::TemporalQualityEvidence::default(),
         )
         .unwrap()
         .training

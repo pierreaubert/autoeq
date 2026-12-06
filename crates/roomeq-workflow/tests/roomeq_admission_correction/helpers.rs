@@ -721,7 +721,7 @@ fn roadmap_correction_admission_phase_application_survives_finalization() {
             .join(format!("generic-{generic}-retained-{retained}"));
         std::fs::create_dir(&output_dir).unwrap();
         let measurement = output_dir.join("declared-phase.csv");
-        let base = roomeq_synthetic::generate_flat_curve(20.0, 20_000.0, 128);
+        let base = roomeq_model::synthetic::generate_flat_curve(20.0, 20_000.0, 128);
         let modes = if retained {
             vec![math_audio_iir_fir::Biquad::new(
                 math_audio_iir_fir::BiquadFilterType::Peak,
@@ -733,7 +733,7 @@ fn roadmap_correction_admission_phase_application_survives_finalization() {
         } else {
             Vec::new()
         };
-        let curve = roomeq_synthetic::generate_channel_curve(&base, &modes, 0.2, 0.0, 7, 48_000.0);
+        let curve = roomeq_model::synthetic::generate_channel_curve(&base, &modes, 0.2, 0.0, 7, 48_000.0);
         let mut csv = String::from("frequency_hz,spl,phase_deg,noise_floor_db\n");
         for index in 0..curve.freq.len() {
             writeln!(

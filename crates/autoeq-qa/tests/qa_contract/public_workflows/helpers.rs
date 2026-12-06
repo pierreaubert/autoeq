@@ -4,7 +4,7 @@ use num_complex::Complex64;
 use roomeq_engine::dsp_realization::{NoConvolutionIr, RealizedDsp};
 use roomeq_engine::{Curve, dba::DbaOptimizationResult};
 use roomeq_model::{OptimizerConfig, ProcessingMode, RoomConfig, SpeakerConfig, SystemConfig};
-use roomeq_qa::registry::{PublicWorkflowCaseSpec, PublicWorkflowKind, ScenarioRegistry};
+use autoeq_qa::roomeq_qa::registry::{PublicWorkflowCaseSpec, PublicWorkflowKind, ScenarioRegistry};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;

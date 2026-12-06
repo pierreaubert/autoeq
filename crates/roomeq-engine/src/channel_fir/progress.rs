@@ -52,7 +52,9 @@ impl FirProgress {
         let native_boundary =
             autoeq_optim::optim::registry::resolve(&config.algorithm).and_then(|backend| {
                 match backend.name() {
-                    "autoeq:de" | "autoeq:cmaes" => Some("native_generation_boundaries"),
+                    "autoeq:de" | "autoeq:cmaes" | "autoeq:hybrid-lm" => {
+                        Some("native_generation_boundaries")
+                    }
                     "autoeq:cobra" => Some("native_infill_boundaries"),
                     _ => None,
                 }

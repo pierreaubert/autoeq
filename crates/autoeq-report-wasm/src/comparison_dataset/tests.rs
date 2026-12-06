@@ -100,7 +100,7 @@ fn comparison_does_not_show_unshaped_target_for_unavailable_lfe_route() {
 #[test]
 fn complete_comparison_payload_matches_captured_python_golden() {
     let golden: Value = serde_json::from_str(include_str!(
-        "../../../../scripts/tests/fixtures/comparison_payload_python_goldens.json"
+        "../../tests/fixtures/comparison_payload_python_goldens.json"
     ))
     .expect("Python comparison golden parses");
     let context: Value = serde_json::from_str(include_str!(

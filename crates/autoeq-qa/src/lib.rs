@@ -308,3 +308,5 @@ mod tests {
         assert!(reference_with("no-such-case", &dir).is_none());
     }
 }
+
+pub mod roomeq_qa;

@@ -5,8 +5,6 @@
     "autoeq-cli": [
       "autoeq-core",
       "autoeq-optim",
-      "autoeq-optim-types",
-      "autoeq-plot",
       "autoeq-workflow"
     ],
     "autoeq-core": [],
@@ -15,33 +13,17 @@
     ],
     "autoeq-optim": [
       "autoeq-core",
-      "autoeq-measurements",
-      "autoeq-optim-types"
-    ],
-    "autoeq-optim-types": [
-      "autoeq-core"
-    ],
-    "autoeq-plot": [
-      "autoeq-core",
-      "autoeq-measurements",
-      "autoeq-optim",
-      "autoeq-optim-types",
-      "autoeq-report-wasm"
+      "autoeq-measurements"
     ],
     "autoeq-qa": [
       "autoeq-cli",
       "autoeq-core",
       "autoeq-measurements",
       "autoeq-optim",
-      "autoeq-optim-types",
-      "autoeq-plot",
       "autoeq-workflow",
       "roomeq-cli",
       "roomeq-engine",
       "roomeq-model",
-      "roomeq-qa",
-      "roomeq-quality",
-      "roomeq-synthetic",
       "roomeq-workflow"
     ],
     "autoeq-report-gpui": [
@@ -64,65 +46,31 @@
       "autoeq-core",
       "autoeq-measurements",
       "autoeq-optim",
-      "autoeq-optim-types"
+      "autoeq-report-wasm"
     ],
     "roomeq-cli": [
       "autoeq-optim",
       "roomeq-engine",
       "roomeq-model",
-      "roomeq-quality",
       "roomeq-workflow"
-    ],
-    "roomeq-dsp": [
-      "roomeq-model"
     ],
     "roomeq-engine": [
       "autoeq-core",
       "autoeq-measurements",
       "autoeq-optim",
-      "roomeq-dsp",
-      "roomeq-model",
-      "roomeq-quality"
+      "roomeq-model"
     ],
     "roomeq-model": [
-      "autoeq-core",
-      "autoeq-optim-types"
-    ],
-    "roomeq-qa": [
-      "autoeq-core",
-      "autoeq-optim",
-      "autoeq-plot",
-      "roomeq-engine",
-      "roomeq-model",
-      "roomeq-quality",
-      "roomeq-synthetic",
-      "roomeq-workflow"
-    ],
-    "roomeq-quality": [
-      "autoeq-core",
-      "roomeq-model"
-    ],
-    "roomeq-synthetic": [
-      "autoeq-core",
-      "roomeq-model"
+      "autoeq-core"
     ],
     "roomeq-workflow": [
       "autoeq-core",
       "autoeq-measurements",
-      "roomeq-dsp",
       "roomeq-engine",
-      "roomeq-model",
-      "roomeq-quality"
+      "roomeq-model"
     ]
   },
   "allowed_dev_dependencies": {
-    "autoeq-qa": [
-      "autoeq-workflow",
-      "roomeq-qa"
-    ],
-    "roomeq-qa": [
-      "autoeq-measurements"
-    ],
     "autoeq-cli": [
       "autoeq-measurements",
       "roomeq-model"
@@ -131,9 +79,6 @@
       "autoeq-core",
       "autoeq-measurements",
       "autoeq-report-native"
-    ],
-    "roomeq-workflow": [
-      "roomeq-synthetic"
     ],
     "autoeq-optim": [
       "autoeq-report-wasm"
@@ -149,14 +94,9 @@
         "autoeq-core",
         "autoeq-measurements",
         "autoeq-optim",
-        "autoeq-optim-types",
-        "autoeq-plot",
         "autoeq-workflow",
-        "roomeq-dsp",
         "roomeq-engine",
         "roomeq-model",
-        "roomeq-quality",
-        "roomeq-synthetic",
         "roomeq-workflow"
       ],
       "cargo_profile": "test",
@@ -193,8 +133,6 @@
     "autoeq-core": "cargo test -p autoeq-core --lib --all-features",
     "autoeq-measurements": "cargo test -p autoeq-measurements --lib --all-features",
     "autoeq-optim": "cargo test -p autoeq-optim --lib --all-features",
-    "autoeq-optim-types": "cargo test -p autoeq-optim-types --lib --all-features",
-    "autoeq-plot": "cargo test -p autoeq-plot --lib --all-features",
     "autoeq-qa": "cargo test -p autoeq-qa --lib --all-features",
     "autoeq-report-gpui": "cargo test -p autoeq-report-gpui --lib --all-features",
     "autoeq-report-native": "cargo test -p autoeq-report-native --lib --all-features",
@@ -202,15 +140,11 @@
     "autoeq-report-wasm-shell": "cargo test -p autoeq-report-wasm-shell --all-features",
     "autoeq-workflow": "cargo test -p autoeq-workflow --lib --all-features",
     "roomeq-cli": "cargo test -p roomeq-cli --lib --all-features",
-    "roomeq-dsp": "cargo test -p roomeq-dsp --lib --all-features",
     "roomeq-engine": "cargo test -p roomeq-engine --lib --all-features",
     "roomeq-model": "cargo test -p roomeq-model --lib --all-features",
-    "roomeq-qa": "cargo test -p roomeq-qa --lib --all-features",
-    "roomeq-quality": "cargo test -p roomeq-quality --lib --all-features",
-    "roomeq-synthetic": "cargo test -p roomeq-synthetic --lib --all-features",
     "roomeq-workflow": "cargo test -p roomeq-workflow --lib --all-features"
   },
-  "workspace_package_count": 20,
+  "workspace_package_count": 14,
   "numerical_qa": {
     "package": "autoeq-qa",
     "manifest": "crates/autoeq-qa/validation-manifest.toml",
@@ -219,53 +153,29 @@
       "rust": 113,
       "python": 6
     },
-    "expected_rust_test_target_count": 10,
+    "expected_rust_test_target_count": 12,
     "auxiliary_python_files": [
       "negative_controls_tailpy.py"
     ],
     "evidence_directory": "target/qa",
     "additional_rust_test_targets": [
+      "acoustic_identity_receipts",
       "device_profile_consistency",
       "negative_controls",
       "optimizer_benchmark",
-      "qa_contract"
+      "qa_contract",
+      "roomeq_generated_data_test"
     ]
   },
   "virtual_workspace": true,
   "terminal_packages": [
     "autoeq-cli",
     "roomeq-cli",
-    "roomeq-qa",
     "autoeq-qa",
     "autoeq-report-wasm-shell",
     "autoeq-report-gpui"
   ],
   "forbidden_dependency_closures": {
-    "roomeq-dsp": [
-      "autoeq-optim",
-      "autoeq-objective",
-      "roomeq-engine",
-      "roomeq-workflow",
-      "roomeq-export",
-      "roomeq-cli",
-      "roomeq-qa"
-    ],
-    "autoeq-optim-types": [
-      "clap",
-      "autoeq-optim",
-      "autoeq-objective",
-      "math-optimisation",
-      "metaheuristics-nature",
-      "roomeq-model",
-      "roomeq-engine",
-      "roomeq-workflow",
-      "autoeq-cli",
-      "roomeq-cli",
-      "roomeq-qa",
-      "autoeq-qa",
-      "autoeq-report-wasm-shell",
-      "autoeq-report-gpui"
-    ],
     "autoeq-core": [
       "clap",
       "autoeq-optim",
@@ -291,31 +201,16 @@
     "autoeq-optim": [
       "clap"
     ],
-    "autoeq-optim-types": [
-      "clap"
-    ],
-    "autoeq-plot": [
-      "clap"
-    ],
     "autoeq-report-wasm": [
       "clap"
     ],
     "autoeq-workflow": [
       "clap"
     ],
-    "roomeq-dsp": [
-      "clap"
-    ],
     "roomeq-engine": [
       "clap"
     ],
     "roomeq-model": [
-      "clap"
-    ],
-    "roomeq-quality": [
-      "clap"
-    ],
-    "roomeq-synthetic": [
       "clap"
     ],
     "roomeq-workflow": [
@@ -331,11 +226,11 @@
       "external_test_files": 14
     },
     "autoeq-core": {
-      "source_tree_lines": 13606,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 1080,
-      "source_files": 55,
-      "external_test_files": 2
+      "source_tree_lines": 14896,
+      "external_test_tree_lines": 50,
+      "largest_source_file_lines": 1608,
+      "source_files": 62,
+      "external_test_files": 4
     },
     "autoeq-measurements": {
       "source_tree_lines": 13526,
@@ -351,26 +246,12 @@
       "source_files": 151,
       "external_test_files": 4
     },
-    "autoeq-optim-types": {
-      "source_tree_lines": 1290,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 528,
-      "source_files": 7,
-      "external_test_files": 2
-    },
-    "autoeq-plot": {
-      "source_tree_lines": 1598,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 312,
-      "source_files": 16,
-      "external_test_files": 2
-    },
     "autoeq-qa": {
-      "source_tree_lines": 4634,
-      "external_test_tree_lines": 23907,
-      "largest_source_file_lines": 2099,
-      "source_files": 7,
-      "external_test_files": 149
+      "source_tree_lines": 39500,
+      "external_test_tree_lines": 24923,
+      "largest_source_file_lines": 5039,
+      "source_files": 180,
+      "external_test_files": 162
     },
     "autoeq-report-gpui": {
       "source_tree_lines": 542,
@@ -401,11 +282,11 @@
       "external_test_files": 2
     },
     "autoeq-workflow": {
-      "source_tree_lines": 7150,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 2503,
-      "source_files": 15,
-      "external_test_files": 2
+      "source_tree_lines": 9200,
+      "external_test_tree_lines": 50,
+      "largest_source_file_lines": 2815,
+      "source_files": 52,
+      "external_test_files": 4
     },
     "roomeq-cli": {
       "source_tree_lines": 8883,
@@ -414,50 +295,22 @@
       "source_files": 16,
       "external_test_files": 6
     },
-    "roomeq-dsp": {
-      "source_tree_lines": 1238,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 716,
-      "source_files": 8,
-      "external_test_files": 2
-    },
     "roomeq-engine": {
-      "source_tree_lines": 91382,
+      "source_tree_lines": 91600,
       "external_test_tree_lines": 1868,
       "largest_source_file_lines": 7274,
       "source_files": 297,
       "external_test_files": 11
     },
     "roomeq-model": {
-      "source_tree_lines": 27136,
-      "external_test_tree_lines": 621,
-      "largest_source_file_lines": 3332,
-      "source_files": 139,
-      "external_test_files": 5
-    },
-    "roomeq-qa": {
-      "source_tree_lines": 30466,
-      "external_test_tree_lines": 1016,
-      "largest_source_file_lines": 2940,
-      "source_files": 76,
-      "external_test_files": 7
-    },
-    "roomeq-quality": {
-      "source_tree_lines": 23479,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 2631,
-      "source_files": 36,
-      "external_test_files": 2
-    },
-    "roomeq-synthetic": {
-      "source_tree_lines": 4493,
-      "external_test_tree_lines": 25,
-      "largest_source_file_lines": 818,
-      "source_files": 12,
-      "external_test_files": 2
+      "source_tree_lines": 56346,
+      "external_test_tree_lines": 900,
+      "largest_source_file_lines": 7497,
+      "source_files": 235,
+      "external_test_files": 11
     },
     "roomeq-workflow": {
-      "source_tree_lines": 131392,
+      "source_tree_lines": 131600,
       "external_test_tree_lines": 9132,
       "largest_source_file_lines": 11682,
       "source_files": 383,
@@ -487,46 +340,6 @@
       "ceiling": 66,
       "classification": "file-split-inflation",
       "reason": "ratcheted down after M3 deletion of bandwidth_study.rs",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "autoeq-plot",
-      "metric": "external_test_tree_lines",
-      "ceiling": 26,
-      "classification": "pre-existing-growth",
-      "reason": "Dec 4-5 staged test tonal_balance_validation.rs; ceiling freezes measured size",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "autoeq-plot",
-      "metric": "source_tree_lines",
-      "ceiling": 1635,
-      "classification": "pre-existing-growth",
-      "reason": "Dec 4-5 staged edits in trend_lines.rs; ceiling freezes measured size",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "autoeq-qa",
-      "metric": "external_test_files",
-      "ceiling": 153,
-      "classification": "file-split-inflation",
-      "reason": "ratcheted down after M3 removal of rw07/rw08/ra06/rq06/rq07 Wolfram test files",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "autoeq-qa",
-      "metric": "source_files",
-      "ceiling": 32,
-      "classification": "file-split-inflation",
-      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "autoeq-qa",
-      "metric": "source_tree_lines",
-      "ceiling": 5613,
-      "classification": "pre-existing-growth",
-      "reason": "ratcheted down to measured size after Dec 4-5 / Wave 0 changes",
       "baselined_on": "2026-12-05"
     },
     {
@@ -618,22 +431,6 @@
       "baselined_on": "2026-12-05"
     },
     {
-      "package": "autoeq-workflow",
-      "metric": "source_files",
-      "ceiling": 35,
-      "classification": "file-split-inflation",
-      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "autoeq-workflow",
-      "metric": "source_tree_lines",
-      "ceiling": 7365,
-      "classification": "pre-existing-growth",
-      "reason": "Wave 0 B2 fix and unit tests in workflow/optimize.rs; ceiling freezes measured size",
-      "baselined_on": "2026-12-05"
-    },
-    {
       "package": "roomeq-cli",
       "metric": "external_test_files",
       "ceiling": 17,
@@ -663,78 +460,6 @@
       "ceiling": 11047,
       "classification": "pre-existing-growth",
       "reason": "ratcheted down to measured size",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "roomeq-dsp",
-      "metric": "source_tree_lines",
-      "ceiling": 1258,
-      "classification": "pre-existing-growth",
-      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "roomeq-model",
-      "metric": "source_tree_lines",
-      "ceiling": 27710,
-      "classification": "pre-existing-growth",
-      "reason": "ratcheted down to measured size after M3 deletion of reference_registry.rs",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "roomeq-qa",
-      "metric": "external_test_tree_lines",
-      "ceiling": 1299,
-      "classification": "pre-existing-growth",
-      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "roomeq-qa",
-      "metric": "source_files",
-      "ceiling": 141,
-      "classification": "file-split-inflation",
-      "reason": "r2factor file splitting raised counts; lines tracked by separate budgets",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "roomeq-qa",
-      "metric": "source_tree_lines",
-      "ceiling": 33552,
-      "classification": "pre-existing-growth",
-      "reason": "ratcheted down to measured size",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "roomeq-quality",
-      "metric": "external_test_tree_lines",
-      "ceiling": 233,
-      "classification": "pre-existing-growth",
-      "reason": "growth predates 2026-12-01 baselining; ceiling freezes measured size",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "roomeq-quality",
-      "metric": "source_files",
-      "ceiling": 76,
-      "classification": "file-split-inflation",
-      "reason": "ratcheted down after M3 deletion of perceptual/ABX and preset_switch modules",
-      "baselined_on": "2026-12-05"
-    },
-    {
-      "package": "roomeq-synthetic",
-      "metric": "largest_source_file_lines",
-      "ceiling": 886,
-      "classification": "unsplit-large-file",
-      "reason": "largest file predates partition target; split under owner step",
-      "baselined_on": "2026-12-01"
-    },
-    {
-      "package": "roomeq-synthetic",
-      "metric": "source_tree_lines",
-      "ceiling": 4609,
-      "classification": "pre-existing-growth",
-      "reason": "Dec 4-5 staged edits in roomeq-synthetic; ceiling freezes measured size",
       "baselined_on": "2026-12-05"
     }
   ]

@@ -6,7 +6,7 @@
 //! mean removal, unnormalized direct-sum DFT, one-sided power with
 //! the noise-power normalization, flat Pa/sample calibration, and
 //! bin-summed octave SPL re 20 µPa; never calls Rust code). The test
-//! calls `roomeq_quality::calibrated_capture_noise` on a bin-centered
+//! calls `roomeq_model::quality::calibrated_capture_noise` on a bin-centered
 //! tone and checks frame anchoring, the window/noise-power
 //! convention (not coherent gain), Pa²/Hz scaling, and the octave
 //! support rule. Tolerance 1e-9 relative on PSD (N), 1e-6 dB
@@ -14,7 +14,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_quality::{
+use roomeq_model::quality::{
     CapturedNoiseSettings, NoisePressureCalibration, ViewProvenance, calibrated_capture_noise,
 };
 use std::f64::consts::PI;

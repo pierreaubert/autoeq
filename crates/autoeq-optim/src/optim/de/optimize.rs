@@ -547,7 +547,7 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     // High-precision reference budgets skip the relaxation so the run
     // honors the requested tolerances verbatim.
     let high_precision = params.search_budget.as_ref().is_some_and(|resolved| {
-        resolved.policy.precision == autoeq_optim_types::SearchPrecision::HighPrecisionReference
+        resolved.policy.precision == autoeq_core::optim_types::SearchPrecision::HighPrecisionReference
     });
     let (tolerance, atolerance) =
         if matches!(strategy, Strategy::AdaptiveBin | Strategy::AdaptiveExp) && !high_precision {

@@ -1304,7 +1304,7 @@ fn optimize_bass_management_joint_solution_impl(
             if responses.len() < 2 {
                 return false;
             }
-            roomeq_quality::correlated_bass_band_efficiency_regression(
+            roomeq_model::quality::correlated_bass_band_efficiency_regression(
                 &baseline_sources,
                 responses,
                 CORRELATED_BASS_MAX_HZ,
@@ -1486,7 +1486,7 @@ fn optimize_bass_management_joint_solution_impl(
                         continue;
                     }
                     if sources.len() >= 2
-                        && roomeq_quality::correlated_bass_band_efficiency_regression(
+                        && roomeq_model::quality::correlated_bass_band_efficiency_regression(
                             &baseline_sources,
                             &responses,
                             CORRELATED_BASS_MAX_HZ,

@@ -536,7 +536,7 @@ mod tests {
     fn golden() -> Value {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../scripts/tests/fixtures/acoustic_t60_python_goldens.json"
+            "/tests/fixtures/acoustic_t60_python_goldens.json"
         );
         serde_json::from_str(&fs::read_to_string(path).expect("golden fixture"))
             .expect("valid golden JSON")

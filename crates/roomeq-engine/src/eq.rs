@@ -2,7 +2,6 @@
 //!
 //! Provides per-channel PEQ optimization using autoeq's workflow.
 
-pub mod audibility_veto;
 mod consts;
 pub mod exact_recovery;
 mod helpers;

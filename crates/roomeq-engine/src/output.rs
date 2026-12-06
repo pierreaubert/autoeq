@@ -1,6 +1,6 @@
 //! Output generation for room EQ DSP chains
 
-pub use roomeq_dsp::output::{biquad, create};
+pub use roomeq_model::dsp::output::{biquad, create};
 
 mod build;
 mod compute;
@@ -18,5 +18,5 @@ pub use epa_flatness::{
 };
 pub use helpers::*;
 pub use mixed_phase_transport::{create_mixed_phase_convolution_plugin, take_mixed_phase_reports};
-pub use roomeq_dsp::output::create::*;
-pub use roomeq_dsp::output::{biquad_to_json, biquad_to_warped_json};
+pub use roomeq_model::dsp::output::create::*;
+pub use roomeq_model::dsp::output::{biquad_to_json, biquad_to_warped_json};

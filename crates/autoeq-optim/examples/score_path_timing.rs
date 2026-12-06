@@ -4,7 +4,7 @@
 
 use autoeq_core::PeqModel;
 use autoeq_optim::optim::{ObjectiveDataBuilder, compute_fitness_penalties_ref};
-use autoeq_optim_types::LossType;
+use autoeq_core::optim_types::LossType;
 use ndarray::Array1;
 use std::time::Instant;
 

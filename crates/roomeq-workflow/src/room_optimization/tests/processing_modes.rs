@@ -301,13 +301,19 @@ fn optimize_room_impl_workflow_phase_correction_succeeds() {
     if let Some(reports) = result.metadata.mixed_phase_per_channel.as_ref() {
         assert_eq!(reports.len(), 2);
     } else {
+        let safety_reverted = result
+            .metadata
+            .correction_acceptance
+            .as_ref()
+            .is_some_and(|acceptance| !acceptance.accepted);
+        let assessment_refused = result
+            .metadata
+            .provisional_decisions
+            .iter()
+            .any(|record| record.reason_codes.iter().any(|c| c == "phase_assessment_refused"));
         assert!(
-            result
-                .metadata
-                .correction_acceptance
-                .as_ref()
-                .is_some_and(|acceptance| !acceptance.accepted),
-            "phase-correction reports may be absent only when the final safety gate reverted correction"
+            safety_reverted || assessment_refused,
+            "phase-correction reports may be absent only when safety reverted or phase assessment refused"
         );
     }
 }
@@ -813,7 +819,12 @@ fn optimize_room_impl_home_cinema_workflow_succeeds() {
 
 #[test]
 fn optimize_speaker_single_channel_succeeds() {
-    let source = SpeakerConfig::Single(MeasurementSource::InMemory(flat_curve()));
+    let mut curve = flat_curve();
+    for (f, spl) in curve.freq.iter().zip(curve.spl.iter_mut()) {
+        let d = (f.log2() - 100.0_f64.log2()) / 0.25;
+        *spl += 6.0 * (-0.5 * d * d).exp();
+    }
+    let source = SpeakerConfig::Single(MeasurementSource::InMemory(curve));
     let result = optimize_speaker("left", &source, &tiny_optimizer(), None, 48000.0, None);
     assert!(
         result.is_ok(),

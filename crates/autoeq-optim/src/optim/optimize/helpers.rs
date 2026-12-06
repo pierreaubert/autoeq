@@ -318,23 +318,23 @@ pub(super) fn validation_refusal_caused_by_stop(
 pub(super) fn stop_units_for(
     algorithm: &str,
     params: &crate::OptimParams,
-) -> Option<autoeq_optim_types::StopUnits> {
+) -> Option<autoeq_core::optim_types::StopUnits> {
     let name = algorithm.to_ascii_lowercase();
     if name.contains("cma") {
-        Some(autoeq_optim_types::StopUnits::FitnessTolAbs {
+        Some(autoeq_core::optim_types::StopUnits::FitnessTolAbs {
             stagnation_window: 80,
         })
     } else if name.contains("cobyla") {
-        Some(autoeq_optim_types::StopUnits::FitnessTolAbsRel)
+        Some(autoeq_core::optim_types::StopUnits::FitnessTolAbsRel)
     } else if name.contains("de") {
         let adaptive = matches!(
             params.strategy.as_str(),
             "adaptivebin" | "adaptiveexp" | "adaptive_bin" | "adaptive_exp"
         ) || params.strategy.to_ascii_lowercase().contains("adaptive");
         let high_precision = params.search_budget.as_ref().is_some_and(|resolved| {
-            resolved.policy.precision == autoeq_optim_types::SearchPrecision::HighPrecisionReference
+            resolved.policy.precision == autoeq_core::optim_types::SearchPrecision::HighPrecisionReference
         });
-        Some(autoeq_optim_types::StopUnits::PopulationSpread {
+        Some(autoeq_core::optim_types::StopUnits::PopulationSpread {
             adaptive_relaxed: adaptive && !high_precision,
             min_convergence_iter: params.plateau_window.unwrap_or(0),
         })
@@ -347,7 +347,7 @@ pub(super) fn stop_units_for(
 pub(super) fn budget_with_stop_units(
     params: &crate::OptimParams,
     algorithm: &str,
-) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+) -> Option<autoeq_core::optim_types::ResolvedSearchBudget> {
     let mut resolved = params.search_budget.clone()?;
     if resolved.stop_units.is_none() {
         resolved.stop_units = stop_units_for(algorithm, params);

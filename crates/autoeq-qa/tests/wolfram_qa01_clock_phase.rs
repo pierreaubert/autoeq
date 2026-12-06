@@ -7,7 +7,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_qa::analytic::{
+use autoeq_qa::roomeq_qa::analytic::{
     CoherentCombination, clock_offset_seconds, coherent_combination_db,
     common_eq_relative_drift_db, phase_uncertainty_degrees,
 };

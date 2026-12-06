@@ -376,10 +376,7 @@ fn process_hybrid(mut request: FirChannelRequest<'_>) -> Result<ChannelProcessin
         coefficients
     };
     let audibility_veto = eq_result.audibility_veto.clone();
-    let veto_adjudication = eq_result
-        .veto_adjudication
-        .as_ref()
-        .map(crate::eq::audibility_veto::VetoAdjudicationSummary::to_report);
+    let veto_adjudication = eq_result.veto_adjudication.clone();
     assemble::assemble_fir_result(
         &request,
         FirOptimizerOutput::Hybrid {
@@ -478,10 +475,7 @@ fn process_mixed_phase(mut request: FirChannelRequest<'_>) -> Result<ChannelProc
         .map(|(coefficients, report)| (Some(coefficients), Some(report)))
         .unwrap_or((None, None));
     let audibility_veto = eq_result.audibility_veto.clone();
-    let veto_adjudication = eq_result
-        .veto_adjudication
-        .as_ref()
-        .map(crate::eq::audibility_veto::VetoAdjudicationSummary::to_report);
+    let veto_adjudication = eq_result.veto_adjudication.clone();
     let result = assemble::assemble_fir_result(
         &request,
         FirOptimizerOutput::MixedPhase {

@@ -2,19 +2,13 @@
 resolver = "3"
 members = [
     "crates/autoeq-core",
-    "crates/autoeq-plot",
     "crates/autoeq-measurements",
     "crates/autoeq-optim",
-    "crates/autoeq-optim-types",
     "crates/autoeq-workflow",
     "crates/autoeq-cli",
     "crates/roomeq-model",
-    "crates/roomeq-dsp",
     "crates/roomeq-engine",
-    "crates/roomeq-quality",
-    "crates/roomeq-qa",
     "crates/roomeq-cli",
-    "crates/roomeq-synthetic",
     "crates/roomeq-workflow",
     "crates/autoeq-qa",
     "crates/autoeq-report-native",
@@ -31,16 +25,11 @@ exclude = ["crates/autoeq-gpui-examples"]
 # lane); `default-members` does not restrict explicit `--workspace`.
 default-members = [
     "crates/autoeq-core",
-    "crates/autoeq-plot",
     "crates/autoeq-measurements",
     "crates/autoeq-optim",
-    "crates/autoeq-optim-types",
     "crates/autoeq-workflow",
     "crates/roomeq-model",
-    "crates/roomeq-quality",
-    "crates/roomeq-dsp",
     "crates/roomeq-engine",
-    "crates/roomeq-synthetic",
     "crates/roomeq-workflow",
 ]
 
@@ -56,19 +45,13 @@ perf = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 autoeq-core = { path = "crates/autoeq-core", version = "0.5" }
-autoeq-plot = { path = "crates/autoeq-plot", version = "0.5" }
 autoeq-measurements = { path = "crates/autoeq-measurements", version = "0.5" }
 autoeq-optim = { path = "crates/autoeq-optim", version = "0.5" }
-autoeq-optim-types = { path = "crates/autoeq-optim-types", version = "0.5" }
 autoeq-workflow = { path = "crates/autoeq-workflow", version = "0.5" }
 autoeq-report-native = { path = "crates/autoeq-report-native", version = "0.5" }
 autoeq-report-wasm = { path = "crates/autoeq-report-wasm", version = "0.5" }
 roomeq-model = { path = "crates/roomeq-model", version = "0.5.19" }
-roomeq-dsp = { path = "crates/roomeq-dsp", version = "0.5" }
 roomeq-engine = { path = "crates/roomeq-engine", version = "0.5.87" }
-roomeq-quality = { path = "crates/roomeq-quality", version = "0.5" }
-roomeq-qa = { path = "crates/roomeq-qa", version = "0.5" }
-roomeq-synthetic = { path = "crates/roomeq-synthetic", version = "0.5" }
 roomeq-workflow = { path = "crates/roomeq-workflow", version = "0.5.39" }
 anyhow = "1.0"
 async-trait = "0.1"

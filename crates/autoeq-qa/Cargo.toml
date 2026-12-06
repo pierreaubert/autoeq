@@ -69,19 +69,69 @@ path = "tests/qa_contract.rs"
 name = "optimizer_benchmark"
 path = "tests/optimizer_benchmark.rs"
 
+
+[[bin]]
+name = "roomeq-fuzzer"
+path = "src/bin/roomeq-fuzzer.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "roomeq-qa-quality"
+path = "src/bin/roomeq-qa-quality.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "roomeq-qa-coverage"
+path = "src/bin/roomeq-qa-coverage.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "roomeq-qa-features"
+path = "src/bin/roomeq-qa-features.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "roomeq-qa-synthetic"
+path = "src/bin/roomeq-qa-synthetic.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "roomeq-qa-acoustic"
+path = "src/bin/roomeq-qa-acoustic.rs"
+test = false
+bench = false
+
+[[test]]
+name = "acoustic_identity_receipts"
+path = "tests/acoustic_identity_receipts.rs"
+
+[[test]]
+name = "roomeq_generated_data_test"
+path = "tests/roomeq_generated_data_test.rs"
+
 [lints]
 workspace = true
 
 [dependencies]
+autoeq-workflow = { workspace = true }
+tempfile = { workspace = true }
+rand_chacha = { workspace = true }
+rand = { workspace = true }
+math-iir-fir = { workspace = true }
+log = { workspace = true }
+env_logger = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
 autoeq-core = { workspace = true }
-autoeq-plot = { workspace = true }
 autoeq-measurements = { workspace = true }
 autoeq-optim = { workspace = true }
-autoeq-optim-types = { workspace = true }
 roomeq-model = { workspace = true }
 roomeq-engine = { workspace = true }
-roomeq-quality = { workspace = true }
-roomeq-synthetic = { workspace = true }
 roomeq-workflow = { workspace = true }
 num-complex = { workspace = true }
 ndarray = { workspace = true }
@@ -93,6 +143,6 @@ sha2 = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
-autoeq-workflow = { workspace = true }
-roomeq-qa = { workspace = true }
+serial_test = { workspace = true }
+hound = { workspace = true }
 rustfft = { workspace = true }

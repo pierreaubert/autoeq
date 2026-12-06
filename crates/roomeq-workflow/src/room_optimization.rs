@@ -57,7 +57,6 @@ mod reports;
 mod room_optimization_callback_observer;
 mod room_optimization_progress;
 mod room_optimization_result;
-mod routed_pruning;
 pub mod seat_replay;
 #[cfg(test)]
 mod tests;

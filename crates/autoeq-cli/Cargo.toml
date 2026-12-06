@@ -16,10 +16,8 @@ default = []
 
 [dependencies]
 autoeq-optim = { workspace = true }
-autoeq-optim-types = { workspace = true }
 autoeq-core = { workspace = true }
 anyhow = { workspace = true }
-autoeq-plot = { workspace = true }
 autoeq-workflow = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }

@@ -291,7 +291,7 @@ pub(in super::super) fn refresh_configured_native_acceptance(
             let realization = report.realization_quality.clone().ok_or_else(|| {
                 acceptance_failed("fresh preserved-policy realization evidence unavailable")
             })?;
-            roomeq_quality::enforce_runtime_acceptance_evidence(
+            roomeq_model::quality::enforce_runtime_acceptance_evidence(
                 &mut report,
                 quality,
                 realization,

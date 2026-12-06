@@ -1,6 +1,6 @@
 use super::args::Args;
 use autoeq_optim::de::Strategy;
-use autoeq_optim_types::LossType;
+use autoeq_core::optim_types::LossType;
 use std::process;
 
 /// Validate CLI arguments and exit with error message if validation fails
@@ -189,7 +189,7 @@ pub fn validate_args_or_exit(args: &Args) {
 mod tests {
     use super::super::args::Args;
     use super::validate_args;
-    use autoeq_optim_types::LossType;
+    use autoeq_core::optim_types::LossType;
     use clap::Parser;
     use std::path::PathBuf;
 

@@ -217,7 +217,7 @@ pub(super) fn apply_per_sub_splice_selection(
             let before = weighted(&reference_physical);
             let after = weighted(&candidate_physical);
             if correlated_active.get() && before.len() >= 2 {
-                let (loss, _) = roomeq_quality::correlated_bass_efficiency_regression(
+                let (loss, _) = roomeq_model::quality::correlated_bass_efficiency_regression(
                     &before,
                     &after,
                     CORRELATED_BASS_MAX_HZ,

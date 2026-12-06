@@ -6,7 +6,7 @@ use super::helpers::registry_cases;
 use super::helpers::repository_root;
 use super::helpers::run_id;
 use super::helpers::sha256_hex;
-use roomeq_qa::registry::ScenarioRegistry;
+use autoeq_qa::roomeq_qa::registry::ScenarioRegistry;
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
@@ -89,8 +89,8 @@ pub(super) fn source_identity() -> (Option<String>, Vec<SourceFileIdentity>) {
         .map(|value| value.trim().to_string())
         .filter(|value| value.len() == 40 && value.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let paths = [
-        "crates/roomeq-qa/src/registry.rs",
-        "crates/roomeq-qa/src/registry.json",
+        "crates/autoeq-qa/src/roomeq_qa/registry.rs",
+        "crates/autoeq-qa/src/roomeq_qa/registry.json",
         "crates/autoeq-qa/tests/qa_contract.rs",
         "crates/autoeq-qa/tests/qa_contract/public_workflows.rs",
     ];

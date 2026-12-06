@@ -11,11 +11,16 @@ homepage = "https://github.com/pierreaubert/autoeq"
 workspace = true
 
 [dependencies]
+rustfft = { workspace = true }
+num-complex = { workspace = true }
 autoeq-core = { workspace = true }
-autoeq-optim-types = { workspace = true }
 log = { workspace = true }
 ndarray = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+math-iir-fir = { workspace = true }
 sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

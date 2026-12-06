@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn response_figure_payloads_match_pre_port_python_goldens() {
         let fixtures: Value = serde_json::from_str(include_str!(
-            "../../../scripts/tests/fixtures/response_figures_python_goldens.json"
+            "../tests/fixtures/response_figures_python_goldens.json"
         ))
         .unwrap();
         assert_eq!(

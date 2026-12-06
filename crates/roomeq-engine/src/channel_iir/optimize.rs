@@ -139,10 +139,7 @@ pub(super) fn optimize_iir_eq_with_exact_checkpoint(
         target_tilt_curve,
         exact,
     )?;
-    let veto_adjudication = result
-        .veto_adjudication
-        .as_ref()
-        .map(crate::eq::audibility_veto::VetoAdjudicationSummary::to_report);
+    let veto_adjudication = result.veto_adjudication.clone();
     Ok((
         result.filters,
         result.optimizer_evidence,

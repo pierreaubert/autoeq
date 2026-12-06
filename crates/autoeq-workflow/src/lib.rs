@@ -176,8 +176,10 @@ pub use workflow::{
     setup_objective_data, verify_apo_preset_binding,
 };
 
-pub use autoeq_optim_types::OptimizationConfig;
+pub use autoeq_core::optim_types::OptimizationConfig;
 
 // Preserve the existing deprecated compatibility export.
 #[allow(deprecated)]
 pub use workflow::restrict_boost_above_schroeder;
+
+pub mod plot;

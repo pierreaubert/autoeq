@@ -3532,7 +3532,7 @@
       "description": "Optimizer configuration",
       "properties": {
         "algorithm": {
-          "default": "autoeq:cmaes",
+          "default": "autoeq:hybrid-lm",
           "description": "Optimization algorithm",
           "type": "string"
         },
@@ -3812,7 +3812,7 @@
           ]
         },
         "local_algo": {
-          "default": "cobyla",
+          "default": "autoeq:lm",
           "description": "Local optimizer algorithm for refinement stage",
           "type": "string"
         },
@@ -6619,7 +6619,7 @@
     "optimizer": {
       "$ref": "#/$defs/OptimizerConfig",
       "default": {
-        "algorithm": "autoeq:cmaes",
+        "algorithm": "autoeq:hybrid-lm",
         "asymmetric_loss": true,
         "atolerance": 1e-05,
         "elimination_threshold": 0.005,
@@ -6636,7 +6636,7 @@
           "physical_drive_weight": 0.0,
           "subwoofer_limiter": false
         },
-        "local_algo": "cobyla",
+        "local_algo": "autoeq:lm",
         "loss_type": "flat",
         "max_crossover_cancellation_db": 3.0,
         "max_db": 4.0,

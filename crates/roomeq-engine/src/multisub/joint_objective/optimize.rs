@@ -330,7 +330,7 @@ pub fn optimize_joint_sub_array_with_control(
         phase: None,
         ..Default::default()
     };
-    let assessment = roomeq_quality::evaluate_multi_seat_acceptance(
+    let assessment = roomeq_model::quality::evaluate_multi_seat_acceptance(
         &per_seat_pre,
         &per_seat_post,
         &[],

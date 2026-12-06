@@ -175,7 +175,7 @@ pub fn optimize_with_schroeder_split_detailed(
             high_filters: Vec::new(),
             optimizer_evidence: result.optimizer_evidence,
             audibility_veto: result.audibility_veto,
-            veto_adjudication: result.veto_adjudication.map(|report| report.to_report()),
+            veto_adjudication: result.veto_adjudication,
         });
     }
     if schroeder_freq <= active_min_freq {
@@ -209,7 +209,7 @@ pub fn optimize_with_schroeder_split_detailed(
             high_filters: clamp_filter_q(result.filters, high_min_q, high_config.max_q),
             optimizer_evidence: result.optimizer_evidence,
             audibility_veto: result.audibility_veto,
-            veto_adjudication: result.veto_adjudication.map(|report| report.to_report()),
+            veto_adjudication: result.veto_adjudication,
         });
     }
 
@@ -338,13 +338,9 @@ pub fn optimize_with_schroeder_split_detailed(
     let (audibility_veto, veto_adjudication) = merge_veto_evidence(
         low_eq_filters.len(),
         low_result.audibility_veto,
-        low_result
-            .veto_adjudication
-            .map(|report| report.to_report()),
+        low_result.veto_adjudication,
         high_result.audibility_veto,
-        high_result
-            .veto_adjudication
-            .map(|report| report.to_report()),
+        high_result.veto_adjudication,
     );
     Ok(SchroederOptimizationResult {
         low_filters: low_eq_filters,

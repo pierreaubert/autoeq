@@ -20,7 +20,6 @@ num-complex = { workspace = true }
 autoeq-optim = { workspace = true }
 roomeq-engine = { workspace = true }
 roomeq-model = { workspace = true }
-roomeq-quality = { workspace = true }
 roomeq-workflow = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }

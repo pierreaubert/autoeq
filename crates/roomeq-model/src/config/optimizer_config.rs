@@ -197,7 +197,7 @@ pub struct OptimizerConfig {
     /// budget reporting and enforcement (conflicts are rejected); when
     /// absent, the legacy fields resolve to the same effective budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub search_budget: Option<autoeq_optim_types::SearchBudgetPolicy>,
+    pub search_budget: Option<autoeq_core::optim_types::SearchBudgetPolicy>,
     /// Population size for population-based optimizers
     #[serde(default = "default_population")]
     pub population: usize,
@@ -464,12 +464,12 @@ impl OptimizerConfig {
     /// fields resolve verbatim (`max_iter`, tolerances, seed, and
     /// `time_budget_seconds` as the latency budget). Returns `None`
     /// only when the effective search allowance is zero.
-    pub fn resolved_search_budget(&self) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
+    pub fn resolved_search_budget(&self) -> Option<autoeq_core::optim_types::ResolvedSearchBudget> {
         let policy = match &self.search_budget {
             Some(policy) => policy.clone(),
             None => {
-                let mut policy = autoeq_optim_types::SearchBudgetPolicy::from_legacy(
-                    autoeq_optim_types::SearchBudgetScope::Channel,
+                let mut policy = autoeq_core::optim_types::SearchBudgetPolicy::from_legacy(
+                    autoeq_core::optim_types::SearchBudgetScope::Channel,
                     self.max_iter,
                     self.tolerance,
                     self.atolerance,
@@ -482,7 +482,7 @@ impl OptimizerConfig {
                 policy
             }
         };
-        Some(autoeq_optim_types::ResolvedSearchBudget {
+        Some(autoeq_core::optim_types::ResolvedSearchBudget {
             resolved_seed: policy.seed.or(self.seed),
             policy,
             stop_units: None,

@@ -1,7 +1,7 @@
 use super::apo_profile_verifier::verify_emitted_apo_text;
 use autoeq::iir;
 use autoeq::optim::pareto::ParetoFilter;
-use autoeq_plot::param_utils::{PeqLayout, params_per_filter};
+use autoeq_workflow::plot::param_utils::{PeqLayout, params_per_filter};
 use std::{error::Error, path::Path};
 use tokio::fs;
 

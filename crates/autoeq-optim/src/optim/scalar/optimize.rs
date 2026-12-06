@@ -44,7 +44,7 @@ where
         && registry::resolve(&config.algorithm).is_some_and(|backend| {
             !matches!(
                 backend.name(),
-                "autoeq:cmaes" | "autoeq:de" | "autoeq:cobra"
+                "autoeq:cmaes" | "autoeq:hybrid-lm" | "autoeq:de" | "autoeq:cobra"
             )
         })
     {
@@ -91,7 +91,7 @@ where
     let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let native_callback = matches!(
         canonical.as_str(),
-        "autoeq:cmaes" | "autoeq:de" | "autoeq:cobra"
+        "autoeq:cmaes" | "autoeq:hybrid-lm" | "autoeq:de" | "autoeq:cobra"
     );
     // Backends without native task callbacks still poll an observer after each
     // admitted objective. Once stopped, no further expensive score is computed.
@@ -164,10 +164,12 @@ where
     let x0 = || clamp_initial(initial, bounds);
 
     let result = match canonical.as_str() {
-        "autoeq:cmaes" => optimize_cmaes(&canonical, bounds, x0(), config, &f, callback),
+        "autoeq:cmaes" | "autoeq:hybrid-lm" => {
+            optimize_cmaes(&canonical, bounds, x0(), config, &f, callback)
+        }
         "autoeq:de" => optimize_de(&canonical, bounds, x0(), config, &f, callback),
         "autoeq:cobra" => optimize_cobra(&canonical, bounds, config, &f, callback),
-        "autoeq:cobyla" => optimize_cobyla(&canonical, bounds, x0(), config, &f),
+        "autoeq:cobyla" | "autoeq:lm" => optimize_cobyla(&canonical, bounds, x0(), config, &f),
         "autoeq:isres" => optimize_isres(&canonical, bounds, x0(), config, &f),
         other => Err(format!(
             "Algorithm '{}' is registered for PEQ filter optimization but is not supported for bounded scalar RoomEQ objectives",

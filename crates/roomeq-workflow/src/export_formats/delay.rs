@@ -56,12 +56,12 @@ fn summarize(groups: [Vec<f64>; 4], rate: f64) -> CamillaDspDelayRealization {
         additional_latency_ms: common_padding_samples as f64 * 1000.0 / rate,
         fractional_delay_present: fractional,
         usable_band_upper_hz: if fractional {
-            roomeq_dsp::fir::GD_DELAY_MAX_NORMALIZED_FREQUENCY * rate
+            roomeq_model::dsp::fir::GD_DELAY_MAX_NORMALIZED_FREQUENCY * rate
         } else {
             rate / 2.0
         },
         magnitude_tolerance_db: if fractional {
-            roomeq_dsp::fir::GD_DELAY_MAGNITUDE_TOLERANCE_DB
+            roomeq_model::dsp::fir::GD_DELAY_MAGNITUDE_TOLERANCE_DB
         } else {
             0.0
         },
@@ -77,7 +77,7 @@ pub(super) fn total_delay(plugins: &[PluginConfigWrapper]) -> f64 {
 }
 
 pub(super) fn padding(delays: impl IntoIterator<Item = f64>, rate: f64) -> usize {
-    roomeq_dsp::fir::gd_delay_padding_samples(&delays.into_iter().collect::<Vec<_>>(), rate)
+    roomeq_model::dsp::fir::gd_delay_padding_samples(&delays.into_iter().collect::<Vec<_>>(), rate)
 }
 
 pub(super) fn write_delay(
@@ -97,7 +97,7 @@ pub(super) fn write_delay(
             samples.round()
         )?;
     } else {
-        let realized = roomeq_dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, padding)
+        let realized = roomeq_model::dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, padding)
             .map_err(anyhow::Error::msg)?;
         writeln!(
             out,
@@ -188,7 +188,7 @@ mod tests {
             let common = padding([0.0, delay_ms], rate);
             assert_eq!(common, 59, "rate {rate}");
             let realized =
-                roomeq_dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, common).unwrap();
+                roomeq_model::dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, common).unwrap();
             assert_eq!(realized.common_padding_samples, 59);
             let dc: f64 = realized.coefficients.iter().sum();
             assert!((dc - 1.0).abs() < 1e-9, "rate {rate}: DC gain {dc}");

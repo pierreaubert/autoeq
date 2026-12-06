@@ -566,7 +566,10 @@ mod tests {
         };
         let seat0 = flat_curve();
         let mut seat1 = flat_curve();
-        seat1.spl += 5.0;
+        for (f, spl) in seat1.freq.iter().zip(seat1.spl.iter_mut()) {
+            let d = (f.log2() - 100.0_f64.log2()) / 0.25;
+            *spl += 5.0 + 6.0 * (-0.5 * d * d).exp();
+        }
         let source = MeasurementSource::InMemoryMultiple(vec![seat0, seat1]);
         let factory: Option<&WorkflowProgressCallbackFactory<'_>> = None;
         let result = run_channel_via_generic_path_with_frequency_samples(

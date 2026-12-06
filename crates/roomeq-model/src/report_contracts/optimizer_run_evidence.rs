@@ -3,7 +3,7 @@ use super::helpers::default_true;
 use super::types::OptimizerConfidence;
 use super::types::OptimizerRestartEvidence;
 use super::types::OptimizerTermination;
-pub use autoeq_optim_types::{
+pub use autoeq_core::optim_types::{
     InputNormalizationEvidence, MultiInputNormalizationEvidence, ParetoDispatchReport,
 };
 use schemars::JsonSchema;

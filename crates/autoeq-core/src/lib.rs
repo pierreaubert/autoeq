@@ -100,3 +100,5 @@ pub mod runtime_limiter;
 /// This preserves the former root-package version independently of library
 /// versions serialized in optimizer, model, and report contracts.
 pub const PRODUCT_VERSION: &str = "0.5.85";
+
+pub mod optim_types;

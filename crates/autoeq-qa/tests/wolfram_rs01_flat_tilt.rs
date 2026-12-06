@@ -7,7 +7,7 @@
 
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
-use roomeq_synthetic::{
+use roomeq_model::synthetic::{
     generate_flat_curve, generate_harman_tilt_curve, generate_speaker_rolloff_curve,
 };
 

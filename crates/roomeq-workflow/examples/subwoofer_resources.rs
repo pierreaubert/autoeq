@@ -321,8 +321,11 @@ fn cinema(
             .iter()
             .any(|plugin| plugin.plugin_type == "band_split")
     });
-    let camilla =
-        roomeq_export::render_dsp_graph(&replay, roomeq_export::ExportFormat::CamillaDsp, fs);
+    let camilla = roomeq_workflow::export_formats::render_dsp_graph(
+        &replay,
+        roomeq_workflow::export_formats::ExportFormat::CamillaDsp,
+        fs,
+    );
     let export = if has_split {
         let error = camilla
             .expect_err("the CamillaDSP capability contract rejects split-band chains")

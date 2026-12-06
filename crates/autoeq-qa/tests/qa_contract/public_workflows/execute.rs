@@ -31,7 +31,7 @@ use roomeq_model::{
     RoomConfig, SpeakerConfig, SpeakerDriver, SpeakerDriverRole, SpeakerTopology,
     SupportingSourceConfig, SupportingSourceDecorrelation, SystemConfig, SystemModel,
 };
-use roomeq_qa::registry::{PublicWorkflowCaseSpec, PublicWorkflowKind, WorkflowEvidenceClass};
+use autoeq_qa::roomeq_qa::registry::{PublicWorkflowCaseSpec, PublicWorkflowKind, WorkflowEvidenceClass};
 use roomeq_workflow::{dba, optimize_room};
 use serde_json::{Value, json};
 use std::collections::HashMap;

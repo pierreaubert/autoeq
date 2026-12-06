@@ -2,7 +2,7 @@ use super::parse::parse_finite_f64;
 use super::parse::parse_nonnegative_f64;
 use super::parse::parse_recombination_probability;
 use super::peq_model::PeqModel;
-use autoeq_optim_types::LossType;
+use autoeq_core::optim_types::LossType;
 use clap::Parser;
 use std::path::PathBuf;
 use std::process;
@@ -289,17 +289,17 @@ impl Args {
 
     /// Create arguments with tuned speaker defaults.
     pub fn speaker_defaults() -> Self {
-        autoeq_optim_types::OptimizationConfig::speaker_defaults().into()
+        autoeq_core::optim_types::OptimizationConfig::speaker_defaults().into()
     }
 
     /// Create arguments with tuned headphone defaults.
     pub fn headphone_defaults() -> Self {
-        autoeq_optim_types::OptimizationConfig::headphone_defaults().into()
+        autoeq_core::optim_types::OptimizationConfig::headphone_defaults().into()
     }
 
     /// Create arguments with tuned room defaults.
     pub fn roomeq_defaults() -> Self {
-        autoeq_optim_types::OptimizationConfig::roomeq_defaults().into()
+        autoeq_core::optim_types::OptimizationConfig::roomeq_defaults().into()
     }
 
     /// Apply a named preset, setting optimizer parameters to tuned values.
@@ -377,9 +377,9 @@ impl Args {
     /// Effective search budget after preset application, for resolved
     /// reporting. Call after `apply_preset()` so the published values are
     /// the ones the run will actually use.
-    pub fn resolved_search_budget(&self) -> Option<autoeq_optim_types::ResolvedSearchBudget> {
-        autoeq_optim_types::OptimizationConfig::from(self)
-            .resolved_search_budget(autoeq_optim_types::SearchBudgetScope::Channel)
+    pub fn resolved_search_budget(&self) -> Option<autoeq_core::optim_types::ResolvedSearchBudget> {
+        autoeq_core::optim_types::OptimizationConfig::from(self)
+            .resolved_search_budget(autoeq_core::optim_types::SearchBudgetScope::Channel)
     }
 
     /// One-line resolved-budget header for run output.
@@ -416,7 +416,7 @@ impl Args {
     }
 }
 
-impl From<&Args> for autoeq_optim_types::OptimizationConfig {
+impl From<&Args> for autoeq_core::optim_types::OptimizationConfig {
     fn from(args: &Args) -> Self {
         Self {
             num_filters: args.num_filters,
@@ -478,8 +478,8 @@ impl From<&Args> for autoeq_optim_types::OptimizationConfig {
     }
 }
 
-impl From<autoeq_optim_types::OptimizationConfig> for Args {
-    fn from(config: autoeq_optim_types::OptimizationConfig) -> Self {
+impl From<autoeq_core::optim_types::OptimizationConfig> for Args {
+    fn from(config: autoeq_core::optim_types::OptimizationConfig) -> Self {
         Self {
             program_version: false,
             num_filters: config.num_filters,
@@ -548,25 +548,25 @@ impl From<autoeq_optim_types::OptimizationConfig> for Args {
 
 impl From<&Args> for autoeq_optim::OptimParams {
     fn from(args: &Args) -> Self {
-        Self::from(&autoeq_optim_types::OptimizationConfig::from(args))
+        Self::from(&autoeq_core::optim_types::OptimizationConfig::from(args))
     }
 }
 
 impl From<&Args> for autoeq_workflow::InputConfig {
     fn from(args: &Args) -> Self {
-        Self::from(&autoeq_optim_types::OptimizationConfig::from(args))
+        Self::from(&autoeq_core::optim_types::OptimizationConfig::from(args))
     }
 }
 
 impl From<&Args> for autoeq_workflow::TargetConfig {
     fn from(args: &Args) -> Self {
-        Self::from(&autoeq_optim_types::OptimizationConfig::from(args))
+        Self::from(&autoeq_core::optim_types::OptimizationConfig::from(args))
     }
 }
 
-impl From<&Args> for autoeq_plot::PlotConfig {
+impl From<&Args> for autoeq_workflow::plot::PlotConfig {
     fn from(args: &Args) -> Self {
-        Self::from(&autoeq_optim_types::OptimizationConfig::from(args))
+        Self::from(&autoeq_core::optim_types::OptimizationConfig::from(args))
     }
 }
 
@@ -574,7 +574,7 @@ impl From<&Args> for autoeq_plot::PlotConfig {
 mod tests {
     use super::super::peq_model::PeqModel;
     use super::Args;
-    use autoeq_optim_types::LossType;
+    use autoeq_core::optim_types::LossType;
     use clap::{CommandFactory, Parser};
 
     fn parsed_base() -> Args {
@@ -585,8 +585,8 @@ mod tests {
     fn parsed_defaults_match_parser_independent_configuration() {
         let args = Args::parse_from(["autoeq"]);
         assert_eq!(
-            autoeq_optim_types::OptimizationConfig::from(&args),
-            autoeq_optim_types::OptimizationConfig::default()
+            autoeq_core::optim_types::OptimizationConfig::from(&args),
+            autoeq_core::optim_types::OptimizationConfig::default()
         );
     }
 

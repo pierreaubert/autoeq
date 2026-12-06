@@ -299,7 +299,7 @@ mod tests {
     use serde_json::Value;
 
     const GOLDENS: &str =
-        include_str!("../../../scripts/tests/fixtures/serialized_dsp_filter_response_goldens.json");
+        include_str!("../tests/fixtures/serialized_dsp_filter_response_goldens.json");
 
     #[test]
     fn matches_pre_port_engine_and_python_goldens() {

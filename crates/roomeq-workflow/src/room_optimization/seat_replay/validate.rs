@@ -885,7 +885,7 @@ pub(super) fn validate_final_seats_body(
     {
         if let Some(realization) = report.realization_quality.clone() {
             let before = report.violations.clone();
-            roomeq_quality::enforce_runtime_acceptance_evidence(
+            roomeq_model::quality::enforce_runtime_acceptance_evidence(
                 report,
                 attached.clone(),
                 realization,
@@ -904,7 +904,7 @@ pub(super) fn validate_final_seats_body(
                 // limit. The applier re-pushes the same violation string,
                 // deduplicated below.
                 if violation == "max_boost_limit_exceeded"
-                    && let Some(detail) = roomeq_quality::apply_boost_limit_agreement(
+                    && let Some(detail) = roomeq_model::quality::apply_boost_limit_agreement(
                         report,
                         attached.max_boost_db,
                         attached.max_electrical_boost_db,
@@ -920,7 +920,7 @@ pub(super) fn validate_final_seats_body(
             }
             report.violations.sort();
             report.violations.dedup();
-        } else if let Some(message) = roomeq_quality::apply_boost_limit_agreement(
+        } else if let Some(message) = roomeq_model::quality::apply_boost_limit_agreement(
             report,
             attached.max_boost_db,
             attached.max_electrical_boost_db,

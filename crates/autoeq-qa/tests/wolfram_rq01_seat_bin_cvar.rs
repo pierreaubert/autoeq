@@ -5,7 +5,7 @@
 //! means with both documented aggregation orders, textbook CVaR
 //! selection, and the constant group delay of a pure bulk delay;
 //! never calls Rust code). The test calls
-//! `roomeq_quality::metrics::{aggregate_seat_bin, worst_tail_mean,
+//! `roomeq_model::quality::metrics::{aggregate_seat_bin, worst_tail_mean,
 //! group_delay_ms}` and checks the recorded order ids. The residual
 //! group delay of the transfer is the measured quantity here;
 //! induced group delay from quality bookkeeping is a separate
@@ -15,7 +15,7 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use num_complex::Complex64;
-use roomeq_quality::{AggregationOrder, aggregate_seat_bin, group_delay_ms, worst_tail_mean};
+use roomeq_model::quality::{AggregationOrder, aggregate_seat_bin, group_delay_ms, worst_tail_mean};
 use std::f64::consts::PI;
 
 const CASE: &str = "rq01_seat_bin_cvar";

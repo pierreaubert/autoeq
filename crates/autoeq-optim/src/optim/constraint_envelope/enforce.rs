@@ -12,7 +12,7 @@ use crate::param_utils::PeqLayout;
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than
 /// frequency/Q/gain triplets, so per-filter and composite PEQ envelope rules
 pub use crate::loss::is_peq_layout_loss;
-pub use autoeq_optim_types::QAdjustment;
+pub use autoeq_core::optim_types::QAdjustment;
 use std::cmp::Ordering;
 
 /// Enforce the stricter global/local Q bound at decoded filter centers.

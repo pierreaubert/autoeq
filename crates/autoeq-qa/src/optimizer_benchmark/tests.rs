@@ -33,8 +33,8 @@ pub(super) mod comparison_metric_tests {
         // An explicit policy in a synthetic manifest wins over legacy fields.
         let mut synthetic = manifest.clone();
         synthetic.search_budget = Some(
-            autoeq_optim_types::SearchBudgetPolicy::from_legacy(
-                autoeq_optim_types::SearchBudgetScope::Pass,
+            autoeq_core::optim_types::SearchBudgetPolicy::from_legacy(
+                autoeq_core::optim_types::SearchBudgetScope::Pass,
                 512,
                 0.0,
                 0.0,

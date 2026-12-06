@@ -9,7 +9,7 @@ use crate::error::{AutoeqError, Result};
 use ndarray::Array1;
 use std::collections::HashMap;
 
-pub use autoeq_optim_types::LossType;
+pub use autoeq_core::optim_types::LossType;
 
 /// Data required for computing speaker score-based loss
 #[derive(Debug, Clone)]

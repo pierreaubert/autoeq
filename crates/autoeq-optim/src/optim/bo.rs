@@ -400,7 +400,7 @@ fn bo_failed(message: String) -> FilterOptimizerOutput {
 
 fn bo_completed(
     result: Result<(String, f64), (String, f64)>,
-    pareto_report: Option<autoeq_optim_types::ParetoDispatchReport>,
+    pareto_report: Option<autoeq_core::optim_types::ParetoDispatchReport>,
 ) -> FilterOptimizerOutput {
     FilterOptimizerOutput::Completed {
         result,
@@ -614,7 +614,7 @@ fn bo_dispatch_report(
     returned_parameters: &[f64],
     selected_scalar_loss: f64,
     search_evaluations: usize,
-) -> Result<autoeq_optim_types::ParetoDispatchReport, String> {
+) -> Result<autoeq_core::optim_types::ParetoDispatchReport, String> {
     if judged_front.members.len() != validated_front.len() {
         return Err("BO Pareto report candidate counts disagree".to_string());
     }
@@ -624,7 +624,7 @@ fn bo_dispatch_report(
         let source = search_front
             .get(judged.index)
             .ok_or_else(|| "BO Pareto report source index is out of range".to_string())?;
-        candidates.push(autoeq_optim_types::ParetoCandidateEvidence {
+        candidates.push(autoeq_core::optim_types::ParetoCandidateEvidence {
             source_index: judged.index,
             search_parameters: source.x.as_slice().unwrap_or(&[]).to_vec(),
             search_objectives: source.objectives.clone(),
@@ -653,20 +653,20 @@ fn bo_dispatch_report(
     .and_then(|(runner_up, margin, flip)| {
         candidates
             .get(runner_up)
-            .map(|candidate| autoeq_optim_types::SelectionSensitivity {
+            .map(|candidate| autoeq_core::optim_types::SelectionSensitivity {
                 runner_up_candidate_index: runner_up,
                 runner_up_source_index: candidate.source_index,
                 margin,
                 weight_flip_radius: flip,
             })
     });
-    Ok(autoeq_optim_types::ParetoDispatchReport {
+    Ok(autoeq_core::optim_types::ParetoDispatchReport {
         schema: "roomeq.pareto_dispatch/v1".to_string(),
         backend: backend.to_string(),
         submitted_count: judged_front.submitted,
         refused_source_indices: judged_front.refused_source_indices.clone(),
         candidates,
-        selection: autoeq_optim_types::ParetoSelectionEvidence {
+        selection: autoeq_core::optim_types::ParetoSelectionEvidence {
             rule: "normalized_compromise".to_string(),
             weights: weights.to_vec(),
             ideal: ideal.to_vec(),

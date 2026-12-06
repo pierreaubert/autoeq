@@ -284,14 +284,14 @@ pub(super) struct ControlledOptimizationDispatch {
     pub(super) dispatch: OptimizerDispatchOutcome,
     pub(super) evaluation_limit: usize,
     pub(super) validation_stop_refusal: bool,
-    pub(super) pareto_report: Option<autoeq_optim_types::ParetoDispatchReport>,
+    pub(super) pareto_report: Option<autoeq_core::optim_types::ParetoDispatchReport>,
     pub(super) search_evidence: Option<super::super::backend::BackendSearchEvidence>,
     pub(super) backend_completion: Option<OptimizerBackendCompletion>,
 }
 
 pub(super) struct NormalizedBackendOutput {
     pub(super) result: crate::optim::OptimizerOutcome,
-    pub(super) pareto_report: Option<autoeq_optim_types::ParetoDispatchReport>,
+    pub(super) pareto_report: Option<autoeq_core::optim_types::ParetoDispatchReport>,
     pub(super) validation_stop_refusal: bool,
     pub(super) search_evidence: Option<super::super::backend::BackendSearchEvidence>,
     pub(super) backend_completion: Option<OptimizerBackendCompletion>,

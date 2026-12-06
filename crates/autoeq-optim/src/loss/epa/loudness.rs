@@ -1,6 +1,8 @@
 //! Repaired ISO 532-1 / Zwicker specific loudness model (Wave 3, B12).
 //!
-//! Fixes the four defects present in the upstream simplified loudness helper:
+//! Mirrors the upstream B12 fix in `math-audio/crates/math-dsp/src/psychoacoustics.rs`
+//! so standalone `autoeq` builds stay calibrated until `autoeq/Cargo.toml` bumps its
+//! pinned `math-dsp` git revision past the B12 commit:
 //! 1. Restores Zwicker's $(E_{\text{TQ}}/E_0)^{0.23}$ prefactor so bass bands
 //!    are not underestimated by ~6.7×.
 //! 2. Uses ISO 226:2023 hearing thresholds smoothly extended to 20 kHz

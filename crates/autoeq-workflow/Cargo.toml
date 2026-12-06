@@ -10,8 +10,13 @@ homepage = "https://github.com/pierreaubert/autoeq"
 [lints]
 workspace = true
 
+[features]
+default = []
+api = ["autoeq-measurements/api"]
+
 [dependencies]
-autoeq-optim-types = { workspace = true }
+math-iir-fir = { workspace = true }
+autoeq-report-wasm = { workspace = true }
 autoeq-core = { workspace = true }
 autoeq-measurements = { workspace = true, features = ["api"] }
 autoeq-optim = { workspace = true }

@@ -81,6 +81,16 @@ impl AutoeqLmBackend {
                 return false;
             }
         }
+        if objective.freqs.len() < 16 {
+            return false;
+        }
+        if let Some(freqs) = objective.freqs.as_slice() {
+            for pair in freqs.windows(2) {
+                if pair[0] > 0.0 && pair[1] / pair[0] > 2.0 {
+                    return false;
+                }
+            }
+        }
         true
     }
 
@@ -91,6 +101,7 @@ impl AutoeqLmBackend {
         upper: &[f64],
         mut objective: ObjectiveData,
         params: &OptimParams,
+        mut callback: Option<&mut OptimProgressCallback>,
     ) -> LmOptimizationCompletion {
         if lower.len() != x.len() || upper.len() != x.len() {
             return (
@@ -199,8 +210,17 @@ impl AutoeqLmBackend {
         let mut stop_msg = "evaluation limit reached";
         let max_outer_iters = max_evals.min(200);
 
-        'outer: for _iter in 0..max_outer_iters {
+        'outer: for iter in 0..max_outer_iters {
             if evals >= max_evals || objective.terminal_stop_requested() {
+                break;
+            }
+            if let Some(cb) = callback.as_deref_mut()
+                && !matches!(
+                    cb(iter, best_loss, None),
+                    crate::de::CallbackAction::Continue
+                )
+            {
+                stop_msg = "stopped by progress callback";
                 break;
             }
 
@@ -885,12 +905,16 @@ impl FilterOptimizer for AutoeqLmBackend {
         AlgorithmType::Local
     }
 
+    fn supports_iteration_callback(&self, _params: &OptimParams, objective: &ObjectiveData) -> bool {
+        Self::supports_fast_lm(objective)
+    }
+
     fn capabilities(&self) -> ConstraintCapabilities {
         ConstraintCapabilities {
             nonlinear_ineq: false,
             nonlinear_eq: false,
             linear: true,
-            iteration_callback: false,
+            iteration_callback: true,
             fallback_penalty_mode: PenaltyMode::Standard,
         }
     }
@@ -902,9 +926,9 @@ impl FilterOptimizer for AutoeqLmBackend {
         upper: &[f64],
         objective: ObjectiveData,
         params: &OptimParams,
-        _callback: Option<OptimProgressCallback>,
+        mut callback: Option<OptimProgressCallback>,
     ) -> Result<(String, f64), (String, f64)> {
-        self.optimize_with_completion(x, lower, upper, objective, params)
+        self.optimize_with_completion(x, lower, upper, objective, params, callback.as_mut())
             .0
     }
 
@@ -928,13 +952,13 @@ impl FilterOptimizer for AutoeqLmBackend {
         upper: &[f64],
         objective: ObjectiveData,
         params: &OptimParams,
-        _callback: Option<OptimProgressCallback>,
+        mut callback: Option<OptimProgressCallback>,
     ) -> (
         FilterOptimizerOutput,
         Option<super::OptimizerBackendCompletion>,
     ) {
         let (result, completion) =
-            self.optimize_with_completion(x, lower, upper, objective, params);
+            self.optimize_with_completion(x, lower, upper, objective, params, callback.as_mut());
         (
             FilterOptimizerOutput::Completed {
                 result,
@@ -965,38 +989,81 @@ impl AutoeqHybridLmBackend {
         upper: &[f64],
         objective: ObjectiveData,
         params: &OptimParams,
-        callback: Option<OptimProgressCallback>,
+        mut callback: Option<OptimProgressCallback>,
     ) -> LmOptimizationCompletion {
         if !AutoeqLmBackend::supports_fast_lm(&objective) {
-            let de = super::de::AutoeqDeBackend::new("autoeq:de");
+            let cmaes = super::cmaes::AutoeqCmaEsBackend::new("autoeq:cmaes");
             let (out, completion) =
-                de.optimize_with_typed_completion(x, lower, upper, objective, params, callback);
+                cmaes.optimize_with_typed_completion(x, lower, upper, objective, params, callback);
             return (out.into_legacy_result(), completion);
         }
 
         let lm = AutoeqLmBackend::new("autoeq:lm");
         let total_budget = params.maxeval.max(1);
         let mut spent = 0usize;
+        let mut callback_stopped = false;
+        let mut cb_iter = 0usize;
 
-        // Stage 1: Polish the caller's initial / warm-started vector directly.
         let mut best_x = x.to_vec();
         for ((xi, &lo), &hi) in best_x.iter_mut().zip(lower.iter()).zip(upper.iter()) {
             *xi = xi.clamp(lo, hi);
         }
-        let stage1_budget = total_budget.min(60);
+        let n_filters = param_utils::num_filters(&best_x, objective.peq_model);
+        let caller_has_nonzero_gain = (0..n_filters).any(|k| {
+            let p = param_utils::get_filter_params(&best_x, k, objective.peq_model);
+            p.gain.abs() >= 0.25
+        });
+
         let mut lm_params = params.clone();
-        lm_params.maxeval = stage1_budget;
         lm_params.algo = "autoeq:lm".to_string();
-        let (stage1_res, mut best_completion) =
-            lm.optimize_with_completion(&mut best_x, lower, upper, objective.clone(), &lm_params);
-        let mut best_loss = match stage1_res {
-            Ok((_, loss)) | Err((_, loss)) => loss,
-        };
-        spent += stage1_budget;
+        let mut best_loss = f64::INFINITY;
+        let mut best_completion: Option<OptimizerBackendCompletion> = None;
+
+        // Stage 1: When caller passed a warm-started (non-zero gain) vector,
+        // polish it first with at most a third of the budget so Stage 2 still runs
+        // under tight budgets. When caller passed a zero-gain placeholder,
+        // skip polishing it here because dH/df = dH/dQ = 0 at gain = 0 traps
+        // LM at placeholder center frequencies; evaluate it only as baseline.
+        if caller_has_nonzero_gain || n_filters == 0 {
+            let stage1_budget = if n_filters > 0 && total_budget >= 4 {
+                (total_budget / 3).clamp(1, 60)
+            } else {
+                total_budget.min(60)
+            };
+            lm_params.maxeval = stage1_budget;
+            let (stage1_res, comp) = lm.optimize_with_completion(
+                &mut best_x,
+                lower,
+                upper,
+                objective.clone(),
+                &lm_params,
+                None,
+            );
+            best_loss = match stage1_res {
+                Ok((_, loss)) | Err((_, loss)) => loss,
+            };
+            best_completion = comp;
+            spent += stage1_budget;
+            if let Some(cb) = callback.as_mut() {
+                cb_iter += 1;
+                if !matches!(
+                    cb(cb_iter, best_loss, None),
+                    crate::de::CallbackAction::Continue
+                ) {
+                    callback_stopped = true;
+                }
+            }
+        } else if let Ok(init_loss) = try_compute_fitness_penalties_ref(&best_x, &objective) {
+            best_loss = init_loss;
+            spent += 1;
+        }
 
         // Stage 2: Diverse residual-peak seeded analytical LM restarts (3 seeds).
-        let n_filters = param_utils::num_filters(x, objective.peq_model);
-        if n_filters > 0 && spent < total_budget && !objective.terminal_stop_requested() {
+        if !callback_stopped
+            && n_filters > 0
+            && spent < total_budget
+            && !objective.terminal_stop_requested()
+        {
             let bounds_pairs: Vec<(f64, f64)> =
                 lower.iter().copied().zip(upper.iter().copied()).collect();
             let smart_cfg = SmartInitConfig {
@@ -1012,16 +1079,21 @@ impl AutoeqHybridLmBackend {
                 &smart_cfg,
                 objective.peq_model,
             );
-            for mut seed in seeds {
-                if spent >= total_budget || objective.terminal_stop_requested() {
+            for (seed_idx, mut seed) in seeds.into_iter().enumerate() {
+                if callback_stopped || spent >= total_budget || objective.terminal_stop_requested()
+                {
                     break;
                 }
                 if seed.len() != x.len() {
                     continue;
                 }
                 let rem = total_budget - spent;
-                let restart_budget = rem.min(45);
-                if restart_budget < 5 {
+                let restart_budget = if seed_idx == 0 && !caller_has_nonzero_gain {
+                    rem.min(60)
+                } else {
+                    rem.min(45)
+                };
+                if restart_budget < 3 {
                     break;
                 }
                 lm_params.maxeval = restart_budget;
@@ -1031,6 +1103,7 @@ impl AutoeqHybridLmBackend {
                     upper,
                     objective.clone(),
                     &lm_params,
+                    None,
                 );
                 spent += restart_budget;
                 let loss = match res {
@@ -1041,12 +1114,23 @@ impl AutoeqHybridLmBackend {
                     best_x = seed;
                     best_completion = comp;
                 }
+                if let Some(cb) = callback.as_mut() {
+                    cb_iter += 1;
+                    if !matches!(
+                        cb(cb_iter, best_loss, None),
+                        crate::de::CallbackAction::Continue
+                    ) {
+                        callback_stopped = true;
+                    }
+                }
             }
         }
 
         // Stage 3: Optional bounded warm-started DE escape if residual error
         // stays noticeable and budget permits, followed by final analytical LM polish.
-        if best_loss > 0.15
+        if !callback_stopped
+            && n_filters > 0
+            && best_loss > 0.15
             && spent + 400 <= total_budget
             && !objective.terminal_stop_requested()
         {
@@ -1084,6 +1168,7 @@ impl AutoeqHybridLmBackend {
                         upper,
                         objective,
                         &lm_params,
+                        None,
                     );
                     if let Ok((_, pol_loss)) = pol_res
                         && pol_loss.is_finite()

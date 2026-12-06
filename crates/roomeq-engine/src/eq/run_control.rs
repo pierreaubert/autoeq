@@ -347,7 +347,7 @@ pub struct EqOptimizationResult {
     /// with stable indices for rollback, and cumulative drift stats.
     /// `None` unless the veto post-pass ran. `into_legacy` drops it along
     /// with the other structured evidence.
-    pub veto_adjudication: Option<super::audibility_veto::VetoAdjudicationSummary>,
+    pub veto_adjudication: Option<roomeq_model::VetoAdjudicationReport>,
     /// Per-search-unit observation checkpoints from the adaptive search,
     /// for would-stop counterfactual replay. Empty on non-adaptive paths.
     /// Observation only: recording them never changes live stopping.

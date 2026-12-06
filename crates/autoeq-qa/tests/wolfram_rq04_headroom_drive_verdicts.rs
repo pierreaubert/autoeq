@@ -6,8 +6,8 @@
 //! coherent in-pair sums, magnitude sums across independent inputs,
 //! 20log10 headroom, and reference-scaled demand/utilization with
 //! equality-passes semantics; never calls Rust code). The test calls
-//! `roomeq_quality::electrical_headroom::evaluate_sampled_electrical_headroom`
-//! and `roomeq_quality::physical_drive::assess_declared_physical_drive`.
+//! `roomeq_model::quality::electrical_headroom::evaluate_sampled_electrical_headroom`
+//! and `roomeq_model::quality::physical_drive::assess_declared_physical_drive`.
 //! Same-input cancellation must never leak into the independent
 //! bound. Tolerance 1e-12 absolute on amplitudes (A), 1e-9 dB on
 //! headroom (L), exact verdict booleans (X).
@@ -16,8 +16,8 @@ use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use num_complex::Complex64;
 use roomeq_model::physical_drive::PhysicalDrivePolicy;
-use roomeq_quality::electrical_headroom::{ElectricalPath, evaluate_sampled_electrical_headroom};
-use roomeq_quality::physical_drive::assess_declared_physical_drive;
+use roomeq_model::quality::electrical_headroom::{ElectricalPath, evaluate_sampled_electrical_headroom};
+use roomeq_model::quality::physical_drive::assess_declared_physical_drive;
 use std::collections::BTreeMap;
 
 const CASE: &str = "rq04_headroom_drive_verdicts";

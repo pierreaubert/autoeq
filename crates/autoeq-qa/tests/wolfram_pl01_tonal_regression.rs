@@ -6,7 +6,7 @@
 //! and `generate_regression_line` on an exact-line fixture.
 //! Tolerance 1e-9 absolute (class A: direct f64 algebra).
 
-use autoeq_plot::{calculate_tonal_balance, generate_regression_line};
+use autoeq_workflow::plot::{calculate_tonal_balance, generate_regression_line};
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use ndarray::Array1;

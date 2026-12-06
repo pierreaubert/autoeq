@@ -10,6 +10,7 @@ fn local_cap(
     data: &ObjectiveData,
     frequency: f64,
     kind: crate::iir::BiquadFilterType,
+    is_boost: bool,
 ) -> Result<Option<(f64, f64)>, String> {
     let mut result = None;
     if let Some(guard) = &data.peak_resolution_guard {
@@ -44,11 +45,22 @@ fn local_cap(
         } else {
             guard.minimum_q.max(0.1)
         };
-        result = Some((cap.min(guard.maximum_q), minimum));
+        let mut effective_max_q = guard.maximum_q;
+        if is_boost
+            && let Some(boost_max_q) = guard.boost_max_q
+        {
+            if !boost_max_q.is_finite() || boost_max_q <= 0.0 {
+                return Err(String::from(
+                    "measurement resolution needs a finite positive boost Q ceiling",
+                ));
+            }
+            effective_max_q = effective_max_q.min(boost_max_q.max(minimum));
+        }
+        result = Some((cap.min(effective_max_q), minimum));
     }
     if let Some(multi) = &data.multi_objective {
         for objective in &multi.objectives {
-            if let Some((cap, minimum)) = local_cap(objective, frequency, kind)? {
+            if let Some((cap, minimum)) = local_cap(objective, frequency, kind, is_boost)? {
                 result = Some(match result {
                     Some((previous_cap, previous_minimum)) => {
                         (cap.min(previous_cap), minimum.max(previous_minimum))
@@ -61,7 +73,11 @@ fn local_cap(
     Ok(result)
 }
 
-fn matched_requirements(data: &ObjectiveData, frequency: f64) -> Option<(f64, f64, f64)> {
+fn matched_requirements(
+    data: &ObjectiveData,
+    frequency: f64,
+    is_boost: bool,
+) -> Option<(f64, f64, f64)> {
     let mut result = None;
     if let Some(guard) = &data.peak_resolution_guard {
         if !guard.minimum_q.is_finite()
@@ -73,16 +89,26 @@ fn matched_requirements(data: &ObjectiveData, frequency: f64) -> Option<(f64, f6
         {
             return None;
         }
+        let minimum = guard.minimum_q.max(0.1);
+        let mut maximum = guard.maximum_q;
+        if is_boost
+            && let Some(boost_max_q) = guard.boost_max_q
+        {
+            if !boost_max_q.is_finite() || boost_max_q <= 0.0 {
+                return None;
+            }
+            maximum = maximum.min(boost_max_q.max(minimum));
+        }
         let width = guard
             .support
             .width_octaves(frequency)?
             .max(guard.smoothing_octaves);
-        result = Some((width, guard.minimum_q.max(0.1), guard.maximum_q));
+        result = Some((width, minimum, maximum));
     }
     if let Some(multi) = &data.multi_objective {
         for objective in &multi.objectives {
             if has_guard(objective) {
-                let next = matched_requirements(objective, frequency)?;
+                let next = matched_requirements(objective, frequency, is_boost)?;
                 result = Some(match result {
                     Some((width, minimum, maximum)) => {
                         (width.max(next.0), minimum.max(next.1), maximum.min(next.2))
@@ -145,12 +171,18 @@ pub fn guarded_parameters<'a>(
                 continue;
             }
             let frequency = 10.0_f64.powf(filter.freq);
-            let (_, minimum, maximum) = matched_requirements(data, frequency).ok_or_else(|| {
-                format!("no measurement resolution warrant for matched peak at {frequency:.3} Hz")
-            })?;
+            let is_boost = filter.gain > 0.0;
+            let (_, minimum, maximum) = matched_requirements(data, frequency, is_boost)
+                .ok_or_else(|| {
+                    format!(
+                        "no measurement resolution warrant for matched peak at {frequency:.3} Hz"
+                    )
+                })?;
             let q = super::matched_resolution::project_q(
                 frequency, data.srate, filter.q, filter.gain, minimum, maximum,
-                |actual_center| matched_requirements(data, actual_center).map(|value| value.0),
+                |actual_center| {
+                    matched_requirements(data, actual_center, is_boost).map(|value| value.0)
+                },
             ).ok_or_else(|| format!("measurement resolution cannot qualify matched-peak shape/bandwidth at {frequency:.3} Hz within configured Q bounds"))?;
             if q != filter.q {
                 projected.to_mut()[index * width + q_index] = q;
@@ -189,7 +221,8 @@ pub fn guarded_parameters<'a>(
             continue;
         }
         let frequency = 10.0_f64.powf(filter.freq);
-        let Some((cap, minimum)) = local_cap(data, frequency, kind)? else {
+        let is_boost = kind == BiquadFilterType::Peak && filter.gain > 0.0;
+        let Some((cap, minimum)) = local_cap(data, frequency, kind, is_boost)? else {
             continue;
         };
         if cap < minimum || filter.q < minimum {
@@ -221,8 +254,12 @@ pub fn guard_identities(data: &ObjectiveData) -> Vec<String> {
     if let Some(guard) = &data.peak_resolution_guard {
         let digest = Sha256::digest(format!("{:?}", guard.support).as_bytes());
         let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        let boost_suffix = guard
+            .boost_max_q
+            .map(|bq| format!(":boost_max_q={bq}"))
+            .unwrap_or_default();
         identities.push(format!(
-            "measurement_biquad_bandwidth_v3:min_q={}:max_q={}:smoothing_octaves={}:sample_rate={}:support_sha256={digest}:families=rbj_q_controlled+matched_actual_half_gain:matched_nominal_tolerance_db=0.00001",
+            "measurement_biquad_bandwidth_v3:min_q={}:max_q={}:smoothing_octaves={}:sample_rate={}:support_sha256={digest}:families=rbj_q_controlled+matched_actual_half_gain:matched_nominal_tolerance_db=0.00001{boost_suffix}",
             guard.minimum_q, guard.maximum_q, guard.smoothing_octaves, data.srate,
         ));
     }
@@ -262,6 +299,7 @@ mod tests {
             ),
             minimum_q: 0.1,
             maximum_q: 6.0,
+            boost_max_q: None,
             smoothing_octaves: 0.0,
         });
         data
@@ -370,5 +408,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn boost_max_q_caps_positive_peaks_while_preserving_narrow_cuts() {
+        let mut data = objective();
+        let fine_grid = Array1::linspace(20.0, 160.0, 512);
+        data.peak_resolution_guard = Some(PeakResolutionGuard {
+            support: Arc::new(
+                MeasurementResolution::from_grid(fine_grid.as_slice().unwrap()).unwrap(),
+            ),
+            minimum_q: 0.1,
+            maximum_q: 8.0,
+            boost_max_q: Some(1.8),
+            smoothing_octaves: 0.0,
+        });
+
+        let narrow_cut = [80.0_f64.log10(), 7.5, -5.0];
+        let cut_out = guarded_parameters(&narrow_cut, &data, |_| {}).unwrap();
+        assert!(
+            (cut_out[1] - 7.5).abs() < 1e-9,
+            "narrow modal cut must keep Q=7.5, got {}",
+            cut_out[1]
+        );
+
+        let narrow_boost = [80.0_f64.log10(), 6.0, 3.0];
+        let mut adjusted_count = 0usize;
+        let boost_out = guarded_parameters(&narrow_boost, &data, |_| adjusted_count += 1).unwrap();
+        assert_eq!(adjusted_count, 1);
+        assert!(
+            (boost_out[1] - 1.8).abs() < 1e-9,
+            "positive peak must be capped to boost_max_q=1.8, got {}",
+            boost_out[1]
+        );
     }
 }

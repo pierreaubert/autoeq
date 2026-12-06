@@ -235,17 +235,24 @@ pub fn optimize_with_schroeder_split_detailed(
         low_filters, schroeder_freq, high_filters
     );
 
-    // Each sub-pass gets the full maxeval budget. With fewer filters (lower
-    // dimensionality) the optimizer converges faster, so the same budget is
-    // adequate for each pass independently.
-    // When target_tilt is active, the optimizer works on a tilt-adjusted curve
-    // where following the tilt may require both boosts and cuts. Allow limited
-    // boost (half the configured max) to give the optimizer enough freedom.
+    // Split the max_iter budget across the two passes proportionally to filter
+    // count so Schroeder splitting does not silently double total runtime (B14).
+    let low_max_iter = ((optimizer.max_iter as f64 * low_filters as f64 / total_filters as f64)
+        .round() as usize)
+        .max(1)
+        .min(optimizer.max_iter.max(1));
+    let high_max_iter = optimizer.max_iter.saturating_sub(low_max_iter).max(1);
+
+    // Clear `correction_band` on both split sub-optimizers so each pass uses
+    // its explicit `[min_freq, max_freq]` half-band instead of inheriting a
+    // stale full-band `correction_band` (B14).
     let (low_min_db, low_max_db) = low_freq_gain_bounds(optimizer, low_config);
     let low_optimizer = OptimizerConfig {
         num_filters: low_filters,
         min_freq: active_min_freq,
         max_freq: schroeder_freq,
+        correction_band: None,
+        max_iter: low_max_iter,
         min_q: low_config.min_q,
         max_q: low_config.max_q,
         min_db: low_min_db,
@@ -270,6 +277,8 @@ pub fn optimize_with_schroeder_split_detailed(
         num_filters: high_filters,
         min_freq: schroeder_freq,
         max_freq: active_max_freq,
+        correction_band: None,
+        max_iter: high_max_iter,
         min_q: high_min_q, // Ensure minimum Q for broad filters
         max_q: high_config.max_q,
         peq_model: if high_config.shelving_only {
@@ -295,13 +304,34 @@ pub fn optimize_with_schroeder_split_detailed(
     .map_err(|e| AutoeqError::OptimizationFailed {
         message: format!("High-frequency EQ optimization failed: {}", e),
     })?;
-    let high_eq_filters = high_result.filters;
+    let mut high_eq_filters = high_result.filters;
 
     // Post-optimization Q clamping: optimizer backends can violate bounds
     // slightly (or significantly with low maxeval). Enforce the configured Q
     // constraints on the returned filters to guarantee the Schroeder split
     // invariant.
-    let high_eq_filters = clamp_filter_q(high_eq_filters, high_min_q, high_config.max_q);
+    high_eq_filters = clamp_filter_q(high_eq_filters, high_min_q, high_config.max_q);
+
+    // In a two-pass split with `shelving_only`, a Lowshelf placed at fc >= f_S
+    // applies its gain across the entire `< f_S` modal band that was already
+    // corrected by `low_eq_filters` (B14). Guard the modal band by evaluating
+    // whether removing or converting any high-band Lowshelf to a Highshelf
+    // yields lower full-band error without perturbing `< f_S`.
+    if high_config.shelving_only
+        && high_eq_filters
+            .iter()
+            .any(|f| f.filter_type == math_audio_iir_fir::BiquadFilterType::Lowshelf)
+    {
+        high_eq_filters = sanitize_high_band_lowshelf(
+            high_eq_filters,
+            &curve_with_low_correction,
+            &reference_target,
+            normalization_mean_spl,
+            active_min_freq,
+            active_max_freq,
+            sample_rate,
+        );
+    }
 
     let mut optimizer_evidence = low_result.optimizer_evidence;
     optimizer_evidence.extend(high_result.optimizer_evidence);
@@ -363,6 +393,75 @@ fn clamp_filter_q(filters: Vec<Biquad>, min_q: f64, max_q: f64) -> Vec<Biquad> {
             }
         })
         .collect()
+}
+
+/// Remove or convert any `Lowshelf` emitted by the high-band shelving pass so
+/// it cannot perturb the already-corrected `< f_S` modal band.
+fn sanitize_high_band_lowshelf(
+    filters: Vec<Biquad>,
+    curve_with_low_correction: &Curve,
+    reference_target: &Curve,
+    normalization_mean_spl: f64,
+    active_min_freq: f64,
+    active_max_freq: f64,
+    sample_rate: f64,
+) -> Vec<Biquad> {
+    use math_audio_iir_fir::BiquadFilterType;
+
+    let dropped: Vec<Biquad> = filters
+        .iter()
+        .filter(|f| f.filter_type != BiquadFilterType::Lowshelf)
+        .cloned()
+        .collect();
+    let converted: Vec<Biquad> = filters
+        .iter()
+        .map(|f| {
+            if f.filter_type == BiquadFilterType::Lowshelf {
+                Biquad::new(
+                    BiquadFilterType::Highshelf,
+                    f.freq,
+                    f.srate,
+                    f.q,
+                    -f.db_gain,
+                )
+            } else {
+                f.clone()
+            }
+        })
+        .collect();
+
+    let full_band_mse = |cand: &[Biquad]| -> f64 {
+        let resp = response::compute_peq_complex_response(
+            cand,
+            &curve_with_low_correction.freq,
+            sample_rate,
+        );
+        let corrected = response::apply_complex_response(curve_with_low_correction, &resp);
+        let mut sum_sq = 0.0_f64;
+        let mut count = 0usize;
+        for i in 0..corrected.freq.len() {
+            let f = corrected.freq[i];
+            if f >= active_min_freq && f <= active_max_freq {
+                let target_spl = reference_target.spl.get(i).copied().unwrap_or(0.0);
+                let err = (corrected.spl[i] - normalization_mean_spl) - target_spl;
+                if err.is_finite() {
+                    sum_sq += err * err;
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 {
+            f64::INFINITY
+        } else {
+            sum_sq / count as f64
+        }
+    };
+
+    if full_band_mse(&converted) < full_band_mse(&dropped) {
+        converted
+    } else {
+        dropped
+    }
 }
 
 #[cfg(test)]
@@ -746,6 +845,63 @@ mod tests {
         assert!(
             corrected_tilt > 4.0,
             "Schroeder split should retain the downward target tilt, got {corrected_tilt:.2} dB"
+        );
+    }
+
+    #[test]
+    fn schroeder_split_ignores_stale_correction_band_and_protects_modal_band() {
+        let curve = curve_with_bass_peak_and_treble_tilt();
+        let optimizer = OptimizerConfig {
+            seed: Some(19),
+            parallel_threads: Some(1),
+            num_filters: 4,
+            max_iter: 40,
+            population: 8,
+            refine: false,
+            min_freq: 20.0,
+            max_freq: 2_000.0,
+            correction_band: Some(roomeq_model::CorrectionBandPolicy {
+                min_hz: 30.0,
+                max_hz: 1_500.0,
+                allow_natural_rolloff: false,
+            }),
+            psychoacoustic: false,
+            ..Default::default()
+        };
+        let mut split = SchroederSplitConfig {
+            enabled: true,
+            schroeder_freq: 250.0,
+            ..Default::default()
+        };
+        split.high_freq_config.shelving_only = true;
+
+        let result =
+            optimize_with_schroeder_split_detailed(&curve, &optimizer, &split, None, 48_000.0)
+                .expect("two-pass split with explicit correction_band must succeed");
+        assert!(
+            result.low_filters.iter().all(|f| f.freq <= 255.0),
+            "low filters must stay within [30, 250] Hz: {:?}",
+            result
+                .low_filters
+                .iter()
+                .map(|f| f.freq)
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            result.high_filters.iter().all(|f| f.freq >= 245.0),
+            "high filters must stay within [250, 1500] Hz: {:?}",
+            result
+                .high_filters
+                .iter()
+                .map(|f| f.freq)
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            result
+                .high_filters
+                .iter()
+                .all(|f| f.filter_type != math_audio_iir_fir::BiquadFilterType::Lowshelf),
+            "two-pass shelving_only must not emit a high-band Lowshelf that perturbs < f_S"
         );
     }
 }

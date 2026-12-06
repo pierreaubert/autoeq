@@ -24,6 +24,42 @@ pub struct PreparedFlatLoss {
     hf_weights: Option<Arc<Vec<f64>>>,
 }
 
+/// Perceptual uncertainty weight for headphone coupler measurements above 4 kHz.
+///
+/// Ear-canal standing waves and pinna-coupler reseat variance grow rapidly
+/// above 6 kHz. Returns `1.0` at or below 4 kHz, smoothly tapers along a
+/// raised-cosine on log-frequency across 4–10 kHz (averaging ~0.35 over
+/// 6–10 kHz), and floors at `0.15` above 10 kHz.
+pub fn headphone_hf_uncertainty_weight(freq_hz: f64) -> f64 {
+    const START_HZ: f64 = 4_000.0;
+    const END_HZ: f64 = 10_000.0;
+    const FLOOR_WEIGHT: f64 = 0.15;
+    if !freq_hz.is_finite() || freq_hz <= START_HZ {
+        return 1.0;
+    }
+    if freq_hz >= END_HZ {
+        return FLOOR_WEIGHT;
+    }
+    let t = (freq_hz.ln() - START_HZ.ln()) / (END_HZ.ln() - START_HZ.ln());
+    let cosine = 0.5 * (1.0 + (std::f64::consts::PI * t).cos());
+    FLOOR_WEIGHT + (1.0 - FLOOR_WEIGHT) * cosine
+}
+
+/// Frequency-dependent headphone maximum Q ceiling:
+/// $Q_{\max}(f) = \operatorname{clamp}\bigl(6 \cdot (f / 3000)^{-1.6},\, 1.2,\, 6.0\bigr)$.
+pub fn headphone_hf_max_q(freq_hz: f64) -> f64 {
+    if !freq_hz.is_finite() || freq_hz <= 3_000.0 {
+        return 6.0;
+    }
+    (6.0 * (freq_hz / 3_000.0).powf(-1.6)).clamp(1.2, 6.0)
+}
+
+/// Frequency-dependent headphone maximum boost envelope capping positive gain
+/// to `+3.5 dB` above 6 kHz to prevent chasing coupler-specific pinna notches.
+pub fn headphone_hf_max_boost_envelope() -> Vec<(f64, f64)> {
+    vec![(20.0, 12.0), (4_000.0, 12.0), (6_000.0, 3.5), (20_000.0, 3.5)]
+}
+
 fn hf_taper_weight(freq: f64, taper_start_hz: f64, taper_end_hz: f64) -> f64 {
     const MIN_HF_WEIGHT: f64 = 0.05;
     if !freq.is_finite()
@@ -78,6 +114,28 @@ impl PreparedFlatLoss {
             .indices()
             .iter()
             .map(|&index| hf_taper_weight(freqs[index], taper_start_hz, taper_end_hz))
+            .collect();
+        Self {
+            weighted,
+            null_suppression: None,
+            hf_weights: Some(Arc::new(hf_weights)),
+        }
+    }
+
+    /// Precompute the active range with the headphone $> 4\text{ kHz}$
+    /// coupler-uncertainty weight envelope (`1.0` <= 4 kHz, smooth cosine taper
+    /// over 4–10 kHz, `0.15` >= 10 kHz).
+    pub fn new_headphone_uncertain(freqs: &Array1<f64>, min_freq: f64, max_freq: f64) -> Self {
+        let weighted = PreparedWeightedLoss::new(
+            freqs,
+            min_freq,
+            max_freq,
+            FrequencyBandWeights::default(),
+        );
+        let hf_weights = weighted
+            .indices()
+            .iter()
+            .map(|&index| headphone_hf_uncertainty_weight(freqs[index]))
             .collect();
         Self {
             weighted,
@@ -309,5 +367,43 @@ mod tests {
             "narrow-null dip suppression must reduce boost incentive"
         );
         assert_eq!(masked.evaluate(&peak), unmasked.evaluate(&peak));
+    }
+
+    #[test]
+    fn headphone_hf_uncertainty_envelope_cuts_9khz_reseat_variance_over_50_percent() {
+        let freqs = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 256);
+        let unweighted = PreparedFlatLoss::new(&freqs, 20.0, 20_000.0);
+        let uncertain = PreparedFlatLoss::new_headphone_uncertain(&freqs, 20.0, 20_000.0);
+
+        // Verify curve shape anchors.
+        assert!((headphone_hf_uncertainty_weight(2_000.0) - 1.0).abs() < 1e-12);
+        assert!((headphone_hf_uncertainty_weight(12_000.0) - 0.15).abs() < 1e-12);
+        assert!((headphone_hf_max_q(2_000.0) - 6.0).abs() < 1e-12);
+        assert!(headphone_hf_max_q(8_000.0) <= 1.3);
+        assert_eq!(headphone_hf_max_boost_envelope().last().unwrap().1, 3.5);
+
+        // Perturb a narrow 9 kHz coupler resonance across reseats (-6 dB, 0 dB, +6 dB)
+        // on top of a realistic 1 dB midrange residual; loss spread under the
+        // uncertainty envelope must be reduced by > 50% relative to unweighted fitting.
+        let make_reseat = |delta_9k: f64| -> Array1<f64> {
+            freqs.mapv(|f| {
+                let mid = 1.0 * (-(f / 1_000.0).log2().powi(2) / 0.5).exp();
+                let notch_9k = delta_9k * (-(f / 9_000.0).log2().powi(2) / 0.03).exp();
+                mid + notch_9k
+            })
+        };
+        let reseats = [make_reseat(-6.0), make_reseat(0.0), make_reseat(6.0)];
+        let spread = |eval: &PreparedFlatLoss| -> f64 {
+            let vals: Vec<f64> = reseats.iter().map(|e| eval.evaluate(e)).collect();
+            let lo = vals.iter().copied().fold(f64::INFINITY, f64::min);
+            let hi = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            hi - lo
+        };
+        let spread_unweighted = spread(&unweighted);
+        let spread_uncertain = spread(&uncertain);
+        assert!(
+            spread_uncertain < 0.5 * spread_unweighted,
+            "9 kHz reseat loss spread must drop > 50% under uncertainty envelope: uncertain={spread_uncertain:.4} vs unweighted={spread_unweighted:.4}"
+        );
     }
 }

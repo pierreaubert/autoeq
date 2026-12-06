@@ -90,6 +90,89 @@ pub fn audibility_deadband_threshold(
     }
 }
 
+/// Smooth $C^\infty$ pseudo-Huber soft-thresholding with deadband `delta >= 0`.
+/// Returns exactly `0.0` at `x == 0.0`, stays near `0.0` for `|x| < delta`, and
+/// approaches `x - sign(x) * delta` for `|x| >> delta`.
+fn smooth_soft_threshold(x: f64, delta: f64) -> f64 {
+    if !x.is_finite() || x == 0.0 {
+        return 0.0;
+    }
+    let d = delta.max(0.0);
+    if d == 0.0 {
+        return x;
+    }
+    const EPS: f64 = 0.05;
+    let abs_x = x.abs();
+    let h = |u: f64| 0.5 * ((u * u + EPS * EPS).sqrt() + u);
+    let shrunk = (h(abs_x - d) - h(-d)).max(0.0);
+    x.signum() * shrunk
+}
+
+/// Multi-scale bandwidth-aware audibility deadband on the ERB-rate axis.
+///
+/// Splits the residual inside `[min_freq, max_freq]` into a broadband tonal
+/// tilt component $e_{\text{broad}}$ (Gaussian low-pass on the Glasberg-Moore
+/// ERB-rate axis with $\sigma_z = 3.5\text{ ERB}$) and a narrow-band local
+/// component $e_{\text{local}} = e - e_{\text{broad}}$. Broadband errors
+/// receive a tight deadband (`broadband_deadband_db`, typically `0.20 dB`) so
+/// audible tonal balance shifts are preserved, while narrow local ripples
+/// receive a wider deadband (`local_deadband_db`, typically `1.0..1.8 dB`).
+pub fn apply_multiscale_audibility_deadband(
+    freqs: &Array1<f64>,
+    error: &Array1<f64>,
+    min_freq: f64,
+    max_freq: f64,
+    broadband_deadband_db: f64,
+    local_deadband_db: f64,
+) -> Array1<f64> {
+    let n = freqs.len();
+    if n == 0 || error.len() != n {
+        return error.clone();
+    }
+    let active: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let f = freqs[i];
+            f.is_finite() && f >= min_freq && f <= max_freq && f > 0.0 && error[i].is_finite()
+        })
+        .collect();
+    if active.is_empty() {
+        return error.clone();
+    }
+
+    let z: Vec<f64> = active
+        .iter()
+        .map(|&i| 21.4 * (0.00437 * freqs[i] + 1.0).log10())
+        .collect();
+
+    const SIGMA_ERB: f64 = 3.5;
+    let inv_two_sigma2 = 0.5 / (SIGMA_ERB * SIGMA_ERB);
+
+    let mut out = error.clone();
+    for (pos_i, &idx_i) in active.iter().enumerate() {
+        let zi = z[pos_i];
+        let mut w_sum = 0.0_f64;
+        let mut val_sum = 0.0_f64;
+        for (pos_j, &idx_j) in active.iter().enumerate() {
+            let dz = z[pos_j] - zi;
+            if dz.abs() > 4.0 * SIGMA_ERB {
+                continue;
+            }
+            let w = (-dz * dz * inv_two_sigma2).exp();
+            w_sum += w;
+            val_sum += w * error[idx_j];
+        }
+        let broad = if w_sum > 0.0 {
+            val_sum / w_sum
+        } else {
+            error[idx_i]
+        };
+        let local = error[idx_i] - broad;
+        out[idx_i] = smooth_soft_threshold(broad, broadband_deadband_db)
+            + smooth_soft_threshold(local, local_deadband_db);
+    }
+    out
+}
+
 /// Compute second-difference L1 (or Lp) penalty on cascaded magnitude in
 /// log-frequency. Returns 0.0 when disabled or under-sampled.
 pub fn compute_smoothness_penalty(
@@ -175,6 +258,39 @@ mod audibility_deadband_tests {
         assert_eq!(out[0], 0.2, "below Schroeder is preserved by default");
         assert_eq!(out[1], 0.0, "midrange residual below JND is ignored");
         assert!(out[2] < 0.0 && out[2].abs() < error[2].abs());
+    }
+
+    #[test]
+    fn multiscale_deadband_preserves_broadband_tilt_and_suppresses_narrow_ripple() {
+        use crate::optim::misc::apply_multiscale_audibility_deadband;
+        use ndarray::Array1;
+
+        let freqs = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 256);
+
+        // 0.5 dB broadband offset across the full band must survive (> 0.25 dB).
+        let broad = Array1::from_elem(freqs.len(), 0.5);
+        let broad_out =
+            apply_multiscale_audibility_deadband(&freqs, &broad, 20.0, 20_000.0, 0.20, 1.2);
+        let mean_broad = broad_out.mean().unwrap();
+        assert!(
+            mean_broad > 0.25,
+            "broadband 0.5 dB offset must survive multiscale deadband, got {mean_broad:.4}"
+        );
+
+        // Narrow zero-mean +/-1.0 dB ripple (period ~ 0.25 oct) must be strongly suppressed.
+        let narrow = freqs.mapv(|f| (2.0 * std::f64::consts::PI * (f / 100.0).log2() / 0.25).sin());
+        let narrow_out =
+            apply_multiscale_audibility_deadband(&freqs, &narrow, 20.0, 20_000.0, 0.20, 1.2);
+        let mid_max_narrow = freqs
+            .iter()
+            .zip(narrow_out.iter())
+            .filter(|&(&f, _)| (200.0..=5000.0).contains(&f))
+            .map(|(_, &v)| v.abs())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            mid_max_narrow < 0.15,
+            "narrow 1.0 dB ripple must be suppressed (< 0.15 dB), got {mid_max_narrow:.4}"
+        );
     }
 }
 

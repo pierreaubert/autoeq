@@ -271,6 +271,29 @@ pub(super) mod audibility_veto_tests {
     }
 
     #[test]
+    fn linear_intensity_loudness_scales_convexly_across_listening_levels() {
+        // B11 regression: +10 dB must grow by ~1.7x (Stevens/Zwicker on linear
+        // intensity) and +40 dB by > 6x, never the concave dB^0.23 (~1.21x).
+        let freqs = grid();
+        let shape = Array1::<f64>::zeros(freqs.len());
+        let erb = erb_positions(&freqs);
+        let weights = erb_weights(&freqs);
+        let l40 = approximate_level_matched_loudness_sones(&shape, &erb, weights.as_ref(), 40.0);
+        let l50 = approximate_level_matched_loudness_sones(&shape, &erb, weights.as_ref(), 50.0);
+        let l80 = approximate_level_matched_loudness_sones(&shape, &erb, weights.as_ref(), 80.0);
+        let ratio_10db = l50 / l40;
+        let ratio_40db = l80 / l40;
+        assert!(
+            (1.5..=2.3).contains(&ratio_10db),
+            "+10 dB loudness growth should be ~1.7-2.0x, got {ratio_10db:.3}x"
+        );
+        assert!(
+            ratio_40db > 6.0,
+            "+40 dB loudness growth should exceed 6x (not 1.21x), got {ratio_40db:.3}x"
+        );
+    }
+
+    #[test]
     fn loudness_proxy_is_level_matched_shape_only() {
         // The proxy re-anchors each shape to its own mean: a pure
         // broadband gain cancels by construction (this is the labelled
@@ -311,7 +334,7 @@ pub(super) mod audibility_veto_tests {
     fn adjudicate_config(enforce: bool) -> AdjudicationConfig {
         AdjudicationConfig {
             listening_phon: 75.0,
-            per_step_quantum_sones: 0.05,
+            per_step_quantum_sones: 0.35,
             cumulative_cap_sones: None,
             local_deviation_cap_db: 1.0,
             enforce,
@@ -370,7 +393,7 @@ pub(super) mod audibility_veto_tests {
         assert_eq!(record.provenance.reference, adjudication.f0_reference_id);
         assert_eq!(record.provenance.model, "heuristic-erb-proxy");
         assert!(
-            adjudication.cumulative_loudness_delta_sones <= 0.05 + 1e-9,
+            adjudication.cumulative_loudness_delta_sones <= 0.35 + 1e-9,
             "cumulative {} exceeds one quantum",
             adjudication.cumulative_loudness_delta_sones
         );
@@ -454,7 +477,7 @@ pub(super) mod audibility_veto_tests {
         assert!(adjudication.kept.is_empty());
         assert_eq!(adjudication.removed.len(), 2);
         assert!(adjudication.max_local_deviation_db <= 1.0 + 1e-9);
-        assert!(adjudication.cumulative_loudness_delta_sones <= 0.05 + 1e-9);
+        assert!(adjudication.cumulative_loudness_delta_sones <= 0.35 + 1e-9);
     }
 
     #[test]
@@ -661,13 +684,13 @@ pub(super) mod audibility_veto_tests {
             filters.clone(),
             &mut verdicts,
             &freqs,
-            &tight_config(0.5, 0.05),
+            &tight_config(0.5, 0.35),
         );
         assert_eq!(held.kept.len(), 2, "local 0.9 dB moves exceed the 0.5 cap");
         assert!(held.removed.is_empty());
         let (freqs, mut verdicts) = nominate(&filters);
         let freed =
-            adjudicate_veto_removals(filters, &mut verdicts, &freqs, &tight_config(1.0, 0.05));
+            adjudicate_veto_removals(filters, &mut verdicts, &freqs, &tight_config(1.0, 0.35));
         assert_eq!(freed.removed.len(), 2, "control: 1.0 cap accepts");
         assert!(freed.max_local_deviation_db <= 1.0 + 1e-9);
     }

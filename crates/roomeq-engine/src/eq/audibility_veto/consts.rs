@@ -9,13 +9,15 @@ pub(super) const MASKING_SPREAD_DB_PER_ERB: f64 = 10.0;
 /// Flat hearing-threshold approximation in dB for the simplified model.
 pub(super) const HEARING_THRESHOLD_DB: f64 = 10.0;
 
-/// Compressive specific-loudness exponent (Stevens/Zwicker-inspired).
+/// Compressive specific-loudness exponent (Stevens/Zwicker power law applied
+/// to linear acoustic intensity ratio $I/I_{\text{th}} = 10^{\Delta L/10}$).
 pub(super) const LOUDNESS_EXPONENT: f64 = 0.23;
 
-/// Scale grounding the simplified integral to order-of-magnitude sones: a
-/// flat 75-phon spectrum over ~41 ERBs sums to ~107 unscaled units, and
-/// 75 phons is 2^3.5 ≈ 11.3 sones, hence ~0.1.
-pub(super) const LOUDNESS_SCALE: f64 = 0.1;
+/// Scale grounding the linear-intensity ERB loudness integral to sones:
+/// at 75 phons (`above_threshold = 65 dB`), $10^{0.023 \times 65} - 1 \approx 30.26$
+/// over ~41 ERBs sums to ~1241 unscaled units, and 75 phons is
+/// $2^{3.5} \approx 11.31$ sones, hence `11.3137 / 1240.7 ≈ 0.00912`.
+pub(super) const LOUDNESS_SCALE: f64 = 0.009_12;
 
 /// Approximate level-matched masked loudness in proxy sones for a
 /// composite dB shape anchored so its ERB-weighted mean sits at
@@ -73,7 +75,12 @@ pub(super) fn approximate_level_matched_loudness_sones(
         let above_threshold = excitation - HEARING_THRESHOLD_DB;
         if above_threshold > 0.0 {
             let weight = weights.map(|w| w[j]).unwrap_or(1.0);
-            total += weight * above_threshold.powf(LOUDNESS_EXPONENT);
+            // Apply Stevens/Zwicker exponent to linear intensity ratio
+            // I / I_th = 10^(above_threshold / 10), giving convex growth in dB
+            // (~1.7x per +10 dB) rather than concave dB^0.23 (B11).
+            let intensity_loudness =
+                (10.0_f64.powf(above_threshold * 0.1 * LOUDNESS_EXPONENT) - 1.0).max(0.0);
+            total += weight * intensity_loudness;
         }
     }
     LOUDNESS_SCALE * total

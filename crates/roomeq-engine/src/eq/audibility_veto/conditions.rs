@@ -357,7 +357,7 @@ mod tests {
     fn config(enforce: bool) -> AdjudicationConfig {
         AdjudicationConfig {
             listening_phon: 75.0,
-            per_step_quantum_sones: 0.05,
+            per_step_quantum_sones: 0.35,
             cumulative_cap_sones: None,
             local_deviation_cap_db: 1.0,
             enforce,
@@ -450,9 +450,10 @@ mod tests {
         let (step, cumulative) = evaluator.differences(&f0, &candidate).unwrap();
         // For a flat spectrum there is no masking spread contribution. A 1 dB
         // reduction changes every band's excitation from 65 to 64 dB above the
-        // proxy's threshold; the known power law gives an independent oracle.
-        let expected = 0.1
-            * (65_f64.powf(0.23) - 64_f64.powf(0.23))
+        // proxy's threshold; the linear-intensity power law gives an exact oracle.
+        let expected = super::super::consts::LOUDNESS_SCALE
+            * (10.0_f64.powf(65.0 * 0.1 * super::super::consts::LOUDNESS_EXPONENT)
+                - 10.0_f64.powf(64.0 * 0.1 * super::super::consts::LOUDNESS_EXPONENT))
             * super::super::erb_weights(&freqs).unwrap().sum();
         assert!(expected > 0.0);
         assert!((step - expected).abs() < 1e-12);

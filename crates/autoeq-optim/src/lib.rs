@@ -73,8 +73,8 @@ pub mod roomeq {
     };
     pub mod phase_utils {
         pub use autoeq_core::phase_utils::{
-            compute_excess_phase, estimate_delay_from_excess_phase, reconstruct_minimum_phase,
-            unwrap_phase_degrees,
+            compute_excess_phase, estimate_delay_from_excess_phase, excess_group_delay_boost_mask,
+            reconstruct_minimum_phase, unwrap_phase_degrees,
         };
     }
 }

@@ -32,4 +32,7 @@ pub use home_cinema::{
     reconstruct_deployed_source_curves_with_ir_provider_and_evidence,
 };
 pub use optimize::*;
+pub use stereo::{
+    DEFAULT_BINAURAL_SPLIT_HZ, optimize_binaural_coherent_stereo_peq, power_averaged_stereo_curve,
+};
 pub use types::{WorkflowProgressCallback, WorkflowProgressCallbackFactory, WorkflowStageCallback};

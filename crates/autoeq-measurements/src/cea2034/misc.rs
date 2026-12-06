@@ -214,6 +214,86 @@ pub fn lfx(freq: &Array1<f64>, lw: &Array1<f64>, sp: &Array1<f64>) -> f64 {
     }
 }
 
+/// Smooth, non-gameable Low Frequency Extension ($\widehat{\text{LFX}}$) metric
+/// (Wave 3, B16).
+///
+/// Integrates the downward cumulative survival probability of Sound Power staying
+/// above the `-6 dB` Listening Window reference from `300 Hz` down to `20 Hz`:
+///
+/// $$\widehat{\text{LFX}} = \log_{10} 300 - \int_{\log_{10} 20}^{\log_{10} 300} \prod_{u=\xi}^{\log_{10} 300} \sigma\!\left(\frac{\text{SP}(10^u) - \text{LW}_{\text{ref}}}{0.75}\right)\, d\xi$$
+///
+/// Unlike the discontinuous first-contiguous-block `lfx`, an isolated narrow
+/// sub-bass spike below a rolled-off region cannot game $\widehat{\text{LFX}}$
+/// because the downward cumulative product from `300 Hz` decays to `0` across
+/// the roll-off before reaching the spike.
+pub fn lfx_smooth(freq: &Array1<f64>, lw: &Array1<f64>, sp: &Array1<f64>) -> f64 {
+    let lw_min = freq.iter().position(|&f| f >= 300.0).unwrap_or(freq.len());
+    let lw_max = freq.iter().position(|&f| f > 10000.0).unwrap_or(freq.len());
+    if lw_min >= lw_max || freq.len() != sp.len() {
+        return 300.0_f64.log10();
+    }
+    let lw_ref = lw
+        .slice_axis(Axis(0), Slice::from(lw_min..lw_max))
+        .mean()
+        .unwrap_or(0.0)
+        - 6.0;
+
+    // Collect in-band points in [20 Hz, 300 Hz].
+    let pts: Vec<(f64, f64)> = freq
+        .iter()
+        .zip(sp.iter())
+        .filter_map(|(&f, &s)| {
+            (f.is_finite() && s.is_finite() && (20.0..=300.0).contains(&f))
+                .then_some((f.log10(), s))
+        })
+        .collect();
+    if pts.len() < 2 {
+        return 300.0_f64.log10();
+    }
+
+    // Evaluate downward from 300 Hz toward 20 Hz on a uniform log10 quadrature grid
+    // (grid-density invariant!) using a running log-survival product weighted by
+    // step width so resampling does not change the product decay rate.
+    const STEPS: usize = 128;
+    const SCALE_DB: f64 = 0.75;
+    const DECAY_RATE_PER_DECADE: f64 = 48.0;
+
+    let x_lo = pts.first().unwrap().0;
+    let x_hi = pts.last().unwrap().0.min(300.0_f64.log10());
+    if x_hi <= x_lo {
+        return 300.0_f64.log10();
+    }
+    let dx = (x_hi - x_lo) / STEPS as f64;
+
+    let interp_sp = |x: f64| -> f64 {
+        let idx = pts.partition_point(|&(px, _)| px < x);
+        if idx == 0 {
+            pts[0].1
+        } else if idx >= pts.len() {
+            pts[pts.len() - 1].1
+        } else {
+            let (x0, y0) = pts[idx - 1];
+            let (x1, y1) = pts[idx];
+            let t = ((x - x0) / (x1 - x0).max(1e-12)).clamp(0.0, 1.0);
+            y0 * (1.0 - t) + y1 * t
+        }
+    };
+
+    let mut log_survival = 0.0_f64;
+    let mut integral = 0.0_f64;
+    for k in (0..STEPS).rev() {
+        let x_mid = x_lo + (k as f64 + 0.5) * dx;
+        let sp_val = interp_sp(x_mid);
+        let z = ((sp_val - lw_ref) / SCALE_DB).clamp(-40.0, 40.0);
+        let sig = 1.0 / (1.0 + (-z).exp());
+        // Continuous-grid equivalent of product_{u >= xi} sigma(u):
+        // survival(xi) = exp(integral_{xi}^{x_hi} ln(sigma(u)) * rate du)
+        log_survival += sig.max(1e-15).ln() * (DECAY_RATE_PER_DECADE * dx);
+        integral += log_survival.exp() * dx;
+    }
+    (300.0_f64.log10() - integral).clamp(x_lo, 300.0_f64.log10())
+}
+
 /// Compute the Smoothness Metric (SM)
 ///
 /// # Arguments
@@ -303,5 +383,34 @@ mod tests {
         let freq: Array1<f64> = Array1::from_iter((0..32).map(|i| 100.0 * 2.0_f64.powi(i)));
         let spl: Array1<f64> = freq.mapv(|f| -3.0 * (f / 1000.0).log10() + 85.0);
         assert!((sm(&freq, &spl) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn lfx_smooth_tracks_real_rolloff_and_rejects_isolated_sub_bass_spike() {
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 12_000.0_f64.log10(), 256);
+        let lw = Array1::from_elem(freq.len(), 80.0);
+        // 2nd-order sealed roll-off with -6 dB knee near 60 Hz.
+        let sp_clean = freq.mapv(|f| {
+            let ratio = f / 60.0;
+            80.0 - 6.0 / (ratio * ratio)
+        });
+        let lfx_clean = 10.0_f64.powf(lfx_smooth(&freq, &lw, &sp_clean));
+        assert!(
+            (45.0..=80.0).contains(&lfx_clean),
+            "clean rolloff LFX should be near 60 Hz, got {lfx_clean:.1} Hz"
+        );
+
+        // Inject an isolated +20 dB spike at 28 Hz while 35..55 Hz remains rolled off.
+        let mut sp_spiked = sp_clean.clone();
+        for (i, &f) in freq.iter().enumerate() {
+            if (26.0..=30.0).contains(&f) {
+                sp_spiked[i] = 85.0;
+            }
+        }
+        let lfx_spiked = 10.0_f64.powf(lfx_smooth(&freq, &lw, &sp_spiked));
+        assert!(
+            (lfx_spiked - lfx_clean).abs() < 1.5,
+            "isolated 28 Hz spike must not game lfx_smooth: clean={lfx_clean:.1} Hz, spiked={lfx_spiked:.1} Hz"
+        );
     }
 }

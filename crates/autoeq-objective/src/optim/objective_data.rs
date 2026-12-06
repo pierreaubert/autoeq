@@ -204,6 +204,9 @@ pub struct PeakResolutionGuard {
     pub maximum_q: f64,
     /// Additional objective smoothing width, in octaves (`0` disables).
     pub smoothing_octaves: f64,
+    /// Optional sign-asymmetric maximum Q cap applied exclusively to positive-gain
+    /// boosting peaks (`None` uses `maximum_q` symmetrically for cuts and boosts).
+    pub boost_max_q: Option<f64>,
 }
 
 impl ObjectiveData {
@@ -306,12 +309,10 @@ impl ObjectiveData {
                     Arc::new(HeadphoneScoreStrategy {
                         data: hd.clone(),
                         flat: std::sync::Arc::new(
-                            crate::loss::PreparedFlatLoss::new_with_hf_taper(
+                            crate::loss::PreparedFlatLoss::new_headphone_uncertain(
                                 &self.freqs,
                                 self.min_freq,
                                 self.max_freq,
-                                6_000.0,
-                                16_000.0,
                             ),
                         ),
                     })

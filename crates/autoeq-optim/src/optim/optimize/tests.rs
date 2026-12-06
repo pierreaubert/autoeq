@@ -534,6 +534,7 @@ pub(super) mod staged_run_control_tests {
             ),
             minimum_q: 0.1,
             maximum_q: 6.0,
+            boost_max_q: None,
             smoothing_octaves: 0.5,
         });
         let lower = vec![20.0_f64.log10(), 0.1, -12.0, 20.0_f64.log10(), 0.1, -12.0];

@@ -17,6 +17,73 @@ use roomeq_model::OptimizerConfig;
 use std::collections::HashMap;
 use std::error::Error;
 
+/// Blend modal steady-state SPL below the Schroeder frequency with
+/// level-aligned FDW direct-sound SPL above the Schroeder frequency using
+/// a smooth half-octave logistic transition:
+///
+/// $$\alpha_S(f) = \frac{1}{1 + \exp\left(-\frac{\ln(f / f_S)}{\ln\sqrt{2}}\right)}$$
+pub(crate) fn blend_modal_and_fdw_spl(
+    freqs: &ndarray::Array1<f64>,
+    modal_spl: &ndarray::Array1<f64>,
+    fdw_spl: &ndarray::Array1<f64>,
+    schroeder_freq: f64,
+) -> ndarray::Array1<f64> {
+    let n = freqs.len();
+    if n == 0
+        || modal_spl.len() != n
+        || fdw_spl.len() != n
+        || !schroeder_freq.is_finite()
+        || schroeder_freq <= 0.0
+    {
+        return modal_spl.clone();
+    }
+
+    // Robustly align FDW level to modal SPL using the median difference across
+    // `f >= schroeder_freq` (falling back to all finite bins). Using the median
+    // over the upper band makes alignment immune to localized comb-filter
+    // notches near f_S and to narrow reflection peaks in the modal curve.
+    let mut diffs: Vec<f64> = (0..n)
+        .filter_map(|i| {
+            let f = freqs[i];
+            (f >= schroeder_freq && modal_spl[i].is_finite() && fdw_spl[i].is_finite())
+                .then_some(modal_spl[i] - fdw_spl[i])
+        })
+        .collect();
+    if diffs.is_empty() {
+        diffs = (0..n)
+            .filter_map(|i| {
+                (modal_spl[i].is_finite() && fdw_spl[i].is_finite())
+                    .then_some(modal_spl[i] - fdw_spl[i])
+            })
+            .collect();
+    }
+    let align_offset = if diffs.is_empty() {
+        0.0
+    } else {
+        diffs.sort_by(|a, b| a.total_cmp(b));
+        diffs[diffs.len() / 2]
+    };
+
+    let width = std::f64::consts::LN_2 * 0.5; // ln(sqrt(2))
+    ndarray::Array1::from_vec(
+        (0..n)
+            .map(|i| {
+                let f = freqs[i];
+                if !f.is_finite()
+                    || f <= 0.0
+                    || !modal_spl[i].is_finite()
+                    || !fdw_spl[i].is_finite()
+                {
+                    return modal_spl[i];
+                }
+                let x = ((f / schroeder_freq).ln() / width).clamp(-40.0, 40.0);
+                let alpha = 1.0 / (1.0 + (-x).exp());
+                (1.0 - alpha) * modal_spl[i] + alpha * (fdw_spl[i] + align_offset)
+            })
+            .collect(),
+    )
+}
+
 /// Prepare shared data for single-channel EQ optimization.
 ///
 /// Handles normalization, psychoacoustic smoothing, target curve, deviation,
@@ -399,10 +466,49 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
                 n.depth_db,
             );
         }
-        Some(impulse_analysis::build_null_suppression_mask(
+        let mut mask = impulse_analysis::build_null_suppression_mask(
             &normalized_curve_unsmoothed.freq,
             &nulls,
-        ))
+        );
+        if let Some(phase) = normalized_curve_unsmoothed.phase.as_ref()
+            && phase.len() == normalized_curve_unsmoothed.freq.len()
+            && phase.iter().all(|v| v.is_finite())
+        {
+            let (p_min, p_max) = phase
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
+                    (lo.min(v), hi.max(v))
+                });
+            if (p_max - p_min) > 1.0 {
+                let gd_mask = autoeq_optim::roomeq::phase_utils::excess_group_delay_boost_mask(
+                    &normalized_curve_unsmoothed.freq,
+                    &normalized_curve_unsmoothed.spl,
+                    phase,
+                );
+                // Only softly attenuate bins that are genuinely below the curve's
+                // median level (local dips >= 3 dB deep) and keep the floor at 0.55
+                // outside narrow-null detections so noisy measured room phase does
+                // not trigger the hard `< 0.5` boost-drop filter on broad tonal dips.
+                let mut sorted_spl: Vec<f64> = normalized_curve_unsmoothed
+                    .spl
+                    .iter()
+                    .copied()
+                    .filter(|v| v.is_finite())
+                    .collect();
+                sorted_spl.sort_by(|a, b| a.total_cmp(b));
+                let median_spl = sorted_spl
+                    .get(sorted_spl.len() / 2)
+                    .copied()
+                    .unwrap_or(0.0);
+                for i in 0..mask.len() {
+                    if normalized_curve_unsmoothed.spl[i] < median_spl - 3.0 {
+                        let soft_gd = 0.55 + 0.45 * gd_mask[i].clamp(0.0, 1.0);
+                        mask[i] *= soft_gd;
+                    }
+                }
+            }
+        }
+        Some(mask)
     } else {
         None
     };
@@ -466,8 +572,27 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         args_template.max_freq = args_template.max_freq.next_down();
     }
 
-    // Create deviation curve
-    let raw_deviation = &target_curve.spl - &normalized_curve.spl;
+    // Create deviation curve. When SSIR/FDW analysis produced a frequency-dependent
+    // windowed direct-sound magnitude curve, smoothly crossfade from the modal
+    // steady-state curve below f_S to the level-aligned FDW direct curve above f_S
+    // so upper-band EQ tracks direct sound rather than room reflections (B5).
+    let effective_spl = match decomposed_result.as_ref().and_then(|r| {
+        r.fdw_magnitude_db
+            .as_ref()
+            .filter(|fdw| {
+                fdw.len() == normalized_curve.spl.len() && fdw.iter().all(|v| v.is_finite())
+            })
+            .map(|fdw| (fdw, r.schroeder_freq))
+    }) {
+        Some((fdw_spl, schroeder_freq)) => blend_modal_and_fdw_spl(
+            &normalized_curve.freq,
+            &normalized_curve.spl,
+            fdw_spl,
+            schroeder_freq,
+        ),
+        None => normalized_curve.spl.clone(),
+    };
+    let raw_deviation = &target_curve.spl - &effective_spl;
     let final_deviation = if let Some(weights) = &decomposed_weights {
         &raw_deviation * weights
     } else {
@@ -735,5 +860,42 @@ mod level_reference_tests {
                 "bass must demand -10 dB, got {mean}"
             );
         }
+    }
+
+    #[test]
+    fn fdw_schroeder_blend_tracks_modal_below_and_fdw_above_transition() {
+        let freqs = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 256);
+        let schroeder = 300.0;
+        // Modal curve has a +6 dB bass peak at 60 Hz and a +5 dB reflection peak at 3 kHz.
+        let modal = freqs.mapv(|f| {
+            let bass = 6.0 * (-(f / 60.0).log2().powi(2) / 0.08).exp();
+            let refl = 5.0 * (-(f / 3000.0).log2().powi(2) / 0.08).exp();
+            80.0 + bass + refl
+        });
+        // FDW direct curve is flat (no 3 kHz reflection) with a +10 dB arbitrary level offset
+        // to verify level alignment around f_S introduces no step.
+        let fdw = freqs.mapv(|_| 90.0);
+
+        let blended = blend_modal_and_fdw_spl(&freqs, &modal, &fdw, schroeder);
+        let at_60 = freqs
+            .iter()
+            .zip(blended.iter())
+            .min_by(|a, b| (*a.0 - 60.0).abs().total_cmp(&(*b.0 - 60.0).abs()))
+            .map(|(_, &v)| v)
+            .unwrap();
+        let at_3000 = freqs
+            .iter()
+            .zip(blended.iter())
+            .min_by(|a, b| (*a.0 - 3000.0).abs().total_cmp(&(*b.0 - 3000.0).abs()))
+            .map(|(_, &v)| v)
+            .unwrap();
+        assert!(
+            (at_60 - 86.0).abs() < 0.25,
+            "below f_S/2 must track modal SPL (~86 dB), got {at_60:.2}"
+        );
+        assert!(
+            (at_3000 - 80.0).abs() < 0.25,
+            "above 2*f_S must track level-aligned FDW direct SPL (~80 dB), got {at_3000:.2}"
+        );
     }
 }

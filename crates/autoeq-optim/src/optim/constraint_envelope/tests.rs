@@ -785,6 +785,7 @@ pub(super) mod constraint_envelope_tests {
             ),
             minimum_q: 0.1,
             maximum_q: 6.0,
+            boost_max_q: None,
             smoothing_octaves: 0.0,
         });
         data

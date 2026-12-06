@@ -13,6 +13,7 @@ pub(super) fn apply_resolution_guard(
         support: curve.retained_resolution(),
         minimum_q: config.min_q,
         maximum_q: config.max_q,
+        boost_max_q: None,
         smoothing_octaves: if objective.smooth {
             1.0 / objective.smooth_n.max(1) as f64
         } else {

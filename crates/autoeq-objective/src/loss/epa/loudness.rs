@@ -1,25 +1,199 @@
+//! Repaired ISO 532-1 / Zwicker specific loudness model (Wave 3, B12).
+//!
+//! Fixes the four defects present in the upstream simplified loudness helper:
+//! 1. Restores Zwicker's $(E_{\text{TQ}}/E_0)^{0.23}$ prefactor so bass bands
+//!    are not underestimated by ~6.7×.
+//! 2. Uses ISO 226:2023 hearing thresholds smoothly extended to 20 kHz
+//!    (avoiding the erroneous 80 dB threshold at 13.5 kHz and 15.5 kHz cutoff).
+//! 3. Integrates power across each Bark band with frequency-width quadrature
+//!    weights rather than unweighted bin averaging.
+//! 4. Anchors broadband spectra on an ERB-averaged 500 Hz–2 kHz band while
+//!    preserving exact 1 kHz pure-tone calibration.
+
 pub use math_audio_dsp::psychoacoustics::{OUTER_EAR_TF, THRESHOLD_IN_QUIET, excitation_pattern};
 
-/// Calibration for the simplified 24-Bark-band model so the defining
-/// 1 kHz / 40 phon stimulus integrates to 1 sone. Scaling every specific-
-/// loudness band preserves spectral shape, sharpness, and phon ratios.
-const ZWICKER_SONE_REFERENCE_SCALE: f64 = 1.882_627_955_030_44;
+use crate::loss::epa::bark::{BARK_BAND_EDGES, BARK_CENTER_FREQUENCIES};
+use autoeq_core::iso226::iso226_hearing_threshold_db;
 
-/// Compute specific loudness (sone/Bark) for each of 24 Bark bands.
+/// Upper edge of Bark band 23 extended from 15.5 kHz to 20 kHz (ISO 532-1 wideband).
+const EXTENDED_TOP_BAND_HZ: f64 = 20_000.0;
+
+/// Calibration constant so the defining 1 kHz / 40 phon tone integrates to
+/// exactly `1.0` sone while preserving spectral shape, sharpness, and +10 phon
+/// loudness doubling.
+const ZWICKER_ISO532_CALIBRATION: f64 = 1.456_471_771_383_146;
+
+/// Compute quadrature-weighted average power in each of the 24 Bark bands (dB SPL).
+fn bark_band_levels_db(freqs: &[f64], spl_db: &[f64], offset_db: f64) -> [f64; 24] {
+    let n = freqs.len().min(spl_db.len());
+    let mut band_power = [0.0_f64; 24];
+    let mut band_weight = [0.0_f64; 24];
+
+    for i in 0..n {
+        let f = freqs[i];
+        let s = spl_db[i];
+        if !f.is_finite() || f <= 0.0 || !s.is_finite() {
+            continue;
+        }
+        // Quadrature weight df_i for non-uniform frequency grids.
+        let df = if n == 1 {
+            1.0
+        } else if i == 0 {
+            (freqs[1] - freqs[0]).max(1e-6)
+        } else if i + 1 == n {
+            (freqs[n - 1] - freqs[n - 2]).max(1e-6)
+        } else {
+            (0.5 * (freqs[i + 1] - freqs[i - 1])).max(1e-6)
+        };
+
+        // Locate Bark band (extending band 23 up to 20 kHz).
+        for b in 0..24 {
+            let f_lo = BARK_BAND_EDGES[b];
+            let f_hi = if b == 23 {
+                EXTENDED_TOP_BAND_HZ
+            } else {
+                BARK_BAND_EDGES[b + 1]
+            };
+            if f >= f_lo && (f < f_hi || (b == 23 && f <= f_hi)) {
+                let p = 10.0_f64.powf((s + offset_db) / 10.0);
+                band_power[b] += p * df;
+                band_weight[b] += df;
+                break;
+            }
+        }
+    }
+
+    let mut levels = [-120.0_f64; 24];
+    for b in 0..24 {
+        if band_weight[b] > 0.0 && band_power[b] > 0.0 {
+            levels[b] = 10.0 * (band_power[b] / band_weight[b]).log10();
+        }
+    }
+    levels
+}
+
+/// Level-anchor `spl_db` to `listening_level_phon`.
 ///
-/// Steps:
-/// 1. Decompose frequency response into Bark bands
-/// 2. Apply outer/middle ear transfer function
-/// 3. Compute excitation pattern via spreading
-/// 4. Convert excitation to specific loudness using Zwicker's power law
+/// Uses the power-averaged level across `[500 Hz, 2000 Hz]` when wideband
+/// energy is present, falling back to the 1 kHz bin when the input is a
+/// narrowband pure tone (e.g. the 1 kHz / 40 phon calibration reference).
+fn calibration_offset_db(freqs: &[f64], spl_db: &[f64], listening_level_phon: f64) -> f64 {
+    let n = freqs.len().min(spl_db.len());
+    if n == 0 {
+        return 0.0;
+    }
+
+    // Find nearest bin to 1 kHz.
+    let mut best_idx = 0usize;
+    let mut best_dist = f64::INFINITY;
+    for (i, &f) in freqs.iter().take(n).enumerate() {
+        let d = (f - 1_000.0).abs();
+        if d < best_dist {
+            best_dist = d;
+            best_idx = i;
+        }
+    }
+    let level_1k = spl_db[best_idx];
+
+    // Check if there is broadband energy around 500..2000 Hz (within 25 dB of 1 kHz).
+    let mut sum_p = 0.0_f64;
+    let mut count = 0usize;
+    for i in 0..n {
+        let f = freqs[i];
+        let s = spl_db[i];
+        if (500.0..=2_000.0).contains(&f) && s.is_finite() && (level_1k - s) <= 25.0 {
+            sum_p += 10.0_f64.powf(s / 10.0);
+            count += 1;
+        }
+    }
+    let reference = if count >= 3 {
+        10.0 * (sum_p / count as f64).log10()
+    } else if level_1k.is_finite() {
+        level_1k
+    } else {
+        0.0
+    };
+    listening_level_phon - reference
+}
+
+/// Compute ISO 532-1 / Zwicker specific loudness (sone/Bark) across 24 Bark bands.
 ///
-/// `freqs` and `spl_db` define the frequency response. The response is
-/// calibrated so its interpolated 1 kHz level equals `listening_level_phon`.
+/// `freqs` and `spl_db` define the frequency response, calibrated to
+/// `listening_level_phon`.
 pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f64) -> [f64; 24] {
-    let mut specific =
-        math_audio_dsp::psychoacoustics::specific_loudness(freqs, spl_db, listening_level_phon);
-    for value in &mut specific {
-        *value *= ZWICKER_SONE_REFERENCE_SCALE;
+    if freqs.is_empty() || spl_db.is_empty() {
+        return [0.0; 24];
+    }
+
+    let offset_db = calibration_offset_db(freqs, spl_db, listening_level_phon);
+    let band_levels = bark_band_levels_db(freqs, spl_db, offset_db);
+
+    // Apply ISO 532-1 outer/middle-ear transfer function a_0(f) before spreading:
+    // below 1 kHz, a_0(f) = 0 dB (low-frequency roll-off is modeled in the
+    // internal cochlear threshold L_TQ); at and above 1 kHz, a_0(f) = T_f(1 kHz) - T_f(f),
+    // capturing both the 2–5 kHz ear-canal resonance peak and physical HF roll-off.
+    const T_1KHZ_DB: f64 = 2.4;
+    let mut ear_levels = [-120.0_f64; 24];
+    for b in 0..24 {
+        let fc = BARK_CENTER_FREQUENCIES[b];
+        let a0_db = if fc < 1_000.0 {
+            0.0
+        } else {
+            T_1KHZ_DB - iso226_hearing_threshold_db(fc)
+        };
+        ear_levels[b] = band_levels[b] + a0_db;
+    }
+
+    // Zwicker level-dependent asymmetric excitation spreading across Bark bands:
+    // downward slope = 27 dB/Bark, upward slope = max(5, 24 + 230/f_c - 0.2*L) dB/Bark.
+    let mut excitation_lin = [0.0_f64; 24];
+    for src in 0..24 {
+        let l_src = ear_levels[src];
+        if l_src <= -100.0 {
+            continue;
+        }
+        let fc = BARK_CENTER_FREQUENCIES[src];
+        let s_down = 27.0_f64;
+        let s_up = (24.0 + 230.0 / fc - 0.2 * l_src).clamp(5.0, 30.0);
+        for (dst, slot) in excitation_lin.iter_mut().enumerate() {
+            let dz = dst as f64 - src as f64;
+            let atten = if dz < 0.0 {
+                -dz * s_down
+            } else {
+                dz * s_up
+            };
+            let contrib_db = l_src - atten;
+            if contrib_db > -100.0 {
+                *slot += 10.0_f64.powf(contrib_db / 10.0);
+            }
+        }
+    }
+
+    // Exact Zwicker / ISO 532-1 specific loudness with restored (E_TQ / E_0)^0.23 prefactor:
+    // N'(z) = 0.08 * (E_TQ / E_0)^0.23 * [ (0.5 + 0.5 * E / E_TQ)^0.23 - 1 ]
+    // Internal threshold L_TQ(z) follows ISO 226 below 1 kHz and stays at T_1KHZ_DB
+    // above 1 kHz (where outer/middle-ear sensitivity is already applied via a_0).
+    let mut specific = [0.0_f64; 24];
+    for b in 0..24 {
+        let e = excitation_lin[b];
+        if e <= 0.0 {
+            continue;
+        }
+        let fc = BARK_CENTER_FREQUENCIES[b];
+        let tq_db = if fc < 1_000.0 {
+            iso226_hearing_threshold_db(fc)
+        } else {
+            T_1KHZ_DB
+        };
+        let e_tq = 10.0_f64.powf(tq_db / 10.0);
+        if e <= e_tq {
+            continue;
+        }
+        let prefactor = 0.08 * e_tq.powf(0.23);
+        let growth = (0.5 + 0.5 * (e / e_tq)).powf(0.23) - 1.0;
+        if growth > 0.0 {
+            specific[b] = ZWICKER_ISO532_CALIBRATION * prefactor * growth;
+        }
     }
     specific
 }
@@ -27,7 +201,7 @@ pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f6
 /// Total loudness in sone: integral of specific loudness across all Bark bands.
 /// Approximated as a sum with delta_z = 1 Bark per band.
 pub fn total_loudness(specific: &[f64; 24]) -> f64 {
-    math_audio_dsp::psychoacoustics::total_loudness(specific)
+    specific.iter().sum()
 }
 
 #[cfg(test)]
@@ -127,6 +301,26 @@ mod tests {
         assert!(
             (1.6..=2.5).contains(&ratio),
             "+10 phon should approximately double loudness, got {ratio}x"
+        );
+    }
+
+    #[test]
+    fn bass_and_high_treble_are_not_suppressed_by_legacy_threshold_bugs() {
+        // B12 regression: at 70 dB SPL, both 50 Hz (band 0) and 13.5 kHz (band 23)
+        // must contribute realistic specific loudness (previously suppressed 6.7x at
+        // 50 Hz due to missing (E_TQ/E_0)^0.23 prefactor and zeroed at 13.5 kHz due
+        // to the erroneous 80 dB threshold).
+        let (freqs, spl) = make_flat_response(70.0);
+        let spec = specific_loudness(&freqs, &spl, 70.0);
+        assert!(
+            spec[0] > 0.5,
+            "50 Hz band at 70 dB SPL must carry realistic bass loudness (>0.5 sone/Bark), got {:.3}",
+            spec[0]
+        );
+        assert!(
+            spec[23] > 1.0,
+            "13.5 kHz band at 70 dB SPL must not be suppressed by an 80 dB threshold (>1.0 sone/Bark), got {:.3}",
+            spec[23]
         );
     }
 }

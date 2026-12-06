@@ -16,9 +16,11 @@ pub mod curve;
 pub mod curve_transforms;
 pub mod direct_sound;
 pub mod dsp_conventions;
+pub mod erb_roex;
 pub mod error;
 pub mod evidence;
 pub mod fir_response;
+pub mod iso226;
 pub mod measurement_contracts;
 pub mod measurement_quality;
 pub mod param_utils;
@@ -59,6 +61,14 @@ pub use curve_transforms::{
     normalize_and_interpolate_response_with_range, normalize_response,
     regression_slope_per_octave_in_range, smooth_correction_to_resolution, smooth_gaussian,
     smooth_one_over_n_octave, smooth_psychoacoustic,
+};
+pub use erb_roex::{
+    DEFAULT_ERB_POWER_ALPHA, DEFAULT_ERB_ROEX_CHANNELS, ErbRoexFilterbank, erb_hz,
+    freq_from_erb_rate, smooth_erb_power_curve,
+};
+pub use iso226::{
+    iso226_compensation_shelves, iso226_hearing_threshold_db, iso226_outer_ear_gain_db,
+    iso226_spl_for_phon,
 };
 pub use error::{AutoeqError, Result};
 pub use evidence::{

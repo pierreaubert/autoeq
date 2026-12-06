@@ -373,6 +373,75 @@ pub fn estimate_delay_from_excess_phase(
     (delay_ms, Array1::from_vec(residual))
 }
 
+/// Compute a smooth $C^\infty$ boost-eligibility mask $w_{\text{boost}}(f) \in (0, 1]$
+/// from cycle-normalized Hilbert excess group delay:
+///
+/// $$w_{\text{boost}}(f) = \exp\!\left(-\left(\frac{\tilde{\tau}_{\text{ex}}(f)}{0.35}\right)^2\right), \qquad \tilde{\tau}_{\text{ex}}(f) = |\tau_{\text{meas}}(f) - \tau_{\min}(f)| \cdot f$$
+///
+/// Linear bulk propagation delay is removed before differentiating so pure
+/// time-of-flight does not suppress minimum-phase features. Minimum-phase peaks
+/// and dips stay near `1.0`, while non-minimum-phase reflection/SBIR nulls
+/// smoothly approach `0.0`.
+pub fn excess_group_delay_boost_mask(
+    freq: &Array1<f64>,
+    spl: &Array1<f64>,
+    phase_deg: &Array1<f64>,
+) -> Array1<f64> {
+    let n = freq.len();
+    if n < 3
+        || spl.len() != n
+        || phase_deg.len() != n
+        || freq.iter().any(|v| !v.is_finite() || *v <= 0.0)
+        || spl.iter().any(|v| !v.is_finite())
+        || phase_deg.iter().any(|v| !v.is_finite())
+    {
+        return Array1::ones(n);
+    }
+
+    let already_unwrapped = phase_deg.iter().any(|p| p.abs() > 180.0);
+    let unwrapped = if already_unwrapped {
+        phase_deg.clone()
+    } else {
+        unwrap_phase_degrees(phase_deg)
+    };
+    let min_phase = reconstruct_minimum_phase(freq, spl);
+    let excess = compute_excess_phase(&unwrapped, &min_phase);
+    let (_delay_ms, residual) = estimate_delay_from_excess_phase(freq, &excess);
+
+    // Local excess group delay tau_ex(f) = -(1/360) * d(phi_res)/df (seconds).
+    let mut tau_ex = vec![0.0_f64; n];
+    for (i, tau) in tau_ex.iter_mut().enumerate() {
+        let (i0, i1) = if i == 0 {
+            (0, 1)
+        } else if i + 1 == n {
+            (n - 2, n - 1)
+        } else {
+            (i - 1, i + 1)
+        };
+        let df = freq[i1] - freq[i0];
+        if df > 1e-9 {
+            *tau = -(residual[i1] - residual[i0]) / (360.0 * df);
+        }
+    }
+
+    // Remove median residual group delay (robust against localized non-MP dips
+    // skewing the OLS bulk-delay slope).
+    let mut sorted = tau_ex.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let median_tau = sorted[n / 2];
+
+    const CYCLE_THRESHOLD: f64 = 0.35;
+    let mut mask = Array1::ones(n);
+    for i in 0..n {
+        let cycles = ((tau_ex[i] - median_tau).abs() * freq[i]).max(0.0);
+        if cycles.is_finite() {
+            let ratio = cycles / CYCLE_THRESHOLD;
+            mask[i] = (-ratio * ratio).exp().clamp(0.0, 1.0);
+        }
+    }
+    mask
+}
+
 /// Unwrap phase to remove discontinuities.
 ///
 /// Phase measurements wrap at ±180°. This function removes those wraps
@@ -793,6 +862,75 @@ mod tests {
             low_mid_max < 1.0,
             "residual below 600 Hz should be < 1°, got {:.3}°",
             low_mid_max
+        );
+    }
+
+    #[test]
+    fn excess_group_delay_boost_mask_separates_minimum_phase_from_allpass_null() {
+        let n = 400usize;
+        let log_min = 20.0_f64.log10();
+        let log_max = 10_000.0_f64.log10();
+        let freq = Array1::from_vec(
+            (0..n)
+                .map(|i| 10.0_f64.powf(log_min + (log_max - log_min) * (i as f64) / ((n - 1) as f64)))
+                .collect(),
+        );
+        // Minimum-phase 1st-order lowpass at 500 Hz + 5 ms bulk propagation delay.
+        let omega_c = 2.0 * PI * 500.0;
+        let delay_s = 0.005;
+        let spl = Array1::from_vec(
+            freq.iter()
+                .map(|&f| {
+                    let w = 2.0 * PI * f;
+                    20.0 * (1.0 / (1.0 + (w / omega_c).powi(2)).sqrt()).log10()
+                })
+                .collect(),
+        );
+        let mp_phase_with_delay = Array1::from_vec(
+            freq.iter()
+                .map(|&f| {
+                    let w = 2.0 * PI * f;
+                    -(w / omega_c).atan().to_degrees() - 360.0 * f * delay_s
+                })
+                .collect(),
+        );
+        let mp_mask = excess_group_delay_boost_mask(&freq, &spl, &mp_phase_with_delay);
+        let min_mid_mp = freq
+            .iter()
+            .zip(mp_mask.iter())
+            .filter(|&(&f, _)| (40.0..=2000.0).contains(&f))
+            .map(|(_, &m)| m)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            min_mid_mp > 0.85,
+            "pure minimum-phase + bulk delay must stay boost-eligible (>0.85), got {min_mid_mp:.4}"
+        );
+
+        // Add a non-minimum-phase 2nd-order all-pass phase shift centered at 200 Hz (Q=3).
+        // Continuous all-pass H(s) = (s^2 - (w0/Q)s + w0^2)/(s^2 + (w0/Q)s + w0^2)
+        // has flat magnitude (0 dB) and phase -2 * atan2((w0/Q)*w, w0^2 - w^2).
+        let w0 = 2.0 * PI * 200.0;
+        let q = 3.0;
+        let nmp_phase = Array1::from_vec(
+            freq.iter()
+                .zip(mp_phase_with_delay.iter())
+                .map(|(&f, &p)| {
+                    let w = 2.0 * PI * f;
+                    let allpass_deg = -2.0 * ((w0 / q) * w).atan2(w0 * w0 - w * w).to_degrees();
+                    p + allpass_deg
+                })
+                .collect(),
+        );
+        let nmp_mask = excess_group_delay_boost_mask(&freq, &spl, &nmp_phase);
+        let at_200 = freq
+            .iter()
+            .zip(nmp_mask.iter())
+            .min_by(|a, b| (*a.0 - 200.0).abs().total_cmp(&(*b.0 - 200.0).abs()))
+            .map(|(_, &m)| m)
+            .unwrap();
+        assert!(
+            at_200 < 0.2,
+            "non-minimum-phase all-pass region at 200 Hz must suppress boost (<0.2), got {at_200:.4}"
         );
     }
 }

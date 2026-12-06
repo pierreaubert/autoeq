@@ -195,7 +195,11 @@ pub(super) fn apply(
             .and_then(|c| c.fir_coeffs.as_ref())
     {
         let path = dir.join(paths[0]);
-        let evaluated_taps = if path.exists() {
+        let evaluated_taps = if let Some(in_mem) =
+            crate::ctc::lookup_trial_fir(&path, crate::ctc::checked_sample_rate(fs)?)
+        {
+            in_mem?.as_ref().clone()
+        } else if path.exists() {
             let mut channels = crate::ctc::read_wav_channels_f64(
                 &path,
                 crate::ctc::checked_sample_rate(fs)?,

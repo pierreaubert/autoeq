@@ -439,6 +439,8 @@ pub(super) fn select_inner(
         }
         capture.write("configured-reference", event);
     }
+    let trial_fir_scope = crate::ctc::TrialFirScope::for_dir(dir);
+    let baseline_replay_cache = seat_replay::BaselineReplayCache::new();
     let evaluation_context = TrialEvaluationContext {
         configured_comparison: &configured_comparison,
         original: &original,
@@ -452,6 +454,7 @@ pub(super) fn select_inner(
         joint_trials: &joint_trials,
         allow_role_refinement,
         has_post_eq_alternative: without_post_eq.is_some(),
+        baseline_replay_cache,
     };
     let mut realized_chain_hashes: std::collections::HashSet<u64> = Default::default();
     let mut realized_chain_duplicates = 0usize;
@@ -703,6 +706,30 @@ pub(super) fn select_inner(
         }
         return published;
     }
+    // Persist only the winning candidate's scaled in-memory FIRs to disk & store.
+    let selected_ir_files: Vec<String> = selected
+        .channels
+        .values()
+        .flat_map(|chain| {
+            chain.plugins.iter().chain(
+                chain
+                    .drivers
+                    .iter()
+                    .flatten()
+                    .flat_map(|driver| driver.plugins.iter()),
+            )
+        })
+        .filter(|plugin| plugin.plugin_type == "convolution")
+        .filter_map(|plugin| {
+            plugin
+                .parameters
+                .get("ir_file")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect();
+    trial_fir_scope.persist_files(&selected_ir_files, fs, store)?;
+    drop(trial_fir_scope);
     let mut selection_advisories = vec![
         format!(
             "finalization_candidates_enumerated={enumerated_parameters} duplicates_removed={duplicate_parameters_removed} realized_chain_duplicates={realized_chain_duplicates} evaluated={}",

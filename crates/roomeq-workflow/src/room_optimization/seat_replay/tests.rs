@@ -1100,6 +1100,7 @@ fn independent_group_replays_declared_physical_outputs_under_their_owner() {
         FinalSeatReplayContext {
             baseline: Some(&baseline),
             trace: None,
+            baseline_cache: None,
         },
     )
     .unwrap();
@@ -1130,6 +1131,7 @@ fn independent_group_replays_declared_physical_outputs_under_their_owner() {
         FinalSeatReplayContext {
             baseline: Some(&baseline),
             trace: None,
+            baseline_cache: None,
         },
     )
     .unwrap_err();
@@ -1217,6 +1219,7 @@ fn final_seat_overlap_preserves_per_input_support_and_reports_disjoint_inputs() 
         FinalSeatReplayContext {
             baseline: Some(&baseline),
             trace: None,
+            baseline_cache: None,
         },
     )
     .unwrap();

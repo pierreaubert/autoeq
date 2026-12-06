@@ -331,7 +331,7 @@
       "external_test_files": 14
     },
     "autoeq-core": {
-      "source_tree_lines": 13491,
+      "source_tree_lines": 13606,
       "external_test_tree_lines": 25,
       "largest_source_file_lines": 1080,
       "source_files": 55,
@@ -345,7 +345,7 @@
       "external_test_files": 2
     },
     "autoeq-optim": {
-      "source_tree_lines": 36128,
+      "source_tree_lines": 36812,
       "external_test_tree_lines": 553,
       "largest_source_file_lines": 2598,
       "source_files": 151,
@@ -422,7 +422,7 @@
       "external_test_files": 2
     },
     "roomeq-engine": {
-      "source_tree_lines": 91352,
+      "source_tree_lines": 91382,
       "external_test_tree_lines": 1868,
       "largest_source_file_lines": 7274,
       "source_files": 297,
@@ -457,7 +457,7 @@
       "external_test_files": 2
     },
     "roomeq-workflow": {
-      "source_tree_lines": 130965,
+      "source_tree_lines": 131392,
       "external_test_tree_lines": 9132,
       "largest_source_file_lines": 11682,
       "source_files": 383,

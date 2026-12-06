@@ -17,9 +17,85 @@
 
 use crate::PeqModel;
 use crate::error::{AutoeqError, Result};
-use crate::iir::{Biquad, Peq};
+use crate::iir::{Biquad, BiquadFilterType, Peq};
 use crate::param_utils::{self, FilterParams};
 use ndarray::Array1;
+
+/// Center-frequency ratio (`freq / srate`) above which standard bilinear
+/// peaking biquads suffer noticeable Nyquist cramping and should upgrade to
+/// [`BiquadFilterType::PeakMatched`] when Nyquist-matched HF filters are enabled.
+pub const PEAK_MATCHED_NYQUIST_RATIO: f64 = 0.15;
+
+/// Upgrade a standard [`BiquadFilterType::Peak`] filter to
+/// [`BiquadFilterType::PeakMatched`] when `use_peak_matched_hf` is enabled and
+/// `freq > PEAK_MATCHED_NYQUIST_RATIO * srate` (non-Free models only).
+#[inline]
+pub fn resolve_hf_peak_type(
+    ftype: BiquadFilterType,
+    freq: f64,
+    srate: f64,
+    peq_model: PeqModel,
+    use_peak_matched_hf: bool,
+) -> BiquadFilterType {
+    if use_peak_matched_hf
+        && ftype == BiquadFilterType::Peak
+        && !matches!(peq_model, PeqModel::Free | PeqModel::FreePkFree)
+        && srate > 0.0
+        && freq > PEAK_MATCHED_NYQUIST_RATIO * srate
+    {
+        BiquadFilterType::PeakMatched
+    } else {
+        ftype
+    }
+}
+
+/// Convert parameter vector to Peq structure, optionally upgrading HF peaking
+/// filters (`freq > 0.15 * srate`) to [`BiquadFilterType::PeakMatched`].
+pub fn x2peq_with_hf_matched(
+    x: &[f64],
+    srate: f64,
+    peq_model: PeqModel,
+    use_peak_matched_hf: bool,
+) -> Peq {
+    let num_filters = param_utils::num_filters(x, peq_model);
+    let mut peq = Vec::with_capacity(num_filters);
+    x2peq_into_with_hf_matched(x, srate, peq_model, use_peak_matched_hf, &mut peq);
+    peq
+}
+
+/// Convert parameter vector into caller-owned PEQ storage, optionally upgrading
+/// HF peaking filters (`freq > 0.15 * srate`) to [`BiquadFilterType::PeakMatched`].
+pub fn x2peq_into_with_hf_matched(
+    x: &[f64],
+    srate: f64,
+    peq_model: PeqModel,
+    use_peak_matched_hf: bool,
+    peq: &mut Peq,
+) {
+    let num_filters = param_utils::num_filters(x, peq_model);
+    peq.clear();
+    if peq.capacity() < num_filters {
+        peq.reserve(num_filters - peq.capacity());
+    }
+
+    for i in 0..num_filters {
+        let params = param_utils::get_filter_params(x, i, peq_model);
+        let freq = 10f64.powf(params.freq);
+        let q = params.q;
+        let gain = params.gain;
+
+        let ftype = resolve_hf_peak_type(
+            param_utils::determine_filter_type(i, num_filters, peq_model, params.filter_type),
+            freq,
+            srate,
+            peq_model,
+            use_peak_matched_hf,
+        );
+
+        let filter = Biquad::new(ftype, freq, srate, q, gain);
+        peq.push((1.0, filter));
+    }
+}
 
 /// Convert parameter vector to Peq structure
 ///
@@ -43,24 +119,7 @@ pub fn x2peq(x: &[f64], srate: f64, peq_model: PeqModel) -> Peq {
 /// Once `peq` has enough capacity this function performs no heap allocation,
 /// which makes it suitable for population-optimizer worker scratch.
 pub fn x2peq_into(x: &[f64], srate: f64, peq_model: PeqModel, peq: &mut Peq) {
-    let num_filters = param_utils::num_filters(x, peq_model);
-    peq.clear();
-    if peq.capacity() < num_filters {
-        peq.reserve(num_filters - peq.capacity());
-    }
-
-    for i in 0..num_filters {
-        let params = param_utils::get_filter_params(x, i, peq_model);
-        let freq = 10f64.powf(params.freq);
-        let q = params.q;
-        let gain = params.gain;
-
-        let ftype =
-            param_utils::determine_filter_type(i, num_filters, peq_model, params.filter_type);
-
-        let filter = Biquad::new(ftype, freq, srate, q, gain);
-        peq.push((1.0, filter));
-    }
+    x2peq_into_with_hf_matched(x, srate, peq_model, false, peq);
 }
 
 /// Convert Peq structure back to parameter vector
@@ -192,8 +251,22 @@ pub fn x2spl_into_precomputed(
     peq: &mut Peq,
     response: &mut Array1<f64>,
 ) {
+    x2spl_into_precomputed_with_hf_matched(grid, x, srate, peq_model, false, peq, response);
+}
+
+/// Like [`x2spl_into_precomputed`], with optional Nyquist-matched HF peaking
+/// biquads above `0.15 * srate`.
+pub fn x2spl_into_precomputed_with_hf_matched(
+    grid: &PrecomputedFreqGrid,
+    x: &[f64],
+    srate: f64,
+    peq_model: PeqModel,
+    use_peak_matched_hf: bool,
+    peq: &mut Peq,
+    response: &mut Array1<f64>,
+) {
     assert_eq!(response.len(), grid.len());
-    x2peq_into(x, srate, peq_model, peq);
+    x2peq_into_with_hf_matched(x, srate, peq_model, use_peak_matched_hf, peq);
     if peq.is_empty() {
         response.fill(0.0);
         return;
@@ -568,5 +641,47 @@ mod tests {
         let nan_x = [2.0, f64::NAN, 3.0];
         x2spl_into_precomputed(&grid, &nan_x, srate, PeqModel::Pk, &mut peq, &mut fast);
         assert!(fast.iter().all(|v| v.is_nan()));
+    }
+
+    #[test]
+    fn x2peq_hf_matched_upgrades_peaks_above_nyquist_ratio() {
+        let srate = 48_000.0;
+        // 1 kHz (< 0.15 * 48k = 7.2 kHz) stays Peak; 14 kHz (> 7.2 kHz) becomes PeakMatched.
+        let x = [1000.0_f64.log10(), 2.0, 4.0, 14_000.0_f64.log10(), 2.0, 4.0];
+        let peq_matched = x2peq_with_hf_matched(&x, srate, PeqModel::Pk, true);
+        assert_eq!(peq_matched[0].1.filter_type, BiquadFilterType::Peak);
+        assert_eq!(peq_matched[1].1.filter_type, BiquadFilterType::PeakMatched);
+
+        // Matched HF peak preserves symmetric bandwidth near Nyquist (less cramping at 20 kHz).
+        let freqs = Array1::from_vec(vec![14_000.0, 20_000.0]);
+        let grid = PrecomputedFreqGrid::new(freqs.as_slice().unwrap(), srate);
+        let mut peq_buf = Peq::new();
+        let mut resp_std = Array1::zeros(2);
+        let mut resp_matched = Array1::zeros(2);
+        x2spl_into_precomputed_with_hf_matched(
+            &grid,
+            &x[3..],
+            srate,
+            PeqModel::Pk,
+            false,
+            &mut peq_buf,
+            &mut resp_std,
+        );
+        x2spl_into_precomputed_with_hf_matched(
+            &grid,
+            &x[3..],
+            srate,
+            PeqModel::Pk,
+            true,
+            &mut peq_buf,
+            &mut resp_matched,
+        );
+        assert!((resp_matched[0] - 4.0).abs() < 1e-6);
+        assert!(
+            resp_matched[1] > resp_std[1],
+            "PeakMatched should suffer less Nyquist cramping at 20 kHz: matched={} vs std={}",
+            resp_matched[1],
+            resp_std[1]
+        );
     }
 }

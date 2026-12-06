@@ -59,6 +59,7 @@ pub(in super::super) fn validate_final_seats(
         FinalSeatReplayContext {
             baseline: None,
             trace: None,
+            baseline_cache: None,
         },
     )
 }
@@ -85,6 +86,33 @@ pub(in super::super) fn validate_candidate_final_seats(
         FinalSeatReplayContext {
             baseline: Some(baseline),
             trace: None,
+            baseline_cache: None,
+        },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(in super::super) fn validate_candidate_final_seats_cached(
+    result: &mut RoomOptimizationResult,
+    baseline: &RoomOptimizationResult,
+    captures: &[Capture],
+    held_out: &HashMap<String, Vec<Curve>>,
+    config: &RoomConfig,
+    fs: f64,
+    dir: &Path,
+    baseline_cache: &super::types::BaselineReplayCache,
+) -> Result<()> {
+    validate_final_seats_impl(
+        result,
+        captures,
+        held_out,
+        config,
+        fs,
+        dir,
+        FinalSeatReplayContext {
+            baseline: Some(baseline),
+            trace: None,
+            baseline_cache: Some(baseline_cache),
         },
     )
 }
@@ -110,6 +138,7 @@ pub(in super::super) fn validate_candidate_final_seats_with_diagnostic_trace(
         FinalSeatReplayContext {
             baseline: Some(baseline),
             trace: Some(replay_trace),
+            baseline_cache: None,
         },
     )
 }
@@ -208,6 +237,7 @@ pub(super) fn validate_final_seats_body(
     let FinalSeatReplayContext {
         baseline,
         trace: mut replay_trace,
+        baseline_cache,
     } = replay_context;
     crate::export::validate_final_routed_stage_ownership(result)?;
     if !super::super::validation_scorecard::needs_native_routed_acceptance(result)
@@ -399,8 +429,32 @@ pub(super) fn validate_final_seats_body(
                     matched_baseline = transplant_trial_safety(baseline_source, result);
                     &matched_baseline
                 };
-                let (pre, outputs) =
-                    replay(baseline_for_pre, physical, input, seat, true, &context)?;
+                let (pre, outputs) = if let Some(cache) = baseline_cache {
+                    let safety_hash = baseline_safety_fingerprint(baseline_for_pre, config);
+                    let cache_key = (
+                        partition.to_owned(),
+                        input.clone(),
+                        seat,
+                        safety_hash,
+                    );
+                    if let Some(hit) = cache
+                        .0
+                        .read()
+                        .ok()
+                        .and_then(|map| map.get(&cache_key).cloned())
+                    {
+                        hit
+                    } else {
+                        let computed =
+                            replay(baseline_for_pre, physical, input, seat, true, &context)?;
+                        if let Ok(mut map) = cache.0.write() {
+                            map.insert(cache_key, computed.clone());
+                        }
+                        computed
+                    }
+                } else {
+                    replay(baseline_for_pre, physical, input, seat, true, &context)?
+                };
                 let (post, delivered_outputs) =
                     replay(result, physical, input, seat, false, &context)?;
                 let uncertainty_db = pre.uncertainty_db() + post.uncertainty_db();
@@ -905,4 +959,60 @@ pub(super) fn validate_final_seats_body(
         .push(concealment_stage(concealment));
     super::correlated_bass::validate(result, captures, held_out, config, fs, dir)?;
     Ok(())
+}
+
+/// Compact deterministic fingerprint of the structural + safety controls that
+/// can affect a `baseline = true` replay of `baseline_for_pre`.
+fn baseline_safety_fingerprint(result: &RoomOptimizationResult, config: &RoomConfig) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    config.optimizer.max_freq.to_bits().hash(&mut hasher);
+    if let Some(bass) = result
+        .metadata
+        .bass_management
+        .as_ref()
+        .and_then(|b| b.routing_graph.as_ref())
+    {
+        for (ch, trim) in &bass.input_trim_db {
+            ch.hash(&mut hasher);
+            trim.to_bits().hash(&mut hasher);
+        }
+        for route in &bass.routes {
+            route.source_channel.hash(&mut hasher);
+            route.destination.hash(&mut hasher);
+            route.gain_db.to_bits().hash(&mut hasher);
+            route.delay_ms.to_bits().hash(&mut hasher);
+            route.polarity_inverted.hash(&mut hasher);
+        }
+    }
+    let mut channels: Vec<&String> = result.channels.keys().collect();
+    channels.sort();
+    for ch in channels {
+        ch.hash(&mut hasher);
+        if let Some(chain) = result.channels.get(ch) {
+            for plugin in &chain.plugins {
+                if !super::helpers::correction(plugin) || super::helpers::is_level_alignment(plugin)
+                {
+                    plugin.plugin_type.hash(&mut hasher);
+                    plugin.parameters.to_string().hash(&mut hasher);
+                }
+            }
+            if let Some(drivers) = &chain.drivers {
+                for driver in drivers {
+                    driver.name.hash(&mut hasher);
+                    for plugin in &driver.plugins {
+                        if !super::helpers::correction(plugin)
+                            || super::helpers::is_level_alignment(plugin)
+                        {
+                            plugin.plugin_type.hash(&mut hasher);
+                            plugin.parameters.to_string().hash(&mut hasher);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    hasher.finish()
 }

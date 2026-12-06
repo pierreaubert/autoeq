@@ -28,8 +28,9 @@ pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
     use super::cobyla::AutoeqCobylaBackend;
     algos.push(Box::new(AutoeqCobylaBackend::new("autoeq:cobyla")));
 
-    use super::lm::AutoeqLmBackend;
+    use super::lm::{AutoeqHybridLmBackend, AutoeqLmBackend};
     algos.push(Box::new(AutoeqLmBackend::new("autoeq:lm")));
+    algos.push(Box::new(AutoeqHybridLmBackend::new("autoeq:hybrid-lm")));
 
     use super::cobra::AutoeqCobraBackend;
     algos.push(Box::new(AutoeqCobraBackend::new("autoeq:cobra")));
@@ -136,6 +137,7 @@ fn canonical_alias(name: &str) -> Option<&'static str> {
         "cma-es" | "cma_es" | "autoeq:cma-es" | "autoeq:cma_es" => Some("autoeq:cmaes"),
         "levenberg-marquardt" | "levenberg_marquardt" | "autoeq:levenberg-marquardt"
         | "autoeq:levenberg_marquardt" => Some("autoeq:lm"),
+        "hybrid_lm" | "autoeq:hybrid_lm" => Some("autoeq:hybrid-lm"),
         "bayes" | "bayesian" | "bayesopt" | "bo-gp" | "autoeq:bayes" | "autoeq:bayesian" => {
             Some("autoeq:bo")
         }

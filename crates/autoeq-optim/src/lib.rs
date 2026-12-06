@@ -62,9 +62,11 @@ pub mod param_utils {
 }
 pub mod x2peq {
     pub use autoeq_core::x2peq::{
-        PrecomputedFreqGrid, biquad_mag_sq_coeffs, build_sorted_filters,
-        compute_peq_response_from_x, peq_print_from_x, peq2x, try_compute_peq_response_from_x,
-        try_x2spl, x2peq, x2peq_into, x2spl, x2spl_into, x2spl_into_precomputed,
+        PEAK_MATCHED_NYQUIST_RATIO, PrecomputedFreqGrid, biquad_mag_sq_coeffs,
+        build_sorted_filters, compute_peq_response_from_x, peq_print_from_x, peq2x,
+        resolve_hf_peak_type, try_compute_peq_response_from_x, try_x2spl, x2peq, x2peq_into,
+        x2peq_into_with_hf_matched, x2peq_with_hf_matched, x2spl, x2spl_into,
+        x2spl_into_precomputed, x2spl_into_precomputed_with_hf_matched,
     };
 }
 pub mod roomeq {

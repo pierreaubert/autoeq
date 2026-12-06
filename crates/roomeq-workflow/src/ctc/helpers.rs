@@ -9,7 +9,10 @@ use math_audio_iir_fir::{Biquad, BiquadFilterType};
 use num_complex::Complex64;
 use roomeq_engine::error::{AutoeqError, Result};
 use roomeq_model::CtcWindowConfig;
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
 
 pub(super) const CTC_ARTIFACT_VERSION: &str = "ctc-recommended-v1";
 #[cfg(test)]
@@ -138,11 +141,186 @@ pub(super) fn ir_to_half_spectrum(
     }
 }
 
+type TrialFirEntry = (u64, u32, Arc<Vec<f64>>);
+
+static TRIAL_FIR_STORE: OnceLock<RwLock<HashMap<PathBuf, TrialFirEntry>>> = OnceLock::new();
+static ACTIVE_TRIAL_DIRS: OnceLock<RwLock<HashMap<PathBuf, usize>>> = OnceLock::new();
+static NEXT_TRIAL_FIR_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn trial_fir_store() -> &'static RwLock<HashMap<PathBuf, TrialFirEntry>> {
+    TRIAL_FIR_STORE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn active_trial_dirs() -> &'static RwLock<HashMap<PathBuf, usize>> {
+    ACTIVE_TRIAL_DIRS.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Scoped in-memory FIR tap store for finalization candidate trials.
+///
+/// While active for `dir`, scaled FIR trials register float32-quantized taps
+/// in memory instead of writing and re-reading WAV files for every rejected
+/// candidate. Only the winning candidate's FIRs are persisted to disk.
+pub(crate) struct TrialFirScope {
+    dir: PathBuf,
+    scope_id: u64,
+}
+
+impl TrialFirScope {
+    pub(crate) fn for_dir(dir: &Path) -> Self {
+        let dir = dir.to_path_buf();
+        let scope_id = NEXT_TRIAL_FIR_SEQ.fetch_add(1, Ordering::Relaxed);
+        if let Ok(mut dirs) = active_trial_dirs().write() {
+            *dirs.entry(dir.clone()).or_insert(0) += 1;
+        }
+        Self { dir, scope_id }
+    }
+
+    /// Persist any in-memory scaled FIRs referenced by `paths` to disk and `store`.
+    pub(crate) fn persist_files(
+        &self,
+        ir_files: &[String],
+        sample_rate: f64,
+        store: &dyn crate::artifacts::ArtifactStore,
+    ) -> Result<()> {
+        let sr = checked_sample_rate(sample_rate)?;
+        let guard = trial_fir_store()
+            .read()
+            .expect("trial FIR store lock poisoned");
+        for ir_file in ir_files {
+            let full_path = self.dir.join(ir_file);
+            if let Some((_, entry_sr, taps)) = guard.get(&full_path) {
+                if *entry_sr != sr {
+                    return Err(AutoeqError::InvalidMeasurement {
+                        message: format!(
+                            "in-memory trial FIR '{}' sample rate {} differs from {}",
+                            full_path.display(),
+                            entry_sr,
+                            sr
+                        ),
+                    });
+                }
+                if let Some(parent) = full_path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|err| {
+                        AutoeqError::InvalidMeasurement {
+                            message: format!(
+                                "failed to create FIR parent directory '{}': {err}",
+                                parent.display()
+                            ),
+                        }
+                    })?;
+                }
+                math_audio_iir_fir::save_fir_to_wav(taps, sr, &full_path).map_err(|err| {
+                    AutoeqError::InvalidMeasurement {
+                        message: format!(
+                            "failed to persist selected FIR '{}': {err}",
+                            full_path.display()
+                        ),
+                    }
+                })?;
+                let bytes =
+                    std::fs::read(&full_path).map_err(|err| AutoeqError::InvalidMeasurement {
+                        message: format!(
+                            "failed to read persisted selected FIR '{}': {err}",
+                            full_path.display()
+                        ),
+                    })?;
+                store.write(&full_path, &bytes)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for TrialFirScope {
+    fn drop(&mut self) {
+        if let Ok(mut dirs) = active_trial_dirs().write()
+            && let Some(count) = dirs.get_mut(&self.dir)
+        {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                dirs.remove(&self.dir);
+            }
+        }
+        if let Ok(mut map) = trial_fir_store().write() {
+            map.retain(|path, (owner_scope, _, _)| {
+                *owner_scope != self.scope_id && !path.starts_with(&self.dir)
+                    || active_trial_dirs()
+                        .read()
+                        .map(|dirs| dirs.contains_key(&self.dir))
+                        .unwrap_or(false)
+                        && *owner_scope != self.scope_id
+            });
+        }
+    }
+}
+
+pub(crate) fn is_trial_fir_scope_active(dir: &Path) -> bool {
+    active_trial_dirs()
+        .read()
+        .map(|dirs| dirs.get(dir).copied().unwrap_or(0) > 0)
+        .unwrap_or(false)
+}
+
+/// Register a float32-quantized trial FIR in memory and return its unique filename under `dir`.
+pub(crate) fn register_trial_fir(
+    dir: &Path,
+    owner: &str,
+    strength: f64,
+    sample_rate: u32,
+    taps: &[f64],
+) -> String {
+    let sanitized: String = owner
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    // Quantize to f32 identically to save_fir_to_wav so in-memory replay matches disk WAV bit-for-bit.
+    let quantized: Arc<Vec<f64>> = Arc::new(taps.iter().map(|&v| f64::from(v as f32)).collect());
+    let mut map = trial_fir_store()
+        .write()
+        .expect("trial FIR store lock poisoned");
+    loop {
+        let seq = NEXT_TRIAL_FIR_SEQ.fetch_add(1, Ordering::Relaxed);
+        let filename = format!(
+            "fir_{sanitized}_strength_{strength:.5}_{sample_rate}hz_t{seq}.wav"
+        );
+        let full = dir.join(&filename);
+        if !map.contains_key(&full) && !full.exists() {
+            map.insert(full, (0, sample_rate, quantized));
+            return filename;
+        }
+    }
+}
+
+pub(crate) fn lookup_trial_fir(path: &Path, sample_rate: u32) -> Option<Result<Arc<Vec<f64>>>> {
+    let map = trial_fir_store().read().ok()?;
+    let (_, stored_sr, taps) = map.get(path)?;
+    if *stored_sr != sample_rate {
+        return Some(Err(AutoeqError::InvalidMeasurement {
+            message: format!(
+                "in-memory trial FIR '{}' sample rate {} differs from roomEQ sample rate {}",
+                path.display(),
+                stored_sr,
+                sample_rate
+            ),
+        }));
+    }
+    Some(Ok(Arc::clone(taps)))
+}
+
 pub(crate) fn read_wav_channels_f64(
     path: &Path,
     sample_rate: u32,
     label: &str,
 ) -> Result<Vec<Vec<f64>>> {
+    if let Some(cached) = lookup_trial_fir(path, sample_rate) {
+        return cached.map(|taps| vec![taps.as_ref().clone()]);
+    }
     let reader = WavReader::open(path).map_err(|err| AutoeqError::InvalidMeasurement {
         message: format!("failed to open {} '{}': {}", label, path.display(), err),
     })?;

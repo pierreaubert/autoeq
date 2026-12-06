@@ -206,6 +206,36 @@ pub(in super::super::super) fn run_optimization_pass_with_context_and_exact_chec
                 "Adaptive warm start includes bounded or structural changes; evaluating its new transfer before selection"
             );
         }
+        // Fast analytical-LM pre-seed (~15 evals) polishes the extended (k-1) +
+        // residual-peak vector before global search on real production backends
+        // (never mutating seeds for test mock backends) so plateau early-exit
+        // triggers much sooner on smooth EQ objectives.
+        if control.is_none()
+            && max_iter >= 100
+            && backend.supports_controlled_runs()
+            && let Some(lm_backend) = autoeq_optim::optim::registry::resolve("autoeq:lm")
+        {
+            let mut pre_params = optim_params.clone();
+            pre_params.maxeval = 20;
+            pre_params.algo = "autoeq:lm".to_string();
+            let mut candidate_x = x.clone();
+            let pre_before = autoeq_optim::optim::compute_fitness_penalties_ref(
+                &candidate_x,
+                context.objective_data,
+            );
+            if let Ok((_, pre_after)) = lm_backend.optimize(
+                &mut candidate_x,
+                &lower_bounds,
+                &upper_bounds,
+                context.objective_data.clone(),
+                &pre_params,
+                None,
+            ) && pre_after.is_finite()
+                && pre_after < pre_before
+            {
+                x = candidate_x;
+            }
+        }
     }
     // Preserve SmartInit diversity alongside the seeded initial vector `x`
     // (especially when `initial_parameters` is `None` and `x` is just the
@@ -239,7 +269,7 @@ pub(in super::super::super) fn run_optimization_pass_with_context_and_exact_chec
         && backend.supports_controlled_runs()
         && global_profile
             .as_ref()
-            .is_some_and(|profile| matches!(profile.backend.as_str(), "autoeq:cmaes" | "autoeq:de"))
+            .is_some_and(|profile| matches!(profile.backend.as_str(), "autoeq:cmaes" | "autoeq:de" | "autoeq:hybrid-lm"))
     {
         std::num::NonZeroUsize::new(pass_budget)
             .map(autoeq_optim::optim::run_control::OptimizerRunControl::new)

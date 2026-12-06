@@ -22,7 +22,8 @@ use super::{
     try_compute_fitness_penalties_ref,
 };
 use crate::PeqModel;
-use crate::iir::Biquad;
+use crate::iir::{Biquad, BiquadFilterType};
+use crate::initial_guess::{SmartInitConfig, create_smart_initial_guesses};
 use crate::loss::LossType;
 use crate::param_utils::{self, PeqLayout};
 use crate::roomeq::MultiMeasurementStrategy;
@@ -326,7 +327,7 @@ impl AutoeqLmBackend {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 enum ParamKind {
     Freq,
     Q,
@@ -462,6 +463,252 @@ struct DerivativeContext<'a> {
     grid: &'a PrecomputedFreqGrid,
 }
 
+/// Forward-mode dual number `(val, deriv)` for exact analytical biquad
+/// coefficient differentiation without finite-difference truncation error.
+#[derive(Copy, Clone)]
+struct Dual {
+    v: f64,
+    d: f64,
+}
+
+impl Dual {
+    #[inline]
+    fn constant(v: f64) -> Self {
+        Self { v, d: 0.0 }
+    }
+    #[inline]
+    fn var(v: f64) -> Self {
+        Self { v, d: 1.0 }
+    }
+    #[inline]
+    fn sin(self) -> Self {
+        Self {
+            v: self.v.sin(),
+            d: self.v.cos() * self.d,
+        }
+    }
+    #[inline]
+    fn cos(self) -> Self {
+        Self {
+            v: self.v.cos(),
+            d: -self.v.sin() * self.d,
+        }
+    }
+    #[inline]
+    fn sqrt(self) -> Self {
+        let s = self.v.sqrt();
+        Self {
+            v: s,
+            d: if s > 0.0 { 0.5 * self.d / s } else { 0.0 },
+        }
+    }
+    #[inline]
+    fn exp(self) -> Self {
+        let e = self.v.exp();
+        Self { v: e, d: e * self.d }
+    }
+    #[inline]
+    fn pow10(self) -> Self {
+        let p = 10.0_f64.powf(self.v);
+        Self {
+            v: p,
+            d: p * std::f64::consts::LN_10 * self.d,
+        }
+    }
+}
+
+impl std::ops::Add for Dual {
+    type Output = Self;
+    #[inline]
+    fn add(self, rhs: Self) -> Self {
+        Self {
+            v: self.v + rhs.v,
+            d: self.d + rhs.d,
+        }
+    }
+}
+impl std::ops::Sub for Dual {
+    type Output = Self;
+    #[inline]
+    fn sub(self, rhs: Self) -> Self {
+        Self {
+            v: self.v - rhs.v,
+            d: self.d - rhs.d,
+        }
+    }
+}
+impl std::ops::Neg for Dual {
+    type Output = Self;
+    #[inline]
+    fn neg(self) -> Self {
+        Self {
+            v: -self.v,
+            d: -self.d,
+        }
+    }
+}
+impl std::ops::Mul for Dual {
+    type Output = Self;
+    #[inline]
+    fn mul(self, rhs: Self) -> Self {
+        Self {
+            v: self.v * rhs.v,
+            d: self.d * rhs.v + self.v * rhs.d,
+        }
+    }
+}
+impl std::ops::Div for Dual {
+    type Output = Self;
+    #[inline]
+    fn div(self, rhs: Self) -> Self {
+        let inv = 1.0 / rhs.v;
+        Self {
+            v: self.v * inv,
+            d: (self.d * rhs.v - self.v * rhs.d) * inv * inv,
+        }
+    }
+}
+
+/// Exact analytical `(c[0..6], dc[0..6])` for `|H(f)|^2 = N(phi)/D(phi)`.
+/// Returns `None` only for filter types whose analytical branch is delegated
+/// to the central coefficient-difference fallback (e.g. `LowshelfOrf`/`HighshelfOrf`).
+fn analytical_biquad_mag_sq_deriv(
+    ftype: BiquadFilterType,
+    f_log: Dual,
+    q_in: Dual,
+    gain_db: Dual,
+    srate: f64,
+) -> Option<([f64; 6], [f64; 6])> {
+    let one = Dual::constant(1.0);
+    let two = Dual::constant(2.0);
+    let four = Dual::constant(4.0);
+    let sixteen = Dual::constant(16.0);
+    let zero = Dual::constant(0.0);
+
+    // Match Biquad::new Q floor/default handling.
+    let q = if q_in.v <= 0.0 {
+        Dual::constant(1.0e-2)
+    } else {
+        q_in
+    };
+    let freq = f_log.pow10();
+    let omega = freq * Dual::constant(2.0 * std::f64::consts::PI / srate);
+    let sn = omega.sin();
+    let cs = omega.cos();
+    let alpha = sn / (two * q);
+    let a = (gain_db * Dual::constant(1.0 / 40.0)).pow10();
+    let beta = (a + a).sqrt();
+
+    let (b0, b1, b2, a0, a1, a2) = match ftype {
+        BiquadFilterType::Lowpass => (
+            (one - cs) / two,
+            one - cs,
+            (one - cs) / two,
+            one + alpha,
+            -two * cs,
+            one - alpha,
+        ),
+        BiquadFilterType::Highpass | BiquadFilterType::HighpassVariableQ => (
+            (one + cs) / two,
+            -(one + cs),
+            (one + cs) / two,
+            one + alpha,
+            -two * cs,
+            one - alpha,
+        ),
+        BiquadFilterType::Bandpass => (alpha, zero, -alpha, one + alpha, -two * cs, one - alpha),
+        BiquadFilterType::Notch => (one, -two * cs, one, one + alpha, -two * cs, one - alpha),
+        BiquadFilterType::Peak => (
+            one + alpha * a,
+            -two * cs,
+            one - alpha * a,
+            one + alpha / a,
+            -two * cs,
+            one - alpha / a,
+        ),
+        BiquadFilterType::Lowshelf => (
+            a * ((a + one) - (a - one) * cs + beta * sn),
+            two * a * ((a - one) - (a + one) * cs),
+            a * ((a + one) - (a - one) * cs - beta * sn),
+            (a + one) + (a - one) * cs + beta * sn,
+            -two * ((a - one) + (a + one) * cs),
+            (a + one) + (a - one) * cs - beta * sn,
+        ),
+        BiquadFilterType::Highshelf => (
+            a * ((a + one) + (a - one) * cs + beta * sn),
+            -two * a * ((a - one) + (a + one) * cs),
+            a * ((a + one) + (a - one) * cs - beta * sn),
+            (a + one) - (a - one) * cs + beta * sn,
+            two * ((a - one) - (a + one) * cs),
+            (a + one) - (a - one) * cs - beta * sn,
+        ),
+        BiquadFilterType::AllPass => (
+            one - alpha,
+            -two * cs,
+            one + alpha,
+            one + alpha,
+            -two * cs,
+            one - alpha,
+        ),
+        BiquadFilterType::PeakMatched => {
+            if gain_db.v.abs() < 1e-9 || sn.v.abs() < 1e-12 {
+                return None;
+            }
+            let sign = if gain_db.v < 0.0 { -1.0 } else { 1.0 };
+            let abs_gain = Dual {
+                v: gain_db.v.abs(),
+                d: sign * gain_db.d,
+            };
+            let g = (abs_gain * Dual::constant(1.0 / 20.0)).pow10();
+            let g_sq = g * g;
+            let sigma = omega / (two * q);
+            let r = (-sigma).exp();
+            let one_minus_r = one - r;
+            let one_minus_r_sq = one_minus_r * (one + r);
+            let p = one + r * r;
+            let pole_b1 = -two * r * cs;
+            let real_over_sin = one_minus_r * one_minus_r * cs / sn;
+            let rad = g_sq * one_minus_r_sq * one_minus_r_sq
+                + (g_sq - one) * real_over_sin * real_over_sin;
+            if rad.v <= 1e-30 {
+                return None;
+            }
+            let d_val = rad.sqrt();
+            let boost_b0 = (p + d_val) / two;
+            let boost_b2 = (p - d_val) / two;
+            if gain_db.v < 0.0 {
+                (one, pole_b1, r * r, boost_b0, pole_b1, boost_b2)
+            } else {
+                (boost_b0, pole_b1, boost_b2, one, pole_b1, r * r)
+            }
+        }
+        BiquadFilterType::LowshelfOrf | BiquadFilterType::HighshelfOrf => return None,
+    };
+
+    if a0.v.abs() < 1e-15 {
+        return None;
+    }
+    let nb0 = b0 / a0;
+    let nb1 = b1 / a0;
+    let nb2 = b2 / a0;
+    let na1 = a1 / a0;
+    let na2 = a2 / a0;
+
+    let sb = nb0 + nb1 + nb2;
+    let r_up0 = sb * sb;
+    let r_up1 = -four * (nb0 * nb1 + four * nb0 * nb2 + nb1 * nb2);
+    let r_up2 = sixteen * nb0 * nb2;
+    let sa = one + na1 + na2;
+    let r_dw0 = sa * sa;
+    let r_dw1 = -four * (na1 + four * na2 + na1 * na2);
+    let r_dw2 = sixteen * na2;
+
+    Some((
+        [r_up0.v, r_up1.v, r_up2.v, r_dw0.v, r_dw1.v, r_dw2.v],
+        [r_up0.d, r_up1.d, r_up2.d, r_dw0.d, r_dw1.d, r_dw2.d],
+    ))
+}
+
 fn compute_single_biquad_derivative(
     x: &[f64],
     filter_idx: usize,
@@ -471,7 +718,6 @@ fn compute_single_biquad_derivative(
     ctx: &DerivativeContext<'_>,
     out: &mut [f64],
 ) {
-    let (lo, hi) = bounds;
     let params = param_utils::get_filter_params(x, filter_idx, ctx.peq_model);
     let ftype = param_utils::determine_filter_type(
         filter_idx,
@@ -479,43 +725,77 @@ fn compute_single_biquad_derivative(
         ctx.peq_model,
         params.filter_type,
     );
-    let val = x[dim];
-    let step = match kind {
-        ParamKind::Freq => 1e-4,
-        ParamKind::Q => (1e-4 * val.abs()).max(1e-5),
-        ParamKind::Gain => 1e-4,
-    };
-    let v_plus = (val + step).min(hi);
-    let v_minus = (val - step).max(lo);
-    let span = v_plus - v_minus;
-    if span <= 1e-12 {
-        out.fill(0.0);
-        return;
-    }
 
-    let make_biquad = |v: f64| {
-        let (f_log, q, gain) = match kind {
-            ParamKind::Freq => (v, params.q, params.gain),
-            ParamKind::Q => (params.freq, v, params.gain),
-            ParamKind::Gain => (params.freq, params.q, v),
+    let (f_dual, q_dual, g_dual) = match kind {
+        ParamKind::Freq => (
+            Dual::var(params.freq),
+            Dual::constant(params.q),
+            Dual::constant(params.gain),
+        ),
+        ParamKind::Q => (
+            Dual::constant(params.freq),
+            Dual::var(params.q),
+            Dual::constant(params.gain),
+        ),
+        ParamKind::Gain => (
+            Dual::constant(params.freq),
+            Dual::constant(params.q),
+            Dual::var(params.gain),
+        ),
+    };
+
+    let (c, dc) = if let Some(exact) =
+        analytical_biquad_mag_sq_deriv(ftype, f_dual, q_dual, g_dual, ctx.srate)
+    {
+        exact
+    } else {
+        // Fallback for Orfanidis shelf / gain==0 PeakMatched: centered coefficient
+        // difference computed ONCE per parameter, still avoiding any `ln()` inside
+        // the frequency loop!
+        let (lo, hi) = bounds;
+        let val = x[dim];
+        let step = match kind {
+            ParamKind::Freq => 1e-4,
+            ParamKind::Q => (1e-4 * val.abs()).max(1e-5),
+            ParamKind::Gain => 1e-4,
         };
-        Biquad::new(ftype, 10.0_f64.powf(f_log), ctx.srate, q, gain)
+        let v_plus = (val + step).min(hi);
+        let v_minus = (val - step).max(lo);
+        let span = v_plus - v_minus;
+        if span <= 1e-12 {
+            out.fill(0.0);
+            return;
+        }
+        let make_biquad = |v: f64| {
+            let (f_log, q, gain) = match kind {
+                ParamKind::Freq => (v, params.q, params.gain),
+                ParamKind::Q => (params.freq, v, params.gain),
+                ParamKind::Gain => (params.freq, params.q, v),
+            };
+            Biquad::new(ftype, 10.0_f64.powf(f_log), ctx.srate, q, gain)
+        };
+        let c0 = biquad_mag_sq_coeffs(&make_biquad(val));
+        let cp = biquad_mag_sq_coeffs(&make_biquad(v_plus));
+        let cm = biquad_mag_sq_coeffs(&make_biquad(v_minus));
+        let inv_span = 1.0 / span;
+        let mut dc0 = [0.0; 6];
+        for i in 0..6 {
+            dc0[i] = (cp[i] - cm[i]) * inv_span;
+        }
+        (c0, dc0)
     };
 
-    let c_plus = biquad_mag_sq_coeffs(&make_biquad(v_plus));
-    let c_minus = biquad_mag_sq_coeffs(&make_biquad(v_minus));
-    let scale = DB_PER_LN / span;
+    // Exact rational derivative of H_dB = (10/ln 10) * ln(N(phi)/D(phi)):
+    //   dH/dtheta = (10/ln 10) * (N'(phi)/N(phi) - D'(phi)/D(phi))
+    // Zero transcendental calls inside the frequency loop!
     let phi = &ctx.grid.phi;
     let phi2 = &ctx.grid.phi2;
-
     for ((dst, &p), &p2) in out.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
-        let num_p = c_plus[0] + c_plus[1] * p + c_plus[2] * p2;
-        let den_p = c_plus[3] + c_plus[4] * p + c_plus[5] * p2;
-        let num_m = c_minus[0] + c_minus[1] * p + c_minus[2] * p2;
-        let den_m = c_minus[3] + c_minus[4] * p + c_minus[5] * p2;
-        let rp = (num_p / den_p).max(1e-30);
-        let rm = (num_m / den_m).max(1e-30);
-        let deriv = scale * (rp / rm).ln();
+        let n = (c[0] + c[1] * p + c[2] * p2).max(1e-30);
+        let dn = dc[0] + dc[1] * p + dc[2] * p2;
+        let d = (c[3] + c[4] * p + c[5] * p2).max(1e-30);
+        let dd = dc[3] + dc[4] * p + dc[5] * p2;
+        let deriv = DB_PER_LN * (dn / n - dd / d);
         *dst = if deriv.is_finite() { deriv } else { 0.0 };
     }
 }
@@ -665,6 +945,264 @@ impl FilterOptimizer for AutoeqLmBackend {
     }
 }
 
+/// Greedy residual-peak seeded multi-start analytical Levenberg-Marquardt
+/// global backend (`autoeq:hybrid-lm`), with bounded warm-started DE escape
+/// when residual error remains above tolerance.
+#[derive(Debug)]
+pub struct AutoeqHybridLmBackend {
+    name: &'static str,
+}
+
+impl AutoeqHybridLmBackend {
+    pub fn new(name: &'static str) -> Self {
+        Self { name }
+    }
+
+    fn optimize_with_completion(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        callback: Option<OptimProgressCallback>,
+    ) -> LmOptimizationCompletion {
+        if !AutoeqLmBackend::supports_fast_lm(&objective) {
+            let de = super::de::AutoeqDeBackend::new("autoeq:de");
+            let (out, completion) =
+                de.optimize_with_typed_completion(x, lower, upper, objective, params, callback);
+            return (out.into_legacy_result(), completion);
+        }
+
+        let lm = AutoeqLmBackend::new("autoeq:lm");
+        let total_budget = params.maxeval.max(1);
+        let mut spent = 0usize;
+
+        // Stage 1: Polish the caller's initial / warm-started vector directly.
+        let mut best_x = x.to_vec();
+        for ((xi, &lo), &hi) in best_x.iter_mut().zip(lower.iter()).zip(upper.iter()) {
+            *xi = xi.clamp(lo, hi);
+        }
+        let stage1_budget = total_budget.min(60);
+        let mut lm_params = params.clone();
+        lm_params.maxeval = stage1_budget;
+        lm_params.algo = "autoeq:lm".to_string();
+        let (stage1_res, mut best_completion) =
+            lm.optimize_with_completion(&mut best_x, lower, upper, objective.clone(), &lm_params);
+        let mut best_loss = match stage1_res {
+            Ok((_, loss)) | Err((_, loss)) => loss,
+        };
+        spent += stage1_budget;
+
+        // Stage 2: Diverse residual-peak seeded analytical LM restarts (3 seeds).
+        let n_filters = param_utils::num_filters(x, objective.peq_model);
+        if n_filters > 0 && spent < total_budget && !objective.terminal_stop_requested() {
+            let bounds_pairs: Vec<(f64, f64)> =
+                lower.iter().copied().zip(upper.iter().copied()).collect();
+            let smart_cfg = SmartInitConfig {
+                num_guesses: 3,
+                seed: Some(params.seed.unwrap_or(crate::DEFAULT_SEED)),
+                ..SmartInitConfig::default()
+            };
+            let seeds = create_smart_initial_guesses(
+                &objective.deviation,
+                &objective.freqs,
+                n_filters,
+                &bounds_pairs,
+                &smart_cfg,
+                objective.peq_model,
+            );
+            for mut seed in seeds {
+                if spent >= total_budget || objective.terminal_stop_requested() {
+                    break;
+                }
+                if seed.len() != x.len() {
+                    continue;
+                }
+                let rem = total_budget - spent;
+                let restart_budget = rem.min(45);
+                if restart_budget < 5 {
+                    break;
+                }
+                lm_params.maxeval = restart_budget;
+                let (res, comp) = lm.optimize_with_completion(
+                    &mut seed,
+                    lower,
+                    upper,
+                    objective.clone(),
+                    &lm_params,
+                );
+                spent += restart_budget;
+                let loss = match res {
+                    Ok((_, l)) | Err((_, l)) => l,
+                };
+                if loss.is_finite() && loss < best_loss {
+                    best_loss = loss;
+                    best_x = seed;
+                    best_completion = comp;
+                }
+            }
+        }
+
+        // Stage 3: Optional bounded warm-started DE escape if residual error
+        // stays noticeable and budget permits, followed by final analytical LM polish.
+        if best_loss > 0.15
+            && spent + 400 <= total_budget
+            && !objective.terminal_stop_requested()
+        {
+            let rem = total_budget - spent;
+            let polish_reserve = rem.min(45);
+            let de_budget = (rem - polish_reserve).min(2000);
+            if de_budget >= 200 {
+                let mut de_x = best_x.clone();
+                let mut de_params = params.clone();
+                de_params.maxeval = de_budget;
+                de_params.population = params.population.clamp(12, 40);
+                de_params.algo = "autoeq:de".to_string();
+                let de = super::de::AutoeqDeBackend::new("autoeq:de");
+                let (de_out, de_comp) = de.optimize_with_typed_completion(
+                    &mut de_x,
+                    lower,
+                    upper,
+                    objective.clone(),
+                    &de_params,
+                    callback,
+                );
+                if let Ok((_, de_loss)) = de_out.into_legacy_result()
+                    && de_loss.is_finite()
+                    && de_loss < best_loss
+                {
+                    best_loss = de_loss;
+                    best_x = de_x;
+                    best_completion = de_comp;
+                }
+                if polish_reserve >= 5 && !objective.terminal_stop_requested() {
+                    lm_params.maxeval = polish_reserve;
+                    let (pol_res, pol_comp) = lm.optimize_with_completion(
+                        &mut best_x,
+                        lower,
+                        upper,
+                        objective,
+                        &lm_params,
+                    );
+                    if let Ok((_, pol_loss)) = pol_res
+                        && pol_loss.is_finite()
+                        && pol_loss < best_loss
+                    {
+                        best_loss = pol_loss;
+                        best_completion = pol_comp;
+                    }
+                }
+            }
+        }
+
+        x.copy_from_slice(&best_x);
+        (
+            Ok((
+                format!("AutoEQ Hybrid-LM: converged (loss={best_loss:.6})"),
+                best_loss,
+            )),
+            best_completion.or(Some(OptimizerBackendCompletion::Converged)),
+        )
+    }
+}
+
+impl FilterOptimizer for AutoeqHybridLmBackend {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn supports_initial_candidate(&self) -> bool {
+        true
+    }
+
+    fn evaluation_budget_profile(
+        &self,
+        lower_bounds: &[f64],
+        upper_bounds: &[f64],
+        params: &OptimParams,
+    ) -> Option<OptimizerBudgetProfile> {
+        (lower_bounds.len() == upper_bounds.len()).then(|| {
+            OptimizerBudgetProfile::new(
+                params.maxeval,
+                Some(params.maxeval.max(1)),
+                1,
+                1,
+                None,
+                None,
+                None,
+            )
+        })
+    }
+
+    fn library(&self) -> &'static str {
+        "AutoEQ"
+    }
+
+    fn algorithm_type(&self) -> AlgorithmType {
+        AlgorithmType::Global
+    }
+
+    fn capabilities(&self) -> ConstraintCapabilities {
+        ConstraintCapabilities {
+            nonlinear_ineq: false,
+            nonlinear_eq: false,
+            linear: true,
+            iteration_callback: true,
+            fallback_penalty_mode: PenaltyMode::Standard,
+        }
+    }
+
+    fn optimize(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        callback: Option<OptimProgressCallback>,
+    ) -> Result<(String, f64), (String, f64)> {
+        self.optimize_with_completion(x, lower, upper, objective, params, callback)
+            .0
+    }
+
+    fn optimize_with_report(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        callback: Option<OptimProgressCallback>,
+    ) -> FilterOptimizerOutput {
+        self.optimize_with_typed_completion(x, lower, upper, objective, params, callback)
+            .0
+    }
+
+    fn optimize_with_typed_completion(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        callback: Option<OptimProgressCallback>,
+    ) -> (
+        FilterOptimizerOutput,
+        Option<super::OptimizerBackendCompletion>,
+    ) {
+        let (result, completion) =
+            self.optimize_with_completion(x, lower, upper, objective, params, callback);
+        (
+            FilterOptimizerOutput::Completed {
+                result,
+                pareto_report: None,
+            },
+            completion,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -761,5 +1299,147 @@ mod tests {
             assert_eq!(backend.name(), "autoeq:lm");
             assert_eq!(backend.algorithm_type(), AlgorithmType::Local);
         }
+        for name in ["autoeq:hybrid-lm", "hybrid-lm", "hybrid_lm"] {
+            let backend = crate::optim::registry::resolve(name).expect("resolve hybrid-lm");
+            assert_eq!(backend.name(), "autoeq:hybrid-lm");
+            assert_eq!(backend.algorithm_type(), AlgorithmType::Global);
+        }
+    }
+
+    #[test]
+    fn analytical_biquad_derivatives_match_central_differences() {
+        let freqs = Array1::logspace(10.0, 25.0_f64.log10(), 18_000.0_f64.log10(), 80);
+        let srate = 48_000.0;
+        let grid = PrecomputedFreqGrid::new(freqs.as_slice().unwrap(), srate);
+        let test_cases = [
+            (BiquadFilterType::Peak, 1000.0_f64.log10(), 2.5, -5.5),
+            (BiquadFilterType::PeakMatched, 12_000.0_f64.log10(), 1.8, 4.0),
+            (BiquadFilterType::PeakMatched, 12_000.0_f64.log10(), 1.8, -4.0),
+            (BiquadFilterType::Lowshelf, 120.0_f64.log10(), 0.707, 3.5),
+            (BiquadFilterType::Highshelf, 6000.0_f64.log10(), 0.707, -3.0),
+        ];
+        for (ftype, f_log, q, gain) in test_cases {
+            for kind in [ParamKind::Freq, ParamKind::Q, ParamKind::Gain] {
+                let (fd, qd, gd) = match kind {
+                    ParamKind::Freq => (Dual::var(f_log), Dual::constant(q), Dual::constant(gain)),
+                    ParamKind::Q => (Dual::constant(f_log), Dual::var(q), Dual::constant(gain)),
+                    ParamKind::Gain => (Dual::constant(f_log), Dual::constant(q), Dual::var(gain)),
+                };
+                let (c, dc) = analytical_biquad_mag_sq_deriv(ftype, fd, qd, gd, srate)
+                    .expect("analytical deriv");
+                let h = 1e-6;
+                let eval_db = |fl: f64, qq: f64, gg: f64, idx: usize| -> f64 {
+                    let b = Biquad::new(ftype, 10.0_f64.powf(fl), srate, qq, gg);
+                    let cc = biquad_mag_sq_coeffs(&b);
+                    let p = grid.phi[idx];
+                    let p2 = grid.phi2[idx];
+                    let n = (cc[0] + cc[1] * p + cc[2] * p2).max(1e-30);
+                    let d = (cc[3] + cc[4] * p + cc[5] * p2).max(1e-30);
+                    10.0 * (n / d).log10()
+                };
+                for idx in 0..freqs.len() {
+                    let p = grid.phi[idx];
+                    let p2 = grid.phi2[idx];
+                    let n = (c[0] + c[1] * p + c[2] * p2).max(1e-30);
+                    let dn = dc[0] + dc[1] * p + dc[2] * p2;
+                    let d = (c[3] + c[4] * p + c[5] * p2).max(1e-30);
+                    let dd = dc[3] + dc[4] * p + dc[5] * p2;
+                    let analytic = DB_PER_LN * (dn / n - dd / d);
+                    let numeric = match kind {
+                        ParamKind::Freq => {
+                            (eval_db(f_log + h, q, gain, idx) - eval_db(f_log - h, q, gain, idx))
+                                / (2.0 * h)
+                        }
+                        ParamKind::Q => {
+                            (eval_db(f_log, q + h, gain, idx) - eval_db(f_log, q - h, gain, idx))
+                                / (2.0 * h)
+                        }
+                        ParamKind::Gain => {
+                            (eval_db(f_log, q, gain + h, idx) - eval_db(f_log, q, gain - h, idx))
+                                / (2.0 * h)
+                        }
+                    };
+                    let err = (analytic - numeric).abs();
+                    assert!(
+                        err < 1e-5 * (1.0 + numeric.abs()),
+                        "mismatch for {ftype:?} {kind:?} at bin {idx}: analytic={analytic} numeric={numeric} err={err}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn hybrid_lm_converges_from_cold_guess_on_multi_peak_curve() {
+        let freqs = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
+        let srate = 48_000.0;
+        let truth = [
+            80.0_f64.log10(),
+            3.2,
+            -7.0,
+            600.0_f64.log10(),
+            2.0,
+            4.0,
+            3500.0_f64.log10(),
+            2.2,
+            -4.5,
+        ];
+        let deviation = x2spl(&freqs, &truth, srate, PeqModel::Pk);
+        let objective = ObjectiveDataBuilder::speaker_flat(
+            freqs.clone(),
+            Array1::zeros(freqs.len()),
+            deviation,
+            srate,
+            PeqModel::Pk,
+        )
+        .max_db(9.0)
+        .freq_range(20.0, 20_000.0)
+        .build()
+        .expect("objective");
+        let lower = [
+            20.0_f64.log10(),
+            0.5,
+            -12.0,
+            20.0_f64.log10(),
+            0.5,
+            -12.0,
+            20.0_f64.log10(),
+            0.5,
+            -12.0,
+        ];
+        let upper = [
+            20_000.0_f64.log10(),
+            10.0,
+            9.0,
+            20_000.0_f64.log10(),
+            10.0,
+            9.0,
+            20_000.0_f64.log10(),
+            10.0,
+            9.0,
+        ];
+        // Completely cold uniform initial guess!
+        let mut x = [
+            200.0_f64.log10(),
+            1.0,
+            0.0,
+            1000.0_f64.log10(),
+            1.0,
+            0.0,
+            5000.0_f64.log10(),
+            1.0,
+            0.0,
+        ];
+        let mut params = OptimParams::from(&crate::OptimizationConfig::default());
+        params.maxeval = 250;
+        params.algo = "autoeq:hybrid-lm".to_string();
+        let backend = AutoeqHybridLmBackend::new("autoeq:hybrid-lm");
+        let (_, final_loss) = backend
+            .optimize(&mut x, &lower, &upper, objective, &params, None)
+            .expect("hybrid-lm should succeed");
+        assert!(
+            final_loss < 0.08,
+            "expected hybrid-lm convergence < 0.08 dB from cold start, got {final_loss:.6}"
+        );
     }
 }

@@ -41,6 +41,7 @@ pub(super) struct TrialEvaluationContext<'a> {
     pub(super) joint_trials: &'a [super::joint_drive::JointTrial],
     pub(super) allow_role_refinement: bool,
     pub(super) has_post_eq_alternative: bool,
+    pub(super) baseline_replay_cache: seat_replay::BaselineReplayCache,
 }
 
 pub(super) type TrialParameters = ((f64, f64, &'static str, f64, Option<usize>), bool);

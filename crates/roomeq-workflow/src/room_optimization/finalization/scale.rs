@@ -222,6 +222,14 @@ fn scale_plugin_with_taps(
         for (tap, reference) in taps.iter_mut().zip(reference) {
             *tap += (1.0 - strength) * reference;
         }
+        if crate::ctc::is_trial_fir_scope_active(dir) {
+            let sr = crate::ctc::checked_sample_rate(fs)?;
+            let filename = crate::ctc::register_trial_fir(dir, owner, strength, sr, &taps);
+            plugin.parameters["ir_file"] = serde_json::json!(filename);
+            // Return float32-quantized taps matching WAV quantization.
+            let quantized: Vec<f64> = taps.into_iter().map(|v| f64::from(v as f32)).collect();
+            return Ok(Some(quantized));
+        }
         let mut reservation = crate::artifacts::roomeq::reserve_convolution_artifact(
             dir,
             &format!("{owner}_strength_{strength}"),

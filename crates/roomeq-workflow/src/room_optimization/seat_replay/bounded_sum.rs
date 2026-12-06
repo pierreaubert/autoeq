@@ -16,7 +16,7 @@ pub(super) struct Branch {
     pub upper: Option<(Curve, UpperBandAcousticBound)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Summed {
     pub curve: Curve,
     pub support: Vec<SummationSupportEvidence>,

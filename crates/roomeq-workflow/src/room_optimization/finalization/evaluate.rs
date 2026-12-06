@@ -114,9 +114,31 @@ pub(super) fn evaluate_trial_schedule(
     let mut evaluations: std::collections::BTreeMap<usize, EvaluatedTrial> =
         std::collections::BTreeMap::new();
     let mut winner: Option<(f64, usize)> = None;
+    let mut bisect_too_weak: [Option<f64>; 2] = [None, None];
+    let mut bisect_lo_pass: [Option<f64>; 2] = [None, None];
     let mut next = 0;
     let mut last_progress = std::time::Instant::now();
     while next < groups.len() {
+        // Safe bisection pruning on uniform-strength non-joint trials:
+        // - Never evaluate strengths <= a strength that already failed for
+        //   insufficient improvement ("too weak") or strictly below a passing strength
+        //   once the coarse bracket is established.
+        // - Never prune ABOVE a failing strength unless we know why it failed,
+        //   because a mid strength like 0.5 can fail for being too weak while
+        //   0.75 passes!
+        if diagnostics.is_none() {
+            let ((main, sub, _, _, joint), omit) = groups[next][0].1;
+            let level = trial_search_level(groups[next][0].1).1;
+            let omit_idx = usize::from(omit);
+            if level >= 2 && joint.is_none() && (main - sub).abs() <= 1e-12 && main > 0.0 {
+                let too_weak = bisect_too_weak[omit_idx].is_some_and(|w| main < w - 1e-9);
+                let below_passing = bisect_lo_pass[omit_idx].is_some_and(|lo| main < lo - 1e-9);
+                if too_weak || below_passing {
+                    next += 1;
+                    continue;
+                }
+            }
+        }
         let mut end = (next + if next == 0 { 1 } else { width }).min(groups.len());
         // Finish the current coarse level before starting a finer level.
         // This preserves the validated negligible-residual early exit.
@@ -125,8 +147,31 @@ pub(super) fn evaluate_trial_schedule(
         {
             end -= 1;
         }
+        // Filter out pruned uniform-strength groups inside the parallel batch too.
+        let active_groups: Vec<&Vec<(usize, TrialParameters)>> = groups[next..end]
+            .iter()
+            .filter(|group| {
+                if diagnostics.is_some() {
+                    return true;
+                }
+                let ((main, sub, _, _, joint), omit) = group[0].1;
+                let level = trial_search_level(group[0].1).1;
+                let omit_idx = usize::from(omit);
+                if level >= 2 && joint.is_none() && (main - sub).abs() <= 1e-12 && main > 0.0 {
+                    let too_weak = bisect_too_weak[omit_idx].is_some_and(|w| main < w - 1e-9);
+                    let below_passing =
+                        bisect_lo_pass[omit_idx].is_some_and(|lo| main < lo - 1e-9);
+                    return !(too_weak || below_passing);
+                }
+                true
+            })
+            .collect();
+        if active_groups.is_empty() {
+            next = end;
+            continue;
+        }
         let batch: Vec<_> = if diagnostics.is_some() {
-            groups[next..end]
+            active_groups
                 .iter()
                 .map(|group| {
                     evaluate_trial_group(
@@ -140,7 +185,7 @@ pub(super) fn evaluate_trial_schedule(
                 })
                 .collect()
         } else {
-            groups[next..end]
+            active_groups
                 .par_iter()
                 .map(|group| {
                     evaluate_trial_group(
@@ -155,8 +200,23 @@ pub(super) fn evaluate_trial_schedule(
                 .collect()
         };
         let mut stop = false;
-        for group in batch {
-            for (index, mut evaluation) in group? {
+        for (group_ref, group_res) in active_groups.iter().zip(batch) {
+            let group_evals = group_res?;
+            let ((g_main, g_sub, _, _, g_joint), g_omit) = group_ref[0].1;
+            let mut group_any_passed = false;
+            let mut group_all_too_weak = !group_evals.is_empty();
+            for (index, mut evaluation) in group_evals {
+                if evaluation.attempt.is_ok() {
+                    group_any_passed = true;
+                    group_all_too_weak = false;
+                } else {
+                    let diag = evaluation.check.diagnostic.as_deref().unwrap_or("");
+                    if !diag.contains("did not reach meaningful improvement")
+                        && !diag.contains("shows no benefit beyond uncertainty")
+                    {
+                        group_all_too_weak = false;
+                    }
+                }
                 stop |= evaluation.attempt.is_ok() && evaluation.stop_after_trial;
                 let better = evaluation.attempt.as_ref().is_ok_and(|score| {
                     winner.is_none_or(|(previous, previous_index)| {
@@ -181,6 +241,20 @@ pub(super) fn evaluate_trial_schedule(
                     evaluation.candidate = None;
                 }
                 evaluations.insert(index, evaluation);
+            }
+            if diagnostics.is_none()
+                && g_joint.is_none()
+                && (g_main - g_sub).abs() <= 1e-12
+                && g_main > 0.0
+            {
+                let omit_idx = usize::from(g_omit);
+                if group_any_passed {
+                    bisect_lo_pass[omit_idx] =
+                        Some(bisect_lo_pass[omit_idx].map_or(g_main, |lo| lo.max(g_main)));
+                } else if group_all_too_weak {
+                    bisect_too_weak[omit_idx] =
+                        Some(bisect_too_weak[omit_idx].map_or(g_main, |w| w.max(g_main)));
+                }
             }
         }
         next = end;
@@ -218,6 +292,7 @@ pub(super) fn evaluate_prepared_trial(
         joint_trials,
         allow_role_refinement,
         has_post_eq_alternative,
+        ref baseline_replay_cache,
     } = *context;
     let ((strength, sub_strength, attenuation_mode, drive_cut_db, joint_trial), omit_post_eq) =
         parameters;
@@ -555,7 +630,7 @@ pub(super) fn evaluate_prepared_trial(
             }
             validation
         } else {
-            seat_replay::validate_candidate_final_seats(
+            seat_replay::validate_candidate_final_seats_cached(
                 &mut candidate,
                 original,
                 captures,
@@ -563,6 +638,7 @@ pub(super) fn evaluate_prepared_trial(
                 config,
                 fs,
                 dir,
+                baseline_replay_cache,
             )
         };
         if let Some(report) = candidate.metadata.correction_acceptance.as_ref() {

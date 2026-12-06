@@ -67,7 +67,7 @@ pub fn preprocess_channel(
     let curve = cea2034.curve;
     let usable_curve = prepared.usable_curve(&curve)?;
     let (mut norm_range, _) =
-        roomeq_analysis::response_metrics::detect_passband_and_mean(&usable_curve);
+        roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&usable_curve);
     if usable_curve
         .freq
         .last()

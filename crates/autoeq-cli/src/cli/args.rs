@@ -48,7 +48,7 @@ pub struct Args {
     pub sample_rate: f64,
 
     /// Maximum absolute dB gain allowed for each filter.
-    #[arg(long, default_value_t = 3.0, value_parser = parse_nonnegative_f64)]
+    #[arg(long, default_value_t = 6.0, value_parser = parse_nonnegative_f64)]
     pub max_db: f64,
 
     /// Minimum signed dB gain allowed for each filter (the cut bound).
@@ -56,19 +56,19 @@ pub struct Args {
     pub min_db: f64,
 
     /// Maximum Q factor allowed for each filter.
-    #[arg(long, default_value_t = 3.0)]
+    #[arg(long, default_value_t = 4.0)]
     pub max_q: f64,
 
     /// Minimum Q factor allowed for each filter.
-    #[arg(long, default_value_t = 1.0)]
+    #[arg(long, default_value_t = 0.5)]
     pub min_q: f64,
 
     /// Minimum frequency allowed for each filter.
-    #[arg(long, default_value_t = 60.0)]
+    #[arg(long, default_value_t = 20.0)]
     pub min_freq: f64,
 
     /// Maximum frequency allowed for each filter.
-    #[arg(long, default_value_t = 16000.0)]
+    #[arg(long, default_value_t = 20000.0)]
     pub max_freq: f64,
 
     /// Output report path; its extension is replaced with .html.

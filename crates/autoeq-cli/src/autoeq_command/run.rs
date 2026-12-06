@@ -81,7 +81,7 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
 
     // Product manifests select and preserve a distinct source/target lineage.
     // The old flag-based path remains unchanged when no manifest is supplied.
-    let optim_params = autoeq::OptimParams::from(&args);
+    let mut optim_params = autoeq::OptimParams::from(&args);
     let product_input = if let Some(path) = args.product_config.as_deref() {
         if args.curve.is_some()
             || args.target.is_some()
@@ -117,6 +117,18 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
                 .map_err(|error| anyhow!("{error}"))
                 .context("Failed to load and prepare input data")?
         };
+
+    // Keep the search band inside the measured grid's actual frequency support
+    // so band-limited measurements (subwoofers or sparse CSVs) do not waste
+    // optimizer evaluations in zero-gradient dead zones.
+    if let (Some(&grid_lo), Some(&grid_hi)) = (standard_freq.first(), standard_freq.last()) {
+        let clamped_lo = optim_params.min_freq.max(grid_lo);
+        let clamped_hi = optim_params.max_freq.min(grid_hi);
+        if clamped_hi > clamped_lo * 1.01 {
+            optim_params.min_freq = clamped_lo;
+            optim_params.max_freq = clamped_hi;
+        }
+    }
 
     // Objective data
     let (objective_data, use_cea) = autoeq::workflow::setup_objective_data(

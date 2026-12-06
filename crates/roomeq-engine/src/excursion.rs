@@ -76,59 +76,91 @@ pub fn detect_f3_with_reference_band(
 
     let smoothed = smooth_curve_fractional_octave(curve, smoothing);
 
-    // Find reference level in the configured band
-    let mut ref_sum = 0.0;
-    let mut ref_count = 0;
-    for i in 0..smoothed.freq.len() {
-        if smoothed.freq[i] >= reference_min_hz && smoothed.freq[i] <= reference_max_hz {
-            ref_sum += smoothed.spl[i];
-            ref_count += 1;
+    // Find log-frequency-weighted reference level in the configured band
+    // (falling back to arithmetic mean for a single in-band sample).
+    let reference_level = autoeq_core::mean_over_log_frequency(
+        &smoothed.freq,
+        &smoothed.spl,
+        reference_min_hz,
+        reference_max_hz,
+    )
+    .or_else(|| {
+        let mut ref_sum = 0.0;
+        let mut ref_count = 0usize;
+        for i in 0..smoothed.freq.len() {
+            if smoothed.freq[i] >= reference_min_hz && smoothed.freq[i] <= reference_max_hz {
+                ref_sum += smoothed.spl[i];
+                ref_count += 1;
+            }
         }
-    }
+        (ref_count > 0).then(|| ref_sum / ref_count as f64)
+    })
+    .ok_or_else(|| AutoeqError::InvalidMeasurement {
+        message: format!(
+            "No data points in {:.1}-{:.1} Hz range for F3 detection",
+            reference_min_hz, reference_max_hz
+        ),
+    })?;
 
-    if ref_count == 0 {
-        return Err(AutoeqError::InvalidMeasurement {
-            message: format!(
-                "No data points in {:.1}-{:.1} Hz range for F3 detection",
-                reference_min_hz, reference_max_hz
-            ),
-        });
-    }
-
-    let reference_level = ref_sum / ref_count as f64;
     let target_level = reference_level - 3.0;
 
-    // Search downward from the reference band for the -3dB point
+    // Scan upward from the lowest frequency so a localized SBIR/boundary dip
+    // below `reference_min_hz` (e.g. 75–90 Hz) is not mistaken for woofer
+    // rolloff when strong response recovers below it.
     let mut f3_hz = None;
-
-    // Find the highest frequency below the reference band where level drops below target
-    for i in (0..smoothed.freq.len()).rev() {
-        let f = smoothed.freq[i];
-        if f >= reference_min_hz {
-            continue;
-        }
-
-        if smoothed.spl[i] < target_level {
-            // Interpolate between this point and the previous one
-            if i + 1 < smoothed.freq.len() {
-                let f_low = smoothed.freq[i];
-                let f_high = smoothed.freq[i + 1];
-                let spl_low = smoothed.spl[i];
-                let spl_high = smoothed.spl[i + 1];
-
-                // Linear interpolation in log-frequency space
-                let spl_delta = spl_high - spl_low;
-                if spl_delta.abs() <= f64::EPSILON {
-                    f3_hz = Some(f_low);
-                } else {
-                    let t = ((target_level - spl_low) / spl_delta).clamp(0.0, 1.0);
-                    let log_f = f_low.log10() + t * (f_high.log10() - f_low.log10());
-                    f3_hz = Some(10.0_f64.powf(log_f));
+    let first_ref_idx = smoothed
+        .freq
+        .iter()
+        .position(|&f| f >= reference_min_hz)
+        .unwrap_or(smoothed.freq.len());
+    if first_ref_idx > 0 && smoothed.spl[0] < target_level {
+        // Find the lowest frequency below/at `reference_min_hz` where the
+        // smoothed response rises to >= target_level and stays supported.
+        let mut crossing_idx = None;
+        for i in 1..=first_ref_idx.min(smoothed.freq.len().saturating_sub(1)) {
+            if smoothed.spl[i] >= target_level && smoothed.spl[i - 1] < target_level {
+                // Require at least ~1/6 octave (or reaching reference band) of
+                // non-isolated support above target_level so a single low-freq
+                // noise spike does not masquerade as passband.
+                let f_start = smoothed.freq[i];
+                let mut supported_to = f_start;
+                for j in i..smoothed.freq.len() {
+                    if smoothed.spl[j] < target_level {
+                        break;
+                    }
+                    supported_to = smoothed.freq[j];
+                    if supported_to >= f_start * 2.0_f64.powf(1.0 / 6.0)
+                        || supported_to >= reference_min_hz
+                    {
+                        break;
+                    }
                 }
-            } else {
-                f3_hz = Some(smoothed.freq[i]);
+                if supported_to >= f_start * 2.0_f64.powf(1.0 / 6.0)
+                    || supported_to >= reference_min_hz
+                    || i == first_ref_idx
+                {
+                    crossing_idx = Some(i - 1);
+                    break;
+                }
             }
-            break;
+        }
+        if let Some(i) = crossing_idx {
+            let f_low = smoothed.freq[i];
+            let f_high = smoothed.freq[i + 1];
+            let spl_low = smoothed.spl[i];
+            let spl_high = smoothed.spl[i + 1];
+            let spl_delta = spl_high - spl_low;
+            if spl_delta.abs() <= f64::EPSILON {
+                f3_hz = Some(f_low);
+            } else {
+                let t = ((target_level - spl_low) / spl_delta).clamp(0.0, 1.0);
+                let log_f = f_low.log10() + t * (f_high.log10() - f_low.log10());
+                f3_hz = Some(10.0_f64.powf(log_f));
+            }
+        } else {
+            // Entire band below reference_min_hz is below target_level:
+            // rolloff sits at the top edge below reference_min_hz.
+            f3_hz = Some(smoothed.freq[first_ref_idx - 1]);
         }
     }
 
@@ -569,5 +601,32 @@ mod tests {
 
         assert!(result.f3_hz.is_finite(), "F3 must be finite");
         assert!(result.f3_hz > 0.0);
+    }
+
+    #[test]
+    fn f3_detection_ignores_sbir_null_when_lower_bass_recovers() {
+        // Full-range speaker rolling off at ~30 Hz, with a deep front-wall SBIR dip at 75-90 Hz.
+        let freq = Array1::logspace(10.0, 15.0_f64.log10(), 400.0_f64.log10(), 120);
+        let spl = freq.mapv(|f| {
+            let rolloff = if f < 30.0 {
+                -24.0 * (30.0 / f).log2()
+            } else {
+                0.0
+            };
+            let sbir = -10.0 * (-0.5 * ((f - 82.0) / 5.0).powi(2)).exp();
+            80.0 + rolloff + sbir
+        });
+        let curve = Curve {
+            freq,
+            spl,
+            phase: None,
+            ..Default::default()
+        };
+        let result = detect_f3(&curve, Some(1.0 / 6.0)).expect("F3 detection should succeed");
+        assert!(
+            result.f3_hz < 45.0,
+            "SBIR dip near 82 Hz was mistaken for F3: got {:.1} Hz",
+            result.f3_hz
+        );
     }
 }

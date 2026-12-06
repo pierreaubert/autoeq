@@ -52,6 +52,8 @@ pub mod constraints_install;
 pub mod de;
 /// Pure-Rust ISRES backend.
 pub mod isres;
+/// Pure-Rust bounded Levenberg-Marquardt local refinement backend.
+pub mod lm;
 /// Metaheuristics-specific optimization code.
 #[cfg(feature = "backend-metaheuristics")]
 pub mod mh;

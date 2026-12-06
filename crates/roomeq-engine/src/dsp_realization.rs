@@ -14,16 +14,52 @@ pub mod driver;
 mod fft_grid;
 
 #[doc(inline)]
-#[doc(inline)]
 pub use autoeq_core::serialized_chain::{ConvolutionIrProvider, NoConvolutionIr};
-use autoeq_core::serialized_chain::{checked_sample_rate, plugin_chain_response};
+use autoeq_core::serialized_chain::{CompiledPluginChain, checked_sample_rate};
+
+struct CompiledChannelChain {
+    drivers: Vec<CompiledPluginChain>,
+    plugins: CompiledPluginChain,
+}
+
+impl CompiledChannelChain {
+    fn compile(chain: &ChannelDspChain, sample_rate: f64) -> Result<Self> {
+        let drivers = match chain.drivers.as_deref() {
+            None | Some([]) => Vec::new(),
+            Some(drivers) => drivers
+                .iter()
+                .map(|driver| CompiledPluginChain::compile(&driver.plugins, sample_rate))
+                .collect::<Result<Vec<_>>>()?,
+        };
+        let plugins = CompiledPluginChain::compile(&chain.plugins, sample_rate)?;
+        Ok(Self { drivers, plugins })
+    }
+
+    fn response_at<P: ConvolutionIrProvider>(
+        &self,
+        frequency_hz: f64,
+        sample_rate: f64,
+        convolution: &mut P,
+    ) -> Result<Complex64> {
+        let branch_response = if self.drivers.is_empty() {
+            Complex64::new(1.0, 0.0)
+        } else {
+            let mut sum = Complex64::new(0.0, 0.0);
+            for driver in &self.drivers {
+                sum += driver.response_at(frequency_hz, sample_rate, convolution)?;
+            }
+            sum
+        };
+        Ok(branch_response * self.plugins.response_at(frequency_hz, sample_rate, convolution)?)
+    }
+}
 
 /// Canonical evaluator for one serialized channel chain.
 pub struct RealizedDsp<'a, P: ConvolutionIrProvider> {
     chain: &'a ChannelDspChain,
     sample_rate: f64,
-    sample_rate_u32: u32,
     convolution: &'a mut P,
+    compiled: Option<CompiledChannelChain>,
 }
 
 impl<'a, P: ConvolutionIrProvider> RealizedDsp<'a, P> {
@@ -32,13 +68,20 @@ impl<'a, P: ConvolutionIrProvider> RealizedDsp<'a, P> {
         sample_rate: f64,
         convolution: &'a mut P,
     ) -> Result<Self> {
-        let sample_rate_u32 = checked_sample_rate(sample_rate)?;
+        let _ = checked_sample_rate(sample_rate)?;
         Ok(Self {
             chain,
             sample_rate,
-            sample_rate_u32,
             convolution,
+            compiled: None,
         })
+    }
+
+    fn ensure_compiled(&mut self) -> Result<&CompiledChannelChain> {
+        if self.compiled.is_none() {
+            self.compiled = Some(CompiledChannelChain::compile(self.chain, self.sample_rate)?);
+        }
+        Ok(self.compiled.as_ref().expect("compiled channel chain"))
     }
 
     pub fn response_at(&mut self, frequency_hz: f64) -> Result<Complex64> {
@@ -47,13 +90,13 @@ impl<'a, P: ConvolutionIrProvider> RealizedDsp<'a, P> {
                 message: format!("invalid DSP realization frequency {frequency_hz}"),
             });
         }
-        channel_chain_response(
-            self.chain,
-            frequency_hz,
-            self.sample_rate,
-            self.sample_rate_u32,
-            self.convolution,
-        )
+        if self.compiled.is_none() {
+            self.compiled = Some(CompiledChannelChain::compile(self.chain, self.sample_rate)?);
+        }
+        self.compiled
+            .as_ref()
+            .expect("compiled channel chain")
+            .response_at(frequency_hz, self.sample_rate, self.convolution)
     }
 
     pub fn complex_response(&mut self, frequencies_hz: &Array1<f64>) -> Result<Vec<Complex64>> {
@@ -73,17 +116,30 @@ impl<'a, P: ConvolutionIrProvider> RealizedDsp<'a, P> {
     /// # Errors
     /// Returns the same configuration and sidecar errors as scalar evaluation.
     pub fn response_grid(&mut self, frequencies_hz: &[f64]) -> Result<Vec<Complex64>> {
+        if frequencies_hz.is_empty() {
+            return Ok(Vec::new());
+        }
+        for &frequency in frequencies_hz {
+            if !frequency.is_finite() || frequency < 0.0 {
+                return Err(AutoeqError::InvalidConfiguration {
+                    message: format!("invalid DSP realization frequency {frequency}"),
+                });
+            }
+        }
+        let _ = self.ensure_compiled()?;
+        let compiled = self.compiled.as_ref().expect("compiled channel chain");
         if let Some(size) = fft_grid::fft_size(frequencies_hz, self.sample_rate) {
             let mut provider = fft_grid::FftGrid::new(&mut *self.convolution, size);
-            let mut realized = RealizedDsp::new(self.chain, self.sample_rate, &mut provider)?;
             frequencies_hz
                 .iter()
-                .map(|frequency| realized.response_at(*frequency))
+                .map(|&frequency| compiled.response_at(frequency, self.sample_rate, &mut provider))
                 .collect()
         } else {
             frequencies_hz
                 .iter()
-                .map(|frequency| self.response_at(*frequency))
+                .map(|&frequency| {
+                    compiled.response_at(frequency, self.sample_rate, self.convolution)
+                })
                 .collect()
         }
     }
@@ -97,40 +153,6 @@ impl<'a, P: ConvolutionIrProvider> RealizedDsp<'a, P> {
             MIN_REALIZATION_RESPONSE_DB,
         ))
     }
-}
-
-fn channel_chain_response<P: ConvolutionIrProvider>(
-    chain: &ChannelDspChain,
-    frequency_hz: f64,
-    sample_rate: f64,
-    sample_rate_u32: u32,
-    convolution: &mut P,
-) -> Result<Complex64> {
-    let branch_response = match chain.drivers.as_deref() {
-        None | Some([]) => Complex64::new(1.0, 0.0),
-        Some(drivers) => {
-            let mut sum = Complex64::new(0.0, 0.0);
-            for driver in drivers {
-                sum += plugin_chain_response(
-                    &driver.plugins,
-                    frequency_hz,
-                    sample_rate,
-                    sample_rate_u32,
-                    convolution,
-                )?;
-            }
-            sum
-        }
-    };
-
-    Ok(branch_response
-        * plugin_chain_response(
-            &chain.plugins,
-            frequency_hz,
-            sample_rate,
-            sample_rate_u32,
-            convolution,
-        )?)
 }
 
 #[cfg(test)]

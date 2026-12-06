@@ -3,7 +3,7 @@
 
 use super::super::constraints::viol_ceiling_from_spl;
 use super::super::loss::LossType;
-use super::super::x2peq::x2spl_into;
+use super::super::x2peq::x2spl_into_precomputed;
 use super::clamp::{clamp_cuts_to_envelope, clamp_envelopes_into, clamp_gains_to_envelope};
 use super::evaluation::{
     FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation, SeatResidual,
@@ -11,7 +11,7 @@ use super::evaluation::{
 };
 use super::loss::ObjectiveContext;
 pub use super::misc::compute_smoothness_penalty;
-use super::objective_data::ObjectiveData;
+use super::objective_data::{ObjectiveData, SeatRegressionHinge};
 use super::types::MultiObjectiveData;
 use crate::PeqModel;
 use ndarray::Array1;
@@ -50,16 +50,20 @@ use misc::scalarise_losses;
 use penalty::penalty_breakdown;
 use penalty::penalty_terms;
 
-fn compute_multi_objective_fitness(x: &[f64], mo: &MultiObjectiveData) -> f64 {
+fn compute_multi_objective_fitness(
+    x: &[f64],
+    mo: &MultiObjectiveData,
+    hinge: Option<&SeatRegressionHinge>,
+) -> f64 {
     let mut losses =
         EVALUATION_SCRATCH.with(|slot| std::mem::take(&mut slot.borrow_mut().multi_losses));
     losses.clear();
     losses.extend(
         mo.objectives
             .iter()
-            .map(|objective| compute_base_fitness_single(x, objective)),
+            .map(|objective| compute_base_fitness_single_unguarded(x, objective)),
     );
-    let result = scalarise_losses(&losses, mo);
+    let result = scalarise_losses(&losses, mo, hinge);
     EVALUATION_SCRATCH.with(|slot| {
         slot.borrow_mut().multi_losses = losses;
     });
@@ -77,7 +81,8 @@ pub fn compute_response_fitness(responses: &[Array1<f64>], data: &ObjectiveData)
         if matches!(
             objective_data.loss_type,
             LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
-        ) {
+        ) || (objective_data.loss_type == LossType::Epa && objective_data.objective.is_none())
+        {
             if response.len() != objective_data.freqs.len()
                 || response.len() != objective_data.deviation.len()
                 || response.iter().any(|value| !value.is_finite())
@@ -123,7 +128,7 @@ pub fn compute_response_fitness(responses: &[Array1<f64>], data: &ObjectiveData)
             if losses.iter().any(|loss| !loss.is_finite()) {
                 f64::INFINITY
             } else {
-                scalarise_losses(&losses, multi)
+                scalarise_losses(&losses, multi, data.seat_regression_hinge.as_ref())
             }
         })
     } else if responses.len() == 1 {
@@ -166,9 +171,9 @@ fn compute_pareto_objectives_uncontrolled(x: &[f64], data: &ObjectiveData) -> Ve
         let losses: Vec<f64> = mo
             .objectives
             .iter()
-            .map(|obj| compute_base_fitness_single(x, obj))
+            .map(|obj| compute_base_fitness_single_unguarded(x, obj))
             .collect();
-        let base_scalar = scalarise_losses(&losses, mo);
+        let base_scalar = scalarise_losses(&losses, mo, data.seat_regression_hinge.as_ref());
         let mut penalized_scalar = base_scalar;
         for term in penalty_terms(x, data) {
             penalized_scalar += term;
@@ -185,15 +190,23 @@ fn compute_pareto_objectives_uncontrolled(x: &[f64], data: &ObjectiveData) -> Ve
 
 /// Compute the base fitness for a single ObjectiveData (no multi-objective delegation).
 /// This is the inner implementation that does not check `multi_objective`.
+#[cfg(test)]
 fn compute_base_fitness_single(x: &[f64], data: &ObjectiveData) -> f64 {
     let Ok(projected) = super::resolution_guard::guarded_parameters(x, data, |_| {}) else {
         return f64::INFINITY;
     };
-    let x = projected.as_ref();
+    compute_base_fitness_single_unguarded(projected.as_ref(), data)
+}
+
+/// Inner single-objective evaluator assuming the caller has already projected
+/// `x` through [`super::resolution_guard::guarded_parameters`] for the enclosing
+/// objective tree.
+fn compute_base_fitness_single_unguarded(x: &[f64], data: &ObjectiveData) -> f64 {
     if matches!(
         data.loss_type,
         LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
-    ) {
+    ) || (data.loss_type == LossType::Epa && data.objective.is_none())
+    {
         return compute_prepared_flat_fitness(x, data);
     }
 
@@ -252,7 +265,6 @@ fn compute_prepared_flat_fitness(x: &[f64], data: &ObjectiveData) -> f64 {
             response_peq_model,
             peq,
             response,
-            filter_response,
             error,
             ..
         } = &mut *scratch;
@@ -270,14 +282,13 @@ fn compute_prepared_flat_fitness(x: &[f64], data: &ObjectiveData) -> f64 {
             && *response_srate == data.srate
             && *response_peq_model == Some(data.peq_model);
         if !response_is_cached {
-            x2spl_into(
-                &data.freqs,
+            x2spl_into_precomputed(
+                data.prepared().freq_grid(),
                 x,
                 data.srate,
                 data.peq_model,
                 peq,
                 response,
-                filter_response,
             );
             record_response_computation();
             response_parameters.clear();
@@ -317,17 +328,25 @@ pub fn compute_ceiling_violation_into(
             && scratch.response_srate == srate
             && scratch.response_peq_model == Some(peq_model);
         if !response_is_cached {
+            scratch.ensure_grid(freqs, srate);
             let EvaluationScratch {
+                grid,
                 peq,
                 response,
-                filter_response,
                 response_parameters,
                 response_freqs,
                 response_srate,
                 response_peq_model,
                 ..
             } = &mut *scratch;
-            x2spl_into(freqs, x, srate, peq_model, peq, response, filter_response);
+            x2spl_into_precomputed(
+                grid.as_ref().expect("precomputed ceiling grid"),
+                x,
+                srate,
+                peq_model,
+                peq,
+                response,
+            );
             record_response_computation();
             response_parameters.clear();
             response_parameters.extend_from_slice(x);
@@ -347,13 +366,16 @@ pub fn compute_base_fitness(x: &[f64], data: &ObjectiveData) -> f64 {
     let Ok(projected) = super::resolution_guard::guarded_parameters(x, data, |_| {}) else {
         return f64::INFINITY;
     };
-    let x = projected.as_ref();
+    compute_base_fitness_unguarded(projected.as_ref(), data)
+}
+
+fn compute_base_fitness_unguarded(x: &[f64], data: &ObjectiveData) -> f64 {
     // If multi-objective data is present, delegate to multi-objective fitness
     if let Some(ref mo) = data.multi_objective {
-        return compute_multi_objective_fitness(x, mo);
+        return compute_multi_objective_fitness(x, mo, data.seat_regression_hinge.as_ref());
     }
 
-    compute_base_fitness_single(x, data)
+    compute_base_fitness_single_unguarded(x, data)
 }
 
 pub fn compute_penalty_total(x: &[f64], data: &ObjectiveData) -> f64 {
@@ -369,7 +391,7 @@ fn compute_fitness_penalties_uncontrolled(x: &[f64], data: &ObjectiveData) -> f6
         return f64::INFINITY;
     };
     let x = projected.as_ref();
-    let fit = compute_base_fitness(x, data);
+    let fit = compute_base_fitness_unguarded(x, data);
 
     // When penalties are enabled (weights > 0), add them to the base fit so that
     // optimizers without nonlinear constraints can still respect our limits.
@@ -408,7 +430,13 @@ fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluat
     let Ok(projected) = super::resolution_guard::guarded_parameters(x, data, |_| {}) else {
         return (invalid_evaluation(), f64::INFINITY);
     };
-    let x = projected.as_ref();
+    compute_detailed_single_unguarded(projected.as_ref(), data)
+}
+
+fn compute_detailed_single_unguarded(
+    x: &[f64],
+    data: &ObjectiveData,
+) -> (ObjectiveEvaluation, f64) {
     let penalty = penalty_breakdown(x, data);
     let assessed = penalties_assessed(data);
     let mut components = ObjectiveComponents {
@@ -418,7 +446,8 @@ fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluat
     let (base_total, physical) = if matches!(
         data.loss_type,
         LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
-    ) {
+    ) || (data.loss_type == LossType::Epa && data.objective.is_none())
+    {
         let mut parameters = Vec::new();
         let clamped = clamp_envelopes_into(
             x,
@@ -448,9 +477,9 @@ fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluat
         data.loss_type,
         LossType::DriversFlat | LossType::MultiSubFlat
     ) {
-        (compute_base_fitness_single(x, data), None)
+        (compute_base_fitness_single_unguarded(x, data), None)
     } else {
-        let base = compute_base_fitness_single(x, data);
+        let base = compute_base_fitness_single_unguarded(x, data);
         let clamped_boost;
         let clamped_cut;
         let clamped = {
@@ -485,10 +514,11 @@ fn compute_detailed_single(x: &[f64], data: &ObjectiveData) -> (ObjectiveEvaluat
         components.base_loss = base;
         (base, physical)
     };
-    if !matches!(
+    if !(matches!(
         data.loss_type,
         LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
-    ) && components.base_loss == 0.0
+    ) || (data.loss_type == LossType::Epa && data.objective.is_none()))
+        && components.base_loss == 0.0
     {
         components.base_loss = base_total;
     }
@@ -521,7 +551,7 @@ fn compute_detailed_uncontrolled(x: &[f64], data: &ObjectiveData) -> ObjectiveEv
     let mut worst_seat_index: Option<usize> = None;
     let mut worst_rms = f64::NEG_INFINITY;
     for (index, objective) in multi.objectives.iter().enumerate() {
-        let (evaluation, base_total) = compute_detailed_single(x, objective);
+        let (evaluation, base_total) = compute_detailed_single_unguarded(x, objective);
         base_losses.push(base_total);
         if let Some(physical) = evaluation.physical {
             if physical.target_weighted_rms_db > worst_rms {
@@ -534,7 +564,7 @@ fn compute_detailed_uncontrolled(x: &[f64], data: &ObjectiveData) -> ObjectiveEv
             });
         }
     }
-    let base_loss = scalarise_losses(&base_losses, multi);
+    let base_loss = scalarise_losses(&base_losses, multi, data.seat_regression_hinge.as_ref());
     let scalar = base_loss + penalty.ceiling + penalty.spacing + penalty.min_gain + penalty.q_rail;
     // Top-level physical mirrors the worst seat so single-number
     // consumers see the binding constraint, matching `worst_seat_index`.

@@ -124,6 +124,106 @@ pub fn x2spl(freqs: &Array1<f64>, x: &[f64], srate: f64, peq_model: PeqModel) ->
     response
 }
 
+/// Precomputed trigonometric basis for fast biquad magnitude-squared evaluation.
+///
+/// For each frequency $f_i$ at sample rate $f_s$, stores
+/// $\phi_i = \sin^2(\pi f_i / f_s)$ and $\phi_i^2$.
+/// Evaluating $K$ cascaded unit-weight biquads then needs zero trig calls and
+/// only a single `log10` per frequency bin.
+#[derive(Debug, Clone)]
+pub struct PrecomputedFreqGrid {
+    pub phi: Vec<f64>,
+    pub phi2: Vec<f64>,
+}
+
+impl PrecomputedFreqGrid {
+    /// Precompute $\sin^2(\pi f / f_s)$ and its square for `freqs`.
+    pub fn new(freqs: &[f64], srate: f64) -> Self {
+        let scale = std::f64::consts::PI / srate;
+        let mut phi = Vec::with_capacity(freqs.len());
+        let mut phi2 = Vec::with_capacity(freqs.len());
+        for &f in freqs {
+            let s = (f * scale).sin();
+            let p = s * s;
+            phi.push(p);
+            phi2.push(p * p);
+        }
+        Self { phi, phi2 }
+    }
+
+    pub fn len(&self) -> usize {
+        self.phi.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.phi.is_empty()
+    }
+}
+
+/// Exact half-angle magnitude-squared polynomial coefficients
+/// `[r_up0, r_up1, r_up2, r_dw0, r_dw1, r_dw2]` for a digital biquad:
+/// $|H(e^{j\omega})|^2 = \frac{r_{up0} + r_{up1}\phi + r_{up2}\phi^2}{r_{dw0} + r_{dw1}\phi + r_{dw2}\phi^2}$
+/// where $\phi = \sin^2(\omega / 2)$.
+#[inline]
+pub fn biquad_mag_sq_coeffs(filter: &Biquad) -> [f64; 6] {
+    let (a1, a2, b0, b1, b2) = filter.constants();
+    let sum_b = b0 + b1 + b2;
+    let sum_a = 1.0 + a1 + a2;
+    [
+        sum_b * sum_b,
+        -4.0 * (b0 * b1 + 4.0 * b0 * b2 + b1 * b2),
+        16.0 * b0 * b2,
+        sum_a * sum_a,
+        -4.0 * (a1 + 4.0 * a2 + a1 * a2),
+        16.0 * a2,
+    ]
+}
+
+/// Compute a parameter-vector PEQ response into reusable caller storage using a
+/// precomputed `(phi, phi2)` frequency grid.
+///
+/// Accumulates the cascaded power ratio across all unit-weight filters in a
+/// tight SIMD-friendly loop and evaluates a single `log10` per frequency bin.
+pub fn x2spl_into_precomputed(
+    grid: &PrecomputedFreqGrid,
+    x: &[f64],
+    srate: f64,
+    peq_model: PeqModel,
+    peq: &mut Peq,
+    response: &mut Array1<f64>,
+) {
+    assert_eq!(response.len(), grid.len());
+    x2peq_into(x, srate, peq_model, peq);
+    if peq.is_empty() {
+        response.fill(0.0);
+        return;
+    }
+    let Some(resp) = response.as_slice_mut() else {
+        unreachable!("response Array1 must be contiguous");
+    };
+    resp.fill(1.0);
+    let phi = &grid.phi;
+    let phi2 = &grid.phi2;
+    for &(_weight, ref filter) in peq.iter() {
+        let [u0, u1, u2, d0, d1, d2] = biquad_mag_sq_coeffs(filter);
+        for ((prod, &p), &p2) in resp.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
+            let num = u0 + u1 * p + u2 * p2;
+            let den = d0 + d1 * p + d2 * p2;
+            let ratio = num / den;
+            // Branchless-friendly clamp that preserves NaN (since NaN < 1e-30 is false).
+            *prod *= if ratio < 1e-30 { 1e-30 } else { ratio };
+        }
+    }
+    for v in resp.iter_mut() {
+        let db = 10.0 * v.log10();
+        if !db.is_nan() {
+            *v = db.max(crate::response::MIN_FILTER_RESPONSE_DB);
+        } else {
+            *v = db;
+        }
+    }
+}
+
 /// Compute a parameter-vector PEQ response into reusable caller storage.
 pub fn x2spl_into(
     freqs: &Array1<f64>,
@@ -412,5 +512,61 @@ mod tests {
         let rows = build_sorted_filters(&x, PeqModel::HpPk);
         let hp_row = rows.iter().find(|r| r.kind == "HPQ").unwrap();
         assert_eq!(hp_row.gain, 0.0);
+    }
+
+    #[test]
+    fn x2spl_into_precomputed_matches_x2spl_across_models_and_preserves_nan() {
+        let freqs = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 256);
+        let srate = 48_000.0;
+        let grid = PrecomputedFreqGrid::new(freqs.as_slice().unwrap(), srate);
+        let mut peq = Peq::new();
+        let mut fast = Array1::zeros(freqs.len());
+
+        let cases = [
+            (
+                PeqModel::Pk,
+                vec![1.8, 3.5, -6.2, 2.4, 1.8, 4.1, 3.2, 5.0, -3.7, 3.9, 1.2, 2.5],
+            ),
+            (
+                PeqModel::PkLsHs,
+                vec![2.0, 2.5, -5.0, 2.8, 1.4, 3.0, 2.1, 0.7, 2.5, 3.7, 0.8, -3.5],
+            ),
+            (
+                PeqModel::HpPkLp,
+                vec![1.6, 0.707, 0.0, 2.5, 2.0, -4.0, 4.0, 0.707, 0.0],
+            ),
+            (
+                PeqModel::Free,
+                vec![
+                    0.0, 2.2, 4.0, -7.5, // Peak
+                    3.0, 2.0, 0.7, 3.0, // Lowshelf
+                    4.0, 3.6, 0.7, -2.5, // Highshelf
+                    5.0, 2.9, 6.0, 0.0, // Notch
+                ],
+            ),
+        ];
+
+        for (model, x) in cases {
+            let reference = x2spl(&freqs, &x, srate, model);
+            x2spl_into_precomputed(&grid, &x, srate, model, &mut peq, &mut fast);
+            let max_diff = reference
+                .iter()
+                .zip(fast.iter())
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f64, f64::max);
+            assert!(
+                max_diff < 1e-10,
+                "model {model:?} max diff {max_diff} exceeded 1e-10 dB"
+            );
+        }
+
+        // Empty filter vector yields 0.0 everywhere.
+        x2spl_into_precomputed(&grid, &[], srate, PeqModel::Pk, &mut peq, &mut fast);
+        assert!(fast.iter().all(|&v| v == 0.0));
+
+        // NaN parameters must propagate NaN rather than being masked by clamp.
+        let nan_x = [2.0, f64::NAN, 3.0];
+        x2spl_into_precomputed(&grid, &nan_x, srate, PeqModel::Pk, &mut peq, &mut fast);
+        assert!(fast.iter().all(|v| v.is_nan()));
     }
 }

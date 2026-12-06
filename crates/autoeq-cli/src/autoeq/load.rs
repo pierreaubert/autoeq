@@ -50,12 +50,30 @@ pub(super) async fn load_and_prepare(
     };
 
     // Use original frequency grid from API data if available and consistent,
-    // otherwise create a standard log-spaced grid
+    // otherwise create a standard log-spaced grid clamped to measured support
+    // so band-limited (e.g. subwoofer) CSVs are never slope-extrapolated to 20 kHz.
     let standard_freq = if use_original_freq {
         input_curve_raw.freq.clone()
     } else {
         let num_points = if is_headphone { 120 } else { 200 };
-        read::create_log_frequency_grid(num_points, 20.0, 20000.0)
+        let measured_lo = input_curve_raw
+            .freq
+            .first()
+            .copied()
+            .unwrap_or(20.0)
+            .clamp(20.0, 20_000.0);
+        let measured_hi = input_curve_raw
+            .freq
+            .last()
+            .copied()
+            .unwrap_or(20_000.0)
+            .clamp(20.0, 20_000.0);
+        let (grid_lo, grid_hi) = if measured_hi > measured_lo * 1.01 {
+            (measured_lo, measured_hi)
+        } else {
+            (20.0, 20_000.0)
+        };
+        read::create_log_frequency_grid(num_points, grid_lo, grid_hi)
     };
 
     // Interpolate input curve first (needed for deviation calculation)

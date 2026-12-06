@@ -11,14 +11,13 @@ use std::sync::Arc;
 pub(crate) struct PreparedObjectiveInputs<'a> {
     pub freqs: &'a Array1<f64>,
     pub deviation: &'a Array1<f64>,
+    pub srate: f64,
     pub min_freq: f64,
     pub max_freq: f64,
     pub loss_type: LossType,
     pub null_suppression: Option<&'a Arc<Array1<f64>>>,
     pub asymmetric_loss_config: &'a AsymmetricLossConfig,
     pub audibility_deadband: Option<&'a crate::roomeq::AudibilityDeadbandConfig>,
-    pub smooth: bool,
-    pub smooth_n: usize,
     pub smoothness_penalty: Option<&'a SmoothnessPenaltyConfig>,
     pub epa_config: Option<&'a crate::loss::epa::score::EpaConfig>,
     pub epa_flatness_regression_weight: f64,
@@ -29,13 +28,13 @@ pub(crate) struct PreparedObjectiveInputs<'a> {
 pub struct PreparedObjective {
     run_control: Option<super::run_control::OptimizerRunControl>,
     evaluation_stage: super::run_control::EvaluationStage,
+    freq_grid: crate::x2peq::PrecomputedFreqGrid,
     flat: Option<PreparedFlatLoss>,
     asymmetric: Option<PreparedAsymmetricLoss>,
+    epa: Option<PreparedEpaLoss>,
     null_boost: Option<PreparedFlatLoss>,
     epa_regression: Option<PreparedEpaRegression>,
     deadband_thresholds: Option<Vec<f64>>,
-    #[allow(dead_code)]
-    smoothing_rows: Option<Vec<Vec<(usize, f64)>>>,
     smoothness: Option<PreparedSmoothnessPenalty>,
 }
 
@@ -56,6 +55,10 @@ impl PreparedFlatSummands {
 
 impl PreparedObjective {
     pub(crate) fn new(data: &PreparedObjectiveInputs<'_>) -> Self {
+        let freq_grid = crate::x2peq::PrecomputedFreqGrid::new(
+            data.freqs.as_slice().unwrap_or(&[]),
+            data.srate,
+        );
         let flat = matches!(
             data.loss_type,
             LossType::SpeakerFlat | LossType::HeadphoneFlat
@@ -79,6 +82,9 @@ impl PreparedObjective {
                 data.asymmetric_loss_config,
                 data.null_suppression.map(|mask| mask.as_ref()),
             )
+        });
+        let epa = matches!(data.loss_type, LossType::Epa).then(|| {
+            PreparedEpaLoss::new(data.freqs, data.min_freq, data.max_freq, data.epa_config)
         });
         // Unit weight preserves the flat loss's dB scale and perceptual
         // integration. Suppressed dip error cannot reward boost into a null;
@@ -115,9 +121,6 @@ impl PreparedObjective {
                     })
                     .collect()
             });
-        let smoothing_rows = data
-            .smooth
-            .then(|| prepare_smoothing_rows(data.freqs.as_slice().unwrap_or(&[]), data.smooth_n));
         let smoothness = data
             .smoothness_penalty
             .filter(|config| config.tv2_weight > 0.0)
@@ -132,10 +135,17 @@ impl PreparedObjective {
         Self {
             run_control: None,
             evaluation_stage: super::run_control::EvaluationStage::Search,
+            freq_grid,
             flat,
             asymmetric,
+            epa,
             null_boost,
-            epa_regression: (data.epa_flatness_regression_weight != 0.0).then(|| {
+            epa_regression: (data.epa_flatness_regression_weight != 0.0
+                && matches!(
+                    data.loss_type,
+                    LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
+                ))
+            .then(|| {
                 PreparedEpaRegression::new(
                     data.freqs,
                     data.deviation,
@@ -146,9 +156,12 @@ impl PreparedObjective {
                 )
             }),
             deadband_thresholds,
-            smoothing_rows,
             smoothness,
         }
+    }
+
+    pub(crate) fn freq_grid(&self) -> &crate::x2peq::PrecomputedFreqGrid {
+        &self.freq_grid
     }
 
     pub(crate) fn with_run_control(
@@ -183,7 +196,12 @@ impl PreparedObjective {
                 .as_ref()
                 .expect("prepared asymmetric loss")
                 .evaluate(error),
-            _ => unreachable!("prepared flat path only handles flat objectives"),
+            LossType::Epa => prepared
+                .epa
+                .as_ref()
+                .expect("prepared EPA loss")
+                .evaluate(error),
+            _ => unreachable!("prepared flat path only handles flat and EPA objectives"),
         };
         PreparedFlatSummands {
             base,
@@ -253,19 +271,43 @@ impl PreparedObjective {
             }
         }
     }
+}
 
-    #[allow(dead_code)]
-    pub(crate) fn smooth_into(&self, input: &[f64], output: &mut [f64]) -> bool {
-        let Some(rows) = self.smoothing_rows.as_ref() else {
-            return false;
-        };
-        for (value, row) in output.iter_mut().zip(rows) {
-            *value = row
-                .iter()
-                .map(|&(index, weight)| input[index] * weight)
-                .sum();
+/// Cached ERB + band-weighted spectral flatness kernel for [`LossType::Epa`].
+#[derive(Debug, Clone)]
+struct PreparedEpaLoss {
+    kernel: crate::loss::enhanced_weights::PreparedWeightedLoss,
+    erb_weight: f64,
+    band_weight: f64,
+}
+
+impl PreparedEpaLoss {
+    fn new(
+        freqs: &Array1<f64>,
+        min_freq: f64,
+        max_freq: f64,
+        epa_config: Option<&crate::loss::epa::score::EpaConfig>,
+    ) -> Self {
+        let config = epa_config.cloned().unwrap_or_default();
+        let kernel = crate::loss::enhanced_weights::PreparedWeightedLoss::new(
+            freqs,
+            min_freq,
+            max_freq,
+            config.flatness_band_weights,
+        );
+        Self {
+            kernel,
+            erb_weight: config.flatness_erb_weight,
+            band_weight: config.flatness_band_weight,
         }
-        true
+    }
+
+    fn evaluate(&self, error: &Array1<f64>) -> f64 {
+        if self.kernel.is_empty() {
+            return f64::INFINITY;
+        }
+        self.kernel
+            .evaluate(error, self.erb_weight, self.band_weight)
     }
 }
 
@@ -419,90 +461,11 @@ impl PreparedSmoothnessPenalty {
     }
 }
 
-fn prepare_smoothing_rows(freqs: &[f64], bands_per_octave: usize) -> Vec<Vec<(usize, f64)>> {
-    let bands_per_octave = bands_per_octave.max(1);
-    let half_window = 2.0_f64.powf(1.0 / (2.0 * bands_per_octave as f64));
-    let logs: Vec<f64> = freqs.iter().map(|freq| freq.max(1e-12).ln()).collect();
-    (0..freqs.len())
-        .map(|center_index| {
-            if freqs.len() < 2 {
-                return vec![(center_index, 1.0)];
-            }
-            let lower = (freqs[center_index].max(1e-12) / half_window)
-                .max(freqs[0])
-                .ln();
-            let upper = (freqs[center_index].max(1e-12) * half_window)
-                .min(freqs[freqs.len() - 1])
-                .ln();
-            if !lower.is_finite() || !upper.is_finite() || upper <= lower {
-                return vec![(center_index, 1.0)];
-            }
-            let mut dense = vec![0.0; freqs.len()];
-            for segment in 0..freqs.len() - 1 {
-                let segment_lower = logs[segment].max(lower);
-                let segment_upper = logs[segment + 1].min(upper);
-                if segment_upper <= segment_lower {
-                    continue;
-                }
-                let width = logs[segment + 1] - logs[segment];
-                if width <= 0.0 {
-                    continue;
-                }
-                let u0 = (segment_lower - logs[segment]) / width;
-                let u1 = (segment_upper - logs[segment]) / width;
-                let scale = 0.5 * (segment_upper - segment_lower) / (upper - lower);
-                dense[segment] += scale * (2.0 - u0 - u1);
-                dense[segment + 1] += scale * (u0 + u1);
-            }
-            let sparse: Vec<_> = dense
-                .into_iter()
-                .enumerate()
-                .filter_map(|(index, weight)| (weight != 0.0).then_some((index, weight)))
-                .collect();
-            if sparse.is_empty() {
-                vec![(center_index, 1.0)]
-            } else {
-                sparse
-            }
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::PreparedSmoothnessPenalty;
-    use crate::PeqModel;
-    use crate::loss::LossType;
-    use crate::optim::{ObjectiveDataBuilder, SmoothnessPenaltyConfig};
+    use crate::optim::SmoothnessPenaltyConfig;
     use ndarray::Array1;
-
-    #[test]
-    fn prepared_smoothing_matches_curve_reference() {
-        let frequencies = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
-        let error = frequencies.mapv(|frequency| (frequency.log10() * 8.3).sin() * 3.0);
-        let objective = ObjectiveDataBuilder::new(
-            frequencies.clone(),
-            Array1::zeros(frequencies.len()),
-            Array1::zeros(frequencies.len()),
-            48_000.0,
-            PeqModel::Pk,
-            LossType::SpeakerFlat,
-        )
-        .smoothing(true, 3)
-        .build()
-        .expect("smoothing objective");
-        let prepared = objective.prepared();
-        let mut actual = vec![0.0; error.len()];
-        assert!(prepared.smooth_into(error.as_slice().unwrap(), &mut actual));
-        let expected = crate::optim::misc::maybe_smooth_error(&frequencies, error, true, 3);
-
-        assert!(
-            actual
-                .iter()
-                .zip(expected.iter())
-                .all(|(actual, expected)| (actual - expected).abs() < 1e-10)
-        );
-    }
 
     #[test]
     fn prepared_smoothness_is_invariant_to_log_grid_density() {

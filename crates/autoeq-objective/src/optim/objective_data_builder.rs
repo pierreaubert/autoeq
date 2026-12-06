@@ -522,9 +522,20 @@ impl ObjectiveDataBuilder {
             asymmetric_loss_config: self.asymmetric_loss_config,
             smoothness_penalty: self.smoothness_penalty,
             audibility_deadband: self.audibility_deadband,
+            seat_regression_hinge: None,
         };
 
-        data.objective = Some(data.build_objective());
+        // Flat, asymmetric, and EPA losses execute via `PreparedObjective`
+        // unless a caller explicitly injects a custom `Arc<dyn Objective>`.
+        if !matches!(
+            data.loss_type,
+            LossType::SpeakerFlat
+                | LossType::HeadphoneFlat
+                | LossType::SpeakerFlatAsymmetric
+                | LossType::Epa
+        ) {
+            data.objective = Some(data.build_objective());
+        }
         Ok(data)
     }
 }

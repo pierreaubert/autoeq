@@ -84,26 +84,55 @@ fn smooth_problem_response(freq_grid: &Array1<f64>, data: &Array1<f64>, sigma: f
     crate::read::smooth_one_over_n_octave(&curve, bands_per_octave).spl
 }
 
-/// Find peaks in a signal
-fn find_peaks(data: &Array1<f64>, min_height: f64, min_distance: usize) -> Vec<usize> {
-    let mut peaks = Vec::new();
-    let n = data.len();
-
+/// Find local peaks sorted by height descending and spaced in octaves,
+/// restricted to `[min_freq, max_freq]`.
+///
+/// Sorting by prominence/height descending avoids letting a minor ripple at a
+/// lower bin mask an adjacent major room mode, and octave spacing keeps peak
+/// selection invariant to frequency-grid density.
+fn find_peaks_in_band(
+    data: &Array1<f64>,
+    freq_grid: &Array1<f64>,
+    min_freq: f64,
+    max_freq: f64,
+    min_height: f64,
+    min_spacing_oct: f64,
+) -> Vec<usize> {
+    let n = data.len().min(freq_grid.len());
     if n < 3 {
-        return peaks;
+        return Vec::new();
     }
 
-    for i in 1..n - 1 {
-        // Check if local maximum
-        if data[i] > data[i - 1] && data[i] > data[i + 1] && data[i] >= min_height {
-            // Check minimum distance to previous peak
-            if peaks.is_empty() || i - peaks[peaks.len() - 1] >= min_distance {
-                peaks.push(i);
-            }
+    let mut candidates: Vec<usize> = (1..n - 1)
+        .filter(|&i| {
+            let f = freq_grid[i];
+            f >= min_freq
+                && f <= max_freq
+                && data[i].is_finite()
+                && data[i] > data[i - 1]
+                && data[i] > data[i + 1]
+                && data[i] >= min_height
+        })
+        .collect();
+
+    // Strongest extrema first (deterministic tie-break by lower index).
+    candidates.sort_by(|&a, &b| {
+        data[b]
+            .total_cmp(&data[a])
+            .then_with(|| a.cmp(&b))
+    });
+
+    let mut selected: Vec<usize> = Vec::new();
+    for idx in candidates {
+        let f = freq_grid[idx];
+        let too_close = selected
+            .iter()
+            .any(|&other| (f / freq_grid[other]).log2().abs() < min_spacing_oct);
+        if !too_close {
+            selected.push(idx);
         }
     }
-
-    peaks
+    selected
 }
 
 /// Create smart initial guesses for filter optimization
@@ -133,6 +162,34 @@ pub fn create_smart_initial_guesses(
     // Unspecified never means nondeterministic: unseeded runs use the shared
     // default seed so they reproduce bit-for-bit instead of drawing entropy.
     let mut main_rng = StdRng::seed_from_u64(config.seed.unwrap_or(crate::DEFAULT_SEED));
+    let params_per_filter = crate::param_utils::params_per_filter(peq_model);
+    let freq_offset = if params_per_filter == 4 { 1 } else { 0 };
+    // Derive active frequency search window from parameter bounds so out-of-band
+    // peaks are never selected and clamped onto the band edge.
+    let (band_min_freq, band_max_freq) = if !bounds.is_empty() && num_filters > 0 {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for i in 0..num_filters {
+            let idx = i * params_per_filter + freq_offset;
+            if let Some(&(b_lo, b_hi)) = bounds.get(idx) {
+                lo = lo.min(10.0_f64.powf(b_lo));
+                hi = hi.max(10.0_f64.powf(b_hi));
+            }
+        }
+        if lo.is_finite() && hi.is_finite() && hi >= lo {
+            (lo, hi)
+        } else {
+            (
+                freq_grid.first().copied().unwrap_or(20.0),
+                freq_grid.last().copied().unwrap_or(20_000.0),
+            )
+        }
+    } else {
+        (
+            freq_grid.first().copied().unwrap_or(20.0),
+            freq_grid.last().copied().unwrap_or(20_000.0),
+        )
+    };
     let mut problems: Vec<FrequencyProblem> = if !config.pre_detected_problems.is_empty() {
         // Caller already ran a higher-quality analysis (e.g. SSIR
         // room-mode detection) and handed us the problems explicitly.
@@ -151,14 +208,29 @@ pub fn create_smart_initial_guesses(
         // Legacy path: smooth the response and locate peaks/dips
         // ourselves. Used when the caller has no upstream analysis.
         let smoothed = smooth_problem_response(freq_grid, target_response, config.smoothing_sigma);
+        let min_spacing_oct = 0.25;
 
         // The deviation curve is `target - normalized_measurement`.
         // Positive deviation = measurement below target → PEQ should boost.
         // Negative deviation = measurement above target → PEQ should cut.
         // Peaks in the deviation are boost targets; dips are cut targets.
-        let peaks = find_peaks(&smoothed, config.min_peak_height, config.min_peak_distance);
+        let peaks = find_peaks_in_band(
+            &smoothed,
+            freq_grid,
+            band_min_freq,
+            band_max_freq,
+            config.min_peak_height,
+            min_spacing_oct,
+        );
         let inverted = -&smoothed;
-        let dips = find_peaks(&inverted, config.min_peak_height, config.min_peak_distance);
+        let dips = find_peaks_in_band(
+            &inverted,
+            freq_grid,
+            band_min_freq,
+            band_max_freq,
+            config.min_peak_height,
+            min_spacing_oct,
+        );
 
         let mut auto_problems = Vec::new();
 
@@ -199,7 +271,6 @@ pub fn create_smart_initial_guesses(
 
     // Generate initial guesses
     let mut initial_guesses = Vec::new();
-    let params_per_filter = crate::param_utils::params_per_filter(peq_model);
 
     for _guess_idx in 0..config.num_guesses {
         let mut guess = Vec::with_capacity(num_filters * params_per_filter);
@@ -557,6 +628,36 @@ mod tests {
                 &explicit,
                 PeqModel::Pk
             )
+        );
+    }
+
+    #[test]
+    fn smart_init_picks_strongest_in_band_peak_not_adjacent_ripple() {
+        use crate::PeqModel;
+        let freq_grid = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
+        let response = freq_grid.mapv(|f| {
+            let minor = 1.5 * (-0.5 * ((f / 60.0).log2() / 0.05).powi(2)).exp();
+            let major = -14.0 * (-0.5 * ((f / 72.0).log2() / 0.05).powi(2)).exp();
+            let oob_treble = 20.0 * (-0.5 * ((f / 12_000.0).log2() / 0.05).powi(2)).exp();
+            minor + major + oob_treble
+        });
+        let bounds = vec![
+            (20.0_f64.log10(), 500.0_f64.log10()),
+            (0.5, 10.0),
+            (-15.0, 6.0),
+        ];
+        let config = SmartInitConfig {
+            num_guesses: 1,
+            variation_factor: 0.0,
+            seed: Some(42),
+            ..SmartInitConfig::default()
+        };
+        let guesses =
+            create_smart_initial_guesses(&response, &freq_grid, 1, &bounds, &config, PeqModel::Pk);
+        let picked_hz = 10.0_f64.powf(guesses[0][0]);
+        assert!(
+            (picked_hz - 72.0).abs() < 12.0,
+            "expected major 72 Hz in-band mode, got {picked_hz:.1} Hz"
         );
     }
 }

@@ -126,59 +126,64 @@ pub(super) fn compute_combined_complex_responses(
     min_freq: f64,
     max_freq: f64,
 ) -> Vec<Vec<Complex64>> {
+    let num_subs = interpolated.len();
     let num_seats = interpolated[0].len();
-    let mut seat_responses: Vec<Vec<Complex64>> = Vec::with_capacity(num_seats);
-    let allpass_biquads: Vec<Vec<Biquad>> = allpass_filters
+    let in_band: Vec<(usize, f64)> = freqs
         .iter()
-        .map(|filters| {
-            filters
-                .iter()
-                .map(|&(freq, q)| Biquad::new(BiquadFilterType::AllPass, freq, sample_rate, q, 0.0))
-                .collect()
-        })
+        .enumerate()
+        .filter_map(|(idx, &f)| (f >= min_freq && f <= max_freq).then_some((idx, f)))
         .collect();
+    let n_band = in_band.len();
 
-    for seat_idx in 0..num_seats {
-        let mut combined_response = Vec::new();
-
-        for (freq_idx, &f) in freqs.iter().enumerate() {
-            if f < min_freq || f > max_freq {
-                continue;
-            }
-
-            let mut combined = Complex64::new(0.0, 0.0);
-
-            for (sub_idx, sub_data) in interpolated.iter().enumerate() {
-                let gain_linear = 10.0_f64.powf(gains[sub_idx] / 20.0);
-                let polarity = if polarities.get(sub_idx).copied().unwrap_or(false) {
-                    -1.0
-                } else {
-                    1.0
-                };
-                let delay_s = delays[sub_idx] / 1000.0;
-                let omega = 2.0 * PI * f;
-                let delay_phase = Complex64::from_polar(1.0, -omega * delay_s);
-                let allpass_phase = allpass_biquads
-                    .get(sub_idx)
-                    .map(|filters| {
-                        filters
-                            .iter()
-                            .fold(Complex64::new(1.0, 0.0), |acc, allpass| {
-                                acc * allpass_complex_response(allpass, f)
-                            })
+    // Hoist per-sub gain, polarity, delay phasor, and allpass transfer out of
+    // the seat loop: these depend only on `(sub_idx, freq)` and are identical
+    // across all listening seats.
+    let mut sub_transfers = vec![Complex64::new(0.0, 0.0); num_subs * n_band];
+    for sub_idx in 0..num_subs {
+        let gain_linear = 10.0_f64.powf(gains[sub_idx] / 20.0);
+        let polarity = if polarities.get(sub_idx).copied().unwrap_or(false) {
+            -1.0
+        } else {
+            1.0
+        };
+        let gain_signed = gain_linear * polarity;
+        let delay_s = delays[sub_idx] / 1000.0;
+        let allpasses: Vec<Biquad> = allpass_filters
+            .get(sub_idx)
+            .map(|filters| {
+                filters
+                    .iter()
+                    .map(|&(freq, q)| {
+                        Biquad::new(BiquadFilterType::AllPass, freq, sample_rate, q, 0.0)
                     })
-                    .unwrap_or_else(|| Complex64::new(1.0, 0.0));
-
-                combined += sub_data[seat_idx][freq_idx]
-                    * gain_linear
-                    * polarity
-                    * delay_phase
-                    * allpass_phase;
+                    .collect()
+            })
+            .unwrap_or_default();
+        let row = &mut sub_transfers[sub_idx * n_band..(sub_idx + 1) * n_band];
+        for (dst, &(_, f)) in row.iter_mut().zip(&in_band) {
+            let delay_phase = Complex64::from_polar(gain_signed, -2.0 * PI * f * delay_s);
+            let mut transfer = delay_phase;
+            for allpass in &allpasses {
+                transfer *= allpass_complex_response(allpass, f);
             }
-
-            combined_response.push(combined);
+            *dst = transfer;
         }
+    }
 
+    let mut seat_responses: Vec<Vec<Complex64>> = Vec::with_capacity(num_seats);
+    for seat_idx in 0..num_seats {
+        let mut combined_response = vec![Complex64::new(0.0, 0.0); n_band];
+        for (sub_idx, sub_data) in interpolated.iter().enumerate() {
+            let seat_curve = &sub_data[seat_idx];
+            let row = &sub_transfers[sub_idx * n_band..(sub_idx + 1) * n_band];
+            for ((dst, &(freq_idx, _)), &transfer) in combined_response
+                .iter_mut()
+                .zip(&in_band)
+                .zip(row.iter())
+            {
+                *dst += seat_curve[freq_idx] * transfer;
+            }
+        }
         seat_responses.push(combined_response);
     }
 

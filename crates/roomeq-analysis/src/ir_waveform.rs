@@ -6,10 +6,37 @@
 use crate::IrWaveform;
 use num_complex::Complex64;
 use rustfft::FftPlanner;
+use std::cell::RefCell;
 use std::f64::consts::PI;
 
 const FFT_SIZE: usize = 65536;
 const CROP_MS: f64 = 400.0;
+
+thread_local! {
+    static IR_FFT_PLANNER: RefCell<FftPlanner<f64>> = RefCell::new(FftPlanner::new());
+}
+
+/// Evaluate an FIR filter on the uniform one-sided `fft_size` FFT grid
+/// (`k * sample_rate / fft_size`, `k = 0..=fft_size/2`) in $O(N \log N)$ time.
+///
+/// Taps beyond `fft_size` are folded modulo `fft_size`, which is algebraically
+/// exact for the DFT evaluated at the uniform bin frequencies.
+fn fir_spectrum_on_fft_grid(coeffs: &[f64], fft_size: usize) -> Vec<Complex64> {
+    let n_bins = fft_size / 2 + 1;
+    if coeffs.is_empty() {
+        return vec![Complex64::new(1.0, 0.0); n_bins];
+    }
+    let mut buffer = vec![Complex64::new(0.0, 0.0); fft_size];
+    for (idx, &tap) in coeffs.iter().enumerate() {
+        buffer[idx % fft_size].re += tap;
+    }
+    IR_FFT_PLANNER.with(|planner| {
+        let fft = planner.borrow_mut().plan_fft_forward(fft_size);
+        fft.process(&mut buffer);
+    });
+    buffer.truncate(n_bins);
+    buffer
+}
 
 /// Return a phase sequence suitable for interpolation.
 ///
@@ -44,8 +71,7 @@ pub fn compute_channel_ir_waveforms(
         let mut response =
             autoeq_core::response::compute_peq_complex_response(biquads, &freqs, sample_rate);
         if let Some(coeffs) = fir_coeffs {
-            let fir =
-                autoeq_core::response::compute_fir_complex_response(coeffs, &freqs, sample_rate);
+            let fir = fir_spectrum_on_fft_grid(coeffs, FFT_SIZE);
             for (value, fir) in response.iter_mut().zip(fir) {
                 *value *= fir;
             }
@@ -244,31 +270,39 @@ fn interpolate_to_linear_grid(
     assert!(n >= 2, "measurement must have at least 2 points");
 
     let log_freq: Vec<f64> = meas_freq.iter().map(|&f| f.max(1e-6).log10()).collect();
+    let mut out = Vec::with_capacity(linear_freqs.len());
+    let mut cursor = 0usize;
 
-    linear_freqs
-        .iter()
-        .map(|&f| {
-            // Skip DC (f == 0): extrapolate from first measurement
-            if f < meas_freq[0] {
-                return meas_values[0];
-            }
-            if f >= meas_freq[n - 1] {
-                return meas_values[n - 1];
-            }
+    for &f in linear_freqs {
+        // Skip DC (f == 0): extrapolate from first measurement
+        if f < meas_freq[0] {
+            out.push(meas_values[0]);
+            continue;
+        }
+        if f >= meas_freq[n - 1] {
+            out.push(meas_values[n - 1]);
+            continue;
+        }
 
-            let log_f = f.max(1e-6).log10();
-
-            // Binary search for bracketing interval
-            let idx = log_freq
+        let log_f = f.max(1e-6).log10();
+        // Fast monotonic advance when `linear_freqs` is sorted; falls back to
+        // binary search if a caller ever passes an unsorted frequency query.
+        if log_f < log_freq[cursor] {
+            cursor = log_freq
                 .partition_point(|&lf| lf <= log_f)
-                .saturating_sub(1);
-            let i0 = idx.min(n - 2);
-            let i1 = i0 + 1;
-
-            let t = (log_f - log_freq[i0]) / (log_freq[i1] - log_freq[i0]);
-            meas_values[i0] + t * (meas_values[i1] - meas_values[i0])
-        })
-        .collect()
+                .saturating_sub(1)
+                .min(n - 2);
+        } else {
+            while cursor + 1 < n - 1 && log_freq[cursor + 1] <= log_f {
+                cursor += 1;
+            }
+        }
+        let i0 = cursor;
+        let i1 = i0 + 1;
+        let t = (log_f - log_freq[i0]) / (log_freq[i1] - log_freq[i0]);
+        out.push(meas_values[i0] + t * (meas_values[i1] - meas_values[i0]));
+    }
+    out
 }
 
 /// Convert a one-sided complex spectrum (DC … Nyquist) to a real impulse response
@@ -282,9 +316,10 @@ fn spectrum_to_impulse_response(one_sided: &[Complex64], fft_size: usize) -> Vec
         full.push(one_sided[k].conj());
     }
 
-    let mut planner = FftPlanner::new();
-    let ifft = planner.plan_fft_inverse(fft_size);
-    ifft.process(&mut full);
+    IR_FFT_PLANNER.with(|planner| {
+        let ifft = planner.borrow_mut().plan_fft_inverse(fft_size);
+        ifft.process(&mut full);
+    });
 
     let norm = fft_size as f64;
     full.iter().map(|c| c.re / norm).collect()

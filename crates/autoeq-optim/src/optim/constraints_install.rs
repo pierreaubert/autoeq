@@ -11,12 +11,11 @@
 //! COBYLA and ISRES backends register it; the AutoEQ DE path does not.
 
 use super::backend::{ConstraintCapabilities, ConstraintInstallation, NativeConstraint};
-use super::{ObjectiveData, PenaltyMode};
+use super::{ObjectiveData, PenaltyMode, compute_ceiling_violation_into};
 use crate::constraints::{
     CeilingConstraintData, CrossoverMonotonicityConstraintData, MinGainConstraintData,
-    SpacingConstraintData, viol_ceiling_from_spl, viol_min_gain_from_xs, viol_spacing_from_xs,
+    SpacingConstraintData, viol_min_gain_from_xs, viol_spacing_from_xs,
 };
-use crate::x2peq::x2spl;
 
 /// Install constraints into `obj` for a backend with the given capabilities.
 ///
@@ -115,8 +114,13 @@ fn build_ceiling_constraint(obj: &ObjectiveData) -> NativeConstraint {
     NativeConstraint {
         label: "ceiling",
         fun: Box::new(move |x| {
-            let peq_spl = x2spl(&data.freqs, x, data.srate, data.peq_model);
-            viol_ceiling_from_spl(&peq_spl, data.max_db, data.peq_model)
+            compute_ceiling_violation_into(
+                &data.freqs,
+                x,
+                data.srate,
+                data.peq_model,
+                data.max_db,
+            )
         }),
         tol: 1e-6,
     }

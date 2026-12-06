@@ -5,7 +5,7 @@
 use super::ConvolutionIrProvider;
 use super::Result;
 use crate::response::{MIN_REALIZATION_RESPONSE_DB, apply_complex_response_with_min_db};
-use autoeq_core::serialized_chain::plugin_chain_response;
+use autoeq_core::serialized_chain::CompiledPluginChain;
 use num_complex::Complex64;
 use roomeq_model::{DriverDspChain, PluginConfigWrapper};
 
@@ -41,25 +41,17 @@ pub fn apply_driver_dsp_to_curve<P: ConvolutionIrProvider>(
         Some(band) => source_curve.select_frequency_band(band)?,
         None => source_curve,
     };
-    let sample_rate_u32 = super::checked_sample_rate(sample_rate)?;
+    let _ = super::checked_sample_rate(sample_rate)?;
+    let compiled_driver = CompiledPluginChain::compile(&driver.plugins, sample_rate)?;
+    let compiled_common = CompiledPluginChain::compile(common_plugins, sample_rate)?;
     let response = curve
         .freq
         .iter()
         .map(|&frequency_hz| {
-            let driver_response = plugin_chain_response(
-                &driver.plugins,
-                frequency_hz,
-                sample_rate,
-                sample_rate_u32,
-                convolution,
-            )?;
-            let common_response = plugin_chain_response(
-                common_plugins,
-                frequency_hz,
-                sample_rate,
-                sample_rate_u32,
-                convolution,
-            )?;
+            let driver_response =
+                compiled_driver.response_at(frequency_hz, sample_rate, convolution)?;
+            let common_response =
+                compiled_common.response_at(frequency_hz, sample_rate, convolution)?;
             Ok(driver_response * common_response)
         })
         .collect::<Result<Vec<Complex64>>>()?;

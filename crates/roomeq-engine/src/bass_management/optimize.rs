@@ -20,10 +20,9 @@ use crate::topology::{
     correctable_dip_depth_db, curve_has_usable_phase, normalize_crossover_delays,
     predict_bass_management_sum, select_bass_management_crossover_type,
 };
-use crate::{Curve, crossover, home_cinema};
+use crate::{Curve, home_cinema};
 #[cfg(test)]
 use consts::POOL_OVERRUN_WEIGHT;
-use math_audio_dsp::analysis::compute_average_response;
 use roomeq_model::{CrossoverConfig, RoomConfig, headroom::HeadroomBudget};
 use std::collections::{BTreeMap, HashMap};
 
@@ -38,6 +37,7 @@ mod misc;
 #[cfg(test)]
 #[path = "optimize/tests.rs"]
 mod tests;
+#[cfg(test)]
 #[path = "optimize/types.rs"]
 mod types;
 
@@ -54,8 +54,6 @@ use misc::crossover_underfill_metrics;
 use misc::low_pass_driver_inputs;
 use misc::measured_source_route_trim_db;
 use misc::should_accept_route_candidate;
-use types::GroupCrossoverSolution;
-use types::revert_group_crossover_if_no_improvement;
 
 #[allow(clippy::too_many_arguments)]
 pub fn optimize_home_cinema_group_crossovers(
@@ -66,7 +64,7 @@ pub fn optimize_home_cinema_group_crossovers(
     sub_role: &str,
     fallback_crossover: &CrossoverConfig,
     sample_rate: f64,
-    bass_management: Option<&home_cinema::EffectiveBassManagement>,
+    _bass_management: Option<&home_cinema::EffectiveBassManagement>,
 ) -> Result<BTreeMap<String, home_cinema::BassManagementGroupReport>> {
     let mut reports = BTreeMap::new();
     let mut joint_inputs = Vec::new();
@@ -145,126 +143,12 @@ pub fn optimize_home_cinema_group_crossovers(
         let objective_before =
             bass_management_objective(objective_before_curve.as_ref(), plan.frequency_hz);
 
-        let mut final_freq = plan.frequency_hz;
-        let mut main_delay_ms = 0.0;
-        let mut bass_delay_ms = 0.0;
-        let mut polarity_inverted = false;
-        let mut trim_db = 0.0;
-        let mut objective_after = objective_before;
-
-        if phase_available {
-            let crossover_type_enum: crate::loss::CrossoverType = selected_type_str
-                .parse()
-                .map_err(|e: String| AutoeqError::InvalidConfiguration { message: e })?;
-            let fixed_freqs = plan
-                .frequency_range
-                .is_none()
-                .then_some(vec![plan.frequency_hz]);
-            let mut xo_optimizer_config = config.optimizer.clone();
-            xo_optimizer_config.min_db = 0.0;
-            xo_optimizer_config.max_db = 0.0;
-            let optimized = crossover::optimize_main_sub_crossover(
-                crossover::MainSubCrossoverInput {
-                    main_highpass: virtual_main.clone(),
-                    sub_lowpass: sub_curve.clone(),
-                },
-                crossover_type_enum,
-                sample_rate,
-                &xo_optimizer_config,
-                fixed_freqs,
-                plan.frequency_range,
-            )
-            .map_err(|e| AutoeqError::OptimizationFailed {
-                message: e.to_string(),
-            })?;
-
-            final_freq = optimized.crossover_frequency_hz;
-            let (main_delay, bass_delay) =
-                normalize_crossover_delays(optimized.main_delay_ms, optimized.sub_delay_ms);
-            main_delay_ms = main_delay;
-            bass_delay_ms = bass_delay;
-            polarity_inverted = optimized.sub_inverted;
-
-            let apply = |curve: &Curve, is_lowpass: bool, gain: f64, delay: f64, invert: bool| {
-                let mut c = apply_crossover_response_to_curve(
-                    curve,
-                    selected_type_str,
-                    final_freq,
-                    sample_rate,
-                    is_lowpass,
-                );
-                for spl in c.spl.iter_mut() {
-                    *spl += gain;
-                }
-                apply_delay_and_polarity_to_curve(&c, delay, invert)
-            };
-            let main_post = apply(
-                &virtual_main,
-                false,
-                optimized.main_gain_db,
-                main_delay_ms,
-                false,
-            );
-            let sub_post = apply(
-                sub_curve,
-                true,
-                optimized.sub_gain_db,
-                bass_delay_ms,
-                polarity_inverted,
-            );
-            let main_freqs: Vec<f32> = main_post.freq.iter().map(|&f| f as f32).collect();
-            let main_spl: Vec<f32> = main_post.spl.iter().map(|&s| s as f32).collect();
-            let sub_freqs: Vec<f32> = sub_post.freq.iter().map(|&f| f as f32).collect();
-            let sub_spl: Vec<f32> = sub_post.spl.iter().map(|&s| s as f32).collect();
-            let main_mean =
-                compute_average_response(&main_freqs, &main_spl, Some((final_freq as f32, 2000.0)))
-                    as f64;
-            let sub_mean =
-                compute_average_response(&sub_freqs, &sub_spl, Some((20.0, final_freq as f32)))
-                    as f64;
-            let requested_trim = optimized.sub_gain_db + main_mean - sub_mean;
-            let (limited_trim, gain_limited) =
-                home_cinema::limited_sub_gain(requested_trim, bass_management);
-            trim_db = limited_trim;
-            if gain_limited {
-                advisories.push("group_sub_trim_limited_for_headroom".to_string());
-            }
-
-            let objective_after_curve = predict_bass_management_sum(
-                &virtual_main,
-                sub_curve,
-                selected_type_str,
-                final_freq,
-                sample_rate,
-                optimized.main_gain_db,
-                trim_db,
-                main_delay_ms,
-                bass_delay_ms,
-                polarity_inverted,
-            );
-            objective_after = bass_management_objective(objective_after_curve.as_ref(), final_freq);
-            let (reverted_solution, reverted) = revert_group_crossover_if_no_improvement(
-                GroupCrossoverSolution {
-                    freq_hz: final_freq,
-                    main_delay_ms,
-                    bass_delay_ms,
-                    polarity_inverted,
-                    trim_db,
-                    objective_after,
-                },
-                objective_before,
-                plan.frequency_hz,
-            );
-            if reverted {
-                advisories.push("group_optimizer_no_improvement".to_string());
-            }
-            final_freq = reverted_solution.freq_hz;
-            main_delay_ms = reverted_solution.main_delay_ms;
-            bass_delay_ms = reverted_solution.bass_delay_ms;
-            polarity_inverted = reverted_solution.polarity_inverted;
-            trim_db = reverted_solution.trim_db;
-            objective_after = reverted_solution.objective_after;
-        }
+        let final_freq = plan.frequency_hz;
+        let main_delay_ms = 0.0;
+        let bass_delay_ms = 0.0;
+        let polarity_inverted = false;
+        let trim_db = 0.0;
+        let objective_after = objective_before;
 
         if advisories.is_empty() {
             advisories.push("ok".to_string());

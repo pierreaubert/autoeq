@@ -115,7 +115,8 @@ pub(super) fn physical_main_quality(
         return Ok(None);
     };
     let raw = measured(physical, &main.destination, seat)?;
-    let (passband, _) = roomeq_engine::analysis::response_metrics::detect_passband_and_mean(raw);
+    let (passband, _) =
+        roomeq_engine::analysis::response_metrics::detect_fullrange_passband_and_mean(raw);
     let (low, high) = passband.ok_or_else(|| invalid("physical main has no measured passband"))?;
     // Freeze the supported band from the measurement and structural baseline;
     // a candidate may not hide damage by changing its own cutoff or response.

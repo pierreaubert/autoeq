@@ -61,10 +61,14 @@ pub(super) fn spl2pressure2(spl: &Array2<f64>) -> Array2<f64> {
 /// # Formula
 /// mad = mean(|x - mean(x)|)
 pub(super) fn mad(spl: &Array1<f64>, imin: usize, imax: usize) -> f64 {
-    let slice = spl.slice_axis(Axis(0), Slice::from(imin..imax)).to_owned();
-    let m = slice.mean().unwrap_or(0.0);
-    let diffs = slice.mapv(|v| (v - m).abs());
-    diffs.mean().unwrap_or(0.0)
+    if imin >= imax || imax > spl.len() {
+        return 0.0;
+    }
+    let slice = spl.slice_axis(Axis(0), Slice::from(imin..imax));
+    let count = slice.len() as f64;
+    let m = slice.iter().copied().sum::<f64>() / count;
+    let mad_sum: f64 = slice.iter().map(|&v| (v - m).abs()).sum();
+    mad_sum / count
 }
 
 /// Generate octave band frequencies

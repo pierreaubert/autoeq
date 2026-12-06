@@ -240,7 +240,7 @@ pub(in super::super::super) fn run_optimization_pass_with_context_and_exact_chec
         && backend.supports_controlled_runs()
         && global_profile
             .as_ref()
-            .is_some_and(|profile| profile.backend == "autoeq:cmaes")
+            .is_some_and(|profile| matches!(profile.backend.as_str(), "autoeq:cmaes" | "autoeq:de"))
     {
         std::num::NonZeroUsize::new(pass_budget)
             .map(autoeq_optim::optim::run_control::OptimizerRunControl::new)

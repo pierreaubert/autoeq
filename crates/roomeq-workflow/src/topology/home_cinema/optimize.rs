@@ -52,7 +52,7 @@ use roomeq_engine::topology::{
 };
 use roomeq_engine::{
     Curve, OptimizerRunEvidence, PipelineStepId, PipelineStepStatus,
-    bass_management as engine_bass_management, crossover, home_cinema as engine_home_cinema,
+    bass_management as engine_bass_management, home_cinema as engine_home_cinema,
     output, response,
 };
 use roomeq_model::{
@@ -726,19 +726,9 @@ pub(super) fn optimize_home_cinema_with_sub(
         sample_rate,
     );
     let xover_type_str = final_xover_type.as_str();
-    let crossover_type_enum: roomeq_engine::loss::CrossoverType = xover_type_str
+    let _crossover_type_enum: roomeq_engine::loss::CrossoverType = xover_type_str
         .parse()
         .map_err(|e: String| AutoeqError::InvalidConfiguration { message: e })?;
-
-    let (fixed_freqs, range_opt) = if xover_config.frequency.is_some() {
-        (Some(vec![est_xo]), None)
-    } else {
-        (None, Some((min_xo, max_xo)))
-    };
-
-    let mut xo_optimizer_config = config.optimizer.clone();
-    xo_optimizer_config.min_db = 0.0;
-    xo_optimizer_config.max_db = 0.0;
 
     let objective_before_curve = predict_bass_management_sum(
         &virtual_main,
@@ -754,34 +744,10 @@ pub(super) fn optimize_home_cinema_with_sub(
     );
     let objective_before = bass_management_objective(objective_before_curve.as_ref(), est_xo);
 
+    // `virtual_main` is magnitude-only (`average_mains_magnitude`), so
+    // phase-sensitive alignment happens per-source via `reconcile_main_sub_summation` below.
     let (main_gain_post, main_delay_raw, sub_gain_raw, sub_delay_raw, sub_inverted, final_xo_freq) =
-        if phase_available && roomeq_engine::topology::curve_has_usable_phase(&virtual_main) {
-            let optimized = crossover::optimize_main_sub_crossover(
-                crossover::MainSubCrossoverInput {
-                    main_highpass: virtual_main.clone(),
-                    sub_lowpass: sub_curve.clone(),
-                },
-                crossover_type_enum,
-                sample_rate,
-                &xo_optimizer_config,
-                fixed_freqs,
-                range_opt,
-            )
-            .map_err(|e| AutoeqError::OptimizationFailed {
-                message: e.to_string(),
-            })?;
-
-            (
-                optimized.main_gain_db,
-                optimized.main_delay_ms,
-                optimized.sub_gain_db,
-                optimized.sub_delay_ms,
-                optimized.sub_inverted,
-                optimized.crossover_frequency_hz,
-            )
-        } else {
-            (0.0, 0.0, 0.0, 0.0, false, est_xo)
-        };
+        (0.0, 0.0, 0.0, 0.0, false, est_xo);
     // C06: the overlap-band summation search selects polarity/delay/gain
     // against measured phase and reconciles with the optimizer candidate.
     // The search wins only on strict full-band improvement; refusals and
@@ -1721,6 +1687,15 @@ pub(super) fn optimize_home_cinema_with_sub(
         _ => routed_common_sub_post.clone(),
     };
 
+    struct MainPostEqRoleResult {
+        role: String,
+        filters: Vec<Biquad>,
+        routed_target: Option<CurveData>,
+        preservation: Option<StageOutcome>,
+        output_rejection: Option<f64>,
+        optimizer_evidence: Vec<OptimizerRunEvidence>,
+    }
+
     for (role_index, role) in main_roles.iter().enumerate() {
         let post_eq_ordinal = role_index + main_post_eq_offset;
         let role_progress_base =
@@ -1732,6 +1707,20 @@ pub(super) fn optimize_home_cinema_with_sub(
             &format!("Post-EQ for {role}"),
             role_progress_base,
         )?;
+    }
+
+    let sub_post_eq_shared: Vec<Biquad> = post_eq_filters
+        .get(&sub_role)
+        .cloned()
+        .unwrap_or_default();
+    let progress_factory = &assembly.progress_factory;
+    let frequency_samples = assembly.frequency_samples;
+
+    let main_post_eq_outcomes: Vec<MainPostEqRoleResult> = main_roles
+        .par_iter()
+        .enumerate()
+        .map(|(role_index, role)| -> Result<MainPostEqRoleResult> {
+        let post_eq_ordinal = role_index + main_post_eq_offset;
         let mut opt_config = config.optimizer.clone();
         let group_id =
             engine_home_cinema::group_id_for_role(engine_home_cinema::role_for_channel(role));
@@ -1755,26 +1744,31 @@ pub(super) fn optimize_home_cinema_with_sub(
         opt_config.min_freq = opt_config.min_freq.max(role_xover_freq * 0.5);
         opt_config.max_freq = opt_config.max_freq.min(role_xover_freq * 2.0);
         if let Err(reason) = &timing_reference {
-            post_eq_main_preservation.push(StageOutcome {
-                stage: format!("routed_common_eq_timing_{role}"),
-                status: StageStatus::Degraded,
-                checks: vec![roomeq_model::StageCheck {
-                    id: "coherent_common_correction_timing_reference".into(),
-                    kind: roomeq_model::StageCheckKind::Structural,
-                    passed: false,
-                    observed: None,
-                    limit: None,
-                    diagnostic: Some(serde_json::json!({
-                        "verdict": "InsufficientEvidence",
-                        "refusal_reason": format!("coherent timing reference refused: {reason}"),
-                        "common_coherent_correction_applied": false,
-                        "individual_correction_scope": "retained; requires final native graph validation",
-                    }).to_string()),
-                }],
-                advisories: vec!["common_coherent_eq_refused_before_candidate_evaluation".into()],
+            return Ok(MainPostEqRoleResult {
+                role: role.clone(),
+                filters: Vec::new(),
+                routed_target: None,
+                preservation: Some(StageOutcome {
+                    stage: format!("routed_common_eq_timing_{role}"),
+                    status: StageStatus::Degraded,
+                    checks: vec![roomeq_model::StageCheck {
+                        id: "coherent_common_correction_timing_reference".into(),
+                        kind: roomeq_model::StageCheckKind::Structural,
+                        passed: false,
+                        observed: None,
+                        limit: None,
+                        diagnostic: Some(serde_json::json!({
+                            "verdict": "InsufficientEvidence",
+                            "refusal_reason": format!("coherent timing reference refused: {reason}"),
+                            "common_coherent_correction_applied": false,
+                            "individual_correction_scope": "retained; requires final native graph validation",
+                        }).to_string()),
+                    }],
+                    advisories: vec!["common_coherent_eq_refused_before_candidate_evaluation".into()],
+                }),
+                output_rejection: None,
+                optimizer_evidence: Vec::new(),
             });
-            post_eq_filters.insert(role.clone(), Vec::new());
-            continue;
         }
         let post_curve = bass_routing_graph
             .as_ref()
@@ -1792,7 +1786,7 @@ pub(super) fn optimize_home_cinema_with_sub(
         let routed_training_curves = if let Some(graph) = bass_routing_graph.as_ref() {
             let source = resolve_single_source(role, config, sys)?;
             let main_seats =
-                load_source_individual_with_frequency_samples(source, assembly.frequency_samples)
+                load_source_individual_with_frequency_samples(source, frequency_samples)
                     .map_err(|error| AutoeqError::InvalidMeasurement {
                     message: format!("could not load routed training seats for '{role}': {error}"),
                 })?;
@@ -1817,24 +1811,29 @@ pub(super) fn optimize_home_cinema_with_sub(
             let seat_count = match identity_order {
                 Ok(ids) => ids.len(),
                 Err(reason) => {
-                    post_eq_main_preservation.push(StageOutcome {
-                        stage: format!("routed_common_eq_identity_{role}"),
-                        status: StageStatus::Degraded,
-                        checks: vec![roomeq_model::StageCheck {
-                            id: "physical_seat_identity_and_configured_weights".into(),
-                            kind: roomeq_model::StageCheckKind::Structural,
-                            passed: false, observed: None, limit: None,
-                            diagnostic: Some(serde_json::json!({
-                                "verdict": "InsufficientEvidence",
-                                "refusal_reason": reason,
-                                "common_coherent_correction_applied": false,
-                                "individual_correction_scope": "retained; requires final native graph validation",
-                            }).to_string()),
-                        }],
-                        advisories: vec!["common_coherent_eq_refused_without_physical_seat_join; no_primary_fallback_or_singleton_broadcast".into()],
+                    return Ok(MainPostEqRoleResult {
+                        role: role.clone(),
+                        filters: Vec::new(),
+                        routed_target: None,
+                        preservation: Some(StageOutcome {
+                            stage: format!("routed_common_eq_identity_{role}"),
+                            status: StageStatus::Degraded,
+                            checks: vec![roomeq_model::StageCheck {
+                                id: "physical_seat_identity_and_configured_weights".into(),
+                                kind: roomeq_model::StageCheckKind::Structural,
+                                passed: false, observed: None, limit: None,
+                                diagnostic: Some(serde_json::json!({
+                                    "verdict": "InsufficientEvidence",
+                                    "refusal_reason": reason,
+                                    "common_coherent_correction_applied": false,
+                                    "individual_correction_scope": "retained; requires final native graph validation",
+                                }).to_string()),
+                            }],
+                            advisories: vec!["common_coherent_eq_refused_without_physical_seat_join; no_primary_fallback_or_singleton_broadcast".into()],
+                        }),
+                        output_rejection: None,
+                        optimizer_evidence: Vec::new(),
                     });
-                    post_eq_filters.insert(role.clone(), Vec::new());
-                    continue;
                 }
             };
             if let Some(derived) =
@@ -1842,7 +1841,7 @@ pub(super) fn optimize_home_cinema_with_sub(
                     config,
                     role,
                     source,
-                    assembly.frequency_samples,
+                    frequency_samples,
                 )
             {
                 opt_config.multi_measurement = Some(derived);
@@ -1859,10 +1858,7 @@ pub(super) fn optimize_home_cinema_with_sub(
                 let plugins = pre_eq_plugins.get(role).cloned().unwrap_or_default();
                 let align_gain = *gains.get(role).unwrap_or(&0.0);
                 let sub_plugins = pre_eq_plugins.get(&sub_role).cloned().unwrap_or_default();
-                let sub_post_eq = post_eq_filters
-                    .get(&sub_role)
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
+                let sub_post_eq = sub_post_eq_shared.as_slice();
                 let mut routed = Vec::with_capacity(seat_count);
                 let mut unavailable_reason = None;
                 for seat_index in 0..seat_count {
@@ -1968,36 +1964,45 @@ pub(super) fn optimize_home_cinema_with_sub(
             None
         };
         if bass_routing_graph.is_some() && routed_training_curves.is_none() {
-            post_eq_main_preservation.push(StageOutcome {
-                stage: format!("routed_common_eq_training_evidence_{role}"),
-                status: StageStatus::Degraded,
-                checks: vec![roomeq_model::StageCheck {
-                    id: "complete_coherent_training_response".into(),
-                    kind: roomeq_model::StageCheckKind::Structural,
-                    passed: false, observed: None, limit: None,
-                    diagnostic: Some("InsufficientEvidence: common correction refused; routed training transfer or grid unavailable".into()),
-                }],
-                advisories: vec!["no_primary_fallback_for_missing_coherent_training_evidence".into()],
+            return Ok(MainPostEqRoleResult {
+                role: role.clone(),
+                filters: Vec::new(),
+                routed_target: None,
+                preservation: Some(StageOutcome {
+                    stage: format!("routed_common_eq_training_evidence_{role}"),
+                    status: StageStatus::Degraded,
+                    checks: vec![roomeq_model::StageCheck {
+                        id: "complete_coherent_training_response".into(),
+                        kind: roomeq_model::StageCheckKind::Structural,
+                        passed: false, observed: None, limit: None,
+                        diagnostic: Some("InsufficientEvidence: common correction refused; routed training transfer or grid unavailable".into()),
+                    }],
+                    advisories: vec!["no_primary_fallback_for_missing_coherent_training_evidence".into()],
+                }),
+                output_rejection: None,
+                optimizer_evidence: Vec::new(),
             });
-            post_eq_filters.insert(role.clone(), Vec::new());
-            continue;
         }
         let prepared_target = pre_eq_target_curves.get(role).cloned().map(Curve::from);
-        if let Some(target) = prepared_target.as_ref() {
-            routed_target_curves.insert(role.clone(), target.into());
-        }
+        let routed_target = prepared_target.as_ref().map(Into::into);
         if opt_config.min_freq >= opt_config.max_freq {
             log::warn!(target: BASS_MANAGEMENT_LOG_TARGET,
                 "  Skipping {role} routed Post-EQ: invalid optimization band [{:.1}, {:.1}] Hz",
                 config.optimizer.min_freq,
                 config.optimizer.max_freq
             );
-            post_eq_filters.insert(role.clone(), Vec::new());
-            continue;
+            return Ok(MainPostEqRoleResult {
+                role: role.clone(),
+                filters: Vec::new(),
+                routed_target,
+                preservation: None,
+                output_rejection: None,
+                optimizer_evidence: Vec::new(),
+            });
         }
 
         let post_eq_callback = workflow_progress_callback(
-            &assembly.progress_factory,
+            progress_factory,
             &format!("Post-EQ {role}"),
             post_eq_ordinal,
             total_post_eq_passes,
@@ -2028,21 +2033,33 @@ pub(super) fn optimize_home_cinema_with_sub(
                 post_eq_callback,
             )?
         };
+        let main_curve = &main_post_curves[role];
+        let bass_before_post_eq = bass_routing_graph.as_ref().and_then(|graph| {
+            engine_bass_management::predict_bass_source_curve_from_routes(
+                &deployed_common_sub_post,
+                optimizer_source_pre_route_transfers.get(role),
+                graph,
+                role,
+                sample_rate,
+            )
+        });
+        let cancellation_before_post_eq = bass_before_post_eq.as_ref().and_then(|bass| {
+            post_eq_crossover_cancellation(config, role, main_curve, bass, role_xover_freq)
+        });
+        // Guard against boosting into a destructive main/sub phase cancellation
+        // null: pre-route EQ boosts both branches identically and cannot heal
+        // phase cancellation, only consume headroom.
+        let destructive_cancellation = cancellation_before_post_eq
+            .as_ref()
+            .is_some_and(|evidence| evidence.final_db > 3.0);
+
         let mut filters = post_eq_result.filters;
         // The broad optimizer minimizes aggregate target error. Close any
         // remaining narrow crossover dip explicitly because this EQ is
-        // serialized pre-route and therefore corrects both branches equally.
-        // The filler places a single narrow peak at the worst remaining
-        // dip; if that same dip persists it tops the filter up instead of
-        // stacking an identical one, and the combined gain stays within
-        // the per-filter boost authority (`max_db`) that every
-        // optimizer-produced filter obeys. A different remaining dip is
-        // left to the optimizer passes rather than stacking explicit
-        // peaks whose summed gain the delivered graph cannot carry. The
-        // narrow Q keeps the fill local to the dip instead of spilling
-        // boost over the surrounding octave.
+        // serialized pre-route and therefore corrects both branches equally,
+        // unless the crossover dip is caused by destructive phase cancellation.
         let mut filler_index: Option<usize> = None;
-        for _ in 0..2 {
+        for _ in 0..if destructive_cancellation { 0 } else { 2 } {
             let eq_response =
                 response::compute_peq_complex_response(&filters, &post_curve.freq, sample_rate);
             let corrected_sum = response::apply_complex_response(&post_curve, &eq_response);
@@ -2119,19 +2136,6 @@ pub(super) fn optimize_home_cinema_with_sub(
             role_xover_freq,
         )
         .unwrap_or_else(|| compute_flat_loss(&post_curve, role_xover_freq, main_post_max_freq));
-        let main_curve = &main_post_curves[role];
-        let bass_before_post_eq = bass_routing_graph.as_ref().and_then(|graph| {
-            engine_bass_management::predict_bass_source_curve_from_routes(
-                &deployed_common_sub_post,
-                optimizer_source_pre_route_transfers.get(role),
-                graph,
-                role,
-                sample_rate,
-            )
-        });
-        let cancellation_before_post_eq = bass_before_post_eq.as_ref().and_then(|bass| {
-            post_eq_crossover_cancellation(config, role, main_curve, bass, role_xover_freq)
-        });
         let pre_target_underfill_db =
             roomeq_engine::topology::bass_management_max_underfill_db_with_target(
                 Some(&post_curve),
@@ -2322,7 +2326,7 @@ pub(super) fn optimize_home_cinema_with_sub(
         let mains_preserved = main_protected_pre.is_finite()
             && main_protected_post.is_finite()
             && main_protected_post <= main_protected_pre + 1e-6;
-        post_eq_main_preservation.push(StageOutcome {
+        let preservation = Some(StageOutcome {
             stage: format!("post_eq_main_target_preservation_{role}"),
             status: if mains_preserved { StageStatus::Applied } else { StageStatus::Degraded },
             checks: vec![roomeq_model::StageCheck {
@@ -2357,9 +2361,7 @@ pub(super) fn optimize_home_cinema_with_sub(
         )?;
         let output_preserved =
             output_loss <= config.optimizer.finalization.max_useful_output_loss_db;
-        if !output_preserved {
-            post_eq_output_rejections.push((role.clone(), output_loss));
-        }
+        let output_rejection = (!output_preserved).then_some(output_loss);
         // Compare this pass against its immediate input, and label the older
         // configured baseline separately. Common pre-route EQ cannot repair
         // the relative cancellation already present in that input.
@@ -2407,22 +2409,39 @@ pub(super) fn optimize_home_cinema_with_sub(
             if accepted { log::Level::Info } else { log::Level::Warn },
             "{role} Post-EQ {decision}: without/with this pass: target_shortfall_db={target_without}/{target_with}, target_shortfall_db_reduction_pct={target_reduction_pct}, cancellation_db={cancellation_without}/{cancellation_with}, combined_objective={pre:.6}/{post:.6}, main_only_score={main_pre_score:.6}/{main_post_score:.6}, main_score_above_{main_protected_min_hz:.1}_hz={main_protected_pre:.6}/{main_protected_post:.6}; configured_baseline_cancellation_db={configured_baseline}; cancellation_screened={cancellation_screened}, configured_cancellation_limit_db={cancellation_limit_db:.3}, target_limit_db={target_limit_db:.3}+0.05_or_20pct_and_1dB_improvement; useful_output_loss_db={output_loss:.6}, output_loss_limit_db={output_loss_limit_db:.6}, peak_eq_gain_db={peak_eq_gain_db:.6}; failed_gates={failed_gates:?}"
         );
-        if accepted {
-            optimizer_evidence_by_channel
-                .entry(role.clone())
-                .or_default()
-                .append(&mut post_eq_result.optimizer_evidence);
-            post_eq_filters.insert(role.clone(), filters);
-        } else {
+        if !accepted {
             for evidence in &mut post_eq_result.optimizer_evidence {
                 evidence.selected_for_output = false;
             }
-            optimizer_evidence_by_channel
-                .entry(role.clone())
-                .or_default()
-                .append(&mut post_eq_result.optimizer_evidence);
-            post_eq_filters.insert(role.clone(), Vec::new());
         }
+        Ok(MainPostEqRoleResult {
+            role: role.clone(),
+            filters: if accepted { filters } else { Vec::new() },
+            routed_target,
+            preservation,
+            output_rejection,
+            optimizer_evidence: post_eq_result.optimizer_evidence,
+        })
+    })
+    .collect::<Result<Vec<_>>>()?;
+
+    for mut outcome in main_post_eq_outcomes {
+        if let Some(target) = outcome.routed_target {
+            routed_target_curves.insert(outcome.role.clone(), target);
+        }
+        if let Some(stage) = outcome.preservation {
+            post_eq_main_preservation.push(stage);
+        }
+        if let Some(loss) = outcome.output_rejection {
+            post_eq_output_rejections.push((outcome.role.clone(), loss));
+        }
+        if !outcome.optimizer_evidence.is_empty() {
+            optimizer_evidence_by_channel
+                .entry(outcome.role.clone())
+                .or_default()
+                .append(&mut outcome.optimizer_evidence);
+        }
+        post_eq_filters.insert(outcome.role, outcome.filters);
     }
 
     // 7. Build output chains

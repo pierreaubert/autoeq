@@ -247,6 +247,47 @@ pub(super) mod multi_objective_and_base_fitness_tests {
     }
 
     #[test]
+    fn seat_regression_hinge_penalizes_only_excess_above_baseline_plus_tolerance() {
+        let first = base_objective(LossType::SpeakerFlat);
+        let mut second = base_objective(LossType::SpeakerFlat);
+        second.deviation = Arc::new(Array1::from_elem(second.freqs.len(), 2.0));
+        let mut data = first.clone();
+        data.multi_objective = Some(MultiObjectiveData {
+            objectives: vec![first.clone(), second.clone()],
+            strategy: MultiMeasurementStrategy::Average,
+            weights: vec![0.5, 0.5],
+            variance_lambda: 0.0,
+            uncertainty_cvar_alpha: None,
+        });
+        data.seat_regression_hinge = Some(crate::SeatRegressionHinge {
+            baselines: vec![5.0, 2.0],
+            tolerance: 0.15,
+            weight: 25.0,
+        });
+
+        // Within tolerance: first=5.0 (<= 5.15), second=2.1 (<= 2.15) -> zero hinge penalty.
+        let responses_ok = [
+            Array1::zeros(first.freqs.len()),
+            Array1::from_elem(second.freqs.len(), -0.1),
+        ];
+        let loss_ok = super::super::compute_response_fitness(&responses_ok, &data).unwrap();
+        assert!((loss_ok - 3.55).abs() < 1e-10, "expected 3.55, got {loss_ok}");
+
+        // Seat 1 regresses by 0.65 dB (excess 0.50 above 0.15 tolerance) -> +25 * 0.25 = +6.25.
+        let responses_regressed = [
+            Array1::zeros(first.freqs.len()),
+            Array1::from_elem(second.freqs.len(), -0.65),
+        ];
+        let loss_regressed =
+            super::super::compute_response_fitness(&responses_regressed, &data).unwrap();
+        let expected = (5.0 + 2.65) * 0.5 + 25.0 * 0.5 * 0.5;
+        assert!(
+            (loss_regressed - expected).abs() < 1e-10,
+            "expected {expected}, got {loss_regressed}"
+        );
+    }
+
+    #[test]
     fn detailed_scalar_matches_scalar_entry_points() {
         for loss in [
             LossType::SpeakerFlat,
@@ -455,23 +496,23 @@ pub(super) mod multi_objective_and_base_fitness_tests {
     #[test]
     fn multi_objective_strategies() {
         let mo = multi_objective(MultiMeasurementStrategy::Average);
-        let avg = compute_multi_objective_fitness(&x(), &mo);
+        let avg = compute_multi_objective_fitness(&x(), &mo, None);
         assert!(avg.is_finite());
 
         let mo = multi_objective(MultiMeasurementStrategy::WeightedSum);
-        let ws = compute_multi_objective_fitness(&x(), &mo);
+        let ws = compute_multi_objective_fitness(&x(), &mo, None);
         assert!(ws.is_finite());
 
         let mo = multi_objective(MultiMeasurementStrategy::Minimax);
-        let mm = compute_multi_objective_fitness(&x(), &mo);
+        let mm = compute_multi_objective_fitness(&x(), &mo, None);
         assert!(mm.is_finite());
 
         let mo = multi_objective(MultiMeasurementStrategy::VariancePenalized);
-        let vp = compute_multi_objective_fitness(&x(), &mo);
+        let vp = compute_multi_objective_fitness(&x(), &mo, None);
         assert!(vp.is_finite());
 
         let mo = multi_objective(MultiMeasurementStrategy::MinimaxUncertainty);
-        let mmu = compute_multi_objective_fitness(&x(), &mo);
+        let mmu = compute_multi_objective_fitness(&x(), &mo, None);
         assert!(mmu.is_finite());
     }
 
@@ -493,7 +534,7 @@ pub(super) mod multi_objective_and_base_fitness_tests {
         });
         RESPONSE_COMPUTATIONS.with(|count| count.set(0));
 
-        let loss = compute_multi_objective_fitness(&x(), &mo);
+        let loss = compute_multi_objective_fitness(&x(), &mo, None);
 
         assert!(loss.is_finite());
         RESPONSE_COMPUTATIONS.with(|count| {
@@ -1102,7 +1143,7 @@ pub(super) mod multi_objective_and_base_fitness_tests {
         let objectives = compute_pareto_objectives(&x(), &multi);
         assert_eq!(objectives.len(), 2);
         let mo = multi.multi_objective.as_ref().expect("multi objective");
-        let expected_base = compute_multi_objective_fitness(&x(), mo);
+        let expected_base = compute_multi_objective_fitness(&x(), mo, None);
         let expected_penalized = compute_fitness_penalties_ref(&x(), &multi);
         let shared = (expected_penalized - expected_base).max(0.0);
         for (i, obj) in mo.objectives.iter().enumerate() {

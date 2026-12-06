@@ -3,8 +3,11 @@
 use super::misc::ambiguous_headerless_error;
 use super::misc::coherence_sidecar_path;
 use super::misc::interpolate_coherence;
+use super::misc::is_header_parts;
 use super::misc::measurement_record;
 use super::misc::sort_curve_by_frequency;
+use super::misc::split_csv_line;
+use super::misc::split_header_columns;
 use super::parse::parse_coherence_sidecar;
 use super::read::read_stereo_curves_from_csv;
 use super::types::CsvSchema;
@@ -46,43 +49,73 @@ pub fn load_frequency_response(
 
     let mut frequencies = Vec::new();
     let mut spl_values = Vec::new();
-    let mut detected_columns = 0;
+    let mut freq_col: Option<usize> = None;
+    let mut spl_col: Option<usize> = None;
+    let mut header_parsed = false;
 
-    for (line_num, line) in reader.lines().enumerate() {
+    for line in reader.lines() {
         let line = line?;
-        let line = line.trim();
-
-        // Skip empty lines and comments
-        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+        let Some(line) = measurement_record(&line) else {
             continue;
-        }
-
-        // Skip header if it contains text
-        if line_num == 0 && (line.contains("freq") || line.contains("Freq") || line.contains("Hz"))
-        {
-            continue;
-        }
-
-        // Parse line (handle both comma and whitespace separation)
-        let parts: Vec<&str> = if line.contains(',') {
-            line.split(',').map(|s| s.trim()).collect()
-        } else {
-            line.split_whitespace().collect()
         };
 
-        // Detect number of columns on first data line
-        if detected_columns == 0 && parts.len() < 2 && parts[0].parse::<f64>().is_ok() {
-            return Err("missing SPL in measurement row".into());
-        }
-        if detected_columns == 0 && parts.len() >= 2 {
-            detected_columns = parts.len();
+        let parts = split_csv_line(line);
+
+        if !header_parsed {
+            if is_header_parts(&parts) {
+                let header_cols = split_header_columns(line);
+                for (idx, col_name) in header_cols.iter().enumerate() {
+                    let lower = col_name.trim_start_matches('\u{feff}').to_lowercase();
+                    if lower.contains("noise_floor") || lower == "coherence" || lower.contains("phase")
+                    {
+                        continue;
+                    }
+                    if freq_col.is_none()
+                        && (lower.contains("freq") || lower == "hz" || lower == "frequency_hz")
+                    {
+                        freq_col = Some(idx);
+                    } else if spl_col.is_none()
+                        && (lower.contains("spl")
+                            || lower.contains("magnitude")
+                            || lower.contains("mag")
+                            || lower.contains("amplitude")
+                            || lower.contains("level")
+                            || lower.contains("gain")
+                            || lower.contains("response")
+                            || lower.contains("dbfs")
+                            || lower == "db"
+                            || lower.ends_with("_db"))
+                    {
+                        spl_col = Some(idx);
+                    }
+                }
+                if spl_col.is_none() || freq_col == spl_col {
+                    return Err(
+                        "CSV header missing recognizable SPL/magnitude column or colliding with frequency column"
+                            .into(),
+                    );
+                }
+                header_parsed = true;
+                continue;
+            }
+            if parts.len() < 2 && parts.first().is_some_and(|p| p.parse::<f64>().is_ok()) {
+                return Err("missing SPL in measurement row".into());
+            }
+            if parts.len() >= 2 && parts.len() <= 3 {
+                freq_col = Some(0);
+                spl_col = Some(1);
+            }
+            header_parsed = true;
         }
 
-        if detected_columns == 2
-            && let Ok(freq) = parts[0].parse::<f64>()
+        let freq_idx = freq_col.unwrap_or(0);
+        let spl_idx = spl_col.unwrap_or(1);
+
+        if parts.len() > freq_idx
+            && let Ok(freq) = parts[freq_idx].parse::<f64>()
         {
             let spl = parts
-                .get(1)
+                .get(spl_idx)
                 .ok_or("missing SPL in measurement row")?
                 .parse::<f64>()
                 .map_err(|_| "invalid SPL in measurement row")?;
@@ -207,30 +240,18 @@ pub fn load_driver_measurement(
             continue;
         };
 
-        // Parse line (handle both comma and whitespace separation)
-        let parts: Vec<&str> = if line.contains(',') {
-            line.split(',').map(|s| s.trim()).collect()
-        } else {
-            line.split_whitespace().collect()
-        };
+        // Parse line (handle comma, tab, semicolon, and whitespace separation)
+        let parts = split_csv_line(line);
 
         // Try to parse a header on the first meaningful record. Comments and
         // blank lines before it are deliberately ignored above.
         if !header_parsed {
-            let is_header = parts.iter().any(|p| {
-                let lower = p.trim_start_matches('\u{feff}').to_lowercase();
-                lower.contains("freq")
-                    || lower.contains("hz")
-                    || lower.contains("spl")
-                    || lower.contains("phase")
-                    || lower.contains("db")
-                    || lower.contains("coherence")
-                    || lower.contains("noise_floor")
-            });
+            let is_header = is_header_parts(&parts);
 
             if is_header {
                 // Parse header to find column indices
-                for (idx, col_name) in parts.iter().enumerate() {
+                let header_cols = split_header_columns(line);
+                for (idx, col_name) in header_cols.iter().enumerate() {
                     let lower = col_name.trim_start_matches('\u{feff}').to_lowercase();
                     // Order matters — check the most specific names first.
                     // `noise_floor_db` contains `db`, so it must be checked
@@ -252,11 +273,24 @@ pub fn load_driver_measurement(
                     } else if spl_col.is_none()
                         && (lower.contains("spl")
                             || lower.contains("magnitude")
+                            || lower.contains("mag")
+                            || lower.contains("amplitude")
+                            || lower.contains("level")
+                            || lower.contains("gain")
+                            || lower.contains("response")
+                            || lower.contains("dbfs")
                             || lower == "db"
-                            || lower == "spl_db")
+                            || lower == "spl_db"
+                            || lower.ends_with("_db"))
                     {
                         spl_col = Some(idx);
                     }
+                }
+                if spl_col.is_none() || freq_col == spl_col {
+                    return Err(
+                        "CSV header missing recognizable SPL/magnitude column or colliding with frequency column"
+                            .into(),
+                    );
                 }
                 header_parsed = true;
                 continue; // Skip header line

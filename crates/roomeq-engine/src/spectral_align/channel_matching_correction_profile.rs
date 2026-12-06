@@ -69,7 +69,7 @@ impl ChannelMatchingCorrectionProfile {
 }
 
 pub fn reliable_upper_passband_hz(curve: &autoeq_core::Curve) -> Option<f64> {
-    let upper_hz = roomeq_analysis::response_metrics::detect_passband_and_mean(curve)
+    let upper_hz = roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(curve)
         .0?
         .1;
     (upper_hz.is_finite() && upper_hz > 0.0).then_some(upper_hz)

@@ -276,7 +276,7 @@ pub fn process_mixed_crossover(
     );
     let neutral_final = subtract_target_tilt(&neutral_output_curve, request.target);
     let (norm_range, mean_final) =
-        roomeq_analysis::response_metrics::detect_passband_and_mean(&neutral_final);
+        roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral_final);
     let normalized_final_spl = &neutral_final.spl - mean_final;
     // Score on usable support only: multi-segment gap bins are display
     // samples, not measurements. Prepared-aware mixed requests select the

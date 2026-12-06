@@ -6,14 +6,61 @@ use std::path::{Path, PathBuf};
 pub(super) fn split_csv_line(line: &str) -> Vec<&str> {
     if line.contains(',') {
         line.split(',').map(str::trim).collect()
+    } else if line.contains('\t') {
+        line.split('\t').map(str::trim).collect()
+    } else if line.contains(';') {
+        line.split(';').map(str::trim).collect()
     } else {
         line.split_whitespace().collect()
     }
 }
 
+/// Split a header line into logical column labels.
+///
+/// For comma/tab/semicolon lines this matches `split_csv_line`. For
+/// whitespace-separated headers (e.g. `Freq (Hz) SPL (dB) Phase (deg)` or
+/// `Freq Hz  SPL dB`), standalone unit tokens immediately following a label
+/// are merged into the preceding column so column indices match data rows.
+pub(super) fn split_header_columns(line: &str) -> Vec<String> {
+    if line.contains(',') || line.contains('\t') || line.contains(';') {
+        return split_csv_line(line).into_iter().map(str::to_string).collect();
+    }
+    let mut columns: Vec<String> = Vec::new();
+    for token in line.split_whitespace() {
+        let lower = token.trim_start_matches('\u{feff}').to_lowercase();
+        let is_unit_suffix = matches!(
+            lower.as_str(),
+            "hz" | "(hz)"
+                | "db"
+                | "(db)"
+                | "dbfs"
+                | "(dbfs)"
+                | "dbspl"
+                | "(dbspl)"
+                | "deg"
+                | "(deg)"
+                | "degrees"
+                | "(degrees)"
+                | "rad"
+                | "(rad)"
+        );
+        if is_unit_suffix && let Some(prev) = columns.last_mut() {
+            prev.push(' ');
+            prev.push_str(token);
+        } else {
+            columns.push(token.to_string());
+        }
+    }
+    columns
+}
+
 pub(super) fn measurement_record(line: &str) -> Option<&str> {
     let line = line.trim();
-    if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+    if line.is_empty()
+        || line.starts_with('#')
+        || line.starts_with("//")
+        || line.starts_with(';')
+    {
         return None;
     }
     if let Some(comment) = line.strip_prefix('*') {
@@ -35,6 +82,11 @@ pub(super) fn is_header_parts(parts: &[&str]) -> bool {
             || lower.contains("spl")
             || lower.contains("phase")
             || lower.contains("db")
+            || lower.contains("magnitude")
+            || lower.contains("amplitude")
+            || lower.contains("level")
+            || lower.contains("gain")
+            || lower.contains("response")
             || lower.contains("coherence")
             || lower.contains("noise_floor")
     })

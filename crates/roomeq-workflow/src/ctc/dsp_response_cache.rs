@@ -38,6 +38,9 @@ pub(super) fn apply_room_eq_dsp_to_spectrum(
     let mut cache =
         DspResponseCache::with_sidecar_dir(checked_sample_rate(sample_rate)?, sidecar_dir);
     let mut responses_by_speaker = Vec::with_capacity(speakers);
+    let bin_frequencies: Vec<f64> = (0..spectrum.bins.len())
+        .map(|bin| bin as f64 * sample_rate / fft_size as f64)
+        .collect();
 
     for speaker in &spectrum.speakers {
         let Some((_, chain)) = room_eq_channel(speaker, sys, channels) else {
@@ -45,12 +48,7 @@ pub(super) fn apply_room_eq_dsp_to_spectrum(
             continue;
         };
         let mut realized = RealizedDsp::new(chain, sample_rate, &mut cache)?;
-        let mut responses = Vec::with_capacity(spectrum.bins.len());
-        for bin in 0..spectrum.bins.len() {
-            let frequency_hz = bin as f64 * sample_rate / fft_size as f64;
-            responses.push(realized.response_at(frequency_hz)?);
-        }
-        responses_by_speaker.push(responses);
+        responses_by_speaker.push(realized.response_grid(&bin_frequencies)?);
     }
 
     #[allow(clippy::needless_range_loop)]

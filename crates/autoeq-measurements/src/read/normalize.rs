@@ -45,7 +45,27 @@ pub fn normalize_and_interpolate_response(
     curve: &Curve,
 ) -> Curve {
     let mut interpolated = interpolate_log_space(standard_freq, curve);
-    interpolated.spl = normalize_response(&interpolated, NORMALIZE_LOW_FREQ, NORMALIZE_HIGH_FREQ);
+    let curve_lo = curve.freq.first().copied().unwrap_or(0.0);
+    let curve_hi = curve.freq.last().copied().unwrap_or(0.0);
+    let grid_lo = standard_freq.first().copied().unwrap_or(0.0);
+    let grid_hi = standard_freq.last().copied().unwrap_or(0.0);
+    let overlap_lo = curve_lo.max(grid_lo);
+    let overlap_hi = curve_hi.min(grid_hi);
+    // Prefer the canonical 1–2 kHz band when both measurement and grid cover it;
+    // otherwise normalize over their actual overlap so band-limited (<1 kHz) or
+    // subwoofer curves never stay unnormalized at raw dB SPL / dBFS offsets.
+    let (norm_lo, norm_hi) = if overlap_lo <= NORMALIZE_HIGH_FREQ && overlap_hi >= NORMALIZE_LOW_FREQ
+    {
+        (
+            NORMALIZE_LOW_FREQ.max(overlap_lo),
+            NORMALIZE_HIGH_FREQ.min(overlap_hi),
+        )
+    } else if overlap_hi > overlap_lo {
+        (overlap_lo, overlap_hi)
+    } else {
+        (NORMALIZE_LOW_FREQ, NORMALIZE_HIGH_FREQ)
+    };
+    interpolated.spl = normalize_response(&interpolated, norm_lo, norm_hi);
     interpolated
 }
 
@@ -225,6 +245,23 @@ mod tests {
                 (a - b).abs() < 1e-9,
                 "normalized responses differ at {index}: {a} versus {b}"
             );
+        }
+    }
+
+    #[test]
+    fn normalize_and_interpolate_normalizes_band_limited_sub_and_roomeq_curves() {
+        let grid = Array1::logspace(10.0, 20.0_f64.log10(), 500.0_f64.log10(), 40);
+        for offset in [85.0, -35.0] {
+            let curve = Curve {
+                freq: grid.clone(),
+                spl: Array1::from_elem(grid.len(), offset),
+                phase: None,
+                ..Default::default()
+            };
+            let normalized = normalize_and_interpolate_response(&grid, &curve);
+            for &v in normalized.spl.iter() {
+                assert!(v.abs() < 1e-9, "expected ~0 dB after normalization, got {v}");
+            }
         }
     }
 }

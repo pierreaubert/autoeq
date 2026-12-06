@@ -21,11 +21,37 @@ pub(super) fn scale_correction(
         } else {
             strengths.0
         };
+        let single_common_fir = chain
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.plugin_type == "convolution")
+            .count()
+            == 1;
+        let existing_fir_taps = if single_common_fir {
+            result
+                .channel_results
+                .get(name)
+                .and_then(|channel| channel.fir_coeffs.as_deref())
+                .filter(|taps| !taps.is_empty())
+                .map(|taps| taps.to_vec())
+        } else {
+            None
+        };
+        let mut scaled_common_firs: Vec<Vec<f64>> = Vec::new();
         for plugin in &mut chain.plugins {
             if *mode == ProcessingMode::MixedPhase && plugin.plugin_type == "convolution" {
                 continue;
             }
-            scale_plugin(plugin, strength, fs, dir, name, store)?;
+            let source_taps = if plugin.plugin_type == "convolution" && single_common_fir {
+                existing_fir_taps.as_deref()
+            } else {
+                None
+            };
+            if let Some(taps) =
+                scale_plugin_with_taps(plugin, strength, fs, dir, name, store, source_taps)?
+            {
+                scaled_common_firs.push(taps);
+            }
         }
         if let Some(drivers) = &mut chain.drivers {
             for driver in drivers {
@@ -33,13 +59,14 @@ pub(super) fn scale_correction(
                     if *mode == ProcessingMode::MixedPhase && plugin.plugin_type == "convolution" {
                         continue;
                     }
-                    scale_plugin(
+                    let _ = scale_plugin_with_taps(
                         plugin,
                         strength,
                         fs,
                         dir,
                         &format!("{name}_{}", driver.index),
                         store,
+                        None,
                     )?;
                 }
             }
@@ -60,28 +87,34 @@ pub(super) fn scale_correction(
             channel.biquads.retain(|filter| {
                 !negligible_correction_gain(filter.filter_type.long_name(), filter.db_gain)
             });
-            // Selected artifacts own their coefficients; old retained taps must
-            // never shadow the newly written trial sidecar.
-            let firs: Vec<_> = chain
+            // Selected artifacts own their coefficients; reuse in-memory scaled
+            // taps directly instead of re-reading the newly written WAV from disk.
+            let fir_count = chain
                 .plugins
                 .iter()
                 .filter(|plugin| plugin.plugin_type == "convolution")
-                .collect();
-            channel.fir_coeffs = if firs.len() == 1 {
-                let path = firs[0]
-                    .parameters
-                    .get("ir_file")
-                    .and_then(|v| v.as_str())
-                    .ok_or_else(|| failed("missing selected FIR path"))?;
-                let mut data = crate::ctc::read_wav_channels_f64(
-                    &dir.join(path),
-                    crate::ctc::checked_sample_rate(fs)?,
-                    "selected correction FIR",
-                )?;
-                if data.len() != 1 {
-                    return Err(failed("selected correction FIR must be mono"));
+                .count();
+            channel.fir_coeffs = if fir_count == 1 {
+                if scaled_common_firs.len() == 1 {
+                    scaled_common_firs.pop()
+                } else {
+                    let path = chain
+                        .plugins
+                        .iter()
+                        .find(|plugin| plugin.plugin_type == "convolution")
+                        .and_then(|plugin| plugin.parameters.get("ir_file"))
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| failed("missing selected FIR path"))?;
+                    let mut data = crate::ctc::read_wav_channels_f64(
+                        &dir.join(path),
+                        crate::ctc::checked_sample_rate(fs)?,
+                        "selected correction FIR",
+                    )?;
+                    if data.len() != 1 {
+                        return Err(failed("selected correction FIR must be mono"));
+                    }
+                    Some(data.remove(0))
                 }
-                Some(data.remove(0))
             } else {
                 None
             };
@@ -93,6 +126,7 @@ pub(super) fn scale_correction(
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn scale_plugin(
     plugin: &mut PluginConfigWrapper,
     strength: f64,
@@ -101,6 +135,18 @@ pub(super) fn scale_plugin(
     owner: &str,
     store: &dyn autoeq_artifacts::ArtifactStore,
 ) -> Result<()> {
+    scale_plugin_with_taps(plugin, strength, fs, dir, owner, store, None).map(|_| ())
+}
+
+fn scale_plugin_with_taps(
+    plugin: &mut PluginConfigWrapper,
+    strength: f64,
+    fs: f64,
+    dir: &Path,
+    owner: &str,
+    store: &dyn autoeq_artifacts::ArtifactStore,
+    existing_taps: Option<&[f64]>,
+) -> Result<Option<Vec<f64>>> {
     if plugin.plugin_type == "eq" {
         let filters = plugin
             .parameters
@@ -144,15 +190,19 @@ pub(super) fn scale_plugin(
             .get("ir_file")
             .and_then(|v| v.as_str())
             .ok_or_else(|| failed("missing correction FIR path"))?;
-        let mut channels = crate::ctc::read_wav_channels_f64(
-            &dir.join(path),
-            crate::ctc::checked_sample_rate(fs)?,
-            "correction selection",
-        )?;
-        if channels.len() != 1 || channels[0].is_empty() {
-            return Err(failed("correction selection requires a nonempty mono FIR"));
-        }
-        let mut taps = channels.remove(0);
+        let mut taps = if let Some(cached) = existing_taps {
+            cached.to_vec()
+        } else {
+            let mut channels = crate::ctc::read_wav_channels_f64(
+                &dir.join(path),
+                crate::ctc::checked_sample_rate(fs)?,
+                "correction selection",
+            )?;
+            if channels.len() != 1 || channels[0].is_empty() {
+                return Err(failed("correction selection requires a nonempty mono FIR"));
+            }
+            channels.remove(0)
+        };
         let delay = plugin
             .parameters
             .get("latency_samples")
@@ -188,6 +238,7 @@ pub(super) fn scale_plugin(
         store.write(reservation.path(), &bytes)?;
         reservation.mark_persisted();
         plugin.parameters["ir_file"] = serde_json::json!(reservation.filename());
+        return Ok(Some(taps));
     }
-    Ok(())
+    Ok(None)
 }

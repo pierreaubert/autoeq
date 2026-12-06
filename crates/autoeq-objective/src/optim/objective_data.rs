@@ -159,6 +159,20 @@ pub struct ObjectiveData {
     /// Optional audibility/JND deadband applied to residual errors before
     /// spectral objective scoring.
     pub audibility_deadband: Option<crate::roomeq::AudibilityDeadbandConfig>,
+    /// Optional per-seat minimax regression hinge penalizing any seat whose
+    /// loss rises above `baseline + tolerance` during multi-seat optimization.
+    pub seat_regression_hinge: Option<SeatRegressionHinge>,
+}
+
+/// Smooth minimax seat-regression guard evaluated inside multi-seat scalarisation.
+#[derive(Debug, Clone)]
+pub struct SeatRegressionHinge {
+    /// Uncorrected (identity EQ) per-seat baseline losses aligned with `MultiObjectiveData::objectives`.
+    pub baselines: Vec<f64>,
+    /// Allowed per-seat regression tolerance (in loss/dB units) before penalty activates.
+    pub tolerance: f64,
+    /// Quadratic penalty weight applied to excess regression above `baseline + tolerance`.
+    pub weight: f64,
 }
 
 /// Data for multi-objective optimization across multiple measurements
@@ -197,14 +211,13 @@ impl ObjectiveData {
         PreparedObjectiveInputs {
             freqs: &self.freqs,
             deviation: &self.deviation,
+            srate: self.srate,
             min_freq: self.min_freq,
             max_freq: self.max_freq,
             loss_type: self.loss_type,
             null_suppression: self.null_suppression.as_ref(),
             asymmetric_loss_config: &self.asymmetric_loss_config,
             audibility_deadband: self.audibility_deadband.as_ref(),
-            smooth: self.smooth,
-            smooth_n: self.smooth_n,
             smoothness_penalty: self.smoothness_penalty.as_ref(),
             epa_config: self.epa_config.as_ref(),
             epa_flatness_regression_weight: self.epa_flatness_regression_weight,
@@ -413,6 +426,7 @@ impl std::fmt::Debug for ObjectiveData {
                 &self.epa_flatness_regression_weight,
             )
             .field("audibility_deadband", &self.audibility_deadband)
+            .field("seat_regression_hinge", &self.seat_regression_hinge)
             .finish()
     }
 }

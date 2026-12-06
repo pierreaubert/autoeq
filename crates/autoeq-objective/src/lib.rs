@@ -68,8 +68,9 @@ pub mod param_utils {
 }
 pub mod x2peq {
     pub use autoeq_core::x2peq::{
-        build_sorted_filters, compute_peq_response_from_x, peq_print_from_x, peq2x,
-        try_compute_peq_response_from_x, try_x2spl, x2peq, x2peq_into, x2spl, x2spl_into,
+        PrecomputedFreqGrid, biquad_mag_sq_coeffs, build_sorted_filters,
+        compute_peq_response_from_x, peq_print_from_x, peq2x, try_compute_peq_response_from_x,
+        try_x2spl, x2peq, x2peq_into, x2spl, x2spl_into, x2spl_into_precomputed,
     };
 }
 pub mod roomeq {
@@ -92,6 +93,6 @@ pub mod roomeq_types;
 pub mod smoothness_penalty_config;
 
 pub use loss::{CrossoverType, HeadphoneLossData, LossType, SpeakerLossData};
-pub use optim::{MultiObjectiveData, ObjectiveData, ObjectiveDataBuilder};
+pub use optim::{MultiObjectiveData, ObjectiveData, ObjectiveDataBuilder, SeatRegressionHinge};
 pub use penalty_mode::PenaltyMode;
 pub use smoothness_penalty_config::SmoothnessPenaltyConfig;

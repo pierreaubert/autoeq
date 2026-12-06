@@ -38,6 +38,49 @@ pub fn detect_passband_and_mean_in_range(
     detect_passband_with_reference(curve, Some((reference_low_hz, reference_high_hz)))
 }
 
+/// Detect the passband using a midrange (200–4000 Hz) reference whenever the
+/// measurement exhibits real midrange support, falling back to the unrestricted
+/// global peak for narrowband subwoofers whose upper frequencies sit in stopband.
+pub fn detect_fullrange_passband_and_mean(curve: &Curve) -> (Option<(f64, f64)>, f64) {
+    if curve.freq.len() >= 2 && curve.spl.len() == curve.freq.len() {
+        let low_f = curve.freq[0];
+        let high_f = curve.freq[curve.freq.len() - 1];
+        if high_f >= 500.0 && low_f <= 400.0 {
+            let smoothed = autoeq_core::smooth_one_over_n_octave(curve, 1);
+            let mut bass_peak = f64::NEG_INFINITY;
+            let mut mid_peak = f64::NEG_INFINITY;
+            let mut mid_sum = 0.0;
+            let mut mid_count = 0usize;
+            let mut lower_mid_peak = f64::NEG_INFINITY;
+            for (&f, &spl) in smoothed.freq.iter().zip(smoothed.spl.iter()) {
+                if !spl.is_finite() {
+                    continue;
+                }
+                if f < 200.0 {
+                    bass_peak = bass_peak.max(spl);
+                }
+                if (200.0..=500.0).contains(&f) {
+                    lower_mid_peak = lower_mid_peak.max(spl);
+                }
+                if (500.0..=4000.0).contains(&f) {
+                    mid_peak = mid_peak.max(spl);
+                    mid_sum += spl;
+                    mid_count += 1;
+                }
+            }
+            if mid_count > 0 {
+                let mid_mean = mid_sum / mid_count as f64;
+                let not_sub_stopband = (!bass_peak.is_finite() || mid_peak >= bass_peak - 25.0)
+                    && (!lower_mid_peak.is_finite() || mid_mean >= lower_mid_peak - 12.0);
+                if not_sub_stopband {
+                    return detect_passband_with_reference(curve, Some((200.0, 4000.0)));
+                }
+            }
+        }
+    }
+    detect_passband_with_reference(curve, None)
+}
+
 fn detect_passband_with_reference(
     curve: &Curve,
     reference_band: Option<(f64, f64)>,
@@ -285,6 +328,25 @@ mod tests {
                 .is_none(),
             "an empty reference band must fail closed"
         );
+        let (fullrange, _) = detect_fullrange_passband_and_mean(&curve);
+        let (fr_low, fr_high) = fullrange.expect("fullrange helper preserves midrange");
+        assert!(fr_low <= 30.0, "unexpected fullrange low {fr_low}");
+        assert!(fr_high >= 15_000.0, "bass mode truncated fullrange high {fr_high}");
+    }
+
+    #[test]
+    fn fullrange_passband_still_excludes_subwoofer_stopband() {
+        let freq = Array1::from_iter((0..241).map(|i| 20.0 * 800.0_f64.powf(i as f64 / 240.0)));
+        let spl = freq.mapv(|f| 80.0 - 24.0 * (f / 80.0).log2().max(0.0));
+        let curve = Curve {
+            freq,
+            spl,
+            ..Curve::default()
+        };
+        let (band, _) = detect_fullrange_passband_and_mean(&curve);
+        let (low, high) = band.expect("subwoofer passband");
+        assert!((low - 20.0).abs() < 0.01);
+        assert!(high < 200.0, "80 Hz sub stopband included: {high}");
     }
 
     #[test]

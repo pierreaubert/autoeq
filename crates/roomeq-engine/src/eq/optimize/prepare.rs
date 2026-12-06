@@ -516,6 +516,24 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
     let Some(mut primary) = primary_objective else {
         return Err("multi-measurement optimization requires at least one objective".into());
     };
+    if matches!(
+        multi_config.strategy,
+        MultiMeasurementStrategy::VariancePenalized | MultiMeasurementStrategy::SpatialRobustness
+    ) && multi_data.objectives.len() >= 2
+    {
+        let baselines: Vec<f64> = multi_data
+            .objectives
+            .iter()
+            .map(|obj| autoeq_optim::optim::compute_base_fitness(&[], obj))
+            .collect();
+        if baselines.iter().all(|b| b.is_finite()) {
+            primary.seat_regression_hinge = Some(autoeq_optim::SeatRegressionHinge {
+                baselines,
+                tolerance: 0.15,
+                weight: 25.0,
+            });
+        }
+    }
     primary.multi_objective = Some(multi_data);
 
     let optim_params = build_optim_params(

@@ -50,20 +50,44 @@ pub(super) fn classify_csv_schema(path: &Path) -> Result<CsvSchema, Box<dyn Erro
                 CsvSchema::Driver
             });
         }
-        let columns = |kind: fn(&str) -> bool| -> Vec<usize> {
-            parts
-                .iter()
-                .enumerate()
-                .filter_map(|(index, part)| {
-                    kind(&part.trim_start_matches('\u{feff}').to_lowercase()).then_some(index)
-                })
-                .collect()
-        };
-        let freq_cols = columns(|name| name.contains("freq") || name == "hz");
-        let spl_cols = columns(|name| {
+        let lower_parts: Vec<String> = parts
+            .iter()
+            .map(|part| part.trim_start_matches('\u{feff}').to_lowercase())
+            .collect();
+        let has_explicit_freq = lower_parts.iter().any(|name| name.contains("freq"));
+        let has_explicit_spl = lower_parts.iter().any(|name| {
             !name.contains("noise_floor")
-                && (name.contains("spl") || name.contains("magnitude") || name == "db")
+                && (name.contains("spl")
+                    || name.contains("magnitude")
+                    || name.contains("amplitude")
+                    || name.contains("level")
+                    || name.contains("gain")
+                    || name.contains("response")
+                    || name.contains("dbfs"))
         });
+        let freq_cols: Vec<usize> = lower_parts
+            .iter()
+            .enumerate()
+            .filter_map(|(index, name)| {
+                (name.contains("freq") || (!has_explicit_freq && name == "hz")).then_some(index)
+            })
+            .collect();
+        let spl_cols: Vec<usize> = lower_parts
+            .iter()
+            .enumerate()
+            .filter_map(|(index, name)| {
+                (!name.contains("noise_floor")
+                    && (name.contains("spl")
+                        || name.contains("magnitude")
+                        || name.contains("amplitude")
+                        || name.contains("level")
+                        || name.contains("gain")
+                        || name.contains("response")
+                        || name.contains("dbfs")
+                        || (!has_explicit_spl && name == "db")))
+                    .then_some(index)
+            })
+            .collect();
         return Ok(match (freq_cols.len(), spl_cols.len()) {
             (2.., 2..) => CsvSchema::Stereo(StereoColumns {
                 freq_left: freq_cols[0],

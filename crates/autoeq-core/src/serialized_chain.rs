@@ -6,6 +6,8 @@
 
 // Rust guideline compliant 2026-02-21
 use crate::fir_response::fir_response_at;
+use crate::iir::Biquad;
+use crate::serialized_dsp::CompiledFilter;
 use crate::serialized_plugins::PluginConfigWrapper;
 use crate::{AutoeqError, Result};
 use num_complex::Complex64;
@@ -64,6 +66,335 @@ pub fn checked_sample_rate(sample_rate: f64) -> Result<u32> {
         });
     }
     Ok(sample_rate.round() as u32)
+}
+
+/// Pre-compiled representation of a serialized RoomEQ plugin chain.
+///
+/// Compiles JSON plugin parameters and biquad/crossover/Kautz coefficients
+/// once per chain so multi-frequency evaluation performs zero JSON lookups,
+/// string parsing, or filter coefficient re-synthesis.
+#[derive(Debug)]
+pub struct CompiledPluginChain {
+    stages: Vec<CompiledStage>,
+}
+
+#[derive(Debug)]
+enum CompiledStage {
+    Single(CompiledPlugin),
+    BandSplit {
+        low_crossover: CompiledCrossover,
+        high_crossover: CompiledCrossover,
+        branches: Vec<CompiledBandBranch>,
+    },
+}
+
+#[derive(Debug)]
+struct CompiledBandBranch {
+    plugin: CompiledPlugin,
+    affects_low: bool,
+    affects_high: bool,
+}
+
+#[derive(Debug, Clone)]
+enum CompiledCrossover {
+    Unity,
+    Iir(Vec<Biquad>),
+    LinearPhase(Vec<f64>),
+}
+
+impl CompiledCrossover {
+    fn compile(crossover_type: &str, crossover_hz: f64, sample_rate: f64, is_lowpass: bool) -> Self {
+        if crate::crossover::is_linear_phase_crossover_type(crossover_type) {
+            Self::LinearPhase(crate::crossover::linear_phase_crossover_coefficients(
+                crossover_hz,
+                sample_rate,
+                is_lowpass,
+            ))
+        } else {
+            Self::Iir(crate::crossover::create_crossover_filters(
+                crossover_type,
+                crossover_hz,
+                sample_rate,
+                is_lowpass,
+            ))
+        }
+    }
+
+    #[inline]
+    fn response_at(&self, frequency_hz: f64, sample_rate: f64) -> Complex64 {
+        match self {
+            Self::Unity => Complex64::new(1.0, 0.0),
+            Self::Iir(biquads) => {
+                let mut total = Complex64::new(1.0, 0.0);
+                for biquad in biquads {
+                    total *= biquad.complex_response(frequency_hz);
+                }
+                total
+            }
+            Self::LinearPhase(coeffs) => fir_response_at(coeffs, frequency_hz, sample_rate),
+        }
+    }
+}
+
+#[derive(Debug)]
+enum CompiledPlugin {
+    Limiter { latency_samples: f64 },
+    Gain { linear: Complex64 },
+    Delay { delay_s: f64 },
+    Eq(Vec<CompiledFilter>),
+    Crossover(CompiledCrossover),
+    Convolution {
+        ir_file: String,
+        dry: f64,
+        wet_gain: f64,
+    },
+}
+
+impl CompiledPlugin {
+    fn compile(plugin: &PluginConfigWrapper, sample_rate: f64) -> Result<Self> {
+        match plugin.plugin_type.as_str() {
+            "limiter" => {
+                crate::runtime_limiter::ceiling(plugin)?;
+                Ok(Self::Limiter {
+                    latency_samples: crate::runtime_limiter::latency_samples(sample_rate) as f64,
+                })
+            }
+            "gain" => {
+                let gain_db = required_finite_number(&plugin.parameters, "gain_db", "gain plugin")?;
+                let sign = if optional_bool(&plugin.parameters, "invert", false, "gain plugin")? {
+                    -1.0
+                } else {
+                    1.0
+                };
+                Ok(Self::Gain {
+                    linear: Complex64::new(sign * 10.0_f64.powf(gain_db / 20.0), 0.0),
+                })
+            }
+            "convolution" => {
+                let ir_file = plugin
+                    .parameters
+                    .get("ir_file")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| AutoeqError::InvalidConfiguration {
+                        message: "serialized convolution plugin has no ir_file".to_string(),
+                    })?;
+                let mix = optional_finite_number(&plugin.parameters, "mix", 1.0, "convolution plugin")?
+                    .clamp(0.0, 1.0);
+                let gain_db =
+                    optional_finite_number(&plugin.parameters, "gain_db", 0.0, "convolution plugin")?;
+                let gain = 10.0_f64.powf(gain_db / 20.0);
+                Ok(Self::Convolution {
+                    ir_file: ir_file.to_string(),
+                    dry: 1.0 - mix,
+                    wet_gain: mix * gain,
+                })
+            }
+            "crossover" => {
+                let crossover_hz = required_frequency(
+                    &plugin.parameters,
+                    "frequency",
+                    "crossover plugin",
+                    sample_rate,
+                )?;
+                let output = required_string(&plugin.parameters, "output", "crossover plugin")?;
+                let is_lowpass = match output.to_ascii_lowercase().as_str() {
+                    "low" | "lowpass" | "lp" => Some(true),
+                    "high" | "highpass" | "hp" => Some(false),
+                    "both" => None,
+                    other => {
+                        return Err(AutoeqError::InvalidConfiguration {
+                            message: format!("unsupported crossover output mode '{other}'"),
+                        });
+                    }
+                };
+                let crossover_type = required_crossover_type(plugin, "crossover plugin")?;
+                let compiled = match is_lowpass {
+                    Some(lp) => {
+                        CompiledCrossover::compile(crossover_type, crossover_hz, sample_rate, lp)
+                    }
+                    None => CompiledCrossover::Unity,
+                };
+                Ok(Self::Crossover(compiled))
+            }
+            "delay" => {
+                let delay_ms =
+                    required_finite_number(&plugin.parameters, "delay_ms", "delay plugin")?;
+                Ok(Self::Delay {
+                    delay_s: delay_ms / 1_000.0,
+                })
+            }
+            "eq" => {
+                let filters = plugin
+                    .parameters
+                    .get("filters")
+                    .and_then(serde_json::Value::as_array)
+                    .ok_or_else(|| malformed("EQ plugin", "filters", &plugin.parameters))?;
+                let mut compiled = Vec::with_capacity(filters.len());
+                for filter in filters {
+                    compiled.push(CompiledFilter::compile(filter, sample_rate)?);
+                }
+                Ok(Self::Eq(compiled))
+            }
+            other => Err(AutoeqError::InvalidConfiguration {
+                message: format!(
+                    "unsupported serialized RoomEQ plugin '{other}' in DSP realization"
+                ),
+            }),
+        }
+    }
+
+    #[inline]
+    fn response_at<P: ConvolutionIrProvider>(
+        &self,
+        frequency_hz: f64,
+        sample_rate: f64,
+        convolution: &mut P,
+    ) -> Result<Complex64> {
+        match self {
+            Self::Limiter { latency_samples } => Ok(Complex64::from_polar(
+                1.0,
+                -2.0 * PI * frequency_hz * latency_samples / sample_rate,
+            )),
+            Self::Gain { linear } => Ok(*linear),
+            Self::Delay { delay_s } => {
+                Ok(Complex64::from_polar(1.0, -2.0 * PI * frequency_hz * delay_s))
+            }
+            Self::Eq(filters) => {
+                let mut response = Complex64::new(1.0, 0.0);
+                for filter in filters {
+                    response *= filter.response_at(frequency_hz);
+                }
+                Ok(response)
+            }
+            Self::Crossover(xo) => Ok(xo.response_at(frequency_hz, sample_rate)),
+            Self::Convolution {
+                ir_file,
+                dry,
+                wet_gain,
+            } => {
+                let wet = convolution.response(ir_file, frequency_hz, sample_rate)?;
+                if ir_file.is_empty() {
+                    return Err(AutoeqError::InvalidConfiguration {
+                        message: "serialized convolution plugin has an empty ir_file".to_string(),
+                    });
+                }
+                Ok(Complex64::new(*dry, 0.0) + wet * *wet_gain)
+            }
+        }
+    }
+}
+
+impl CompiledPluginChain {
+    /// Validate and compile a serialized plugin slice once for repeated evaluation.
+    pub fn compile(plugins: &[PluginConfigWrapper], sample_rate: f64) -> Result<Self> {
+        let mut stages = Vec::with_capacity(plugins.len());
+        let mut index = 0usize;
+        for _ in 0..plugins.len() {
+            if index >= plugins.len() {
+                break;
+            }
+            let plugin = &plugins[index];
+            if plugin.plugin_type == "band_split" {
+                let merge_offset = plugins[index + 1..]
+                    .iter()
+                    .position(|candidate| candidate.plugin_type == "band_merge")
+                    .ok_or_else(|| AutoeqError::InvalidConfiguration {
+                        message: "serialized band_split has no matching band_merge".to_string(),
+                    })?;
+                let merge_index = index + 1 + merge_offset;
+                let merge = &plugins[merge_index];
+                let bands = merge
+                    .parameters
+                    .get("bands")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or_else(|| malformed("band_merge plugin", "bands", &merge.parameters))?;
+                if bands != 2 {
+                    return Err(AutoeqError::InvalidConfiguration {
+                        message: format!(
+                            "unsupported band_merge plugin with {bands} bands; canonical realization supports 2"
+                        ),
+                    });
+                }
+                let crossover_hz = required_frequency(
+                    &plugin.parameters,
+                    "frequency",
+                    "band_split plugin",
+                    sample_rate,
+                )?;
+                let crossover_type = required_crossover_type(plugin, "band_split plugin")?;
+                let low_crossover =
+                    CompiledCrossover::compile(crossover_type, crossover_hz, sample_rate, true);
+                let high_crossover =
+                    CompiledCrossover::compile(crossover_type, crossover_hz, sample_rate, false);
+                let mut branches = Vec::with_capacity(merge_index - index - 1);
+                for inner in &plugins[index + 1..merge_index] {
+                    let affects_low = plugin_affects_mixed_band(inner, true)?;
+                    let affects_high = plugin_affects_mixed_band(inner, false)?;
+                    let compiled = CompiledPlugin::compile(inner, sample_rate)?;
+                    branches.push(CompiledBandBranch {
+                        plugin: compiled,
+                        affects_low,
+                        affects_high,
+                    });
+                }
+                stages.push(CompiledStage::BandSplit {
+                    low_crossover,
+                    high_crossover,
+                    branches,
+                });
+                index = merge_index + 1;
+                continue;
+            }
+            if plugin.plugin_type == "band_merge" {
+                return Err(AutoeqError::InvalidConfiguration {
+                    message: "serialized band_merge has no preceding band_split".to_string(),
+                });
+            }
+            stages.push(CompiledStage::Single(CompiledPlugin::compile(
+                plugin,
+                sample_rate,
+            )?));
+            index += 1;
+        }
+        Ok(Self { stages })
+    }
+
+    /// Evaluate the compiled plugin chain at one validated frequency.
+    pub fn response_at<P: ConvolutionIrProvider>(
+        &self,
+        frequency_hz: f64,
+        sample_rate: f64,
+        convolution: &mut P,
+    ) -> Result<Complex64> {
+        let mut response = Complex64::new(1.0, 0.0);
+        for stage in &self.stages {
+            match stage {
+                CompiledStage::Single(plugin) => {
+                    response *= plugin.response_at(frequency_hz, sample_rate, convolution)?;
+                }
+                CompiledStage::BandSplit {
+                    low_crossover,
+                    high_crossover,
+                    branches,
+                } => {
+                    let mut low = low_crossover.response_at(frequency_hz, sample_rate);
+                    let mut high = high_crossover.response_at(frequency_hz, sample_rate);
+                    for branch in branches {
+                        let branch_response =
+                            branch.plugin.response_at(frequency_hz, sample_rate, convolution)?;
+                        if branch.affects_low {
+                            low *= branch_response;
+                        }
+                        if branch.affects_high {
+                            high *= branch_response;
+                        }
+                    }
+                    response *= low + high;
+                }
+            }
+        }
+        Ok(response)
+    }
 }
 
 /// Evaluate a plugin chain at one frequency without reopening resources.

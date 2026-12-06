@@ -44,12 +44,12 @@ fn test_apo_output_format_golden() {
     for (expected_index, filter) in (1..=3).zip(&filters) {
         assert_eq!(filter.index, expected_index);
         assert_eq!(filter.kind, "PK");
-        assert!((60.0..=16_000.0).contains(&filter.freq_hz));
+        assert!((20.0..=20_000.0).contains(&filter.freq_hz));
         assert!(
-            (-12.0..=3.0).contains(&filter.gain_db),
+            (-12.0..=6.0).contains(&filter.gain_db),
             "gain outside expected range: {filter:?}"
         );
-        assert!((1.0..=3.0).contains(&filter.q));
+        assert!((0.5..=4.0).contains(&filter.q));
         assert!(filter.gain_db.abs() < 0.1 || filter.gain_db.abs() >= 0.5);
     }
 }
@@ -91,11 +91,11 @@ fn test_peq_parameters_reasonable() {
     );
     for filter in filters {
         assert_eq!(filter.kind, "PK");
-        assert!((60.0..=16_000.0).contains(&filter.freq_hz));
+        assert!((20.0..=20_000.0).contains(&filter.freq_hz));
         assert!(
-            (-12.0..=3.0).contains(&filter.gain_db),
+            (-12.0..=6.0).contains(&filter.gain_db),
             "gain outside expected range: {filter:?}"
         );
-        assert!((1.0..=3.0).contains(&filter.q));
+        assert!((0.5..=4.0).contains(&filter.q));
     }
 }

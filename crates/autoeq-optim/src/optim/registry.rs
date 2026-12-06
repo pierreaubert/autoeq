@@ -28,6 +28,9 @@ pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
     use super::cobyla::AutoeqCobylaBackend;
     algos.push(Box::new(AutoeqCobylaBackend::new("autoeq:cobyla")));
 
+    use super::lm::AutoeqLmBackend;
+    algos.push(Box::new(AutoeqLmBackend::new("autoeq:lm")));
+
     use super::cobra::AutoeqCobraBackend;
     algos.push(Box::new(AutoeqCobraBackend::new("autoeq:cobra")));
 
@@ -131,6 +134,8 @@ fn canonical_alias(name: &str) -> Option<&'static str> {
     let lower = name.to_lowercase();
     match lower.as_str() {
         "cma-es" | "cma_es" | "autoeq:cma-es" | "autoeq:cma_es" => Some("autoeq:cmaes"),
+        "levenberg-marquardt" | "levenberg_marquardt" | "autoeq:levenberg-marquardt"
+        | "autoeq:levenberg_marquardt" => Some("autoeq:lm"),
         "bayes" | "bayesian" | "bayesopt" | "bo-gp" | "autoeq:bayes" | "autoeq:bayesian" => {
             Some("autoeq:bo")
         }

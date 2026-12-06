@@ -385,6 +385,173 @@ pub(super) fn optimize_continuous_mso(
     optimize_continuous_mso_with_budget(num_subs, options, &MsoSearchBudget::default(), eval).0
 }
 
+/// Deterministic parallel continuous MSO differential-evolution search for
+/// pure `Sync` discrete-seat objectives.
+///
+/// Pre-draws each generation's trial vectors deterministically on the calling
+/// thread, evaluates candidates in parallel across scoped worker threads, and
+/// stops early once the best loss stalls for 40 consecutive generations.
+fn optimize_continuous_mso_parallel(
+    num_subs: usize,
+    options: MsoSearchOptions,
+    eval: &(impl Fn(&[f64], &[f64], &[bool], &[Vec<(f64, f64)>]) -> f64 + Sync),
+) -> MsoSolution {
+    if num_subs <= 1 {
+        return (
+            vec![0.0; num_subs],
+            vec![0.0; num_subs],
+            vec![false; num_subs],
+            vec![Vec::new(); num_subs],
+        );
+    }
+
+    let (lower, upper) = mso_bounds(num_subs, options);
+    let dims = lower.len();
+    let population_size = (dims * 24).max(48);
+    let generations = (120 + dims * 30).max(200);
+    let mutation = 0.7;
+    let crossover = 0.9;
+    let stall_limit = 40usize;
+    let seed = MSO_DE_SEED ^ (num_subs as u64);
+    let mut rng = SimpleRng::new(seed);
+
+    let mut population = vec![vec![0.0_f64; dims]; population_size];
+    for dim in 0..dims {
+        population[0][dim] = population[0][dim].clamp(lower[dim], upper[dim]);
+    }
+    for individual in population.iter_mut().skip(1) {
+        for dim in 0..dims {
+            individual[dim] = rng.range_f64(lower[dim], upper[dim]);
+        }
+    }
+
+    let score_vec = |vec: &[f64], is_identity: bool| -> f64 {
+        let (gains, delays, polarities, mut allpass_filters) =
+            decode_mso_params(vec, num_subs, options);
+        if is_identity && options.allpass_filters_per_sub > 0 {
+            allpass_filters = vec![Vec::new(); num_subs];
+        }
+        let s = eval(&gains, &delays, &polarities, &allpass_filters);
+        if s.is_finite() { s } else { f64::INFINITY }
+    };
+
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
+
+    let score_batch = |items: &[Vec<f64>], first_is_identity: bool| -> Vec<f64> {
+        let count = items.len();
+        let active_workers = workers.min(count).max(1);
+        if active_workers <= 1 || count < 16 {
+            return items
+                .iter()
+                .enumerate()
+                .map(|(idx, cand)| score_vec(cand, first_is_identity && idx == 0))
+                .collect();
+        }
+        let mut out = vec![f64::INFINITY; count];
+        let chunk_size = count.div_ceil(active_workers);
+        std::thread::scope(|scope| {
+            let mut offset = 0usize;
+            for out_chunk in out.chunks_mut(chunk_size) {
+                let len = out_chunk.len();
+                let in_chunk = &items[offset..offset + len];
+                let chunk_start = offset;
+                offset += len;
+                scope.spawn(move || {
+                    for (local_idx, (dst, cand)) in
+                        out_chunk.iter_mut().zip(in_chunk.iter()).enumerate()
+                    {
+                        *dst = score_vec(cand, first_is_identity && chunk_start + local_idx == 0);
+                    }
+                });
+            }
+        });
+        out
+    };
+
+    let mut scores = score_batch(&population, true);
+    let mut best_loss = scores
+        .iter()
+        .fold(f64::INFINITY, |best, &score| best.min(score));
+    let mut stall_count = 0usize;
+    let mut trials: Vec<Vec<f64>> = Vec::with_capacity(population_size.saturating_sub(1));
+
+    for _ in 0..generations {
+        trials.clear();
+        for target_idx in 1..population_size {
+            let mut a;
+            let mut b;
+            let mut c;
+            loop {
+                a = rng.index(population_size);
+                if a != target_idx {
+                    break;
+                }
+            }
+            loop {
+                b = rng.index(population_size);
+                if b != target_idx && b != a {
+                    break;
+                }
+            }
+            loop {
+                c = rng.index(population_size);
+                if c != target_idx && c != a && c != b {
+                    break;
+                }
+            }
+            let forced_dim = rng.index(dims);
+            let mut trial = population[target_idx].clone();
+            for dim in 0..dims {
+                if dim == forced_dim || rng.next_f64() < crossover {
+                    let value =
+                        population[a][dim] + mutation * (population[b][dim] - population[c][dim]);
+                    trial[dim] = value.clamp(lower[dim], upper[dim]);
+                }
+            }
+            trials.push(trial);
+        }
+
+        let trial_scores = score_batch(&trials, false);
+
+        for (offset, (trial, trial_score)) in trials.drain(..).zip(trial_scores).enumerate() {
+            let target_idx = offset + 1;
+            if trial_score < scores[target_idx] {
+                population[target_idx] = trial;
+                scores[target_idx] = trial_score;
+            }
+        }
+
+        let generation_best = scores
+            .iter()
+            .fold(f64::INFINITY, |best, &score| best.min(score));
+        if generation_best + 1e-6 < best_loss {
+            best_loss = generation_best;
+            stall_count = 0;
+        } else {
+            stall_count += 1;
+            if stall_count >= stall_limit {
+                break;
+            }
+        }
+    }
+
+    let (best_idx, _) = scores
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(idx, score)| (idx, *score))
+        .unwrap_or((0, f64::INFINITY));
+
+    let (best_gains, best_delays, best_polarities, mut best_allpass_filters) =
+        decode_mso_params(&population[best_idx], num_subs, options);
+    if best_idx == 0 && options.allpass_filters_per_sub > 0 {
+        best_allpass_filters = vec![Vec::new(); num_subs];
+    }
+    (best_gains, best_delays, best_polarities, best_allpass_filters)
+}
+
 /// Budget-aware continuous MSO differential-evolution search.
 ///
 /// With `MsoSearchBudget::default()` this reproduces the historical hardcoded
@@ -473,7 +640,7 @@ pub(super) fn optimize_continuous_mso_with_budget(
         }
     };
 
-    let mut population = vec![vec![0.0; dims]; population_size];
+    let mut population = vec![vec![0.0_f64; dims]; population_size];
     for dim in 0..dims {
         population[0][dim] = f64::clamp(population[0][dim], lower[dim], upper[dim]);
     }
@@ -636,7 +803,7 @@ pub(super) fn optimize_minimize_variance(
     max_freq: f64,
     objective_context: &MsoObjectiveContext,
 ) -> MsoSolution {
-    optimize_continuous_mso(
+    optimize_continuous_mso_parallel(
         num_subs,
         options,
         &|gains, delays, polarities, allpass_filters| {
@@ -672,7 +839,7 @@ fn optimize_average_response(
     max_freq: f64,
     objective_context: &MsoObjectiveContext,
 ) -> MsoSolution {
-    optimize_continuous_mso(
+    optimize_continuous_mso_parallel(
         num_subs,
         options,
         &|gains, delays, polarities, allpass_filters| {
@@ -709,7 +876,7 @@ fn optimize_primary_with_constraints(
     max_freq: f64,
     objective_context: &MsoObjectiveContext,
 ) -> MsoSolution {
-    optimize_continuous_mso(
+    optimize_continuous_mso_parallel(
         num_subs,
         options,
         &|gains, delays, polarities, allpass_filters| {
@@ -752,7 +919,7 @@ fn optimize_modal_basis(
     basis: &ModalBasis,
     objective_context: &MsoObjectiveContext,
 ) -> MsoSolution {
-    optimize_continuous_mso(
+    optimize_continuous_mso_parallel(
         num_subs,
         options,
         &|gains, delays, polarities, allpass_filters| {

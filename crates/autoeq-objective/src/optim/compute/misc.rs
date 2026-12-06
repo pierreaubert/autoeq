@@ -84,15 +84,44 @@ pub(super) fn fractional_tail_cvar_into(losses: &mut [f64], alpha: f64) -> f64 {
     acc / mass
 }
 
+/// Smooth quadratic penalty when any seat regresses beyond `baseline + tolerance`.
+pub(super) fn seat_regression_hinge_penalty(
+    losses: &[f64],
+    hinge: Option<&super::super::objective_data::SeatRegressionHinge>,
+) -> f64 {
+    let Some(hinge) = hinge else {
+        return 0.0;
+    };
+    if hinge.weight <= 0.0 || !hinge.weight.is_finite() {
+        return 0.0;
+    }
+    let tolerance = hinge.tolerance.max(0.0);
+    let mut penalty = 0.0;
+    for (&loss, &baseline) in losses.iter().zip(&hinge.baselines) {
+        if !loss.is_finite() || !baseline.is_finite() {
+            continue;
+        }
+        let excess = loss - (baseline + tolerance);
+        if excess > 0.0 {
+            penalty += hinge.weight * excess * excess;
+        }
+    }
+    penalty
+}
+
 /// Scalarise already-evaluated per-objective losses without re-evaluating.
 ///
 /// Centralises every [`MultiMeasurementStrategy`] reduction so the fitness
 /// and Pareto paths share one definition (in particular the fractional-tail
 /// bootstrap CVaR).
-pub(super) fn scalarise_losses(losses: &[f64], mo: &MultiObjectiveData) -> f64 {
+pub(super) fn scalarise_losses(
+    losses: &[f64],
+    mo: &MultiObjectiveData,
+    hinge: Option<&super::super::objective_data::SeatRegressionHinge>,
+) -> f64 {
     use crate::roomeq::MultiMeasurementStrategy;
 
-    match mo.strategy {
+    let base = match mo.strategy {
         MultiMeasurementStrategy::Average => losses.iter().sum::<f64>() / losses.len() as f64,
         MultiMeasurementStrategy::WeightedSum => losses
             .iter()
@@ -141,7 +170,8 @@ pub(super) fn scalarise_losses(losses: &[f64], mo: &MultiObjectiveData) -> f64 {
                 }
             }
         }
-    }
+    };
+    base + seat_regression_hinge_penalty(losses, hinge)
 }
 
 pub(super) fn evaluate_prepared_flat_response(

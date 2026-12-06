@@ -8,6 +8,120 @@ use crate::{
 use num_complex::Complex64;
 use serde_json::Value;
 
+/// Pre-parsed serialized RoomEQ filter ready for repeated frequency evaluation.
+pub enum CompiledFilter {
+    /// Standard digital biquad evaluated directly at `frequency_hz`.
+    Biquad(Biquad),
+    /// Bark/allpass-warped digital biquad evaluated at the warped frequency.
+    WarpedBiquad {
+        biquad: Biquad,
+        lambda: f64,
+        sample_rate_hz: f64,
+    },
+    /// Parallel Kautz correction bank added to unity.
+    Kautz(KautzFilter),
+}
+
+impl std::fmt::Debug for CompiledFilter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Biquad(b) => f.debug_tuple("Biquad").field(b).finish(),
+            Self::WarpedBiquad {
+                biquad,
+                lambda,
+                sample_rate_hz,
+            } => f
+                .debug_struct("WarpedBiquad")
+                .field("biquad", biquad)
+                .field("lambda", lambda)
+                .field("sample_rate_hz", sample_rate_hz)
+                .finish(),
+            Self::Kautz(k) => f
+                .debug_struct("Kautz")
+                .field("sections", &k.sections.len())
+                .field("srate", &k.srate)
+                .finish(),
+        }
+    }
+}
+
+impl CompiledFilter {
+    /// Validate and compile one serialized filter JSON object once at `sample_rate_hz`.
+    pub fn compile(filter: &Value, sample_rate_hz: f64) -> Result<Self> {
+        validate_sample_rate(sample_rate_hz)?;
+
+        let topology = optional_string(filter, "topology", "serialized RoomEQ filter")?;
+        match topology {
+            Some("kautz_filter") => return compile_kautz(filter, sample_rate_hz).map(Self::Kautz),
+            None | Some("biquad" | "warped_biquad") => {}
+            Some(other) => {
+                return Err(invalid(format!(
+                    "unsupported serialized RoomEQ filter topology '{other}'"
+                )));
+            }
+        }
+
+        let filter_type = filter
+            .get("filter_type")
+            .and_then(Value::as_str)
+            .and_then(parse_biquad_filter_type)
+            .ok_or_else(|| {
+                invalid(format!(
+                    "unsupported serialized RoomEQ biquad filter {filter}"
+                ))
+            })?;
+        let center_hz =
+            required_frequency(filter, "freq", "serialized RoomEQ biquad", sample_rate_hz)?;
+        let q = required_positive_number(filter, "q", "serialized RoomEQ biquad")?;
+        let gain_db = required_finite_number(filter, "db_gain", "serialized RoomEQ biquad")?;
+
+        if topology == Some("warped_biquad") {
+            let lambda = optional_finite_number(
+                filter,
+                "lambda",
+                bark_lambda(sample_rate_hz),
+                "serialized warped biquad",
+            )?;
+            if !(-1.0..1.0).contains(&lambda) {
+                return Err(invalid(format!(
+                    "serialized warped biquad lambda must be between -1 and 1, got {lambda}"
+                )));
+            }
+            let design_hz = warp_frequency(center_hz, sample_rate_hz, lambda);
+            Ok(Self::WarpedBiquad {
+                biquad: Biquad::new(filter_type, design_hz, sample_rate_hz, q, gain_db),
+                lambda,
+                sample_rate_hz,
+            })
+        } else {
+            Ok(Self::Biquad(Biquad::new(
+                filter_type,
+                center_hz,
+                sample_rate_hz,
+                q,
+                gain_db,
+            )))
+        }
+    }
+
+    /// Evaluate the compiled filter at a validated non-negative finite `frequency_hz`.
+    #[inline]
+    pub fn response_at(&self, frequency_hz: f64) -> Complex64 {
+        match self {
+            Self::Biquad(biquad) => biquad.complex_response(frequency_hz),
+            Self::WarpedBiquad {
+                biquad,
+                lambda,
+                sample_rate_hz,
+            } => {
+                let evaluation_hz = warp_frequency(frequency_hz, *sample_rate_hz, *lambda);
+                biquad.complex_response(evaluation_hz)
+            }
+            Self::Kautz(kautz) => Complex64::new(1.0, 0.0) + kautz.complex_response(frequency_hz),
+        }
+    }
+}
+
 /// Evaluate one serialized filter using the RoomEQ playback transfer contract.
 ///
 /// `filter` accepts the canonical serialized biquad, warped biquad, and Kautz
@@ -29,60 +143,10 @@ pub fn serialized_filter_response(
             "invalid DSP realization frequency {frequency_hz}"
         )));
     }
-
-    let topology = optional_string(filter, "topology", "serialized RoomEQ filter")?;
-    match topology {
-        Some("kautz_filter") => return kautz_response(filter, frequency_hz, sample_rate_hz),
-        None | Some("biquad" | "warped_biquad") => {}
-        Some(other) => {
-            return Err(invalid(format!(
-                "unsupported serialized RoomEQ filter topology '{other}'"
-            )));
-        }
-    }
-
-    let filter_type = filter
-        .get("filter_type")
-        .and_then(Value::as_str)
-        .and_then(parse_biquad_filter_type)
-        .ok_or_else(|| {
-            invalid(format!(
-                "unsupported serialized RoomEQ biquad filter {filter}"
-            ))
-        })?;
-    let center_hz = required_frequency(filter, "freq", "serialized RoomEQ biquad", sample_rate_hz)?;
-    let q = required_positive_number(filter, "q", "serialized RoomEQ biquad")?;
-    let gain_db = required_finite_number(filter, "db_gain", "serialized RoomEQ biquad")?;
-
-    let (design_hz, evaluation_hz) = if topology == Some("warped_biquad") {
-        let lambda = optional_finite_number(
-            filter,
-            "lambda",
-            bark_lambda(sample_rate_hz),
-            "serialized warped biquad",
-        )?;
-        if !(-1.0..1.0).contains(&lambda) {
-            return Err(invalid(format!(
-                "serialized warped biquad lambda must be between -1 and 1, got {lambda}"
-            )));
-        }
-        (
-            warp_frequency(center_hz, sample_rate_hz, lambda),
-            warp_frequency(frequency_hz, sample_rate_hz, lambda),
-        )
-    } else {
-        (center_hz, frequency_hz)
-    };
-
-    // Biquad::complex_response uses the same normalized coefficients and
-    // arithmetic order as the former engine math-dsp helper.
-    Ok(
-        Biquad::new(filter_type, design_hz, sample_rate_hz, q, gain_db)
-            .complex_response(evaluation_hz),
-    )
+    Ok(CompiledFilter::compile(filter, sample_rate_hz)?.response_at(frequency_hz))
 }
 
-fn kautz_response(filter: &Value, frequency_hz: f64, sample_rate_hz: f64) -> Result<Complex64> {
+fn compile_kautz(filter: &Value, sample_rate_hz: f64) -> Result<KautzFilter> {
     // Keep playback's canonical field, legacy alias, and single-section
     // fallback. A malformed explicit value is never treated as absent.
     let values = match (filter.get("kautz_sections"), filter.get("sections")) {
@@ -135,12 +199,10 @@ fn kautz_response(filter: &Value, frequency_hz: f64, sample_rate_hz: f64) -> Res
     // Playback adds the correction bank to unity; it is neither a cascade nor
     // a magnitude-only sum. Section gains are linear weights, including the
     // legacy db_gain fallback field.
-    Ok(Complex64::new(1.0, 0.0)
-        + KautzFilter {
-            sections,
-            srate: sample_rate_hz,
-        }
-        .complex_response(frequency_hz))
+    Ok(KautzFilter {
+        sections,
+        srate: sample_rate_hz,
+    })
 }
 
 fn validate_sample_rate(sample_rate_hz: f64) -> Result<()> {

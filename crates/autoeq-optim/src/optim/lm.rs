@@ -1,0 +1,765 @@
+//! Pure-Rust Bounded Levenberg-Marquardt backend (`autoeq:lm`).
+//!
+//! Exploits the additive separability of cascaded biquad responses in dB:
+//! each parameter only affects a single biquad, so computing the full
+//! $N \times d$ response Jacobian costs $O(N \cdot d)$ single-biquad
+//! evaluations on [`PrecomputedFreqGrid`] rather than $O(K \cdot N \cdot d)$.
+//! Every accepted step is verified against the exact canonical penalized
+//! objective (`try_compute_fitness_penalties_ref`), so bounds, envelopes,
+//! resolution guards, and ceiling/spacing/Q-rail penalties are honored
+//! identically to every other backend.
+
+use super::backend::{
+    AlgorithmType, ConstraintCapabilities, FilterOptimizer, FilterOptimizerOutput,
+    OptimizerBackendCompletion,
+};
+use super::cobyla::AutoeqCobylaBackend;
+use super::constraints_install::install_constraints;
+use super::params::OptimParams;
+use super::run_control::OptimizerBudgetProfile;
+use super::{
+    ObjectiveData, OptimProgressCallback, PenaltyMode, is_peq_layout_loss,
+    try_compute_fitness_penalties_ref,
+};
+use crate::PeqModel;
+use crate::iir::Biquad;
+use crate::loss::LossType;
+use crate::param_utils::{self, PeqLayout};
+use crate::roomeq::MultiMeasurementStrategy;
+use crate::x2peq::{PrecomputedFreqGrid, biquad_mag_sq_coeffs, x2spl_into_precomputed};
+use ndarray::Array1;
+
+const DB_PER_LN: f64 = 10.0 / std::f64::consts::LN_10;
+
+type LmOptimizationCompletion = (
+    Result<(String, f64), (String, f64)>,
+    Option<OptimizerBackendCompletion>,
+);
+
+/// Pure-Rust analytical-structure bounded Levenberg-Marquardt optimizer.
+#[derive(Debug)]
+pub struct AutoeqLmBackend {
+    name: &'static str,
+}
+
+impl AutoeqLmBackend {
+    pub fn new(name: &'static str) -> Self {
+        Self { name }
+    }
+
+    fn supports_fast_lm(objective: &ObjectiveData) -> bool {
+        if !is_peq_layout_loss(objective.loss_type) {
+            return false;
+        }
+        let supported_loss = matches!(
+            objective.loss_type,
+            LossType::SpeakerFlat
+                | LossType::HeadphoneFlat
+                | LossType::SpeakerFlatAsymmetric
+                | LossType::Epa
+        );
+        if !supported_loss {
+            return false;
+        }
+        if let Some(ref mo) = objective.multi_objective {
+            if !matches!(
+                mo.strategy,
+                MultiMeasurementStrategy::Average
+                    | MultiMeasurementStrategy::WeightedSum
+                    | MultiMeasurementStrategy::VariancePenalized
+                    | MultiMeasurementStrategy::SpatialRobustness
+            ) {
+                return false;
+            }
+            if mo.objectives.is_empty()
+                || !mo
+                    .objectives
+                    .iter()
+                    .all(|o| o.freqs.len() == objective.freqs.len())
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn optimize_with_completion(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        mut objective: ObjectiveData,
+        params: &OptimParams,
+    ) -> LmOptimizationCompletion {
+        if lower.len() != x.len() || upper.len() != x.len() {
+            return (
+                Err((
+                    format!(
+                        "bounds dimension mismatch: x={}, lower={}, upper={}",
+                        x.len(),
+                        lower.len(),
+                        upper.len(),
+                    ),
+                    f64::INFINITY,
+                )),
+                None,
+            );
+        }
+
+        // Delegate non-flat / non-PEQ / minimax objectives to COBYLA so every
+        // loss type works transparently under `autoeq:lm`.
+        if !Self::supports_fast_lm(&objective) {
+            let fallback = AutoeqCobylaBackend::new("autoeq:cobyla");
+            let (out, completion) =
+                fallback.optimize_with_typed_completion(x, lower, upper, objective, params, None);
+            return (out.into_legacy_result(), completion);
+        }
+
+        let _ = install_constraints(self.capabilities(), &mut objective);
+        for ((xi, &lo), &hi) in x.iter_mut().zip(lower.iter()).zip(upper.iter()) {
+            *xi = xi.clamp(lo, hi);
+        }
+
+        let max_evals = params.maxeval.max(1);
+        let mut evals = 0usize;
+
+        let Ok(mut best_loss) = try_compute_fitness_penalties_ref(x, &objective) else {
+            return (
+                Ok((
+                    "AutoEQ LM: stopped by run control before initial evaluation".to_string(),
+                    f64::INFINITY,
+                )),
+                Some(OptimizerBackendCompletion::EvaluationLimit),
+            );
+        };
+        evals += 1;
+        let mut best_x = x.to_vec();
+
+        if !best_loss.is_finite() || evals >= max_evals || x.is_empty() {
+            x.copy_from_slice(&best_x);
+            return (
+                Ok((format!("AutoEQ LM: initial evaluation only (nfev={evals})"), best_loss)),
+                Some(OptimizerBackendCompletion::EvaluationLimit),
+            );
+        }
+
+        let freqs_slice = objective.freqs.as_slice().unwrap_or(&[]);
+        let n_freqs = freqs_slice.len();
+        let grid = PrecomputedFreqGrid::new(freqs_slice, objective.srate);
+        let base_weights = compute_frequency_weights(&objective);
+
+        // Identify continuous active dimensions (skip fixed dims and discrete filter types).
+        let peq_model = objective.peq_model;
+        let ppf = param_utils::params_per_filter(peq_model);
+        let n_filters = param_utils::num_filters(&best_x, peq_model);
+        let layout = peq_model.layout();
+        let mut active_dims: Vec<(usize, usize, ParamKind)> = Vec::with_capacity(best_x.len());
+        for k in 0..n_filters {
+            let base = k * ppf;
+            let entries = [
+                (base + layout.freq_idx, ParamKind::Freq),
+                (base + layout.q_idx, ParamKind::Q),
+                (base + layout.gain_idx, ParamKind::Gain),
+            ];
+            for (dim, kind) in entries {
+                if dim < best_x.len() && upper[dim] > lower[dim] + 1e-12 {
+                    active_dims.push((dim, k, kind));
+                }
+            }
+        }
+
+        let d = active_dims.len();
+        if d == 0 {
+            x.copy_from_slice(&best_x);
+            return (
+                Ok((format!("AutoEQ LM: no free dimensions (nfev={evals})"), best_loss)),
+                Some(OptimizerBackendCompletion::Converged),
+            );
+        }
+
+        let deriv_ctx = DerivativeContext {
+            n_filters,
+            srate: objective.srate,
+            peq_model,
+            grid: &grid,
+        };
+        let mut peq_scratch = crate::iir::Peq::new();
+        let mut response = Array1::zeros(n_freqs);
+        let mut g_bin = vec![0.0_f64; n_freqs];
+        let mut h_bin = vec![0.0_f64; n_freqs];
+        let mut jac = vec![0.0_f64; d * n_freqs];
+        let mut jtj = vec![0.0_f64; d * d];
+        let mut jtr = vec![0.0_f64; d];
+        let mut delta = vec![0.0_f64; d];
+        let mut trial = best_x.clone();
+
+        let mut lambda = 1e-2_f64;
+        let mut converged = false;
+        let mut stop_msg = "evaluation limit reached";
+        let max_outer_iters = max_evals.min(200);
+
+        'outer: for _iter in 0..max_outer_iters {
+            if evals >= max_evals || objective.terminal_stop_requested() {
+                break;
+            }
+
+            // 1. Evaluate current PEQ response on precomputed grid.
+            x2spl_into_precomputed(
+                &grid,
+                &best_x,
+                objective.srate,
+                peq_model,
+                &mut peq_scratch,
+                &mut response,
+            );
+            let resp_slice = response.as_slice().unwrap_or(&[]);
+
+            // 2. Accumulate per-bin gradient and Hessian weights across seats.
+            accumulate_bin_residuals(resp_slice, &objective, &base_weights, &mut g_bin, &mut h_bin);
+
+            // 3. Build separable single-biquad Jacobian columns.
+            for (col, &(dim, filter_idx, kind)) in active_dims.iter().enumerate() {
+                let col_slice = &mut jac[col * n_freqs..(col + 1) * n_freqs];
+                compute_single_biquad_derivative(
+                    &best_x,
+                    filter_idx,
+                    dim,
+                    kind,
+                    (lower[dim], upper[dim]),
+                    &deriv_ctx,
+                    col_slice,
+                );
+            }
+
+            // 4. Form normal equations A = J^T diag(h_bin) J and b = -J^T g_bin.
+            jtj.fill(0.0);
+            jtr.fill(0.0);
+            let mut max_grad = 0.0_f64;
+            for p in 0..d {
+                let jp = &jac[p * n_freqs..(p + 1) * n_freqs];
+                let mut gp = 0.0_f64;
+                for i in 0..n_freqs {
+                    gp += jp[i] * g_bin[i];
+                }
+                jtr[p] = -gp;
+                max_grad = max_grad.max(gp.abs());
+
+                for q in 0..=p {
+                    let jq = &jac[q * n_freqs..(q + 1) * n_freqs];
+                    let mut sum = 0.0_f64;
+                    for i in 0..n_freqs {
+                        sum += h_bin[i] * jp[i] * jq[i];
+                    }
+                    jtj[p * d + q] = sum;
+                    jtj[q * d + p] = sum;
+                }
+            }
+
+            if max_grad < 1e-8 {
+                converged = true;
+                stop_msg = "gradient tolerance reached";
+                break;
+            }
+
+            // 5. Damped trust-region trial loop with exact objective verification.
+            let mut accepted = false;
+            for _retry in 0..8 {
+                if evals >= max_evals || objective.terminal_stop_requested() {
+                    break 'outer;
+                }
+                if !solve_damped_cholesky(&jtj, &jtr, d, lambda, &mut delta) {
+                    lambda = (lambda * 10.0).min(1e9);
+                    continue;
+                }
+
+                trial.copy_from_slice(&best_x);
+                let mut max_step = 0.0_f64;
+                for (col, &(dim, _, _)) in active_dims.iter().enumerate() {
+                    let next = (best_x[dim] + delta[col]).clamp(lower[dim], upper[dim]);
+                    max_step = max_step.max((next - best_x[dim]).abs());
+                    trial[dim] = next;
+                }
+                if max_step < 1e-7 {
+                    converged = true;
+                    stop_msg = "parameter tolerance reached";
+                    break 'outer;
+                }
+
+                let Ok(trial_loss) = try_compute_fitness_penalties_ref(&trial, &objective) else {
+                    stop_msg = "run control stopped";
+                    break 'outer;
+                };
+                evals += 1;
+
+                if trial_loss.is_finite() && trial_loss < best_loss {
+                    let rel_improv = (best_loss - trial_loss) / best_loss.abs().max(1e-12);
+                    best_x.copy_from_slice(&trial);
+                    best_loss = trial_loss;
+                    lambda = (lambda / 3.0).max(1e-7);
+                    accepted = true;
+                    if rel_improv < 1e-7 {
+                        converged = true;
+                        stop_msg = "function tolerance reached";
+                        break 'outer;
+                    }
+                    break;
+                } else {
+                    lambda = (lambda * 5.0).min(1e9);
+                }
+            }
+
+            if !accepted {
+                converged = true;
+                stop_msg = "trust region stalled at local optimum";
+                break;
+            }
+        }
+
+        x.copy_from_slice(&best_x);
+        let completion = if converged {
+            OptimizerBackendCompletion::Converged
+        } else {
+            OptimizerBackendCompletion::EvaluationLimit
+        };
+        let label = format!("AutoEQ LM: {stop_msg} (nfev={evals})");
+        (Ok((label, best_loss)), Some(completion))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ParamKind {
+    Freq,
+    Q,
+    Gain,
+}
+
+fn compute_frequency_weights(objective: &ObjectiveData) -> Vec<f64> {
+    let freqs = objective.freqs.as_slice().unwrap_or(&[]);
+    let n = freqs.len();
+    let mut weights = vec![0.0_f64; n];
+    if n == 0 {
+        return weights;
+    }
+    let active: Vec<usize> = freqs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &f)| (f >= objective.min_freq && f <= objective.max_freq).then_some(i))
+        .collect();
+    if active.is_empty() {
+        return weights;
+    }
+    if active.len() == 1 {
+        weights[active[0]] = 1.0;
+        return weights;
+    }
+    let logs: Vec<f64> = active.iter().map(|&i| freqs[i].max(1e-12).ln()).collect();
+    let mut total = 0.0_f64;
+    for k in 0..active.len() {
+        let w = if k == 0 {
+            0.5 * (logs[1] - logs[0])
+        } else if k + 1 == active.len() {
+            0.5 * (logs[k] - logs[k - 1])
+        } else {
+            0.5 * (logs[k + 1] - logs[k - 1])
+        };
+        let w = w.max(0.0);
+        weights[active[k]] = w;
+        total += w;
+    }
+    if total > 0.0 {
+        for w in &mut weights {
+            *w /= total;
+        }
+    }
+    weights
+}
+
+fn accumulate_single_seat_residuals(
+    resp: &[f64],
+    seat: &ObjectiveData,
+    base_weights: &[f64],
+    seat_weight: f64,
+    g_bin: &mut [f64],
+    h_bin: &mut [f64],
+) {
+    let dev = seat.deviation.as_slice().unwrap_or(&[]);
+    let freqs = seat.freqs.as_slice().unwrap_or(&[]);
+    let null_mask = seat.null_suppression.as_ref().and_then(|m| m.as_slice());
+    let is_asym = matches!(seat.loss_type, LossType::SpeakerFlatAsymmetric);
+    let asym = seat.asymmetric_loss_config;
+
+    for i in 0..resp.len().min(dev.len()) {
+        let bw = base_weights[i];
+        if bw <= 0.0 {
+            continue;
+        }
+        let err = resp[i] - dev[i];
+        let mut w = seat_weight * bw;
+        if is_asym {
+            let is_bass = freqs[i] <= asym.transition_freq;
+            let factor = match (err >= 0.0, is_bass) {
+                (true, true) => asym.bass_peak_weight,
+                (true, false) => asym.peak_weight,
+                (false, true) => asym.bass_dip_weight,
+                (false, false) => asym.dip_weight,
+            };
+            w *= factor * factor;
+        }
+        if err < 0.0
+            && let Some(mask) = null_mask
+        {
+            let m = mask[i].clamp(0.0, 1.0);
+            w *= m * m;
+        }
+        g_bin[i] += w * err;
+        h_bin[i] += w;
+    }
+}
+
+fn accumulate_bin_residuals(
+    resp: &[f64],
+    objective: &ObjectiveData,
+    base_weights: &[f64],
+    g_bin: &mut [f64],
+    h_bin: &mut [f64],
+) {
+    g_bin.fill(0.0);
+    h_bin.fill(0.0);
+
+    if let Some(ref mo) = objective.multi_objective {
+        let count = mo.objectives.len().max(1) as f64;
+        for (idx, seat) in mo.objectives.iter().enumerate() {
+            let sw = match mo.strategy {
+                MultiMeasurementStrategy::Average => 1.0 / count,
+                _ => mo.weights.get(idx).copied().unwrap_or(1.0 / count),
+            };
+            if sw > 0.0 {
+                accumulate_single_seat_residuals(resp, seat, base_weights, sw, g_bin, h_bin);
+            }
+        }
+    } else {
+        accumulate_single_seat_residuals(resp, objective, base_weights, 1.0, g_bin, h_bin);
+    }
+
+    // Add smooth quadratic ceiling penalty gradient/Hessian when active.
+    if objective.penalty_w_ceiling > 0.0 {
+        let pw = objective.penalty_w_ceiling;
+        let max_db = objective.max_db;
+        for i in 0..resp.len() {
+            let excess = resp[i] - max_db;
+            if excess > 0.0 {
+                g_bin[i] += pw * excess;
+                h_bin[i] += pw;
+            }
+        }
+    }
+}
+
+struct DerivativeContext<'a> {
+    n_filters: usize,
+    srate: f64,
+    peq_model: PeqModel,
+    grid: &'a PrecomputedFreqGrid,
+}
+
+fn compute_single_biquad_derivative(
+    x: &[f64],
+    filter_idx: usize,
+    dim: usize,
+    kind: ParamKind,
+    bounds: (f64, f64),
+    ctx: &DerivativeContext<'_>,
+    out: &mut [f64],
+) {
+    let (lo, hi) = bounds;
+    let params = param_utils::get_filter_params(x, filter_idx, ctx.peq_model);
+    let ftype = param_utils::determine_filter_type(
+        filter_idx,
+        ctx.n_filters,
+        ctx.peq_model,
+        params.filter_type,
+    );
+    let val = x[dim];
+    let step = match kind {
+        ParamKind::Freq => 1e-4,
+        ParamKind::Q => (1e-4 * val.abs()).max(1e-5),
+        ParamKind::Gain => 1e-4,
+    };
+    let v_plus = (val + step).min(hi);
+    let v_minus = (val - step).max(lo);
+    let span = v_plus - v_minus;
+    if span <= 1e-12 {
+        out.fill(0.0);
+        return;
+    }
+
+    let make_biquad = |v: f64| {
+        let (f_log, q, gain) = match kind {
+            ParamKind::Freq => (v, params.q, params.gain),
+            ParamKind::Q => (params.freq, v, params.gain),
+            ParamKind::Gain => (params.freq, params.q, v),
+        };
+        Biquad::new(ftype, 10.0_f64.powf(f_log), ctx.srate, q, gain)
+    };
+
+    let c_plus = biquad_mag_sq_coeffs(&make_biquad(v_plus));
+    let c_minus = biquad_mag_sq_coeffs(&make_biquad(v_minus));
+    let scale = DB_PER_LN / span;
+    let phi = &ctx.grid.phi;
+    let phi2 = &ctx.grid.phi2;
+
+    for ((dst, &p), &p2) in out.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
+        let num_p = c_plus[0] + c_plus[1] * p + c_plus[2] * p2;
+        let den_p = c_plus[3] + c_plus[4] * p + c_plus[5] * p2;
+        let num_m = c_minus[0] + c_minus[1] * p + c_minus[2] * p2;
+        let den_m = c_minus[3] + c_minus[4] * p + c_minus[5] * p2;
+        let rp = (num_p / den_p).max(1e-30);
+        let rm = (num_m / den_m).max(1e-30);
+        let deriv = scale * (rp / rm).ln();
+        *dst = if deriv.is_finite() { deriv } else { 0.0 };
+    }
+}
+
+/// Solve $(A + \lambda\,\mathrm{diag}(\max(A_{ii}, 10^{-6}))) x = b$ via
+/// in-place Cholesky factorization $L L^T$.
+fn solve_damped_cholesky(a: &[f64], b: &[f64], n: usize, lambda: f64, out: &mut [f64]) -> bool {
+    let mut l = vec![0.0_f64; n * n];
+    for i in 0..n {
+        for j in 0..=i {
+            let mut sum = a[i * n + j];
+            if i == j {
+                let diag = sum.abs().max(1e-6);
+                sum += lambda * diag;
+            }
+            for k in 0..j {
+                sum -= l[i * n + k] * l[j * n + k];
+            }
+            if i == j {
+                if !sum.is_finite() || sum <= 1e-18 {
+                    return false;
+                }
+                l[i * n + j] = sum.sqrt();
+            } else {
+                l[i * n + j] = sum / l[j * n + j];
+            }
+        }
+    }
+
+    // Forward substitution: L y = b
+    for i in 0..n {
+        let mut sum = b[i];
+        for k in 0..i {
+            sum -= l[i * n + k] * out[k];
+        }
+        out[i] = sum / l[i * n + i];
+    }
+
+    // Backward substitution: L^T x = y
+    for i in (0..n).rev() {
+        let mut sum = out[i];
+        for k in (i + 1)..n {
+            sum -= l[k * n + i] * out[k];
+        }
+        let val = sum / l[i * n + i];
+        if !val.is_finite() {
+            return false;
+        }
+        out[i] = val;
+    }
+    true
+}
+
+impl FilterOptimizer for AutoeqLmBackend {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn supports_initial_candidate(&self) -> bool {
+        true
+    }
+
+    fn evaluation_budget_profile(
+        &self,
+        lower_bounds: &[f64],
+        upper_bounds: &[f64],
+        params: &OptimParams,
+    ) -> Option<OptimizerBudgetProfile> {
+        (lower_bounds.len() == upper_bounds.len()).then(|| {
+            OptimizerBudgetProfile::new(
+                params.maxeval,
+                Some(params.maxeval.max(1)),
+                1,
+                1,
+                None,
+                None,
+                None,
+            )
+        })
+    }
+
+    fn library(&self) -> &'static str {
+        "AutoEQ"
+    }
+
+    fn algorithm_type(&self) -> AlgorithmType {
+        AlgorithmType::Local
+    }
+
+    fn capabilities(&self) -> ConstraintCapabilities {
+        ConstraintCapabilities {
+            nonlinear_ineq: false,
+            nonlinear_eq: false,
+            linear: true,
+            iteration_callback: false,
+            fallback_penalty_mode: PenaltyMode::Standard,
+        }
+    }
+
+    fn optimize(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        _callback: Option<OptimProgressCallback>,
+    ) -> Result<(String, f64), (String, f64)> {
+        self.optimize_with_completion(x, lower, upper, objective, params)
+            .0
+    }
+
+    fn optimize_with_report(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        callback: Option<OptimProgressCallback>,
+    ) -> FilterOptimizerOutput {
+        self.optimize_with_typed_completion(x, lower, upper, objective, params, callback)
+            .0
+    }
+
+    fn optimize_with_typed_completion(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        _callback: Option<OptimProgressCallback>,
+    ) -> (
+        FilterOptimizerOutput,
+        Option<super::OptimizerBackendCompletion>,
+    ) {
+        let (result, completion) =
+            self.optimize_with_completion(x, lower, upper, objective, params);
+        (
+            FilterOptimizerOutput::Completed {
+                result,
+                pareto_report: None,
+            },
+            completion,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::optim::ObjectiveDataBuilder;
+    use crate::x2peq::x2spl;
+
+    #[test]
+    fn lm_converges_rapidly_on_synthetic_multi_peak_curve() {
+        let freqs = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
+        let srate = 48_000.0;
+        let truth = [
+            100.0_f64.log10(),
+            3.0,
+            -6.0,
+            800.0_f64.log10(),
+            2.2,
+            4.5,
+            4000.0_f64.log10(),
+            1.8,
+            -3.5,
+        ];
+        // Deviation equals the truth PEQ response so optimal PEQ matches `truth`.
+        let deviation = x2spl(&freqs, &truth, srate, PeqModel::Pk);
+        let objective = ObjectiveDataBuilder::speaker_flat(
+            freqs.clone(),
+            Array1::zeros(freqs.len()),
+            deviation,
+            srate,
+            PeqModel::Pk,
+        )
+        .max_db(9.0)
+        .freq_range(20.0, 20_000.0)
+        .build()
+        .expect("objective");
+
+        let lower = [
+            20.0_f64.log10(),
+            0.5,
+            -12.0,
+            20.0_f64.log10(),
+            0.5,
+            -12.0,
+            20.0_f64.log10(),
+            0.5,
+            -12.0,
+        ];
+        let upper = [
+            20_000.0_f64.log10(),
+            10.0,
+            9.0,
+            20_000.0_f64.log10(),
+            10.0,
+            9.0,
+            20_000.0_f64.log10(),
+            10.0,
+            9.0,
+        ];
+        // Perturbed initial guess near the peaks (simulating post-global refinement).
+        let mut x = [
+            115.0_f64.log10(),
+            2.0,
+            -3.5,
+            720.0_f64.log10(),
+            1.5,
+            2.5,
+            3500.0_f64.log10(),
+            1.2,
+            -2.0,
+        ];
+
+        let mut params = OptimParams::from(&crate::OptimizationConfig::default());
+        params.maxeval = 100;
+        params.algo = "autoeq:lm".to_string();
+
+        let backend = AutoeqLmBackend::new("autoeq:lm");
+        let initial_loss = try_compute_fitness_penalties_ref(&x, &objective).unwrap();
+        let (msg, final_loss) = backend
+            .optimize(&mut x, &lower, &upper, objective, &params, None)
+            .expect("LM should succeed");
+
+        assert!(
+            final_loss < 0.05 && final_loss < initial_loss * 0.05,
+            "expected LM convergence < 0.05 dB, got {final_loss:.6} (init {initial_loss:.6}, {msg})"
+        );
+        for ((&xi, &lo), &hi) in x.iter().zip(lower.iter()).zip(upper.iter()) {
+            assert!(xi >= lo - 1e-12 && xi <= hi + 1e-12, "bound violated: {xi}");
+        }
+    }
+
+    #[test]
+    fn registry_resolves_lm_and_aliases() {
+        for name in ["autoeq:lm", "lm", "levenberg-marquardt", "levenberg_marquardt"] {
+            let backend = crate::optim::registry::resolve(name).expect("resolve LM");
+            assert_eq!(backend.name(), "autoeq:lm");
+            assert_eq!(backend.algorithm_type(), AlgorithmType::Local);
+        }
+    }
+}

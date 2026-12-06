@@ -77,17 +77,26 @@ pub fn compute_fir_complex_response(
     if coeffs.is_empty() {
         return vec![Complex64::new(1.0, 0.0); freqs.len()];
     }
-    // Direct DFT calculation (O(N*M))
-    // Appropriate for evaluation at specific log-spaced frequencies
+    // Direct DFT evaluation using a complex phase-step recurrence, re-anchored
+    // every 256 taps to eliminate trigonometric calls in the inner loop while
+    // keeping cumulative phase drift below 1e-13.
     freqs
         .iter()
         .map(|&f| {
             let w = 2.0 * PI * f / sample_rate;
+            let step = Complex64::from_polar(1.0, -w);
             let mut h = Complex64::new(0.0, 0.0);
+            let mut z = Complex64::new(1.0, 0.0);
 
             for (n, &val) in coeffs.iter().enumerate() {
-                let angle = -w * n as f64;
-                h += Complex64::from_polar(val, angle);
+                if n != 0 {
+                    if n & 255 == 0 {
+                        z = Complex64::from_polar(1.0, -w * n as f64);
+                    } else {
+                        z *= step;
+                    }
+                }
+                h += z * val;
             }
             h
         })

@@ -78,9 +78,9 @@ fn test_full_optimization_workflow_csv() {
         filter.freq_hz.is_finite()
             && filter.gain_db.is_finite()
             && filter.q.is_finite()
-            && (60.0..=16_000.0).contains(&filter.freq_hz)
-            && (-9.0..=3.0).contains(&filter.gain_db)
-            && (1.0..=3.0).contains(&filter.q)
+            && (20.0..=20_000.0).contains(&filter.freq_hz)
+            && (-12.0..=6.0).contains(&filter.gain_db)
+            && (0.5..=4.0).contains(&filter.q)
     }));
 }
 

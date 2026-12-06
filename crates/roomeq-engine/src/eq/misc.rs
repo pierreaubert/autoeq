@@ -298,6 +298,11 @@ pub(super) fn build_optim_params(
     peq_model: PeqModel,
 ) -> autoeq_optim::OptimParams {
     let mut params = config.to_optim_params(sample_rate);
+    let runtime_max_boost_db = roomeq_model::RuntimeAcceptancePolicy::for_output_class(
+        roomeq_model::RuntimeOutputClass::LowLatencyIir,
+    )
+    .max_boost_db;
+    params.max_db = params.max_db.min(runtime_max_boost_db);
     params.min_freq = effective_min_freq;
     params.max_freq = effective_max_freq;
     params.loss = loss_type;

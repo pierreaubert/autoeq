@@ -1,3 +1,4 @@
+use super::super::compute_ceiling_violation_into;
 use super::super::ObjectiveData;
 use super::super::constraint_envelope::{
     OwnedConstraintSpec, constrain_candidate, project_gains_onto_envelopes,
@@ -9,8 +10,8 @@ use super::misc::process_de_results;
 use super::misc::register_de_constraint;
 use super::types::setup_de_common;
 use crate::constraints::{
-    CeilingConstraintData, MinGainConstraintData, SpacingConstraintData, constraint_ceiling,
-    constraint_min_gain, constraint_spacing,
+    CeilingConstraintData, MinGainConstraintData, SpacingConstraintData, constraint_min_gain,
+    constraint_spacing,
 };
 use crate::de::init_sobol::init_halton;
 use crate::de::{
@@ -643,11 +644,26 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         .build()
         .map_err(|e| (format!("DE config build failed: {:?}", e), f64::INFINITY))?;
 
-    // Register nonlinear constraints using helper
+    // Register nonlinear constraints using helper. Route ceiling through the
+    // TLS-cached precomputed evaluator so DE reuses the objective's response
+    // buffer with zero heap allocations.
     if setup.penalty_data.max_db > 0.0 {
+        fn constraint_ceiling_cached(
+            x: &[f64],
+            _grad: Option<&mut [f64]>,
+            data: &CeilingConstraintData,
+        ) -> f64 {
+            compute_ceiling_violation_into(
+                &data.freqs,
+                x,
+                data.srate,
+                data.peq_model,
+                data.max_db,
+            )
+        }
         register_de_constraint(
             &mut config,
-            constraint_ceiling,
+            constraint_ceiling_cached,
             CeilingConstraintData {
                 freqs: setup.penalty_data.freqs.clone(),
                 srate: setup.penalty_data.srate,

@@ -51,7 +51,7 @@ pub(super) fn shared_alignment_fit_band(
                 let (channel_min, channel_max) =
                     final_score_band_for_channel(config, channel_name, None);
                 let (passband, _) =
-                    roomeq_engine::analysis::response_metrics::detect_passband_and_mean(
+                    roomeq_engine::analysis::response_metrics::detect_fullrange_passband_and_mean(
                         &corrected_curves[channel_name],
                     );
                 let Some((pass_low, pass_high)) = passband else {

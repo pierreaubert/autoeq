@@ -63,7 +63,7 @@ pub(super) fn observation_config(
     for output in outputs {
         let raw = measured(physical, output, seat)?;
         let (passband, _) =
-            roomeq_engine::analysis::response_metrics::detect_passband_and_mean(raw);
+            roomeq_engine::analysis::response_metrics::detect_fullrange_passband_and_mean(raw);
         let (lo, hi) =
             passband.ok_or_else(|| invalid("configured comparison passband unavailable"))?;
         low = low.min(lo);

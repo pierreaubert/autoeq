@@ -55,7 +55,7 @@ pub fn measured_target_reference(curve: &Curve, target: &Curve) -> Option<f64> {
         spl: &curve.spl - &target.spl,
         ..Curve::default()
     };
-    let (band, _) = roomeq_analysis::response_metrics::detect_passband_and_mean(&neutral);
+    let (band, _) = roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral);
     let (mut lower, mut upper) = band?;
     // Use the same midrange reference as speaker calibration when supported.
     // Moving the correction ceiling must not move this reference into treble
@@ -94,7 +94,7 @@ pub fn limited_correction_target_reference(
         spl: &curve.spl - &target.spl,
         ..Curve::default()
     };
-    let (band, _) = roomeq_analysis::response_metrics::detect_passband_and_mean(&neutral);
+    let (band, _) = roomeq_analysis::response_metrics::detect_fullrange_passband_and_mean(&neutral);
     let (low, high) = band?;
     let reference_low = low.max(500.0);
     let reference_high = high.min(2_000.0);

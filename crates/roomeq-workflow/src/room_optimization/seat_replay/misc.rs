@@ -323,7 +323,7 @@ pub(super) fn passband_observation_config(
         // Driver groups retain their separate common-support calculation.
         if let Some(raw) = physical.get(input).and_then(|curves| curves.get(seat)) {
             let (passband, _) =
-                roomeq_engine::analysis::response_metrics::detect_passband_and_mean(raw);
+                roomeq_engine::analysis::response_metrics::detect_fullrange_passband_and_mean(raw);
             let (low, high) = passband.ok_or_else(|| {
                 invalid(format!("no measured passband for '{input}' seat {seat}"))
             })?;
@@ -345,7 +345,7 @@ pub(super) fn passband_observation_config(
     for route in &routes {
         let raw = measured(physical, &route.destination, seat)?;
         let (passband, _) =
-            roomeq_engine::analysis::response_metrics::detect_passband_and_mean(raw);
+            roomeq_engine::analysis::response_metrics::detect_fullrange_passband_and_mean(raw);
         let (lo, hi) = passband.ok_or_else(|| {
             invalid(format!(
                 "no measured passband for '{}' seat {seat}",

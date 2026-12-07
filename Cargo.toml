@@ -66,7 +66,7 @@ libm = { version = "=0.2.16", default-features = false }
 log = "0.4.28"
 num_cpus = "1.17"
 num-complex = "0.4"
-nalgebra = { package = "sotf-nalgebra", git = "https://github.com/pierreaubert/sotf-3rdparties",  version = "0.35", default-features = false, features = ["std"] }
+nalgebra = { version = "0.35", default-features = false, features = ["std"] }
 metaheuristics-nature = { package = "sotf-metaheuristics-nature",  version = "10.1", git = "https://github.com/pierreaubert/sotf-3rdparties" }
 rustfft = "6.4"
 hound = "3.5"

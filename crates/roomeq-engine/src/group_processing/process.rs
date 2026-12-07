@@ -245,41 +245,51 @@ pub(super) fn process_speaker_topology_impl(
             }
         }
     }
+    use ndarray::parallel::prelude::*;
+    let driver_results: Vec<
+        Result<(
+            Curve,
+            Vec<math_audio_iir_fir::Biquad>,
+            Vec<autoeq_optim::optim::OptimizerRunEvidence>,
+        )>,
+    > = driver_curves
+            .par_iter()
+            .enumerate()
+            .map(|(i, curve)| {
+                let (min_f, max_f) = optimization_bands[i];
+                info!(
+                    "    Driver {}: optimizing bandwidth {:.1}-{:.1} Hz",
+                    i, min_f, max_f
+                );
+
+                let mut driver_opt_config = room_config.optimizer.clone();
+                driver_opt_config.min_freq = min_f;
+                driver_opt_config.max_freq = max_f;
+
+                let result = eq::optimize_channel_eq_detailed(
+                    curve,
+                    &driver_opt_config,
+                    Some(eq_resources),
+                    sample_rate,
+                )
+                .map_err(|e| AutoeqError::OptimizationFailed {
+                    message: format!("Linearization failed for driver {}: {}", i, e),
+                })?;
+                let filters = result.filters;
+                let resp = response::compute_peq_complex_response(&filters, &curve.freq, sample_rate);
+                let linear_curve = response::apply_complex_response(curve, &resp);
+                Ok((linear_curve, filters, result.optimizer_evidence))
+            })
+            .collect();
+
     let mut linearized_drivers = Vec::with_capacity(driver_curves.len());
     let mut per_driver_filters = Vec::with_capacity(driver_curves.len());
     let mut optimizer_evidence = Vec::new();
-
-    for (i, curve) in driver_curves.iter().enumerate() {
-        let (min_f, max_f) = optimization_bands[i];
-        info!(
-            "    Driver {}: optimizing bandwidth {:.1}-{:.1} Hz",
-            i, min_f, max_f
-        );
-
-        // Create driver-specific config
-        let mut driver_opt_config = room_config.optimizer.clone();
-        driver_opt_config.min_freq = min_f;
-        driver_opt_config.max_freq = max_f;
-
-        // Optimize EQ for this driver
-        let result = eq::optimize_channel_eq_detailed(
-            curve,
-            &driver_opt_config,
-            Some(eq_resources),
-            sample_rate,
-        )
-        .map_err(|e| AutoeqError::OptimizationFailed {
-            message: format!("Linearization failed for driver {}: {}", i, e),
-        })?;
-        let filters = result.filters;
-        optimizer_evidence.extend(result.optimizer_evidence);
-
-        // Apply filters to get linearized curve
-        let resp = response::compute_peq_complex_response(&filters, &curve.freq, sample_rate);
-        let linear_curve = response::apply_complex_response(curve, &resp);
-
+    for res in driver_results {
+        let (linear_curve, filters, ev) = res?;
         linearized_drivers.push(linear_curve);
         per_driver_filters.push(filters);
+        optimizer_evidence.extend(ev);
     }
 
     let topology_bands = aggregate_topology_bands(

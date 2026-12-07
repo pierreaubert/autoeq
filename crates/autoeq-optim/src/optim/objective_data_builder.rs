@@ -518,6 +518,7 @@ impl ObjectiveDataBuilder {
             temporal_masking_modes: self.temporal_masking_modes,
             detected_problems: self.detected_problems,
             mode_proximity_evidence: self.mode_proximity_evidence,
+            per_bin_weights: None,
             null_suppression: self.null_suppression.map(Arc::new),
             asymmetric_loss_config: self.asymmetric_loss_config,
             smoothness_penalty: self.smoothness_penalty,

@@ -104,6 +104,58 @@ pub(super) fn k4_reason_text(record: &Value) -> String {
             "stage_history_not_final_route_acceptance",
             "This is stage history, not approval of later routing or recorded playback",
         ),
+        (
+            "optimizer_selected_magnitude_correction",
+            "Applied parametric EQ filters to reduce audible frequency-response deviations",
+        ),
+        (
+            "narrow_null_protected",
+            "Wall reflection cancellation dip left unboosted to avoid amplifier overload and distortion",
+        ),
+        (
+            "excess_group_delay_non_minimum_phase",
+            "Non-minimum-phase reflection dip left unboosted to avoid introducing phase ringing",
+        ),
+        (
+            "sub_f3_excursion_protection",
+            "Protected speaker below its natural low-frequency rolloff (F3) against driver over-excursion",
+        ),
+        (
+            "multi_seat_spatial_backoff",
+            "Reduced correction depth where seats disagree so fixing one seat does not worsen another",
+        ),
+        (
+            "low_coherence_snr_gate",
+            "Skipped low-coherence / noisy frequency band to avoid fitting filters to room noise",
+        ),
+        (
+            "above_schroeder_direct_sound_guard",
+            "Preserved crisp direct sound above the room transition frequency (Schroeder f_S)",
+        ),
+        (
+            "headroom_boost_ceiling",
+            "Capped maximum boost to preserve clean digital headroom and prevent clipping",
+        ),
+        (
+            "within_audibility_jnd_deadband",
+            "Already within human hearing tolerance — no additional filter needed",
+        ),
+        (
+            "sub_threshold_group_delay",
+            "Group delay variation is below human audibility — zero-latency IIR kept",
+        ),
+        (
+            "masked_lf_modal_decay",
+            "Bass modal decay is already masked by normal music (Fazenda et al. 2015)",
+        ),
+        (
+            "backward_masked_pre_ringing",
+            "FIR pre-echo lies beneath the Fastl-Zwicker backward-masking threshold",
+        ),
+        (
+            "diminishing_return_filter_pruned",
+            "Extra filter pruned because its audible improvement was below measurement repeatability",
+        ),
     ];
     let codes = record["reason_codes"]
         .as_array()
@@ -118,8 +170,16 @@ pub(super) fn k4_reason_text(record: &Value) -> String {
             reason_names
                 .iter()
                 .find(|(known, _)| *known == code)
-                .map(|(_, label)| *label)
-                .unwrap_or(code)
+                .map(|(_, text)| (*text).to_string())
+                .unwrap_or_else(|| {
+                    // Convert any unknown snake_case token into readable sentence case.
+                    let words = code.replace('_', " ");
+                    let mut chars = words.chars();
+                    match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => String::new(),
+                    }
+                })
         })
         .collect::<Vec<_>>();
     let mut reason = if labels.is_empty() {

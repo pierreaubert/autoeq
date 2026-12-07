@@ -254,6 +254,55 @@ pub struct RangeMark {
     pub color: String,
 }
 
+/// Shaded y-range (e.g. JND corridor or localization tolerance band).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct YRangeMark {
+    /// Range start in data units.
+    pub y0: f64,
+    /// Range end in data units.
+    pub y1: f64,
+    /// CSS fill color (usually translucent).
+    pub color: String,
+    /// Optional label for tooltips/legend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// Shaded frequency/time envelope ribbon (`y_low..y_high` vs `x`), used for
+/// peer-reviewed audibility thresholds and multi-seat spread corridors.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BandSeries {
+    /// Display name for legend and hover tooltip.
+    pub name: String,
+    /// X coordinates in data units.
+    pub x: Vec<f64>,
+    /// Lower envelope boundary (`None` breaks the ribbon).
+    pub y_low: Vec<Option<f64>>,
+    /// Upper envelope boundary (`None` breaks the ribbon).
+    pub y_high: Vec<Option<f64>>,
+    /// Translucent CSS fill color.
+    pub fill_color: String,
+    /// Optional CSS stroke color for the boundary lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke_color: Option<String>,
+    /// Axis index: `0` for primary y, `1` for secondary `y2`.
+    #[serde(default)]
+    pub y_axis: u8,
+    /// Optional scientific citation / plain-English tooltip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+}
+
+/// Semantic tone for annotations and intentional non-correction badges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BadgeTone {
+    Applied,
+    ProtectedInfeasible,
+    SkippedInaudible,
+    Warning,
+}
+
 /// Text annotation pinned to data coordinates.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Annotation {
@@ -263,6 +312,12 @@ pub struct Annotation {
     pub y: f64,
     /// Label text.
     pub text: String,
+    /// Optional semantic badge tone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<BadgeTone>,
+    /// Optional plain-English or engineering hover tooltip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
 }
 
 /// Cartesian line chart.
@@ -291,6 +346,12 @@ pub struct Figure {
     /// Shaded x-ranges drawn under the series.
     #[serde(default)]
     pub xranges: Vec<RangeMark>,
+    /// Shaded y-ranges drawn under the series (e.g. horizontal JND corridors).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yranges: Vec<YRangeMark>,
+    /// Shaded envelope ribbons (`y_low..y_high` vs `x`) drawn under the series.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<BandSeries>,
     /// Text annotations.
     #[serde(default)]
     pub annotations: Vec<Annotation>,
@@ -411,6 +472,8 @@ mod tests {
                 hlines: vec![],
                 vlines: vec![],
                 xranges: vec![],
+                yranges: vec![],
+                bands: vec![],
                 annotations: vec![],
                 legend: true,
             },

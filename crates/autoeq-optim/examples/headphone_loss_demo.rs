@@ -183,6 +183,8 @@ fn generate_plots(
         hlines: vec![],
         vlines: vec![],
         xranges: vec![],
+        yranges: vec![],
+        bands: vec![],
         annotations: vec![],
         legend: true,
     };
@@ -213,6 +215,8 @@ fn generate_plots(
         hlines: vec![],
         vlines: vec![],
         xranges: vec![],
+        yranges: vec![],
+        bands: vec![],
         annotations: vec![],
         legend: true,
     };

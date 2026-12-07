@@ -138,53 +138,128 @@ pub(super) fn fit_playback_gains(
     }
     let mut response = vec![Complex64::new(1.0, 0.0); columns[0].len()];
     let mut coefficients = vec![0.0; columns.len()];
-    let loss = |response: &[Complex64], column: &[Complex64], delta: f64| -> f64 {
+    let k = columns.len();
+    let total_bins = response.len();
+
+    let eval_response = |resp: &[Complex64]| -> f64 {
         let mut sum = 0.0;
-        for (i, (current, basis)) in response.iter().zip(column).enumerate() {
-            let power = (*current + *basis * delta).norm_sqr();
+        for (i, current) in resp.iter().enumerate() {
+            let power = current.norm_sqr();
             if !power.is_finite() || power < min_power || power > max_power {
                 return f64::INFINITY;
             }
             if i < measured_count {
-                sum += weights[i] * (10.0 * power.log10() - targets[i]).powi(2);
+                let err = 10.0 * power.log10() - targets[i];
+                sum += weights[i] * err * err;
             }
         }
         sum
     };
-    let mut best_loss = loss(&response, &columns[0], 0.0);
+
+    let mut best_loss = eval_response(&response);
     if !best_loss.is_finite() {
         return Err(invalid("nonfinite baseline objective"));
     }
-    // Each normalized coordinate initially changes bank magnitude by at most
-    // 0.5 on the guard grid. Halving provides finer feasible moves near bounds.
-    let mut step = 0.5;
-    for _ in 0..config.max_iter {
-        let mut improved = false;
-        for (column, coefficient) in columns.iter().zip(&mut coefficients) {
-            let mut best_delta = 0.0;
-            for delta in [-step, step] {
-                let candidate = loss(&response, column, delta);
-                if candidate < best_loss {
-                    best_loss = candidate;
-                    best_delta = delta;
-                }
+
+    // Analytical damped Gauss-Newton (Levenberg-Marquardt) on the affine
+    // Kautz transfer `H(c) = 1 + B * c`, converging in ~10-25 iterations
+    // instead of 50,000 coordinate step-halving probes.
+    let db_scale = 20.0 / std::f64::consts::LN_10;
+    let mut lambda = 1e-3_f64;
+    let mut trial_response = vec![Complex64::default(); total_bins];
+    let mut j_row = vec![0.0_f64; k];
+    let max_gn_iters = config.max_iter.min(80);
+
+    for _ in 0..max_gn_iters {
+        let mut h_mat = nalgebra::DMatrix::<f64>::zeros(k, k);
+        let mut grad = nalgebra::DVector::<f64>::zeros(k);
+
+        for i in 0..measured_count {
+            let cur = response[i];
+            let power = cur.norm_sqr().max(1e-30);
+            let w = weights[i];
+            let res = 10.0 * power.log10() - targets[i];
+            let coeff = db_scale / power;
+            for c in 0..k {
+                let b = columns[c][i];
+                j_row[c] = coeff * (cur.re * b.re + cur.im * b.im);
             }
-            if best_delta != 0.0 {
-                *coefficient += best_delta;
-                for (current, basis) in response.iter_mut().zip(column) {
-                    *current += *basis * best_delta;
+            for r in 0..k {
+                let wr = w * j_row[r];
+                grad[r] += wr * res;
+                for c in r..k {
+                    h_mat[(r, c)] += wr * j_row[c];
                 }
-                improved = true;
             }
         }
-        if !improved {
-            step *= 0.5;
-            // Numerical amplitude resolution, not an audibility threshold.
-            if step < 1e-7 {
+        for r in 0..k {
+            for c in (r + 1)..k {
+                h_mat[(c, r)] = h_mat[(r, c)];
+            }
+        }
+        if grad.amax() < 1e-10 {
+            break;
+        }
+
+        let mut accepted = false;
+        for _ in 0..12 {
+            let mut damped = h_mat.clone();
+            for r in 0..k {
+                let diag = damped[(r, r)].abs().max(1e-8);
+                damped[(r, r)] += lambda * diag;
+            }
+            let step_vec = damped
+                .clone()
+                .cholesky()
+                .map(|chol| chol.solve(&(-&grad)))
+                .or_else(|| damped.lu().solve(&(-&grad)));
+            let Some(delta_c) = step_vec else {
+                lambda = (lambda * 10.0).min(1e10);
+                continue;
+            };
+            if !delta_c.iter().all(|v| v.is_finite()) {
+                lambda = (lambda * 10.0).min(1e10);
+                continue;
+            }
+            // Backtracking line search enforcing guard-grid power bounds.
+            let mut alpha = 1.0_f64;
+            for _ in 0..12 {
+                trial_response.copy_from_slice(&response);
+                for (c, &dc) in delta_c.iter().enumerate() {
+                    let scaled = alpha * dc;
+                    if scaled != 0.0 {
+                        for (dst, basis) in trial_response.iter_mut().zip(&columns[c]) {
+                            *dst += *basis * scaled;
+                        }
+                    }
+                }
+                let candidate_loss = eval_response(&trial_response);
+                if candidate_loss < best_loss {
+                    let rel_improvement = (best_loss - candidate_loss) / best_loss.max(1e-12);
+                    best_loss = candidate_loss;
+                    std::mem::swap(&mut response, &mut trial_response);
+                    for (coeff, &dc) in coefficients.iter_mut().zip(delta_c.iter()) {
+                        *coeff += alpha * dc;
+                    }
+                    lambda = (lambda * 0.3).max(1e-10);
+                    accepted = true;
+                    if rel_improvement < 1e-10 && (alpha * delta_c.amax()) < 1e-7 {
+                        lambda = f64::INFINITY; // signal convergence
+                    }
+                    break;
+                }
+                alpha *= 0.5;
+            }
+            if accepted {
                 break;
             }
+            lambda = (lambda * 10.0).min(1e10);
+        }
+        if !accepted || !lambda.is_finite() {
+            break;
         }
     }
+
     for ((section, coefficient), scale) in bank.sections.iter_mut().zip(coefficients).zip(scales) {
         section.gain = coefficient / scale;
     }

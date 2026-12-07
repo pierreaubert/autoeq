@@ -95,6 +95,7 @@ math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio"
 math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-audio", rev = "df9d84095835ace6af4b8a2b79bd65c6a5250cf6" }
 # Differential evolution uses seed_candidates and plateau_generation from 0.5.16.
 math-optimisation = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "39487574616e2a8f6a54d41056f101c81e06d7aa" }
+math-autodiff = { version = "0.6", path = "../math-audio/crates/math-autodiff" }
 sofa-reader = { version = "0.2", git = "https://github.com/pierreaubert/sofa-reader" }
 
 # Core numerical computing
@@ -173,4 +174,11 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 incremental = false
+
+[patch."https://github.com/pierreaubert/math-audio"]
+math-iir-fir = { path = "../math-audio/crates/math-iir-fir" }
+math-dsp = { path = "../math-audio/crates/math-dsp" }
+math-rir = { path = "../math-audio/crates/math-rir" }
+math-optimisation = { path = "../math-audio/crates/math-optimisation" }
+math-test-functions = { path = "../math-audio/crates/math-test-functions" }
 

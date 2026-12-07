@@ -28,6 +28,8 @@ autoeq-measurements = { workspace = true }
 log = { workspace = true }
 math-iir-fir = { workspace = true }
 math-dsp = { workspace = true }
+math-autodiff = { workspace = true }
+rustfft = { workspace = true }
 math-optimisation = { workspace = true }
 ndarray = { workspace = true }
 num-complex = { workspace = true }

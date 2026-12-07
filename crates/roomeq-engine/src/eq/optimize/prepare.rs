@@ -348,19 +348,47 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
             reference_target_identity: None,
         });
 
-        // Apply psychoacoustic smoothing if enabled
+        // Apply psychoacoustic smoothing if enabled: high-resolution modal
+        // smoothing below 200 Hz, blending into asymmetric roex ERB power-mean
+        // smoothing (alpha = 1.5) above 200 Hz.
         if config.psychoacoustic {
-            if i == 0 {
-                log::info!(
-                    "  Applying psychoacoustic smoothing to {} curves",
-                    curves.len()
-                );
-            }
             let smoothing_config = crate::config_adapter::to_measurement_smoothing(
                 config.psychoacoustic_smoothing_config(),
             );
-            normalized_curve =
+            let modal_smoothed =
                 autoeq_optim::read::smooth_psychoacoustic(&normalized_curve, &smoothing_config);
+            let mut erb_smoothed = autoeq_core::erb_roex::smooth_erb_power_curve(
+                &normalized_curve,
+                autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+            );
+            let (mut diff_sum, mut diff_count) = (0.0_f64, 0usize);
+            for bin in 0..modal_smoothed.freq.len() {
+                let f = modal_smoothed.freq[bin];
+                if f >= effective_min_freq && f <= effective_max_freq {
+                    let d = erb_smoothed.spl[bin] - modal_smoothed.spl[bin];
+                    if d.is_finite() {
+                        diff_sum += d;
+                        diff_count += 1;
+                    }
+                }
+            }
+            if diff_count > 0 {
+                erb_smoothed.spl -= diff_sum / diff_count as f64;
+            }
+            let mut blended = modal_smoothed.clone();
+            for bin in 0..blended.freq.len() {
+                let f = blended.freq[bin];
+                let alpha = if f <= 300.0 {
+                    0.0
+                } else if f >= 800.0 {
+                    1.0
+                } else {
+                    (f.ln() - 300.0_f64.ln()) / (800.0_f64.ln() - 300.0_f64.ln())
+                };
+                blended.spl[bin] =
+                    (1.0 - alpha) * modal_smoothed.spl[bin] + alpha * erb_smoothed.spl[bin];
+            }
+            normalized_curve = blended;
         }
 
         // Create target curve

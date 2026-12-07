@@ -51,6 +51,7 @@ const RELATIVE_SUM_DIFFERENCE_CEILING_DB: f64 = 40.0;
 pub fn build_temporal_figure(builder: &str, request: &Value) -> Result<Value, String> {
     let result = match builder {
         "create_ir_figure" => create_ir_figure(request),
+        "create_group_delay_figure" => create_group_delay_figure(request),
         "create_tof_figure" => create_tof_figure(request),
         "create_early_late_figure" => create_early_late_figure(request),
         "create_t60_octaves_figure" => create_t60_octaves_figure(request),
@@ -60,6 +61,98 @@ pub fn build_temporal_figure(builder: &str, request: &Value) -> Result<Value, St
         _ => return Err(format!("unknown temporal figure builder: {builder}")),
     };
     Ok(result)
+}
+
+fn create_group_delay_figure(request: &Value) -> Value {
+    let pre_ir = request.get("pre_ir").unwrap_or(&Value::Null);
+    let post_ir = request.get("post_ir").unwrap_or(&Value::Null);
+    if !is_truthy(pre_ir) && !is_truthy(post_ir) {
+        return Value::Null;
+    }
+    let channel_name = string_arg(request, "channel_name", "");
+    let extract_gd = |ir: &Value| -> Option<crate::ir_group_delay::IrGroupDelay> {
+        let times: Vec<f64> = ir["time_ms"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_f64)
+            .collect();
+        let amps: Vec<f64> = ir["amplitude"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_f64)
+            .collect();
+        let gd = crate::ir_group_delay::compute_group_delay_from_ir(
+            &times, &amps, 20.0, 20_000.0, 240,
+        );
+        (!gd.frequency_hz.is_empty()).then_some(gd)
+    };
+    let mut traces = Vec::new();
+    let mut envelope_freqs: Option<Vec<f64>> = None;
+    if is_truthy(pre_ir)
+        && let Some(gd) = extract_gd(pre_ir)
+    {
+        // Reference relative to 500-4000 Hz median delay for audibility comparison.
+        let baseline = median_band_delay(&gd.frequency_hz, &gd.group_delay_ms, 500.0, 4000.0);
+        let rel: Vec<f64> = gd.group_delay_ms.iter().map(|v| v - baseline).collect();
+        envelope_freqs = Some(gd.frequency_hz.clone());
+        traces.push(series(
+            "Before EQ (relative GD)",
+            &json!(gd.frequency_hz),
+            &json!(rel),
+            Some("#2864b4"),
+            2.0,
+            "solid",
+            0,
+        ));
+    }
+    if is_truthy(post_ir)
+        && let Some(gd) = extract_gd(post_ir)
+    {
+        let baseline = median_band_delay(&gd.frequency_hz, &gd.group_delay_ms, 500.0, 4000.0);
+        let rel: Vec<f64> = gd.group_delay_ms.iter().map(|v| v - baseline).collect();
+        if envelope_freqs.is_none() {
+            envelope_freqs = Some(gd.frequency_hz.clone());
+        }
+        traces.push(series(
+            "After EQ (relative GD)",
+            &json!(gd.frequency_hz),
+            &json!(rel),
+            Some("#c56816"),
+            2.0,
+            "solid",
+            0,
+        ));
+    }
+    if traces.is_empty() {
+        return Value::Null;
+    }
+    let bands = envelope_freqs
+        .map(|freqs| crate::audibility_envelopes::group_delay_audibility_bands(&freqs))
+        .unwrap_or_default();
+    let mut fig = figure(
+        format!("Group Delay & Audibility Envelope: {channel_name}"),
+        axis("Frequency (Hz)", "log", json!(20.0), json!(20_000.0)),
+        axis("Relative Group Delay (ms)", "linear", Value::Null, Value::Null),
+        traces,
+        vec![],
+        None,
+        request.get("tab").cloned().unwrap_or(Value::Null),
+    );
+    fig["figure"]["bands"] = json!(bands);
+    fig
+}
+
+fn median_band_delay(freqs: &[f64], gd_ms: &[f64], lo: f64, hi: f64) -> f64 {
+    let mut vals: Vec<f64> = freqs
+        .iter()
+        .zip(gd_ms.iter())
+        .filter_map(|(&f, &g)| ((lo..=hi).contains(&f) && g.is_finite()).then_some(g))
+        .collect();
+    if vals.is_empty() {
+        return 0.0;
+    }
+    vals.sort_by(f64::total_cmp);
+    vals[vals.len() / 2]
 }
 
 fn create_ir_figure(request: &Value) -> Value {

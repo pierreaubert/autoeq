@@ -19,7 +19,9 @@ mod live;
 pub mod retake;
 #[doc(inline)]
 pub use field::load_field_report;
-pub use live::{LiveReportInput, hydrate_live_report, prepare_live_report};
+pub use live::{
+    LiveReportInput, hydrate_live_report, prepare_live_report, verify_live_payload_binding,
+};
 
 #[doc(inline)]
 pub use dsp_replay::{

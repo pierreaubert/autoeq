@@ -1,5 +1,6 @@
 use super::apply::cea2034_array;
 use super::helpers::lfx;
+use super::helpers::lfx_smooth;
 use super::helpers::nbd;
 use super::helpers::sm;
 use super::types::ScoreMetrics;
@@ -30,6 +31,30 @@ pub fn score(
     let nbd_pir = nbd(intervals, pir);
     let sm_pir = sm(freq, pir);
     let lfx_val = lfx(freq, lw, sp);
+    let pref = 12.69 - 2.49 * nbd_on - 2.99 * nbd_pir - 4.31 * lfx_val + 2.32 * sm_pir;
+    ScoreMetrics {
+        nbd_on,
+        nbd_pir,
+        lfx: lfx_val,
+        sm_pir,
+        pref_score: pref,
+    }
+}
+
+/// Smooth, non-gameable CEA2034 preference score using [`lfx_smooth`]
+/// (Wave 3, B16) for gradient-friendly loudspeaker optimization.
+pub fn score_smooth(
+    freq: &Array1<f64>,
+    intervals: &[(usize, usize)],
+    on: &Array1<f64>,
+    lw: &Array1<f64>,
+    sp: &Array1<f64>,
+    pir: &Array1<f64>,
+) -> ScoreMetrics {
+    let nbd_on = nbd(intervals, on);
+    let nbd_pir = nbd(intervals, pir);
+    let sm_pir = sm(freq, pir);
+    let lfx_val = lfx_smooth(freq, lw, sp);
     let pref = 12.69 - 2.49 * nbd_on - 2.99 * nbd_pir - 4.31 * lfx_val + 2.32 * sm_pir;
     ScoreMetrics {
         nbd_on,

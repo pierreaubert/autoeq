@@ -47,7 +47,9 @@ pub fn build_target_tilt_curve(
     effective_target.preference = UserPreference::default();
     effective_target.role_targets = None;
     if effective_target.shape == TargetShape::Harman {
-        effective_target.shape = TargetShape::Flat;
+        // Estimate the speaker-in-room natural directivity rolloff instead of
+        // flattening treble reflections to 0.0 dB/oct before shelving.
+        effective_target.shape = TargetShape::FromMeasurement;
     }
     // Role voicing is realized exclusively by channel_preference filters.
     // Keep it out of the neutral optimization target to avoid double application.

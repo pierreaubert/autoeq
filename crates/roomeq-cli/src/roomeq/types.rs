@@ -169,6 +169,10 @@ pub(super) struct Args {
     #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph", "verification_session", "verification_convert_ir"])]
     pub(super) output: Option<PathBuf>,
 
+    /// Optional standalone interactive HTML report destination path
+    #[arg(long)]
+    pub(super) report_html: Option<PathBuf>,
+
     /// Sample rate for filter design (default: 48000 Hz)
     #[arg(long, default_value_t = 48000.0)]
     pub(super) sample_rate: f64,

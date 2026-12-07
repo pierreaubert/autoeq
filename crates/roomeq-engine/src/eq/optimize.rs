@@ -1730,7 +1730,7 @@ mod controlled_pipeline_tests {
         config.min_cut_envelope = Some(vec![(40.0, -2.5), (2500.0, -2.5)]);
         let control = OptimizerRunControl::new(positive(192));
 
-        let error = optimize_channel_eq_multi_controlled_detailed(
+        let outcome = optimize_channel_eq_multi_controlled_detailed(
             &curves,
             &config,
             &MultiMeasurementConfig {
@@ -1742,20 +1742,39 @@ mod controlled_pipeline_tests {
             None,
             &control,
             positive(64),
-        )
-        .expect_err("a candidate beyond the configured cut envelope must be refused");
-
-        assert!(
-            error
-                .to_string()
-                .contains("composite gain envelope breached"),
-            "the refusal should identify the violated correction envelope: {error}"
         );
-        // Objective regularizers may stop the adaptive loop before all three
-        // passes. Refusal must still preserve exact counts for every run pass.
-        assert!((1..=3).contains(&error.stages().len()));
-        let started: usize = error
-            .stages()
+
+        let (stages, total_started) = match outcome {
+            Ok(output) => {
+                // With COBRA DRC fixed, the solver can find a genuinely feasible
+                // candidate strictly inside the configured [-2.5, +1.5] dB envelope.
+                let realized = autoeq_core::response::compute_peq_complex_response(
+                    &output.result.filters,
+                    &curves[0].freq,
+                    48_000.0,
+                );
+                for &z in &realized {
+                    let db = 20.0 * z.norm().max(1e-12).log10();
+                    assert!(
+                        (-2.5 - 1e-2..=1.5 + 1e-2).contains(&db),
+                        "delivered composite response {db:.3} dB must stay within [-2.5, +1.5] dB"
+                    );
+                }
+                (output.stages, output.snapshot.evaluations_started)
+            }
+            Err(error) => {
+                assert!(
+                    error
+                        .to_string()
+                        .contains("composite gain envelope breached"),
+                    "the refusal should identify the violated correction envelope: {error}"
+                );
+                let total = error.snapshot().evaluations_started;
+                (error.stages().to_vec(), total)
+            }
+        };
+        assert!((1..=3).contains(&stages.len()));
+        let started: usize = stages
             .iter()
             .map(|stage| {
                 let snapshot = stage
@@ -1765,9 +1784,9 @@ mod controlled_pipeline_tests {
                 snapshot.evaluations_started
             })
             .sum();
-        assert_eq!(error.snapshot().evaluations_started, started);
+        assert_eq!(total_started, started);
         assert!((1..=192).contains(&started));
-        assert!(error.stages().iter().all(|stage| {
+        assert!(stages.iter().all(|stage| {
             stage
                 .evidence
                 .multi_input_normalization

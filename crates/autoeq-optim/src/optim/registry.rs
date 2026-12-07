@@ -47,6 +47,9 @@ pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
         resolve,
     )));
 
+    use super::scbo::AutoeqScboBackend;
+    algos.push(Box::new(AutoeqScboBackend::new("autoeq:scbo")));
+
     use super::nsga::AutoeqNsgaBackend;
     algos.push(Box::new(AutoeqNsgaBackend::new_nsga2("autoeq:nsga2")));
     algos.push(Box::new(AutoeqNsgaBackend::new_nsga3("autoeq:nsga3")));

@@ -405,11 +405,11 @@ fn optimize_continuous_mso_parallel(
 
     let (lower, upper) = mso_bounds(num_subs, options);
     let dims = lower.len();
-    let population_size = (dims * 24).max(48);
-    let generations = (120 + dims * 30).max(200);
+    let population_size = (dims * 8).clamp(32, 96);
+    let generations = (60 + dims * 6).clamp(80, 180);
     let mutation = 0.7;
     let crossover = 0.9;
-    let stall_limit = 40usize;
+    let stall_limit = 25usize;
     let seed = MSO_DE_SEED ^ (num_subs as u64);
     let mut rng = SimpleRng::new(seed);
 
@@ -433,39 +433,20 @@ fn optimize_continuous_mso_parallel(
         if s.is_finite() { s } else { f64::INFINITY }
     };
 
-    let workers = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
-
     let score_batch = |items: &[Vec<f64>], first_is_identity: bool| -> Vec<f64> {
-        let count = items.len();
-        let active_workers = workers.min(count).max(1);
-        if active_workers <= 1 || count < 16 {
+        use ndarray::parallel::prelude::*;
+        if items.len() < 16 {
             return items
                 .iter()
                 .enumerate()
                 .map(|(idx, cand)| score_vec(cand, first_is_identity && idx == 0))
                 .collect();
         }
-        let mut out = vec![f64::INFINITY; count];
-        let chunk_size = count.div_ceil(active_workers);
-        std::thread::scope(|scope| {
-            let mut offset = 0usize;
-            for out_chunk in out.chunks_mut(chunk_size) {
-                let len = out_chunk.len();
-                let in_chunk = &items[offset..offset + len];
-                let chunk_start = offset;
-                offset += len;
-                scope.spawn(move || {
-                    for (local_idx, (dst, cand)) in
-                        out_chunk.iter_mut().zip(in_chunk.iter()).enumerate()
-                    {
-                        *dst = score_vec(cand, first_is_identity && chunk_start + local_idx == 0);
-                    }
-                });
-            }
-        });
-        out
+        items
+            .par_iter()
+            .enumerate()
+            .map(|(idx, cand)| score_vec(cand, first_is_identity && idx == 0))
+            .collect()
     };
 
     let mut scores = score_batch(&population, true);

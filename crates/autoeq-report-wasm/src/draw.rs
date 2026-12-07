@@ -197,6 +197,88 @@ pub fn draw_figure(ctx: &mut impl Ctx, fig: &Figure, w: f64, h: f64) -> DrawMeta
         }
     }
 
+    // Shaded y-ranges (e.g. horizontal JND corridors) under the series.
+    for r in &fig.yranges {
+        let a = y_of(r.y0).clamp(plot_y, plot_y + plot_h);
+        let b = y_of(r.y1).clamp(plot_y, plot_y + plot_h);
+        let top = a.min(b);
+        let height = (a - b).abs();
+        if height > 0.0 {
+            ctx.set_fill(&r.color);
+            ctx.fill_rect(plot_x, top, plot_w, height);
+        }
+    }
+
+    // Shaded frequency/time envelope ribbons (`BandSeries`) under the series.
+    for band in &fig.bands {
+        let n = band.x.len().min(band.y_low.len()).min(band.y_high.len());
+        if n < 2 {
+            continue;
+        }
+        let map_y = |v: f64| -> f64 {
+            let py = if band.y_axis == 1 { y2_of(v) } else { y_of(v) };
+            py.clamp(plot_y, plot_y + plot_h)
+        };
+        let mut seg_start = 0usize;
+        while seg_start < n {
+            while seg_start < n
+                && (band.y_low[seg_start].is_none()
+                    || band.y_high[seg_start].is_none()
+                    || !band.x[seg_start].is_finite()
+                    || (log_x && band.x[seg_start] <= 0.0))
+            {
+                seg_start += 1;
+            }
+            let mut seg_end = seg_start;
+            while seg_end < n
+                && band.y_low[seg_end].is_some()
+                && band.y_high[seg_end].is_some()
+                && band.x[seg_end].is_finite()
+                && (!log_x || band.x[seg_end] > 0.0)
+            {
+                seg_end += 1;
+            }
+            if seg_end - seg_start >= 2 {
+                ctx.set_fill(&band.fill_color);
+                ctx.begin_path();
+                let x0 = x_of(band.x[seg_start]).clamp(plot_x, plot_x + plot_w);
+                ctx.move_to(x0, map_y(band.y_high[seg_start].unwrap()));
+                for idx in (seg_start + 1)..seg_end {
+                    let px = x_of(band.x[idx]).clamp(plot_x, plot_x + plot_w);
+                    ctx.line_to(px, map_y(band.y_high[idx].unwrap()));
+                }
+                for idx in (seg_start..seg_end).rev() {
+                    let px = x_of(band.x[idx]).clamp(plot_x, plot_x + plot_w);
+                    ctx.line_to(px, map_y(band.y_low[idx].unwrap()));
+                }
+                ctx.close_path();
+                ctx.fill();
+
+                if let Some(stroke) = &band.stroke_color {
+                    ctx.set_stroke(stroke);
+                    ctx.set_line_width(1.0);
+                    ctx.set_dash(&[4.0, 3.0]);
+                    ctx.begin_path();
+                    ctx.move_to(x0, map_y(band.y_high[seg_start].unwrap()));
+                    for idx in (seg_start + 1)..seg_end {
+                        let px = x_of(band.x[idx]).clamp(plot_x, plot_x + plot_w);
+                        ctx.line_to(px, map_y(band.y_high[idx].unwrap()));
+                    }
+                    ctx.stroke();
+                    ctx.begin_path();
+                    ctx.move_to(x0, map_y(band.y_low[seg_start].unwrap()));
+                    for idx in (seg_start + 1)..seg_end {
+                        let px = x_of(band.x[idx]).clamp(plot_x, plot_x + plot_w);
+                        ctx.line_to(px, map_y(band.y_low[idx].unwrap()));
+                    }
+                    ctx.stroke();
+                    ctx.set_dash(&[]);
+                }
+            }
+            seg_start = seg_end + 1;
+        }
+    }
+
     // Axes via d3rs renderer-independent layout.
     let x_formatter: fn(f64) -> String = if log_x { fmt_log_grid } else { fmt_num };
     let mut x_cfg = AxisConfig::bottom()

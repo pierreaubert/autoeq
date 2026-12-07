@@ -501,6 +501,9 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
                     .unwrap_or(0.0);
                 for i in 0..mask.len() {
                     if normalized_curve_unsmoothed.spl[i] < median_spl - 3.0 {
+                        // Keep excess-GD floor at 0.55 outside explicit narrow-null
+                        // detections so noisy measured room phase does not trigger
+                        // the hard `< 0.5` boost-drop filter in helpers.rs on broad dips.
                         let soft_gd = 0.55 + 0.45 * gd_mask[i].clamp(0.0, 1.0);
                         mask[i] *= soft_gd;
                     }
@@ -512,21 +515,50 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         None
     };
 
-    // Apply psychoacoustic smoothing if enabled
+    // Apply psychoacoustic smoothing if enabled: preserve high-resolution
+    // modal detail below 200 Hz (`smooth_psychoacoustic`) and blend smoothly
+    // into 64-band asymmetric Glasberg-Moore roex ERB power-mean smoothing
+    // (alpha = 1.5, null-immune) above 200 Hz.
     let mut normalized_curve = normalized_curve_unsmoothed;
     if config.psychoacoustic {
         let smoothing_config = crate::config_adapter::to_measurement_smoothing(
             config.psychoacoustic_smoothing_config(),
         );
-        log::info!(
-            "  Applying psychoacoustic smoothing (1/{} oct < {:.0} Hz, 1/{} oct > {:.0} Hz)",
-            smoothing_config.low_freq_n,
-            smoothing_config.low_freq,
-            smoothing_config.high_freq_n,
-            smoothing_config.high_freq
-        );
-        normalized_curve =
+        let modal_smoothed =
             autoeq_optim::read::smooth_psychoacoustic(&normalized_curve, &smoothing_config);
+        let mut erb_smoothed = autoeq_core::erb_roex::smooth_erb_power_curve(
+            &normalized_curve,
+            autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+        );
+        // Remove the positive DC offset of the alpha=1.5 power mean over the
+        // correction band so the ERB curve matches the modal baseline level.
+        let (mut diff_sum, mut diff_count) = (0.0_f64, 0usize);
+        for i in 0..modal_smoothed.freq.len() {
+            let f = modal_smoothed.freq[i];
+            if f >= effective_min_freq && f <= effective_max_freq {
+                let d = erb_smoothed.spl[i] - modal_smoothed.spl[i];
+                if d.is_finite() {
+                    diff_sum += d;
+                    diff_count += 1;
+                }
+            }
+        }
+        if diff_count > 0 {
+            erb_smoothed.spl -= diff_sum / diff_count as f64;
+        }
+        let mut blended = modal_smoothed.clone();
+        for i in 0..blended.freq.len() {
+            let f = blended.freq[i];
+            let alpha = if f <= 300.0 {
+                0.0
+            } else if f >= 800.0 {
+                1.0
+            } else {
+                (f.ln() - 300.0_f64.ln()) / (800.0_f64.ln() - 300.0_f64.ln())
+            };
+            blended.spl[i] = (1.0 - alpha) * modal_smoothed.spl[i] + alpha * erb_smoothed.spl[i];
+        }
+        normalized_curve = blended;
     }
 
     // Parse PEQ model
@@ -592,14 +624,9 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         None => normalized_curve.spl.clone(),
     };
     let raw_deviation = &target_curve.spl - &effective_spl;
-    let final_deviation = if let Some(weights) = &decomposed_weights {
-        &raw_deviation * weights
-    } else {
-        raw_deviation
-    };
     let deviation_curve = Curve {
         freq: normalized_curve.freq.clone(),
-        spl: final_deviation,
+        spl: raw_deviation,
         phase: None,
         ..Default::default()
     };
@@ -677,9 +704,9 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
                 .collect()
         })
         .unwrap_or_default();
-    // Hand the narrow-null suppression mask to the selected prepared
-    // objective. Flat and asymmetric losses de-weight cancellation dips;
-    // other loss types ignore it safely.
+    // Hand decomposed correction weights as per-bin loss weights (never
+    // scaling the dB target deviation) and pass the narrow-null suppression mask.
+    objective_data.per_bin_weights = decomposed_weights.map(std::sync::Arc::new);
     objective_data.null_suppression = null_suppression_mask.map(std::sync::Arc::new);
 
     // A measured decomposition may refine consumers whose contract calls for

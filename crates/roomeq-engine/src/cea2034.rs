@@ -155,7 +155,7 @@ fn compute_score_correction(
     }
 
     let grid = &room_curve.freq;
-    let spin_data: HashMap<String, Curve> = [
+    let mut spin_data: HashMap<String, Curve> = [
         ("On Axis", &cea2034_data.on_axis),
         ("Listening Window", &cea2034_data.listening_window),
         ("Sound Power", &cea2034_data.sound_power),
@@ -167,6 +167,28 @@ fn compute_score_correction(
     .into_iter()
     .map(|(name, curve)| (name.to_string(), interpolate_log_space(grid, curve)))
     .collect();
+    // Normalize all Spinorama curves by a single shared Listening Window
+    // 1-2 kHz reference offset so relative directivity differences are
+    // preserved without an 85 dB scale mismatch in score/auto mode.
+    let lw_ref_offset = spin_data
+        .get("Listening Window")
+        .map(|lw| {
+            let mut sum = 0.0_f64;
+            let mut count = 0usize;
+            for (&f, &s) in lw.freq.iter().zip(lw.spl.iter()) {
+                if (1000.0..=2000.0).contains(&f) && s.is_finite() {
+                    sum += s;
+                    count += 1;
+                }
+            }
+            if count > 0 { sum / count as f64 } else { 0.0 }
+        })
+        .unwrap_or(0.0);
+    if lw_ref_offset.is_finite() && lw_ref_offset != 0.0 {
+        for curve in spin_data.values_mut() {
+            curve.spl -= lw_ref_offset;
+        }
+    }
     let listening_window =
         spin_data
             .get("Listening Window")

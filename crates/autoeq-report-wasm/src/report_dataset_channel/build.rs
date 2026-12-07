@@ -289,6 +289,13 @@ pub(super) fn build_channel_block(input: ChannelBlockInput<'_>) -> Result<Value,
         }),
     )?;
     push_figure(&mut time_domain, ir);
+    let gd = crate::temporal_figures::build_temporal_figure(
+        "create_group_delay_figure",
+        &json!({
+            "channel_name":label,"pre_ir":ir_pre.unwrap_or(&Value::Null),"post_ir":ir_post.unwrap_or(&Value::Null),"tab":label
+        }),
+    )?;
+    push_figure(&mut time_domain, gd);
 
     let has_acoustic_evidence = !is_driver
         || driver
@@ -329,20 +336,24 @@ pub(super) fn build_channel_block(input: ChannelBlockInput<'_>) -> Result<Value,
             ));
         }
 
-        if is_driver {
+        let rows = crate::acoustic_t60::t60_rows(acoustic);
+        if is_driver || rows.is_some() {
             let reference =
                 crate::acoustic_t60::itu_reference(&json!({"channels":{label:acoustic}}));
-            let rows = crate::acoustic_t60::t60_rows(acoustic);
             time_domain.push(crate::report_document::diagnostic_section(vec![
                 crate::acoustic_t60::t60_band_table(rows.as_deref()),
             ]));
-            let t60 = crate::temporal_figures::build_temporal_figure(
+            let mut t60 = crate::temporal_figures::build_temporal_figure(
                 "create_t60_octaves_figure",
                 &json!({
                     "label":label,"rows":rows,"tab":label,"itu_reference":reference
                 }),
             )?;
             let has_t60_figure = !t60.is_null();
+            if has_t60_figure {
+                t60["figure"]["bands"] =
+                    json!([crate::audibility_envelopes::lf_modal_decay_threshold_band()]);
+            }
             push_figure(&mut time_domain, t60);
             if has_t60_figure {
                 time_domain.push(crate::report_document::diagnostic_section(vec![

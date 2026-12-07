@@ -238,6 +238,8 @@ fn demo_figure() -> Figure {
         }],
         vlines: vec![],
         xranges: vec![],
+        yranges: vec![],
+        bands: vec![],
         annotations: vec![],
         legend: true,
     }

@@ -120,6 +120,9 @@ pub use smoothness_penalty_config::SmoothnessPenaltyConfig;
 /// Pass an explicit seed when the run needs experiment identity.
 pub const DEFAULT_SEED: u64 = 0x5EED_5EED;
 
+/// Re-export differentiable DSP / autodiff primitives from `math-autodiff`.
+pub use math_audio_autodiff as autodiff;
+
 /// Adapter implemented by higher-level RoomEQ configuration crates.
 pub trait RoomOptimizerConfig {
     /// Convert configuration into optimizer parameters for an explicit sample

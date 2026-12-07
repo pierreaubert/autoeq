@@ -164,9 +164,8 @@ where
     let x0 = || clamp_initial(initial, bounds);
 
     let result = match canonical.as_str() {
-        "autoeq:cmaes" | "autoeq:hybrid-lm" => {
-            optimize_cmaes(&canonical, bounds, x0(), config, &f, callback)
-        }
+        "autoeq:hybrid-lm" => optimize_hybrid_scalar(&canonical, bounds, x0(), config, &f, callback),
+        "autoeq:cmaes" => optimize_cmaes(&canonical, bounds, x0(), config, &f, callback),
         "autoeq:de" => optimize_de(&canonical, bounds, x0(), config, &f, callback),
         "autoeq:cobra" => optimize_cobra(&canonical, bounds, config, &f, callback),
         "autoeq:cobyla" | "autoeq:lm" => optimize_cobyla(&canonical, bounds, x0(), config, &f),
@@ -210,6 +209,92 @@ where
     result.evaluation_limit = evaluation_limit;
     result.elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
     Ok(result)
+}
+
+/// Fast bounded scalar solver for `"autoeq:hybrid-lm"`: compact diagonal
+/// sep-CMA-ES exploration (capped at `<= 800` evaluations) followed by a tight
+/// COBYLA local polish instead of the 50,000-evaluation full CMA-ES fallback.
+pub(super) fn optimize_hybrid_scalar<F>(
+    canonical: &str,
+    bounds: &[(f64, f64)],
+    x0: Array1<f64>,
+    config: &ScalarOptimConfig,
+    f: &F,
+    callback: Option<super::super::OptimProgressCallback>,
+) -> Result<ScalarOptimResult, String>
+where
+    F: Fn(&Array1<f64>) -> f64 + Sync,
+{
+    let dim = bounds.len().max(1);
+    let default_lambda = (4.0 + 3.0 * (dim as f64).ln()).ceil() as usize;
+    let lambda = default_lambda.clamp(8, 24);
+    let total_budget = config.max_iter.min(800).max(lambda * 4);
+    let global_budget = (total_budget * 3 / 4).max(lambda + 1);
+    let polish_budget = total_budget.saturating_sub(global_budget).max(40);
+
+    let global_report = super::super::cmaes::run_bounded_cma_es(
+        f,
+        CmaEsConfig {
+            bounds: bounds.to_vec(),
+            x0: Some(x0),
+            sigma0: Some(0.20),
+            lambda,
+            mu: 0,
+            maxeval: global_budget,
+            seed: Some(config.seed.unwrap_or(crate::DEFAULT_SEED)),
+            f_tol: config.atolerance.max(1e-12),
+            stagnation_window: 30,
+            covariance: math_audio_optimisation::cmaes::CmaCovariance::Diagonal,
+            callback: callback.map(|mut callback| {
+                Box::new(
+                    move |progress: &math_audio_optimisation::cmaes::CmaEsIntermediate| {
+                        callback(progress.iter, progress.fun, None)
+                    },
+                ) as math_audio_optimisation::cmaes::CmaEsCallback
+            }),
+            ..Default::default()
+        },
+    )
+    .map_err(|e| format!("Hybrid scalar sep-CMA-ES failed: {e:?}"))?;
+
+    let mut best_x = global_report.x.clone();
+    let mut best_fun = global_report.fun;
+    let mut success = global_report.success;
+    let mut message = global_report.message;
+
+    if let Ok(polish) = cobyla(
+        f,
+        &[],
+        CobylaConfig {
+            x0: global_report.x,
+            bounds: bounds.to_vec(),
+            rho_begin: CobylaRhoBegin::All(0.1),
+            maxeval: polish_budget,
+            stop_tol: CobylaStopTols {
+                ftol_abs: config.atolerance,
+                ftol_rel: config.tolerance,
+                ..Default::default()
+            },
+        },
+    ) && polish.fun.is_finite()
+        && polish.fun < best_fun
+    {
+        best_x = polish.x;
+        best_fun = polish.fun;
+        success = polish.success || success;
+        message = format!("sep-CMA-ES + COBYLA polish: {}", polish.message);
+    }
+
+    Ok(ScalarOptimResult {
+        evaluation_count: 0,
+        evaluation_limit: None,
+        elapsed_ms: 0.0,
+        x: best_x.to_vec(),
+        fun: best_fun,
+        algorithm: canonical.to_string(),
+        success,
+        message,
+    })
 }
 
 pub(super) fn optimize_cmaes<F>(

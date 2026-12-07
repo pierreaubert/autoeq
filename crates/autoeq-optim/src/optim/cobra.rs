@@ -148,10 +148,14 @@ impl FilterOptimizer for AutoeqCobraBackend {
                     ));
                 }
                 x.copy_from_slice(report.x.as_slice().expect("COBRA result is contiguous"));
-                // Callback stop is not evidence of numerical convergence.
+                let status = if report.success {
+                    "converged"
+                } else {
+                    "not converged"
+                };
                 Ok((
                     format!(
-                        "AutoEQ COBRA: {} (not converged, nfev={})",
+                        "AutoEQ COBRA: {} ({status}, nfev={})",
                         report.message, report.nfev
                     ),
                     report.fun,

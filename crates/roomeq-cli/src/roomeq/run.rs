@@ -363,12 +363,13 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
         );
     }
 
-    if args.fallback_overrides.is_empty() {
-        return execute_optimization(
+    let report_html = args.report_html;
+    let outcome = if args.fallback_overrides.is_empty() {
+        execute_optimization(
             args.sample_rate,
             args.freq_samples,
             config_path,
-            output_path,
+            output_path.clone(),
             args.override_config,
             args.export_format,
             args.export_path,
@@ -383,23 +384,59 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
             shutdown,
             args.recovery_dir,
             args.resume_recovery,
+        )
+    } else {
+        if args.export_format.is_some() || args.verification_bundle.is_some() {
+            warn!(
+                "Fallback mode runs attempts without export/verification output; re-run the winning override or use --convert on the shipped output."
+            );
+        }
+        execute_with_fallback(
+            args.sample_rate,
+            args.freq_samples,
+            config_path,
+            output_path.clone(),
+            args.override_config,
+            args.fallback_overrides,
+            shutdown,
+            execute_fallback_candidate,
+        )
+    };
+    outcome?;
+    if let Some(report_html_path) = report_html {
+        let raw_bytes = std::fs::read_to_string(&output_path).with_context(|| {
+            format!("reading DSP output {} for HTML report", output_path.display())
+        })?;
+        let graph_value: serde_json::Value = serde_json::from_str(&raw_bytes)
+            .with_context(|| "parsing DSP output JSON for HTML report")?;
+        let prepared =
+            autoeq_report_native::prepare_live_report(&graph_value, output_path.parent())
+                .map_err(|e| anyhow!("preparing RoomEQ HTML report failed: {e}"))?;
+        let mut options = autoeq_report_wasm::report_dataset::ReportDatasetOptions::default();
+        options.payload_binding =
+            autoeq_report_native::verify_live_payload_binding(&graph_value, &prepared);
+        let document =
+            autoeq_report_wasm::report_dataset_payload::build_report_document(&prepared, &options)
+                .map_err(|e| anyhow!("building RoomEQ HTML report document failed: {e}"))?;
+        let payload = document.browser_payload();
+        let assets = autoeq_report_wasm::assemble::checked_in_assets()
+            .map_err(|e| anyhow!("loading HTML report shell assets failed: {e}"))?;
+        let html = autoeq_report_wasm::assemble::assemble_html(
+            document.title(),
+            &serde_json::to_string(&payload)?,
+            &assets,
         );
+        if let Some(parent) = report_html_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&report_html_path, html).with_context(|| {
+            format!("writing RoomEQ HTML report to {}", report_html_path.display())
+        })?;
+        info!("Wrote RoomEQ HTML report to {:?}", report_html_path);
     }
-    if args.export_format.is_some() || args.verification_bundle.is_some() {
-        warn!(
-            "Fallback mode runs attempts without export/verification output; re-run the winning override or use --convert on the shipped output."
-        );
-    }
-    execute_with_fallback(
-        args.sample_rate,
-        args.freq_samples,
-        config_path,
-        output_path,
-        args.override_config,
-        args.fallback_overrides,
-        shutdown,
-        execute_fallback_candidate,
-    )
+    Ok(())
 }
 
 /// Standalone capture verification: import the operator manifest, run

@@ -109,22 +109,18 @@ fn fdw_e2e_downweights_hf_reflection_but_keeps_bass_mode() {
         80.0,
     )
     .abs();
-    let hf_on = nearest_value(
-        &prep_on.objective_data.freqs,
-        &prep_on.objective_data.deviation,
-        4000.0,
-    )
-    .abs();
-    let hf_off = nearest_value(
-        &prep_off.objective_data.freqs,
-        &prep_off.objective_data.deviation,
-        4000.0,
-    )
-    .abs();
+
+    let per_bin = prep_on
+        .objective_data
+        .per_bin_weights
+        .as_ref()
+        .expect("FDW-enabled preparation should attach per_bin_weights");
+    let bass_weight = nearest_value(&prep_on.objective_data.freqs, per_bin, 80.0);
+    let hf_weight = nearest_value(&prep_on.objective_data.freqs, per_bin, 4000.0);
 
     assert!(
-        hf_on < hf_off * 0.90,
-        "FDW should reduce the HF reflection-artifact correction: on={hf_on:.3}, off={hf_off:.3}"
+        hf_weight < bass_weight * 0.90,
+        "FDW should downweight HF reflection loss relative to bass mode: hf_w={hf_weight:.3}, bass_w={bass_weight:.3}"
     );
     assert!(
         bass_on >= bass_off * 0.75,

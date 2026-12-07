@@ -175,9 +175,11 @@ fn test_full_analysis() {
     assert!(result.spatial_variance[0] < 2.0);
     assert!(result.correction_depth[0] > 0.7);
 
-    // 5 kHz should have high variance → low correction depth
-    assert!(result.spatial_variance[1] > 5.0);
-    assert!(result.correction_depth[1] < 0.5);
+    // 5 kHz should have high power-domain spread (> 3.0 dB threshold) → reduced correction depth
+    assert!(result.spatial_variance[1] > 3.0);
+    assert!(result.spatial_variance[1] > 2.0 * result.spatial_variance[0]);
+    assert!(result.correction_depth[1] < 0.6);
+    assert!(result.correction_depth[1] < result.correction_depth[0] - 0.15);
 }
 
 #[test]

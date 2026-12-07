@@ -120,6 +120,10 @@ pub struct ObjectiveData {
     /// Measured modal evidence used by the audibility veto's optional
     /// proximity rule.  This is empty when no decomposition evidence exists.
     pub mode_proximity_evidence: Vec<crate::roomeq::ModeProximityEvidence>,
+    /// Optional per-frequency loss weights (e.g. from decomposed correction /
+    /// modal temporal severity). Applied to the squared residual in the loss
+    /// without shrinking the target dB deviation.
+    pub per_bin_weights: Option<Arc<Array1<f64>>>,
     /// Per-frequency dip-suppression mask for RoomEQ flat and asymmetric
     /// objectives.
     ///
@@ -218,6 +222,7 @@ impl ObjectiveData {
             min_freq: self.min_freq,
             max_freq: self.max_freq,
             loss_type: self.loss_type,
+            per_bin_weights: self.per_bin_weights.as_ref(),
             null_suppression: self.null_suppression.as_ref(),
             asymmetric_loss_config: &self.asymmetric_loss_config,
             audibility_deadband: self.audibility_deadband.as_ref(),

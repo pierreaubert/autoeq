@@ -374,23 +374,41 @@ fn compute_frequency_weights(objective: &ObjectiveData) -> Vec<f64> {
         return weights;
     }
     let logs: Vec<f64> = active.iter().map(|&i| freqs[i].max(1e-12).ln()).collect();
-    let mut total = 0.0_f64;
+    let erbs: Vec<f64> = active
+        .iter()
+        .map(|&i| 21.4 * (0.00437 * freqs[i].max(1e-6) + 1.0).log10())
+        .collect();
+    let mut total_log = 0.0_f64;
+    let mut total_erb = 0.0_f64;
+    let mut w_log = vec![0.0_f64; active.len()];
+    let mut w_erb = vec![0.0_f64; active.len()];
     for k in 0..active.len() {
-        let w = if k == 0 {
+        let dl = if k == 0 {
             0.5 * (logs[1] - logs[0])
         } else if k + 1 == active.len() {
             0.5 * (logs[k] - logs[k - 1])
         } else {
             0.5 * (logs[k + 1] - logs[k - 1])
-        };
-        let w = w.max(0.0);
-        weights[active[k]] = w;
-        total += w;
-    }
-    if total > 0.0 {
-        for w in &mut weights {
-            *w /= total;
         }
+        .max(0.0);
+        let de = if k == 0 {
+            0.5 * (erbs[1] - erbs[0])
+        } else if k + 1 == active.len() {
+            0.5 * (erbs[k] - erbs[k - 1])
+        } else {
+            0.5 * (erbs[k + 1] - erbs[k - 1])
+        }
+        .max(0.0);
+        w_log[k] = dl;
+        w_erb[k] = de;
+        total_log += dl;
+        total_erb += de;
+    }
+    for k in 0..active.len() {
+        let nl = if total_log > 0.0 { w_log[k] / total_log } else { 0.0 };
+        let ne = if total_erb > 0.0 { w_erb[k] / total_erb } else { 0.0 };
+        // Match PreparedFlatLoss / PreparedAsymmetricLoss: 0.7 ERB + 0.3 log-band.
+        weights[active[k]] = 0.7 * ne + 0.3 * nl;
     }
     weights
 }
@@ -406,6 +424,8 @@ fn accumulate_single_seat_residuals(
     let dev = seat.deviation.as_slice().unwrap_or(&[]);
     let freqs = seat.freqs.as_slice().unwrap_or(&[]);
     let null_mask = seat.null_suppression.as_ref().and_then(|m| m.as_slice());
+    let per_bin = seat.per_bin_weights.as_ref().and_then(|w| w.as_slice());
+    let deadband = seat.audibility_deadband.as_ref().filter(|c| c.enabled);
     let is_asym = matches!(seat.loss_type, LossType::SpeakerFlatAsymmetric);
     let asym = seat.asymmetric_loss_config;
 
@@ -414,8 +434,26 @@ fn accumulate_single_seat_residuals(
         if bw <= 0.0 {
             continue;
         }
-        let err = resp[i] - dev[i];
+        let mut err = resp[i] - dev[i];
+        if let Some(cfg) = deadband
+            && !(cfg.disable_below_schroeder && freqs[i] < cfg.schroeder_hz)
+        {
+            let thresh = super::helpers::audibility_deadband_threshold(freqs[i], cfg);
+            if thresh > 0.0 {
+                let mag = err.abs();
+                if mag <= thresh {
+                    err = 0.0;
+                } else {
+                    err = err.signum() * (mag - thresh);
+                }
+            }
+        }
         let mut w = seat_weight * bw;
+        if let Some(pb) = per_bin
+            && i < pb.len()
+        {
+            w *= pb[i].max(0.0);
+        }
         if is_asym {
             let is_bass = freqs[i] <= asym.transition_freq;
             let factor = match (err >= 0.0, is_bass) {
@@ -424,16 +462,29 @@ fn accumulate_single_seat_residuals(
                 (false, true) => asym.bass_dip_weight,
                 (false, false) => asym.dip_weight,
             };
-            w *= factor * factor;
+            // Match weighted_mse_asymmetric linearly (do not square factor).
+            w *= factor;
         }
         if err < 0.0
             && let Some(mask) = null_mask
         {
             let m = mask[i].clamp(0.0, 1.0);
-            w *= m * m;
+            w *= m;
         }
-        g_bin[i] += w * err;
-        h_bin[i] += w;
+        if err != 0.0 {
+            g_bin[i] += w * err;
+            h_bin[i] += w;
+        }
+        // Include null-boost spill penalty gradient inside detected nulls.
+        if resp[i] > 0.0
+            && let Some(mask) = null_mask
+        {
+            let spill = (1.0 - mask[i].clamp(0.0, 1.0)) * seat_weight * bw;
+            if spill > 0.0 {
+                g_bin[i] += spill * resp[i];
+                h_bin[i] += spill;
+            }
+        }
     }
 }
 
@@ -1086,6 +1137,44 @@ impl AutoeqHybridLmBackend {
                 }
                 if seed.len() != x.len() {
                     continue;
+                }
+                // Variable Projection (VarPro): solve optimal bounded gains for
+                // the seed's fixed (freq, Q) poles before running LM, avoiding
+                // the gain = 0 => dH/df = dH/dQ = 0 saddle trap.
+                if objective.peq_model == PeqModel::Pk
+                    && !objective.freqs.is_empty()
+                    && objective.freqs.len() == objective.deviation.len()
+                {
+                    let base_w = compute_frequency_weights(&objective);
+                    let poles: Vec<(f64, f64)> = (0..n_filters)
+                        .map(|k| {
+                            let p = param_utils::get_filter_params(&seed, k, objective.peq_model);
+                            (10.0_f64.powf(p.freq), p.q)
+                        })
+                        .collect();
+                    let varpro_gains = super::varpro::varpro_optimal_gains(
+                        objective.freqs.as_slice().unwrap_or(&[]),
+                        objective.deviation.as_slice().unwrap_or(&[]),
+                        &base_w,
+                        &poles,
+                        objective.srate,
+                        objective.min_db,
+                        objective.max_db,
+                    );
+                    let mut projected = seed.clone();
+                    for (k, &g) in varpro_gains.iter().enumerate() {
+                        let base = k * 3;
+                        if base + 2 < projected.len() {
+                            projected[base + 2] = g.clamp(lower[base + 2], upper[base + 2]);
+                        }
+                    }
+                    if let (Ok(raw_loss), Ok(proj_loss)) = (
+                        try_compute_fitness_penalties_ref(&seed, &objective),
+                        try_compute_fitness_penalties_ref(&projected, &objective),
+                    ) && proj_loss < raw_loss
+                    {
+                        seed = projected;
+                    }
                 }
                 let rem = total_budget - spent;
                 let restart_budget = if seed_idx == 0 && !caller_has_nonzero_gain {

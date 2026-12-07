@@ -11,6 +11,7 @@ use autoeq_optim::loss::DriversLossData;
 mod allpass;
 pub mod joint_objective;
 mod optimize;
+pub mod polarity_bnb;
 mod seat_response;
 #[cfg(test)]
 mod tests;

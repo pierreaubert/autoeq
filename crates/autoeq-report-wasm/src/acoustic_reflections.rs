@@ -436,6 +436,8 @@ fn figure_section(
             "hlines": [],
             "vlines": [],
             "xranges": [],
+            "yranges": [],
+            "bands": crate::audibility_envelopes::early_reflection_etc_bands(),
             "annotations": annotations,
             "legend": true
         },

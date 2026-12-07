@@ -68,18 +68,19 @@ pub(super) fn build_correction_weights(
         weights[i] = base_weight;
     }
 
-    // Boost weights at detected room mode frequencies
+    // Boost weights at detected room mode frequencies, scaled by perceptual
+    // temporal-decay severity (Fazenda et al. 2015) so modes ringing past the
+    // music-masked T60 threshold receive up to 3.5x priority.
     for mode in modes {
-        // Apply mode correction weight in a narrow band around the mode
-        // Width is determined by the mode's Q: bandwidth = f/Q
         let bandwidth = mode.frequency / mode.q;
         let f_low = mode.frequency - bandwidth / 2.0;
         let f_high = mode.frequency + bandwidth / 2.0;
+        let severity_scale = 1.0 + (mode.temporal_severity_db / 6.0).clamp(0.0, 2.5);
+        let mode_weight = config.mode_correction_weight * severity_scale;
 
         for i in 0..n {
             if freq[i] >= f_low && freq[i] <= f_high {
-                // Boost to mode_correction_weight (but don't reduce existing weight)
-                weights[i] = weights[i].max(config.mode_correction_weight);
+                weights[i] = weights[i].max(mode_weight);
             }
         }
     }

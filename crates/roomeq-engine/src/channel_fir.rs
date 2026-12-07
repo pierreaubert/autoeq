@@ -272,6 +272,28 @@ fn process_phase_linear(mut request: FirChannelRequest<'_>) -> Result<ChannelPro
         let (taps, run) = spatial_realized::optimize(&request, &input_curve, &[], &progress)?;
         evidence.push(run);
         taps
+    } else if settings.is_linear() && !coefficients.is_empty() {
+        // Guard single-curve linear-phase FIR against windowing regression on
+        // an already-flat/pre-corrected response (matching spatial_linear's
+        // neutral vertex). Returning a unit impulse at n_taps/2 preserves the
+        // exact tap length and bulk linear-phase latency alignment across
+        // routed channels without introducing window-edge ripple.
+        let [band_min, band_max] = request.optimizer.active_correction_band();
+        let fir_resp = response::compute_fir_complex_response(
+            &coefficients,
+            &input_curve.freq,
+            request.sample_rate,
+        );
+        let post_curve = response::apply_complex_response(&input_curve, &fir_resp);
+        let pre_flat = crate::topology::compute_flat_loss(&input_curve, band_min, band_max);
+        let post_flat = crate::topology::compute_flat_loss(&post_curve, band_min, band_max);
+        if pre_flat.is_finite() && (!post_flat.is_finite() || post_flat > pre_flat) {
+            let mut neutral = vec![0.0_f64; coefficients.len()];
+            neutral[coefficients.len() / 2] = 1.0;
+            neutral
+        } else {
+            coefficients
+        }
     } else {
         coefficients
     };

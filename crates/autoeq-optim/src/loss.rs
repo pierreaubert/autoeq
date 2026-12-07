@@ -25,6 +25,7 @@ pub mod flat;
 pub mod headphone;
 pub mod joint_multisub;
 pub mod multisub;
+pub mod perceptual_room_score;
 pub mod phase_aware;
 pub mod slope;
 pub mod speaker;
@@ -44,6 +45,11 @@ pub use flat::{
 pub use headphone::{headphone_loss, headphone_loss_slices, headphone_loss_with_target};
 pub use joint_multisub::{JointSubComponents, JointSubWeights, joint_multisub_loss};
 pub use multisub::multisub_flat_loss;
+pub use perceptual_room_score::{
+    DEFAULT_REFERENCE_PHON, ModalDecayObservation, PerceptualRoomScoreInput, PerceptualRoomScoreV2,
+    PerceptualScoreWeights, compute_perceptual_room_score_v2, fazenda_music_t60_threshold_s,
+    room_group_delay_jnd_ms,
+};
 pub use slope::{
     calculate_standard_deviation_in_range, curve_slope_per_octave_in_range,
     regression_slope_per_octave_in_range,

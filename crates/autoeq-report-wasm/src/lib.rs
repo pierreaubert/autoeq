@@ -13,6 +13,7 @@ pub mod acoustic_reflections;
 pub mod acoustic_summary;
 pub mod acoustic_t60;
 pub mod assemble;
+pub mod audibility_envelopes;
 pub mod bass_figures;
 pub mod bass_management;
 pub mod capture_quality;

@@ -139,6 +139,12 @@ impl AutoeqCmaEsBackend {
             seed: params.seed,
             f_tol: params.atolerance.max(1e-12),
             stagnation_window: 80,
+            covariance: if x.len() >= 18 {
+                math_audio_optimisation::cmaes::CmaCovariance::Diagonal
+            } else {
+                math_audio_optimisation::cmaes::CmaCovariance::Full
+            },
+            max_restarts: if params.maxeval >= 1000 { 2 } else { 0 },
             parallel: ParallelConfig {
                 enabled: !params.no_parallel,
                 num_threads: if params.parallel_threads == 0 {

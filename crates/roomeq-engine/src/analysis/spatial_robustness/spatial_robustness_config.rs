@@ -1,7 +1,7 @@
 use super::helpers::smooth_log_frequency;
 use super::helpers::validate_spatial_curves;
 use super::rms::rms_average_weighted;
-use super::spatial::spatial_std_dev_weighted;
+use super::spatial::try_power_domain_spatial_std_dev_weighted;
 use super::types::SpatialRobustnessResult;
 use crate::analysis::Curve;
 use crate::analysis::error::Result;
@@ -90,7 +90,7 @@ pub fn try_analyze_spatial_robustness_weighted(
     validate_spatial_curves(curves)?;
 
     let averaged_curve = rms_average_weighted(curves, weights);
-    let spatial_variance = spatial_std_dev_weighted(curves, weights);
+    let spatial_variance = try_power_domain_spatial_std_dev_weighted(curves, weights)?;
     let correction_depth = correction_depth_mask(&averaged_curve.freq, &spatial_variance, config);
 
     Ok(SpatialRobustnessResult {

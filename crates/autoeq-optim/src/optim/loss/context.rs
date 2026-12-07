@@ -1,6 +1,7 @@
 use crate::PeqModel;
 use crate::optim::helpers::{
-    apply_audibility_deadband, compute_smoothness_penalty, maybe_smooth_error,
+    apply_audibility_deadband, apply_multiscale_audibility_deadband, compute_smoothness_penalty,
+    maybe_smooth_error,
 };
 use crate::x2peq::x2spl;
 use ndarray::Array1;
@@ -54,6 +55,26 @@ impl ObjectiveContext<'_> {
             self.min_freq,
             self.max_freq,
             self.audibility_deadband,
+        )
+    }
+
+    /// Apply the smooth multiscale (broadband vs local ERB) JND deadband.
+    pub fn apply_multiscale_deadband(&self, error: &Array1<f64>) -> Array1<f64> {
+        let Some(cfg) = self.audibility_deadband else {
+            return error.clone();
+        };
+        if !cfg.enabled {
+            return error.clone();
+        }
+        let broad_db = cfg.mid_db.min(0.25).max(0.0);
+        let local_db = cfg.bass_db.max(cfg.mid_db).max(cfg.treble_db);
+        apply_multiscale_audibility_deadband(
+            self.freqs,
+            error,
+            self.min_freq,
+            self.max_freq,
+            broad_db,
+            local_db,
         )
     }
 

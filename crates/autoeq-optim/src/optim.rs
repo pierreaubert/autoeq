@@ -58,6 +58,9 @@ pub const OPTIMIZER_IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub mod backend;
 /// Gaussian-process Bayesian optimisation backend.
 pub mod bo;
+pub mod fir_admm;
+pub mod scbo;
+pub mod varpro;
 /// Shared callback utilities for optimization
 pub mod callback;
 /// Pure-Rust CMA-ES backend.

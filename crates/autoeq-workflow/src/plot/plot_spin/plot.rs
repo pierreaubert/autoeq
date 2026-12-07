@@ -90,6 +90,8 @@ pub fn plot_spin_details(
                 hlines: vec![],
                 vlines: vec![],
                 xranges: vec![],
+                yranges: vec![],
+                bands: vec![],
                 annotations: vec![],
                 legend: true,
             }
@@ -158,6 +160,8 @@ pub fn plot_spin_tonal(
                 hlines: vec![],
                 vlines: vec![],
                 xranges: vec![],
+                yranges: vec![],
+                bands: vec![],
                 annotations: vec![],
                 legend: true,
             }
@@ -190,6 +194,8 @@ pub fn plot_spin(
             hlines: vec![],
             vlines: vec![],
             xranges: vec![],
+            yranges: vec![],
+            bands: vec![],
             annotations: vec![],
             legend: true,
         });
@@ -203,6 +209,8 @@ pub fn plot_spin(
                 hlines: vec![],
                 vlines: vec![],
                 xranges: vec![],
+                yranges: vec![],
+                bands: vec![],
                 annotations: vec![],
                 legend: true,
             });

@@ -116,7 +116,64 @@ pub(super) fn report_provenance(result: &Value) -> Value {
         .as_str()
         .into_iter()
         .collect();
-    json!({"versions":versions,"timestamps":timestamps})
+    let mut prov = json!({"versions":versions,"timestamps":timestamps});
+    if let Some(digest) = slim_graph_sha256(result) {
+        prov["slim_graph_sha256"] = Value::String(digest);
+    }
+    prov
+}
+
+/// Compute the deterministic SHA-256 digest of a live `DspGraph` JSON payload
+/// (excluding `correction_decisions`, matching `finalize.rs`).
+fn slim_graph_sha256(result: &Value) -> Option<String> {
+    let binding: autoeq_core::payload_binding::PayloadBinding =
+        serde_json::from_value(result.get("correction_decisions")?.get("payload_binding")?.clone())
+            .ok()?;
+    let mut stripped = result.clone();
+    if let Some(obj) = stripped.as_object_mut() {
+        obj.remove("correction_decisions");
+    }
+    Some(autoeq_core::payload_binding::PayloadBinding::new(&stripped, &binding.graph_identity).sha256)
+}
+
+/// Verify the embedded `correction_decisions.payload_binding` of a live
+/// `DspGraph` JSON payload and produce the `ReportDatasetOptions::payload_binding`
+/// object expected by `autoeq-report-wasm`.
+pub fn verify_live_payload_binding(
+    result: &Value,
+    prepared: &PreparedReportData,
+) -> Option<Value> {
+    let raw_binding = result.get("correction_decisions")?.get("payload_binding")?;
+    if raw_binding.is_null() {
+        return None;
+    }
+    let binding: autoeq_core::payload_binding::PayloadBinding =
+        serde_json::from_value(raw_binding.clone()).ok()?;
+    let mut stripped = result.clone();
+    if let Some(obj) = stripped.as_object_mut() {
+        obj.remove("correction_decisions");
+    }
+    let verified = binding.matches(&stripped, &binding.graph_identity);
+    let slim_digest = prepared
+        .provenance
+        .as_ref()
+        .and_then(|value| value["slim_graph_sha256"].as_str())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| binding.sha256.clone());
+    let reason = if verified {
+        "canonical payload binding verified"
+    } else {
+        "canonical payload binding digest mismatch"
+    };
+    Some(json!({
+        "verified": verified,
+        "reason": reason,
+        "graph_identity": binding.graph_identity,
+        "slim_graph_sha256": slim_digest,
+        "canonical_payload_sha256": binding.sha256,
+        "acceptance_evidence_verified": verified,
+        "acceptance_evidence_reason": reason,
+    }))
 }
 
 pub(super) fn target_snapshot(result: &Value) -> Value {

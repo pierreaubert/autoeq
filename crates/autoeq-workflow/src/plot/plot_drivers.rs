@@ -207,6 +207,8 @@ pub fn plot_driver_figures(
             x: xover_freq,
             y: 28.0,
             text: format!("Crossover {}: {:.0} Hz", i + 1, xover_freq),
+            tone: None,
+            tooltip: None,
         });
     }
 
@@ -230,6 +232,8 @@ pub fn plot_driver_figures(
         hlines: vec![],
         vlines,
         xranges: vec![],
+        yranges: vec![],
+        bands: vec![],
         annotations,
         legend: true,
     }]

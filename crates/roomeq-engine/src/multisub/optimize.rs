@@ -350,6 +350,47 @@ pub fn optimize_multisub_with_allpass(
     // Pre-objective
     let pre_obj = multisub_allpass_loss(&drivers_data, &x, sample_rate, min_freq, max_freq);
 
+    // Seed relative delays analytically via closed-form cross-spectral
+    // phase alignment against reference sub 0 when it beats the zero-delay start.
+    if n_drivers >= 2 {
+        let to_complex = |d: &DriverMeasurement| -> Option<Vec<Complex64>> {
+            let phase = d.phase.as_ref()?;
+            Some(
+                d.spl
+                    .iter()
+                    .zip(phase.iter())
+                    .map(|(&spl, &deg)| {
+                        Complex64::from_polar(10.0_f64.powf(spl / 20.0), deg.to_radians())
+                    })
+                    .collect(),
+            )
+        };
+        if let Some(h_ref) = to_complex(&drivers_data.drivers[0]) {
+            let mut seeded = x.clone();
+            for i in 1..n_drivers {
+                if let Some(h_sub) = to_complex(&drivers_data.drivers[i]) {
+                    let lo = lower_bounds[n_drivers + i];
+                    let hi = upper_bounds[n_drivers + i];
+                    seeded[n_drivers + i] = super::polarity_bnb::cross_spectral_delay_ms(
+                        drivers_data.freq_grid.as_slice().unwrap_or(&[]),
+                        &h_ref,
+                        &h_sub,
+                        min_freq,
+                        max_freq,
+                        lo,
+                        hi,
+                        false,
+                    );
+                }
+            }
+            let seeded_obj =
+                multisub_allpass_loss(&drivers_data, &seeded, sample_rate, min_freq, max_freq);
+            if seeded_obj.is_finite() && seeded_obj < pre_obj {
+                x = seeded;
+            }
+        }
+    }
+
     // Use DE optimizer (global search needed for all-pass parameters)
     let drivers_data_clone = drivers_data.clone();
 

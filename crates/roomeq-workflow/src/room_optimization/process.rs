@@ -98,122 +98,84 @@ pub(super) fn process_generic_channels(
     // Formula mirrors optim_de::derive_de_budget.
     let max_iterations = generic_channel_progress_iterations(config);
 
-    let mut results: Vec<SpeakerProcessResult> = Vec::with_capacity(total_speakers);
-    for (speaker_idx, (channel_name, speaker_config)) in channels_to_process.into_iter().enumerate()
-    {
-        info!("Processing channel: {}", channel_name);
+    use rayon::prelude::*;
+    let results: Vec<SpeakerProcessResult> = channels_to_process
+        .into_par_iter()
+        .enumerate()
+        .map(|(speaker_idx, (channel_name, speaker_config))| {
+            info!("Processing channel: {}", channel_name);
 
-        send_progress(
-            observer_shared,
-            PipelineStepId::GenericChannelOptimization,
-            PipelineStepStatus::InProgress,
-            &RoomOptimizationProgress {
-                current_speaker: channel_name.clone(),
-                speaker_index: speaker_idx,
-                total_speakers,
-                iteration: 0,
-                max_iterations: 0,
-                loss: 0.0,
-                overall_progress: speaker_idx as f64 / total_speakers as f64,
-                message: Some(format!("Processing channel: {}", channel_name)),
-                epa_preference: None,
-                step_id: None,
-                step_status: None,
-            },
-        )?;
+            if let Err(err) = send_progress(
+                observer_shared,
+                PipelineStepId::GenericChannelOptimization,
+                PipelineStepStatus::InProgress,
+                &RoomOptimizationProgress {
+                    current_speaker: channel_name.clone(),
+                    speaker_index: speaker_idx,
+                    total_speakers,
+                    iteration: 0,
+                    max_iterations: 0,
+                    loss: 0.0,
+                    overall_progress: speaker_idx as f64 / total_speakers as f64,
+                    message: Some(format!("Processing channel: {}", channel_name)),
+                    epa_preference: None,
+                    step_id: None,
+                    step_status: None,
+                },
+            ) {
+                return Err(err);
+            }
 
-        let eq_callback: Option<roomeq_engine::OptimProgressCallback> = {
-            let observer = Arc::clone(observer_shared);
-            let name = channel_name.clone();
-            let si = speaker_idx;
-            let ts = total_speakers;
-            let mi = max_iterations;
-            Some(Box::new(move |iter: usize, loss: f64, epa: Option<f64>| {
-                let base_progress = si as f64 / ts as f64;
-                let speaker_progress = if mi > 0 { iter as f64 / mi as f64 } else { 0.0 };
-                let overall = (base_progress + speaker_progress / ts as f64).min(1.0);
+            let eq_callback: Option<roomeq_engine::OptimProgressCallback> = {
+                let observer = Arc::clone(observer_shared);
+                let name = channel_name.clone();
+                let si = speaker_idx;
+                let ts = total_speakers;
+                let mi = max_iterations;
+                Some(Box::new(move |iter: usize, loss: f64, epa: Option<f64>| {
+                    let base_progress = si as f64 / ts as f64;
+                    let speaker_progress = if mi > 0 { iter as f64 / mi as f64 } else { 0.0 };
+                    let overall = (base_progress + speaker_progress / ts as f64).min(1.0);
 
-                match send_progress(
-                    &observer,
-                    PipelineStepId::GenericChannelOptimization,
-                    PipelineStepStatus::InProgress,
-                    &RoomOptimizationProgress {
-                        current_speaker: name.clone(),
-                        speaker_index: si,
-                        total_speakers: ts,
-                        iteration: iter,
-                        max_iterations: mi,
-                        loss,
-                        overall_progress: overall,
-                        message: None,
-                        epa_preference: epa,
-                        step_id: None,
-                        step_status: None,
-                    },
-                ) {
-                    Ok(()) => roomeq_engine::CallbackAction::Continue,
-                    Err(_) => roomeq_engine::CallbackAction::Stop,
-                }
-            }))
-        };
+                    match send_progress(
+                        &observer,
+                        PipelineStepId::GenericChannelOptimization,
+                        PipelineStepStatus::InProgress,
+                        &RoomOptimizationProgress {
+                            current_speaker: name.clone(),
+                            speaker_index: si,
+                            total_speakers: ts,
+                            iteration: iter,
+                            max_iterations: mi,
+                            loss,
+                            overall_progress: overall,
+                            message: None,
+                            epa_preference: epa,
+                            step_id: None,
+                            step_status: None,
+                        },
+                    ) {
+                        Ok(()) => roomeq_engine::CallbackAction::Continue,
+                        Err(_) => roomeq_engine::CallbackAction::Stop,
+                    }
+                }))
+            };
 
-        let result = process_speaker_internal(
-            &channel_name,
-            &speaker_config,
-            config,
-            sample_rate,
-            output_dir,
-            eq_callback,
-            shared_mean_spl,
-            probe_arrival_overrides,
-            frequency_samples,
-            recovery,
-        );
+            let result = process_speaker_internal(
+                &channel_name,
+                &speaker_config,
+                config,
+                sample_rate,
+                output_dir,
+                eq_callback,
+                shared_mean_spl,
+                probe_arrival_overrides,
+                frequency_samples,
+                recovery,
+            );
 
-        match result {
-            Ok((
-                chain,
-                pre_score,
-                post_score,
-                initial_curve,
-                final_curve,
-                biquads,
-                mean_spl,
-                arrival_time_ms,
-                fir_coeffs,
-                optimizer_evidence,
-                audibility_veto,
-                veto_adjudication,
-                measurement_conditioning,
-                // Multi-segment authorization is enforced in-engine; the
-                // per-segment report is visible at the single-channel
-                // boundary and is not re-published down this chain.
-                _segment_support,
-            )) => {
-                send_progress(
-                    observer_shared,
-                    PipelineStepId::GenericChannelOptimization,
-                    PipelineStepStatus::InProgress,
-                    &RoomOptimizationProgress {
-                        current_speaker: channel_name.clone(),
-                        speaker_index: speaker_idx,
-                        total_speakers,
-                        iteration: 0,
-                        max_iterations: 0,
-                        loss: post_score,
-                        overall_progress: (speaker_idx + 1) as f64 / total_speakers as f64,
-                        message: Some(format!(
-                            "Channel {}: {:.4} -> {:.4}",
-                            channel_name, pre_score, post_score
-                        )),
-                        epa_preference: None,
-                        step_id: None,
-                        step_status: None,
-                    },
-                )?;
-
-                results.push(Ok((
-                    channel_name,
+            match result {
+                Ok((
                     chain,
                     pre_score,
                     post_score,
@@ -227,13 +189,53 @@ pub(super) fn process_generic_channels(
                     audibility_veto,
                     veto_adjudication,
                     measurement_conditioning,
-                )));
+                    _segment_support,
+                )) => {
+                    if let Err(err) = send_progress(
+                        observer_shared,
+                        PipelineStepId::GenericChannelOptimization,
+                        PipelineStepStatus::InProgress,
+                        &RoomOptimizationProgress {
+                            current_speaker: channel_name.clone(),
+                            speaker_index: speaker_idx,
+                            total_speakers,
+                            iteration: 0,
+                            max_iterations: 0,
+                            loss: post_score,
+                            overall_progress: (speaker_idx + 1) as f64 / total_speakers as f64,
+                            message: Some(format!(
+                                "Channel {}: {:.4} -> {:.4}",
+                                channel_name, pre_score, post_score
+                            )),
+                            epa_preference: None,
+                            step_id: None,
+                            step_status: None,
+                        },
+                    ) {
+                        return Err(err);
+                    }
+
+                    Ok((
+                        channel_name,
+                        chain,
+                        pre_score,
+                        post_score,
+                        initial_curve,
+                        final_curve,
+                        biquads,
+                        mean_spl,
+                        arrival_time_ms,
+                        fir_coeffs,
+                        optimizer_evidence,
+                        audibility_veto,
+                        veto_adjudication,
+                        measurement_conditioning,
+                    ))
+                }
+                Err(e) => Err(e),
             }
-            Err(e) => {
-                results.push(Err(e));
-            }
-        }
-    }
+        })
+        .collect();
 
     send_progress(
         observer_shared,

@@ -434,6 +434,8 @@ mod tests {
                 hlines: vec![],
                 vlines: vec![],
                 xranges: vec![],
+                yranges: vec![],
+                bands: vec![],
                 annotations: vec![],
                 legend: true,
             },

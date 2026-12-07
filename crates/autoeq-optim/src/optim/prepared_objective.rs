@@ -15,6 +15,7 @@ pub(crate) struct PreparedObjectiveInputs<'a> {
     pub min_freq: f64,
     pub max_freq: f64,
     pub loss_type: LossType,
+    pub per_bin_weights: Option<&'a Arc<Array1<f64>>>,
     pub null_suppression: Option<&'a Arc<Array1<f64>>>,
     pub asymmetric_loss_config: &'a AsymmetricLossConfig,
     pub audibility_deadband: Option<&'a crate::roomeq::AudibilityDeadbandConfig>,
@@ -35,6 +36,7 @@ pub struct PreparedObjective {
     null_boost: Option<PreparedFlatLoss>,
     epa_regression: Option<PreparedEpaRegression>,
     deadband_thresholds: Option<Vec<f64>>,
+    per_bin_sqrt_weights: Option<Vec<f64>>,
     smoothness: Option<PreparedSmoothnessPenalty>,
 }
 
@@ -71,6 +73,9 @@ impl PreparedObjective {
                     data.max_freq,
                     mask,
                 )
+            }
+            _ if matches!(data.loss_type, LossType::HeadphoneFlat) => {
+                PreparedFlatLoss::new_headphone_uncertain(data.freqs, data.min_freq, data.max_freq)
             }
             _ => PreparedFlatLoss::new(data.freqs, data.min_freq, data.max_freq),
         });
@@ -132,6 +137,15 @@ impl PreparedObjective {
                     config,
                 )
             });
+        let per_bin_sqrt_weights = data
+            .per_bin_weights
+            .filter(|weights| weights.len() == data.freqs.len())
+            .map(|weights| {
+                weights
+                    .iter()
+                    .map(|&w| if w.is_finite() && w > 0.0 { w.sqrt() } else { 0.0 })
+                    .collect::<Vec<_>>()
+            });
         Self {
             run_control: None,
             evaluation_stage: super::run_control::EvaluationStage::Search,
@@ -156,6 +170,7 @@ impl PreparedObjective {
                 )
             }),
             deadband_thresholds,
+            per_bin_sqrt_weights,
             smoothness,
         }
     }
@@ -185,6 +200,16 @@ impl PreparedObjective {
             .as_ref()
             .map_or(0.0, |cost| cost.evaluate(error));
         prepared.apply_deadband(error.as_slice_mut().expect("contiguous error scratch"));
+        if let Some(sqrt_weights) = prepared.per_bin_sqrt_weights.as_ref() {
+            for (value, &sw) in error
+                .as_slice_mut()
+                .expect("contiguous error scratch")
+                .iter_mut()
+                .zip(sqrt_weights.iter())
+            {
+                *value *= sw;
+            }
+        }
         let base = match loss_type {
             LossType::SpeakerFlat | LossType::HeadphoneFlat => prepared
                 .flat

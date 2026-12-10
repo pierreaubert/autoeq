@@ -87,7 +87,7 @@ zip = { version = "9.1.3", default-features = false }
 tempfile = "3.23"
 assert_fs = "1.0"
 proptest = { version = "1.9", default-features = false, features = ["std"] }
-serial_test = "4"
+serial_test = "4.0.1"
 
 # The player, engine, and capture client exchange these DSP types with AutoEQ.
 math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }

@@ -1,5 +1,5 @@
-use super::super::compute_ceiling_violation_into;
 use super::super::ObjectiveData;
+use super::super::compute_ceiling_violation_into;
 use super::super::constraint_envelope::{
     OwnedConstraintSpec, constrain_candidate, project_gains_onto_envelopes,
 };
@@ -100,8 +100,7 @@ pub fn optimize_filters_autoeq_with_completion(
 ) -> AutoeqDeCompletionResult {
     let callback = create_de_callback("autoeq::DE", params.quiet);
     let initial_guess =
-        validated_warm_start_candidate(x, lower_bounds, upper_bounds, &objective_data, params)
-            .ok();
+        validated_warm_start_candidate(x, lower_bounds, upper_bounds, &objective_data, params).ok();
     let mut completion = None;
     let result = optimize_filters_autoeq_with_callback_and_initial_and_exact(
         x,
@@ -151,8 +150,7 @@ pub(crate) fn optimize_filters_autoeq_with_callback_and_completion(
     callback: Box<dyn FnMut(&DEIntermediate) -> CallbackAction + Send>,
 ) -> AutoeqDeCompletionResult {
     let initial_guess =
-        validated_warm_start_candidate(x, lower_bounds, upper_bounds, &objective_data, params)
-            .ok();
+        validated_warm_start_candidate(x, lower_bounds, upper_bounds, &objective_data, params).ok();
     let mut completion = None;
     let result = optimize_filters_autoeq_with_callback_and_initial_and_exact(
         x,
@@ -547,7 +545,8 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
     // High-precision reference budgets skip the relaxation so the run
     // honors the requested tolerances verbatim.
     let high_precision = params.search_budget.as_ref().is_some_and(|resolved| {
-        resolved.policy.precision == autoeq_core::optim_types::SearchPrecision::HighPrecisionReference
+        resolved.policy.precision
+            == autoeq_core::optim_types::SearchPrecision::HighPrecisionReference
     });
     let (tolerance, atolerance) =
         if matches!(strategy, Strategy::AdaptiveBin | Strategy::AdaptiveExp) && !high_precision {
@@ -653,13 +652,7 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
             _grad: Option<&mut [f64]>,
             data: &CeilingConstraintData,
         ) -> f64 {
-            compute_ceiling_violation_into(
-                &data.freqs,
-                x,
-                data.srate,
-                data.peq_model,
-                data.max_db,
-            )
+            compute_ceiling_violation_into(&data.freqs, x, data.srate, data.peq_model, data.max_db)
         }
         register_de_constraint(
             &mut config,
@@ -930,25 +923,22 @@ pub(crate) fn run_autoeq_de_with_epa_callback(
         Box::new(move |intermediate| {
             epa_gen_counter += 1;
             let epa = if epa_gen_counter.is_multiple_of(EPA_INTERVAL) {
-                epa_normalized.as_ref().map(|epa_normalized| {
-                    let peq_spl = x2spl(
-                        &epa_freqs,
-                        intermediate.x.as_slice().unwrap(),
-                        epa_srate,
-                        epa_model,
-                    );
+                epa_normalized.as_ref().and_then(|epa_normalized| {
+                    let x_slice = intermediate.x.as_slice()?;
+                    let freqs_slice = epa_freqs.as_slice()?;
+                    let peq_spl = x2spl(&epa_freqs, x_slice, epa_srate, epa_model);
                     let corrected: Vec<f64> = epa_normalized
                         .iter()
-                        .enumerate()
-                        .map(|(i, &n)| n + peq_spl[i])
+                        .zip(peq_spl.iter())
+                        .map(|(&n, &spl)| n + spl)
                         .collect();
                     let cfg = epa_config.clone().unwrap_or_default();
                     let score = crate::loss::epa::score::compute_epa_normalized(
-                        epa_freqs.as_slice().unwrap(),
+                        freqs_slice,
                         &corrected,
                         &cfg,
                     );
-                    score.preference
+                    Some(score.preference)
                 })
             } else {
                 None

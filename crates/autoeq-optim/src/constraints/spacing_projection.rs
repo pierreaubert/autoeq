@@ -142,8 +142,10 @@ fn project_in_order_pava(
             if blocks[len - 2].value <= blocks[len - 1].value {
                 break;
             }
-            let right = blocks.pop().expect("two blocks exist");
-            let left = blocks.pop().expect("two blocks exist");
+            // The loop guard proves at least two blocks remain.
+            let (Some(right), Some(left)) = (blocks.pop(), blocks.pop()) else {
+                break;
+            };
             let lower_bound = left.lower.max(right.lower);
             let upper_bound = left.upper.min(right.upper);
             if lower_bound > upper_bound {

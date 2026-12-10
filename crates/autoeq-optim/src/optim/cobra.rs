@@ -109,10 +109,9 @@ impl FilterOptimizer for AutoeqCobraBackend {
         }
         let objective = Arc::new(objective);
         let f = |candidate: &Array1<f64>| {
-            compute_fitness_penalties_ref(
-                candidate.as_slice().expect("COBRA candidate is contiguous"),
-                &objective,
-            )
+            candidate.as_slice().map_or(f64::INFINITY, |slice| {
+                compute_fitness_penalties_ref(slice, &objective)
+            })
         };
         let callback = callback.map(|mut callback| {
             Box::new(move |progress: &CobraIntermediate| {
@@ -147,7 +146,15 @@ impl FilterOptimizer for AutoeqCobraBackend {
                         report.fun,
                     ));
                 }
-                x.copy_from_slice(report.x.as_slice().expect("COBRA result is contiguous"));
+                match report.x.as_slice() {
+                    Some(slice) => x.copy_from_slice(slice),
+                    None => {
+                        return Err((
+                            "COBRA returned a non-contiguous result vector".into(),
+                            report.fun,
+                        ));
+                    }
+                }
                 let status = if report.success {
                     "converged"
                 } else {
@@ -171,7 +178,9 @@ fn native_to_cobra(constraint: NativeConstraint) -> CobraConstraint {
     // by expressing feasibility as g(x) - tolerance <= 0.
     CobraConstraint {
         fun: Arc::new(move |x| {
-            (constraint.fun)(x.as_slice().expect("COBRA candidate is contiguous")) - constraint.tol
+            x.as_slice()
+                .map_or(f64::INFINITY, |slice| (constraint.fun)(slice))
+                - constraint.tol
         }),
     }
 }

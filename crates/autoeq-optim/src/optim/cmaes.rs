@@ -98,7 +98,9 @@ impl AutoeqCmaEsBackend {
         let objective = Arc::new(objective);
         let obj_for_call = objective.clone();
         let f = move |x: &Array1<f64>| -> f64 {
-            compute_fitness_penalties_ref(x.as_slice().unwrap(), &obj_for_call)
+            x.as_slice().map_or(f64::INFINITY, |slice| {
+                compute_fitness_penalties_ref(slice, &obj_for_call)
+            })
         };
 
         let bounds: Vec<(f64, f64)> = lower
@@ -165,7 +167,18 @@ impl AutoeqCmaEsBackend {
         match run_bounded_cma_es(&f, cfg) {
             Ok(report) => {
                 if report.x.len() == x.len() {
-                    x.copy_from_slice(report.x.as_slice().unwrap());
+                    match report.x.as_slice() {
+                        Some(slice) => x.copy_from_slice(slice),
+                        None => {
+                            return (
+                                Err((
+                                    "CMA-ES returned a non-contiguous result vector".into(),
+                                    f64::INFINITY,
+                                )),
+                                None,
+                            );
+                        }
+                    }
                 }
                 completed_report_result(report)
             }

@@ -75,7 +75,9 @@ impl AutoeqIsresBackend {
         let obj = Arc::new(objective);
         let obj_for_call = obj.clone();
         let f = move |x: &Array1<f64>| -> f64 {
-            compute_fitness_penalties_ref(x.as_slice().unwrap(), &obj_for_call)
+            x.as_slice().map_or(f64::INFINITY, |slice| {
+                compute_fitness_penalties_ref(slice, &obj_for_call)
+            })
         };
 
         let bounds: Vec<(f64, f64)> = lower
@@ -105,7 +107,18 @@ impl AutoeqIsresBackend {
         match isres(&f, &constraints, cfg) {
             Ok(report) => {
                 if report.x.len() == x.len() {
-                    x.copy_from_slice(report.x.as_slice().unwrap());
+                    match report.x.as_slice() {
+                        Some(slice) => x.copy_from_slice(slice),
+                        None => {
+                            return (
+                                Err((
+                                    "ISRES returned a non-contiguous result vector".into(),
+                                    f64::INFINITY,
+                                )),
+                                None,
+                            );
+                        }
+                    }
                 }
                 completed_report_result(report)
             }
@@ -223,7 +236,8 @@ impl FilterOptimizer for AutoeqIsresBackend {
 
 fn native_to_isres(c: NativeConstraint) -> IsresConstraint {
     let f = c.fun;
-    let wrapped: IsresConstraintFn = Arc::new(move |x: &Array1<f64>| f(x.as_slice().unwrap()));
+    let wrapped: IsresConstraintFn =
+        Arc::new(move |x: &Array1<f64>| x.as_slice().map_or(f64::INFINITY, &f));
     IsresConstraint { fun: wrapped }
 }
 

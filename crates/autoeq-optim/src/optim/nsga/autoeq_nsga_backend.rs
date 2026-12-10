@@ -132,7 +132,7 @@ impl FilterOptimizer for AutoeqNsgaBackend {
         let objective = Arc::new(objective);
         let obj_for_call = objective.clone();
         let f = move |x: &Array1<f64>| -> Vec<f64> {
-            compute_pareto_objectives(x.as_slice().unwrap(), &obj_for_call)
+            compute_pareto_objectives(x.as_slice().unwrap_or(&[]), &obj_for_call)
         };
 
         let bounds: Vec<(f64, f64)> = lower
@@ -205,7 +205,15 @@ impl FilterOptimizer for AutoeqNsgaBackend {
                 };
 
                 if best.x.len() == x.len() {
-                    x.copy_from_slice(best.x.as_slice().unwrap());
+                    match best.x.as_slice() {
+                        Some(slice) => x.copy_from_slice(slice),
+                        None => {
+                            return failed_output(format!(
+                                "{} selected a non-contiguous result vector",
+                                self.name
+                            ));
+                        }
+                    }
                 }
                 log_pareto_front(self.name, &judged.members, best);
                 let mut scalar_scores = Vec::with_capacity(judged.members.len());

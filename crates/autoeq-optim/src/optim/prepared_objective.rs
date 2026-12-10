@@ -143,7 +143,13 @@ impl PreparedObjective {
             .map(|weights| {
                 weights
                     .iter()
-                    .map(|&w| if w.is_finite() && w > 0.0 { w.sqrt() } else { 0.0 })
+                    .map(|&w| {
+                        if w.is_finite() && w > 0.0 {
+                            w.sqrt()
+                        } else {
+                            0.0
+                        }
+                    })
                     .collect::<Vec<_>>()
             });
         Self {
@@ -157,7 +163,9 @@ impl PreparedObjective {
             epa_regression: (data.epa_flatness_regression_weight != 0.0
                 && matches!(
                     data.loss_type,
-                    LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
+                    LossType::SpeakerFlat
+                        | LossType::HeadphoneFlat
+                        | LossType::SpeakerFlatAsymmetric
                 ))
             .then(|| {
                 PreparedEpaRegression::new(
@@ -199,14 +207,20 @@ impl PreparedObjective {
             .epa_regression
             .as_ref()
             .map_or(0.0, |cost| cost.evaluate(error));
-        prepared.apply_deadband(error.as_slice_mut().expect("contiguous error scratch"));
+        // A non-contiguous scratch or a loss kernel that does not match
+        // `loss_type` cannot be scored; report an infinite base loss
+        // instead of panicking (the release profile aborts on panic).
+        let Some(error_slice) = error.as_slice_mut() else {
+            return PreparedFlatSummands {
+                base: f64::INFINITY,
+                epa_regression,
+                null_boost_penalty: 0.0,
+                smoothness_penalty: 0.0,
+            };
+        };
+        prepared.apply_deadband(error_slice);
         if let Some(sqrt_weights) = prepared.per_bin_sqrt_weights.as_ref() {
-            for (value, &sw) in error
-                .as_slice_mut()
-                .expect("contiguous error scratch")
-                .iter_mut()
-                .zip(sqrt_weights.iter())
-            {
+            for (value, &sw) in error_slice.iter_mut().zip(sqrt_weights.iter()) {
                 *value *= sw;
             }
         }
@@ -214,19 +228,16 @@ impl PreparedObjective {
             LossType::SpeakerFlat | LossType::HeadphoneFlat => prepared
                 .flat
                 .as_ref()
-                .expect("prepared flat loss")
-                .evaluate(error),
+                .map_or(f64::INFINITY, |loss| loss.evaluate(error)),
             LossType::SpeakerFlatAsymmetric => prepared
                 .asymmetric
                 .as_ref()
-                .expect("prepared asymmetric loss")
-                .evaluate(error),
+                .map_or(f64::INFINITY, |loss| loss.evaluate(error)),
             LossType::Epa => prepared
                 .epa
                 .as_ref()
-                .expect("prepared EPA loss")
-                .evaluate(error),
-            _ => unreachable!("prepared flat path only handles flat and EPA objectives"),
+                .map_or(f64::INFINITY, |loss| loss.evaluate(error)),
+            _ => f64::INFINITY,
         };
         PreparedFlatSummands {
             base,
@@ -235,8 +246,10 @@ impl PreparedObjective {
             smoothness_penalty: prepared
                 .smoothness
                 .as_ref()
-                .map(|penalty| {
-                    penalty.evaluate(response.as_slice().expect("contiguous response scratch"))
+                .and_then(|penalty| {
+                    response
+                        .as_slice()
+                        .map(|response_slice| penalty.evaluate(response_slice))
                 })
                 .unwrap_or(0.0),
         }
@@ -466,8 +479,20 @@ impl PreparedSmoothnessPenalty {
         let mut sum = 0.0;
         for term in &self.terms {
             let index = term.index;
-            let curvature = ((response[index + 1] - response[index]) * term.inverse_forward
-                - (response[index] - response[index - 1]) * term.inverse_backward)
+            // Terms are built from the prepared frequency grid; a shorter
+            // response cannot be scored, so refuse it instead of indexing.
+            let (Some(&previous), Some(&current), Some(&next)) = (
+                response.get(index.wrapping_sub(1)),
+                response.get(index),
+                response.get(index + 1),
+            ) else {
+                return f64::INFINITY;
+            };
+            if index == 0 {
+                return f64::INFINITY;
+            }
+            let curvature = ((next - current) * term.inverse_forward
+                - (current - previous) * term.inverse_backward)
                 * term.inverse_mean_spacing;
             let value = if (self.exponent - 1.0).abs() < 1e-9 {
                 curvature.abs()
@@ -517,5 +542,52 @@ mod tests {
             (coarse - dense).abs() <= 1e-10 * coarse.max(dense),
             "coarse={coarse}, dense={dense}"
         );
+    }
+
+    #[test]
+    fn smoothness_evaluate_rejects_short_response_without_panicking() {
+        let frequencies = Array1::<f64>::logspace(10.0, 1.0, 4.0, 17);
+        let prepared = PreparedSmoothnessPenalty::new(
+            frequencies.as_slice().unwrap(),
+            10.0,
+            10_000.0,
+            &SmoothnessPenaltyConfig {
+                tv2_weight: 1.0,
+                exponent: 2.0,
+                ..Default::default()
+            },
+        );
+        assert_eq!(prepared.evaluate(&[0.0]), f64::INFINITY);
+    }
+
+    #[test]
+    fn flat_response_with_noncontiguous_error_returns_infinite_base() {
+        use super::{PreparedObjective, PreparedObjectiveInputs};
+        use crate::loss::{AsymmetricLossConfig, LossType};
+
+        let freqs = Array1::<f64>::logspace(10.0, 1.0, 4.0, 8);
+        let deviation = Array1::<f64>::zeros(8);
+        let asymmetric_config = AsymmetricLossConfig::default();
+        let prepared = PreparedObjective::new(&PreparedObjectiveInputs {
+            freqs: &freqs,
+            deviation: &deviation,
+            srate: 48_000.0,
+            min_freq: 20.0,
+            max_freq: 20_000.0,
+            loss_type: LossType::SpeakerFlat,
+            per_bin_weights: None,
+            null_suppression: None,
+            asymmetric_loss_config: &asymmetric_config,
+            audibility_deadband: None,
+            smoothness_penalty: None,
+            epa_config: None,
+            epa_flatness_regression_weight: 0.0,
+        });
+        let mut error = Array1::<f64>::from_vec(vec![0.1; 16]);
+        error.slice_axis_inplace(ndarray::Axis(0), ndarray::Slice::new(0, None, 2));
+        let response = Array1::<f64>::zeros(8);
+        let summands =
+            prepared.evaluate_flat_response_detailed(&response, &mut error, LossType::SpeakerFlat);
+        assert_eq!(summands.base, f64::INFINITY);
     }
 }

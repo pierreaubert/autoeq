@@ -126,11 +126,8 @@ where
 {
     config.penalty_ineq.push((
         Arc::new(move |x| {
-            constraint_fn(
-                x.as_slice().expect("DE candidates are contiguous"),
-                None,
-                &data,
-            )
+            x.as_slice()
+                .map_or(f64::INFINITY, |slice| constraint_fn(slice, None, &data))
         }),
         1e3,
     ));

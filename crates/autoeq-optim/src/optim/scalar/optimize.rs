@@ -1,4 +1,3 @@
-
 use super::helpers::clamp_initial;
 use super::helpers::validate_problem;
 use super::scalar_optim_config::ScalarOptimConfig;
@@ -134,7 +133,7 @@ where
         }
         let score = || {
             let evaluation = evaluations.fetch_add(1, Ordering::Relaxed) + 1;
-            let value = objective(x.as_slice().unwrap());
+            let value = x.as_slice().map_or(f64::INFINITY, &objective);
             if control.is_some() && value.is_finite() {
                 let mut best = best
                     .lock()
@@ -164,7 +163,9 @@ where
     let x0 = || clamp_initial(initial, bounds);
 
     let result = match canonical.as_str() {
-        "autoeq:hybrid-lm" => optimize_hybrid_scalar(&canonical, bounds, x0(), config, &f, callback),
+        "autoeq:hybrid-lm" => {
+            optimize_hybrid_scalar(&canonical, bounds, x0(), config, &f, callback)
+        }
         "autoeq:cmaes" => optimize_cmaes(&canonical, bounds, x0(), config, &f, callback),
         "autoeq:de" => optimize_de(&canonical, bounds, x0(), config, &f, callback),
         "autoeq:cobra" => optimize_cobra(&canonical, bounds, config, &f, callback),

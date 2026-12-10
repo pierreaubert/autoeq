@@ -119,8 +119,9 @@ impl FilterOptimizer for AutoeqScboBackend {
         let f = {
             let objective = Arc::clone(&objective);
             move |candidate: &Array1<f64>| {
-                let slice = candidate.as_slice().expect("SCBO candidate is contiguous");
-                try_compute_fitness_penalties_ref(slice, &objective).unwrap_or(f64::INFINITY)
+                candidate.as_slice().map_or(f64::INFINITY, |slice| {
+                    try_compute_fitness_penalties_ref(slice, &objective).unwrap_or(f64::INFINITY)
+                })
             }
         };
         let callback = callback.map(|mut cb| {
@@ -153,7 +154,15 @@ impl FilterOptimizer for AutoeqScboBackend {
                         report.fun,
                     ));
                 }
-                x.copy_from_slice(report.x.as_slice().expect("SCBO result is contiguous"));
+                match report.x.as_slice() {
+                    Some(slice) => x.copy_from_slice(slice),
+                    None => {
+                        return Err((
+                            "SCBO returned a non-contiguous result vector".into(),
+                            report.fun,
+                        ));
+                    }
+                }
                 let status = if report.success {
                     "converged"
                 } else {
@@ -175,7 +184,9 @@ impl FilterOptimizer for AutoeqScboBackend {
 fn native_to_scbo(constraint: NativeConstraint) -> BayesOptConstraint {
     BayesOptConstraint {
         fun: Arc::new(move |x| {
-            (constraint.fun)(x.as_slice().expect("SCBO candidate is contiguous")) - constraint.tol
+            x.as_slice()
+                .map_or(f64::INFINITY, |slice| (constraint.fun)(slice))
+                - constraint.tol
         }),
     }
 }

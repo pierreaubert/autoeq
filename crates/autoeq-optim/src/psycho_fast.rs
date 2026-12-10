@@ -20,11 +20,17 @@ const DB_PER_PRESSURE_DOUBLING: f64 = 6.020_599_913_279_624;
 fn one_khz_tone(level_db: f64) -> (Vec<f64>, Vec<f64>) {
     let freqs = BARK_CENTER_FREQUENCIES.to_vec();
     let mut spl = vec![-100.0; freqs.len()];
+    // BARK_CENTER_FREQUENCIES contains the exact 1 kHz center (1000.0).
     let band = freqs
         .iter()
-        .position(|frequency| (*frequency - 1_000.0).abs() < f64::EPSILON)
-        .expect("1 kHz Bark center");
-    spl[band] = level_db;
+        .position(|frequency| (*frequency - 1_000.0).abs() < f64::EPSILON);
+    debug_assert!(
+        band.is_some(),
+        "BARK_CENTER_FREQUENCIES contains the 1 kHz center"
+    );
+    if let Some(band) = band {
+        spl[band] = level_db;
+    }
     (freqs, spl)
 }
 

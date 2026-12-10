@@ -174,14 +174,23 @@ impl FilterOptimizer for AutoeqBoBackend {
         let objective = Arc::new(objective);
         let obj_for_call = objective.clone();
         let f = move |x: &Array1<f64>| -> f64 {
-            compute_fitness_penalties_ref(x.as_slice().unwrap(), &obj_for_call)
+            x.as_slice().map_or(f64::INFINITY, |slice| {
+                compute_fitness_penalties_ref(slice, &obj_for_call)
+            })
         };
 
         let cfg = bo_config(bounds, x0, params, callback);
         match bayesian_optimization(&f, cfg) {
             Ok(report) => {
                 if report.x.len() == x.len() {
-                    x.copy_from_slice(report.x.as_slice().unwrap());
+                    match report.x.as_slice() {
+                        Some(slice) => x.copy_from_slice(slice),
+                        None => {
+                            return bo_failed(
+                                "AutoEQ BO returned a non-contiguous result vector".into(),
+                            );
+                        }
+                    }
                 }
                 let mut status = if report.success {
                     format!(
@@ -233,7 +242,7 @@ impl AutoeqBoBackend {
         let objective = Arc::new(objective);
         let obj_for_call = objective.clone();
         let f = move |x: &Array1<f64>| -> Vec<f64> {
-            compute_pareto_objectives(x.as_slice().unwrap(), &obj_for_call)
+            compute_pareto_objectives(x.as_slice().unwrap_or(&[]), &obj_for_call)
         };
 
         let cfg = bo_config(bounds.clone(), x0, params, None);
@@ -298,7 +307,14 @@ impl AutoeqBoBackend {
                     return bo_failed("AutoEQ BO EHVI lost selected member identity".into());
                 };
                 if best.x.len() == x.len() {
-                    x.copy_from_slice(best.x.as_slice().unwrap());
+                    match best.x.as_slice() {
+                        Some(slice) => x.copy_from_slice(slice),
+                        None => {
+                            return bo_failed(
+                                "AutoEQ BO EHVI selected a non-contiguous result vector".into(),
+                            );
+                        }
+                    }
                 }
                 let mut fun = match try_compute_fitness_penalties_ref(x, &validation_objective) {
                     Ok(score) if score.is_finite() => score,

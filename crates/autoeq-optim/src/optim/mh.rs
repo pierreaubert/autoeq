@@ -301,8 +301,11 @@ pub fn create_mh_callback(
         }
 
         // Show parameter details every 50 iterations
-        if intermediate.iter > 0 && intermediate.iter.is_multiple_of(50) {
-            let summary = format_param_summary(intermediate.x.as_slice().unwrap(), 3);
+        if intermediate.iter > 0
+            && intermediate.iter.is_multiple_of(50)
+            && let Some(x_slice) = intermediate.x.as_slice()
+        {
+            let summary = format_param_summary(x_slice, 3);
             crate::qa_println!("  --> Best params: {}", summary);
         }
 

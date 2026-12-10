@@ -36,8 +36,11 @@ pub fn create_de_callback(
         }
 
         // Show parameter details every 100 iterations (unless in QA mode)
-        if !qa_mode && intermediate.iter.is_multiple_of(100) {
-            let summary = format_param_summary(intermediate.x.as_slice().unwrap(), 3);
+        if !qa_mode
+            && intermediate.iter.is_multiple_of(100)
+            && let Some(x_slice) = intermediate.x.as_slice()
+        {
+            let summary = format_param_summary(x_slice, 3);
             log::debug!("  --> Best params: {}", summary);
         }
 
@@ -56,7 +59,8 @@ pub fn create_de_callback(
 /// Closure that computes fitness from ndarray parameter vector
 pub fn create_de_objective(penalty_data: ObjectiveData) -> impl Fn(&Array1<f64>) -> f64 {
     move |x_arr: &Array1<f64>| -> f64 {
-        let x_slice = x_arr.as_slice().unwrap();
-        compute_fitness_penalties_ref(x_slice, &penalty_data)
+        x_arr.as_slice().map_or(f64::INFINITY, |x_slice| {
+            compute_fitness_penalties_ref(x_slice, &penalty_data)
+        })
     }
 }

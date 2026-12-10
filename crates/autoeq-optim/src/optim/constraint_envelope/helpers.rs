@@ -1,4 +1,3 @@
-
 use super::super::helpers::interpolate_boost_envelope;
 use crate::PeqModel;
 use crate::iir::BiquadFilterType;
@@ -142,7 +141,15 @@ pub fn validated_composite_grid(
             dense.push(low * ratio.powf(k as f64 / subdivisions_per_bin as f64));
         }
     }
-    dense.push(*in_band.last().expect("in-band grid is non-empty"));
+    // The length guard above proves the in-band grid is non-empty.
+    match in_band.last() {
+        Some(&last) => dense.push(last),
+        None => {
+            return Err(String::from(
+                "composite grid needs at least two in-band coarse points",
+            ));
+        }
+    }
     Ok(dense)
 }
 

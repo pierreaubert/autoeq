@@ -28,7 +28,7 @@ pub struct SpeakerScoreStrategy {
 impl Objective for SpeakerScoreStrategy {
     fn compute(&self, x: &[f64], ctx: &ObjectiveContext) -> f64 {
         self.compute_response(&ctx.peq_spl(x), ctx)
-            .expect("scalar response objective")
+            .unwrap_or(f64::INFINITY)
     }
 
     fn compute_response(
@@ -87,7 +87,7 @@ impl HeadphoneScoreStrategy {
 impl Objective for HeadphoneScoreStrategy {
     fn compute(&self, x: &[f64], ctx: &ObjectiveContext) -> f64 {
         self.compute_response(&ctx.peq_spl(x), ctx)
-            .expect("scalar response objective")
+            .unwrap_or(f64::INFINITY)
     }
 
     fn compute_response(

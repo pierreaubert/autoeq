@@ -138,7 +138,9 @@ fn canonical_alias(name: &str) -> Option<&'static str> {
     let lower = name.to_lowercase();
     match lower.as_str() {
         "cma-es" | "cma_es" | "autoeq:cma-es" | "autoeq:cma_es" => Some("autoeq:cmaes"),
-        "levenberg-marquardt" | "levenberg_marquardt" | "autoeq:levenberg-marquardt"
+        "levenberg-marquardt"
+        | "levenberg_marquardt"
+        | "autoeq:levenberg-marquardt"
         | "autoeq:levenberg_marquardt" => Some("autoeq:lm"),
         "hybrid_lm" | "autoeq:hybrid_lm" => Some("autoeq:hybrid-lm"),
         "bayes" | "bayesian" | "bayesopt" | "bo-gp" | "autoeq:bayes" | "autoeq:bayesian" => {
@@ -156,7 +158,9 @@ fn warn_deprecated_once(removed: &str, replacement: &str) {
     use std::sync::Mutex;
     static SEEN: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
     let seen = SEEN.get_or_init(|| Mutex::new(Vec::new()));
-    let mut seen = seen.lock().unwrap();
+    let mut seen = seen
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let key = removed.to_lowercase();
     if !seen.iter().any(|k| k == &key) {
         seen.push(key);

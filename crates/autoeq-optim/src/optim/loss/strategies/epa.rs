@@ -11,7 +11,7 @@ pub struct EpaStrategy {
 impl Objective for EpaStrategy {
     fn compute(&self, x: &[f64], ctx: &ObjectiveContext) -> f64 {
         self.compute_response(&ctx.peq_spl(x), ctx)
-            .expect("scalar response objective")
+            .unwrap_or(f64::INFINITY)
     }
 
     fn compute_response(

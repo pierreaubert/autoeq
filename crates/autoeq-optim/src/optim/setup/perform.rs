@@ -500,11 +500,15 @@ where
     let de_callback = move |intermediate: &crate::de::DEIntermediate| -> crate::de::CallbackAction {
         // Always record history
         {
-            let mut hist = history_clone.lock().unwrap();
+            let mut hist = history_clone
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             hist.push((intermediate.iter, intermediate.fun));
         }
 
-        let mut last = last_reported_clone.lock().unwrap();
+        let mut last = last_reported_clone
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         // Check if we should report
         if intermediate.iter == 0 || intermediate.iter.saturating_sub(*last) >= config.interval {
@@ -576,7 +580,10 @@ where
     )?;
 
     let final_history = Arc::try_unwrap(history)
-        .map(|m| m.into_inner().unwrap())
+        .map(|m| {
+            m.into_inner()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
         .unwrap_or_default();
 
     Ok(OptimizationOutput {

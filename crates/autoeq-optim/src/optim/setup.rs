@@ -103,7 +103,10 @@ pub fn setup_drivers_objective_data(
     params: &crate::OptimParams,
     drivers_data: DriversLossData,
 ) -> ObjectiveData {
-    crate::optim::ObjectiveDataBuilder::drivers_flat(
+    // `drivers_flat` sets target/deviation to zeros(freq_grid.len()) and
+    // stores `drivers_data`, and this setup never sets fixed crossover
+    // frequencies, so every `build()` validation passes by construction.
+    let built = crate::optim::ObjectiveDataBuilder::drivers_flat(
         drivers_data.freq_grid.clone(),
         params.sample_rate,
         params.peq_model,
@@ -114,8 +117,13 @@ pub fn setup_drivers_objective_data(
     .freq_range(params.min_freq, params.max_freq)
     .smoothness_penalty_opt(params.smoothness_penalty.clone())
     .audibility_deadband_opt(params.audibility_deadband)
-    .build()
-    .expect("invariant: drivers_flat builder has all required data")
+    .build();
+    debug_assert!(
+        built.is_ok(),
+        "invariant: drivers_flat builder has all required data: {:?}",
+        built.err()
+    );
+    built.expect("invariant: drivers_flat builder has all required data")
 }
 
 /// Build optimization parameter bounds for multi-driver crossover optimization
@@ -233,7 +241,7 @@ pub fn setup_multisub_objective_data(
     params: &crate::OptimParams,
     drivers_data: DriversLossData,
 ) -> ObjectiveData {
-    crate::optim::ObjectiveDataBuilder::multi_sub_flat(
+    let built = crate::optim::ObjectiveDataBuilder::multi_sub_flat(
         drivers_data.freq_grid.clone(),
         params.sample_rate,
         params.peq_model,
@@ -244,8 +252,15 @@ pub fn setup_multisub_objective_data(
     .freq_range(params.min_freq, params.max_freq)
     .smoothness_penalty_opt(params.smoothness_penalty.clone())
     .audibility_deadband_opt(params.audibility_deadband)
-    .build()
-    .expect("invariant: multi-sub-flat builder has all required data")
+    .build();
+    // See `setup_drivers_objective_data`: `multi_sub_flat` sets up the
+    // same lengths and payload, so `build()` cannot fail here.
+    debug_assert!(
+        built.is_ok(),
+        "invariant: multi-sub-flat builder has all required data: {:?}",
+        built.err()
+    );
+    built.expect("invariant: multi-sub-flat builder has all required data")
 }
 
 /// Set up parameter bounds for multi-subwoofer optimization.

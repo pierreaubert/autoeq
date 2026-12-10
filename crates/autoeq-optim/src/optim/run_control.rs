@@ -120,7 +120,9 @@ pub struct OptimizerRunSnapshot {
     pub evaluations_started: usize,
     /// Candidate evaluations that returned from the objective function.
     pub evaluations_completed: usize,
-    /// Candidate evaluations whose objective function unwound with a panic.
+    /// Candidate evaluations marked failed via [`ObjectiveEvaluationGuard::mark_failed`]
+    /// (or, in unwind builds only, whose objective unwound with a panic; under the
+    /// shipped `panic = "abort"` profile a panic aborts before drop can count it).
     pub evaluations_failed: usize,
     /// Per-measurement objective components admitted by the gate.
     pub component_evaluations_started: usize,
@@ -134,7 +136,8 @@ pub struct OptimizerRunSnapshot {
     pub validation_evaluations_started: usize,
     /// Validation scores that returned.
     pub validation_evaluations_completed: usize,
-    /// Validation scores whose objective function unwound with a panic.
+    /// Validation scores marked failed via [`ObjectiveEvaluationGuard::mark_failed`]
+    /// (or, in unwind builds only, unwound with a panic; see `evaluations_failed`).
     pub validation_evaluations_failed: usize,
     /// Validation scores refused because cancellation or the deadline was latched.
     pub validation_evaluations_refused: usize,
@@ -169,7 +172,9 @@ pub struct OptimizerStageSnapshot {
     pub evaluations_started: usize,
     /// Candidate evaluations that returned from the objective function.
     pub evaluations_completed: usize,
-    /// Candidate evaluations whose objective function unwound with a panic.
+    /// Candidate evaluations marked failed via [`ObjectiveEvaluationGuard::mark_failed`]
+    /// (or, in unwind builds only, whose objective unwound with a panic; under the
+    /// shipped `panic = "abort"` profile a panic aborts before drop can count it).
     pub evaluations_failed: usize,
     /// Per-measurement objective components admitted by the gates.
     pub component_evaluations_started: usize,
@@ -183,7 +188,8 @@ pub struct OptimizerStageSnapshot {
     pub validation_evaluations_started: usize,
     /// Validation scores that returned.
     pub validation_evaluations_completed: usize,
-    /// Validation scores whose objective function unwound with a panic.
+    /// Validation scores marked failed via [`ObjectiveEvaluationGuard::mark_failed`]
+    /// (or, in unwind builds only, unwound with a panic; see `evaluations_failed`).
     pub validation_evaluations_failed: usize,
     /// Validation scores refused because cancellation or the deadline was latched.
     pub validation_evaluations_refused: usize,
@@ -454,6 +460,7 @@ impl OptimizerRunControl {
             control: self.clone(),
             stage,
             objective_components,
+            failed: std::cell::Cell::new(false),
         })
     }
 
@@ -479,6 +486,19 @@ pub struct ObjectiveEvaluationGuard {
     control: OptimizerRunControl,
     stage: EvaluationStage,
     objective_components: usize,
+    failed: std::cell::Cell<bool>,
+}
+
+impl ObjectiveEvaluationGuard {
+    /// Mark this evaluation as failed instead of completed.
+    ///
+    /// Shipped builds use `panic = "abort"`, so an unwinding panic can
+    /// never be counted here. Callers that detect a failed objective
+    /// (rather than returning a refusal) must mark the guard so the
+    /// snapshot's failed counters stay meaningful under abort.
+    pub fn mark_failed(&self) {
+        self.failed.set(true);
+    }
 }
 
 impl Drop for ObjectiveEvaluationGuard {
@@ -490,7 +510,11 @@ impl Drop for ObjectiveEvaluationGuard {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
         });
-        let panicking = std::thread::panicking();
+        // Under the shipped `panic = "abort"` profile a panicking objective
+        // aborts the process before this drop runs, so `panicking()` is
+        // only reachable in unwind builds (tests). Explicit marking via
+        // `mark_failed` is the abort-compatible failure signal.
+        let panicking = self.failed.get() || std::thread::panicking();
         match self.stage {
             EvaluationStage::Search => {
                 if panicking {
@@ -862,6 +886,24 @@ mod tests {
                 .validation_evaluations_completed,
             1
         );
+    }
+
+    #[test]
+    fn explicitly_marked_evaluations_are_counted_as_failed_not_completed() {
+        let control = OptimizerRunControl::new(NonZeroUsize::new(2).unwrap());
+        let guard = control
+            .begin_evaluation(EvaluationStage::Search, 3)
+            .unwrap();
+        guard.mark_failed();
+        drop(guard);
+
+        let snapshot = control.snapshot();
+        assert_eq!(snapshot.evaluations_started, 1);
+        assert_eq!(snapshot.evaluations_completed, 0);
+        assert_eq!(snapshot.evaluations_failed, 1);
+        assert_eq!(snapshot.component_evaluations_started, 3);
+        assert_eq!(snapshot.component_evaluations_completed, 0);
+        assert_eq!(snapshot.evaluations_in_flight, 0);
     }
 
     #[test]

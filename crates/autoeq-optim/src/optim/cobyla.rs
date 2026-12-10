@@ -108,7 +108,9 @@ impl AutoeqCobylaBackend {
         let obj = Arc::new(objective);
         let obj_for_call = obj.clone();
         let f = move |x: &Array1<f64>| -> f64 {
-            compute_fitness_penalties_ref(x.as_slice().unwrap(), &obj_for_call)
+            x.as_slice().map_or(f64::INFINITY, |slice| {
+                compute_fitness_penalties_ref(slice, &obj_for_call)
+            })
         };
         // Small initial radii keep standalone COBYLA refinement near the
         // supplied candidate; fixed dimensions still need a nonzero simplex.
@@ -146,7 +148,18 @@ impl AutoeqCobylaBackend {
         match cobyla_with_termination(&f, &constraints, cfg) {
             Ok((report, termination)) => {
                 if report.x.len() == x.len() {
-                    x.copy_from_slice(report.x.as_slice().unwrap());
+                    match report.x.as_slice() {
+                        Some(slice) => x.copy_from_slice(slice),
+                        None => {
+                            return (
+                                Err((
+                                    "COBYLA returned a non-contiguous result vector".into(),
+                                    f64::INFINITY,
+                                )),
+                                None,
+                            );
+                        }
+                    }
                 }
                 completed_report_result(report, termination)
             }
@@ -254,7 +267,8 @@ impl FilterOptimizer for AutoeqCobylaBackend {
 /// `CobylaConstraint` shape (closure over `&Array1<f64>`).
 fn native_to_cobyla(c: NativeConstraint) -> CobylaConstraint {
     let f = c.fun;
-    let wrapped: CobylaConstraintFn = Arc::new(move |x: &Array1<f64>| f(x.as_slice().unwrap()));
+    let wrapped: CobylaConstraintFn =
+        Arc::new(move |x: &Array1<f64>| x.as_slice().map_or(f64::INFINITY, &f));
     CobylaConstraint { fun: wrapped }
 }
 

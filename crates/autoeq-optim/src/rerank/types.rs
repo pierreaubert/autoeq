@@ -287,7 +287,12 @@ pub fn compare_to_baselines(
             best = Some(baseline);
         }
     }
-    let best = best.expect("baselines non-empty");
+    // The emptiness guard above proves the loop assigned a baseline.
+    let Some(best) = best else {
+        return Err(String::from(
+            "baseline comparison needs at least one baseline",
+        ));
+    };
     let margin = best.held_out_value - winner_held_out_value;
     let verdict = if margin >= min_margin {
         ComparisonVerdict::AdoptCandidate

@@ -14,8 +14,9 @@
 /// frequencies, nonfinite levels, negative weights, or zero total weighted energy.
 ///
 /// # Examples
+///
 /// ```
-/// use crate::loss::epa::score::reference_band_energy_db;
+/// use autoeq_optim::loss::epa::score::reference_band_energy_db;
 /// let channels = vec![vec![75.0, 75.0]];
 /// let reference = reference_band_energy_db(&[1000.0, 2000.0], &channels, &[1.0]);
 /// assert_eq!(reference, Some(75.0));

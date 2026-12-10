@@ -34,7 +34,7 @@ impl JointSubWeights {
     /// # Examples
     ///
     /// ```
-    /// use crate::loss::JointSubWeights;
+    /// use autoeq_optim::loss::JointSubWeights;
     /// let weights = JointSubWeights::new(1.0, 1.0, 1.0).unwrap();
     /// assert_eq!(weights.variation, 1.0);
     /// ```
@@ -107,7 +107,7 @@ pub struct JointSubComponents {
 /// # Examples
 ///
 /// ```
-/// use crate::loss::{JointSubWeights, joint_multisub_loss};
+/// use autoeq_optim::loss::{JointSubWeights, joint_multisub_loss};
 /// let seats = vec![vec![80.0, 81.0], vec![80.0, 81.0]];
 /// let reference = vec![80.0, 81.0];
 /// let target = vec![80.0, 81.0];

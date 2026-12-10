@@ -43,6 +43,12 @@
 - RoomEQ can resume a commissioning session, import independently identified takes and calibrated IR CSV data, record playback observations and compare a frozen candidate with bypass at reserved and protected seats. The field report rechecks its source files and shows each seat’s change on the saved level reference.
 - Spatial coverage uses the measured geometry and reports missing repeatability evidence for a single take. Acoustic quality inventories pair clean and noisy cases, and listening-study records bind programme, presentation and level matching per condition.
 
+- Optimizer panic sites now return errors instead of panicking (safe under `panic = "abort"`), with `RunControl` accounting for the work.
+- Fixed COBYLA missing the DRC distance and COBRA refusals.
+- Localization estimated-position RMS and sigma gates are relaxed to physical room tolerances; capture handoffs stage verified coherence sidecars and crop timing chirps during phase extraction.
+- All git dependencies are rev-pinned at lockfile commits; `gpui-toolkit` is unified to rev f1a07bf with a single gpui source, `math-audio` is pinned to rev 73737531 with local path patches dropped, crate versions are aligned, and `rust-version = "1.99.0"` is declared.
+- Fixed `autoeq-optim` doctests to use the public crate path; the full test suite is green again.
+
 # 0.5.85
 
 - DE seeded-population injection is wired end to end: the diverse

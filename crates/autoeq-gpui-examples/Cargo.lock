@@ -511,7 +511,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "autoeq-core"
-version = "0.5.12"
+version = "0.5.15"
 dependencies = [
  "libm",
  "log",
@@ -539,14 +539,14 @@ dependencies = [
  "gpui-px",
  "gpui-ui-kit",
  "reqwest",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
  "tokio",
  "urlencoding",
 ]
 
 [[package]]
 name = "autoeq-measurements"
-version = "0.5.4"
+version = "0.5.7"
 dependencies = [
  "async-trait",
  "autoeq-core",
@@ -2216,7 +2216,7 @@ dependencies = [
 [[package]]
 name = "gpui-android"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "accesskit",
  "android-activity",
@@ -2236,7 +2236,7 @@ dependencies = [
  "rustc-hash 2.1.3",
  "serde_json",
  "smallvec",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-wgpu",
  "uuid",
 ]
@@ -2244,7 +2244,7 @@ dependencies = [
 [[package]]
 name = "gpui-builder"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "gpui-pretext",
  "serde",
@@ -2253,7 +2253,7 @@ dependencies = [
 [[package]]
 name = "gpui-d3rs"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "bytemuck",
  "delaunator",
@@ -2275,7 +2275,7 @@ dependencies = [
  "serde_json",
  "smallvec",
  "smol",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-macos",
  "sotf-gpui-toolkit-gpui-wgpu",
  "sotf-vello",
@@ -2289,16 +2289,16 @@ dependencies = [
 [[package]]
 name = "gpui-design"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "serde",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
 ]
 
 [[package]]
 name = "gpui-foreign-parent"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "web-time",
 ]
@@ -2306,7 +2306,7 @@ dependencies = [
 [[package]]
 name = "gpui-ios"
 version = "0.10.45"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2322,7 +2322,7 @@ dependencies = [
  "raw-window-handle",
  "serde_json",
  "smallvec",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-wgpu",
  "sotf-objc",
  "sotf-wgpu",
@@ -2333,12 +2333,12 @@ dependencies = [
 [[package]]
 name = "gpui-layout-expr"
 version = "0.10.47"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 
 [[package]]
 name = "gpui-miniapp"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "console_error_panic_hook",
  "gpui-android",
@@ -2347,7 +2347,7 @@ dependencies = [
  "gpui-ios",
  "gpui-ui-kit",
  "libsqlite3-sys",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-linux",
  "sotf-gpui-toolkit-gpui-macos",
  "sotf-gpui-toolkit-gpui-web",
@@ -2359,7 +2359,7 @@ dependencies = [
 [[package]]
 name = "gpui-pretext"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "hashbrown 0.17.1",
  "unicode-bidi",
@@ -2369,12 +2369,12 @@ dependencies = [
 [[package]]
 name = "gpui-profiler"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 
 [[package]]
 name = "gpui-px"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "glam",
  "gpui-builder",
@@ -2383,7 +2383,7 @@ dependencies = [
  "gpui-miniapp",
  "gpui-ui-kit",
  "image",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "thiserror 2.0.21",
  "wasm-bindgen",
  "web-time",
@@ -2392,7 +2392,7 @@ dependencies = [
 [[package]]
 name = "gpui-ui-kit"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "gpui-builder",
  "gpui-d3rs",
@@ -2405,7 +2405,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smol",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "uuid",
  "web-time",
 ]
@@ -2413,7 +2413,7 @@ dependencies = [
 [[package]]
 name = "gpui-ui-kit-macros"
 version = "0.10.44"
-source = "git+https://github.com/pierreaubert/gpui-toolkit#3bdd8571e3efc755a95217977a73538d1a54c2c4"
+source = "git+https://github.com/pierreaubert/gpui-toolkit?rev=3bdd8571e3efc755a95217977a73538d1a54c2c4#3bdd8571e3efc755a95217977a73538d1a54c2c4"
 dependencies = [
  "gpui-layout-expr",
  "proc-macro2",
@@ -3413,7 +3413,8 @@ dependencies = [
 
 [[package]]
 name = "math-iir-fir"
-version = "0.5.27"
+version = "0.5.30"
+source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
 dependencies = [
  "base64",
  "byteorder",
@@ -5735,11 +5736,21 @@ dependencies = [
 [[package]]
 name = "sotf-collections"
 version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "indexmap",
+ "rustc-hash 2.1.3",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+]
+
+[[package]]
+name = "sotf-collections"
+version = "0.1.0"
 source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
  "indexmap",
  "rustc-hash 2.1.3",
- "sotf-gpui_util",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
 ]
 
 [[package]]
@@ -5768,9 +5779,30 @@ dependencies = [
 [[package]]
 name = "sotf-derive_more"
 version = "2.1.2"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "sotf-derive_more-impl 2.1.2 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+]
+
+[[package]]
+name = "sotf-derive_more"
+version = "2.1.2"
 source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
- "sotf-derive_more-impl",
+ "sotf-derive_more-impl 2.1.2 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+]
+
+[[package]]
+name = "sotf-derive_more-impl"
+version = "2.1.2"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "convert_case 0.11.0",
+ "proc-macro2",
+ "quote",
+ "rustc_version",
+ "syn 2.0.119",
+ "unicode-xid",
 ]
 
 [[package]]
@@ -5789,6 +5821,16 @@ dependencies = [
 [[package]]
 name = "sotf-derive_refineable"
 version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
+]
+
+[[package]]
+name = "sotf-derive_refineable"
+version = "0.1.0"
 source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
  "proc-macro2",
@@ -5799,7 +5841,7 @@ dependencies = [
 [[package]]
 name = "sotf-gpui-toolkit-gpui"
 version = "0.2.3"
-source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -5837,16 +5879,76 @@ dependencies = [
  "serde_json",
  "slotmap",
  "smallvec",
- "sotf-collections",
- "sotf-derive_more",
- "sotf-gpui-toolkit-gpui-macros",
- "sotf-gpui-toolkit-http-client",
- "sotf-gpui-toolkit-scheduler",
- "sotf-gpui-toolkit-sum-tree",
- "sotf-gpui_shared_string",
- "sotf-gpui_util",
- "sotf-refineable",
- "sotf-zed-scap",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-derive_more 2.1.2 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-gpui-toolkit-gpui-macros 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-gpui-toolkit-http-client 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-gpui-toolkit-scheduler 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-gpui-toolkit-sum-tree 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-gpui_shared_string 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-refineable 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "sotf-zed-scap 0.0.8-zed (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+ "strum",
+ "taffy",
+ "thiserror 2.0.21",
+ "ttf-parser",
+ "url",
+ "usvg",
+ "uuid",
+ "waker-fn",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "sotf-gpui-toolkit-gpui"
+version = "0.2.3"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "accesskit",
+ "anyhow",
+ "async-channel",
+ "async-task",
+ "bitflags 2.13.2",
+ "chrono",
+ "ctor",
+ "etagere",
+ "futures",
+ "getrandom 0.4.3",
+ "heapless",
+ "image",
+ "inventory",
+ "itertools 0.15.0",
+ "libc",
+ "log",
+ "lyon",
+ "num_cpus",
+ "objc2-core-foundation",
+ "objc2-core-video",
+ "parking",
+ "parking_lot 0.13.0",
+ "pin-project",
+ "pollster",
+ "profiling",
+ "rand 0.10.3",
+ "raw-window-handle",
+ "regex",
+ "resvg",
+ "schemars",
+ "seahash",
+ "serde",
+ "serde_json",
+ "slotmap",
+ "smallvec",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-derive_more 2.1.2 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-gpui-macros 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-http-client 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-scheduler 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-sum-tree 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui_shared_string 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-refineable 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "strum",
  "taffy",
  "thiserror 2.0.21",
@@ -5892,9 +5994,9 @@ dependencies = [
  "parking_lot 0.13.0",
  "pathfinder_geometry",
  "smallvec",
- "sotf-collections",
- "sotf-gpui-toolkit-gpui",
- "sotf-gpui_util",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-zed-font-kit",
  "thiserror 2.0.21",
 ]
@@ -5922,13 +6024,13 @@ dependencies = [
  "raw-window-handle",
  "smallvec",
  "smol",
- "sotf-collections",
- "sotf-gpui-toolkit-gpui",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-wgpu",
- "sotf-gpui-toolkit-http-client",
- "sotf-gpui_util",
+ "sotf-gpui-toolkit-http-client 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-oo7",
- "sotf-zed-scap",
+ "sotf-zed-scap 0.0.8-zed (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-zed-xim",
  "strum",
  "url",
@@ -5973,13 +6075,24 @@ dependencies = [
  "raw-window-handle",
  "semver",
  "smallvec",
- "sotf-collections",
- "sotf-gpui-toolkit-gpui",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-apple",
- "sotf-gpui-toolkit-scheduler",
- "sotf-gpui_util",
+ "sotf-gpui-toolkit-scheduler 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "strum",
  "uuid",
+]
+
+[[package]]
+name = "sotf-gpui-toolkit-gpui-macros"
+version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -6007,10 +6120,10 @@ dependencies = [
  "parking_lot 0.13.0",
  "raw-window-handle",
  "smallvec",
- "sotf-gpui-toolkit-gpui",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-gpui-wgpu",
- "sotf-gpui-toolkit-http-client",
- "sotf-gpui-toolkit-scheduler",
+ "sotf-gpui-toolkit-http-client 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-scheduler 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "unicode-properties",
  "unicode-script",
  "unicode-segmentation",
@@ -6038,10 +6151,10 @@ dependencies = [
  "profiling",
  "raw-window-handle",
  "smallvec",
- "sotf-collections",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-cosmic-text",
- "sotf-gpui-toolkit-gpui",
- "sotf-gpui_util",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-wgpu",
  "sotf-zed-font-kit",
  "swash",
@@ -6066,15 +6179,33 @@ dependencies = [
  "rand 0.10.3",
  "raw-window-handle",
  "smallvec",
- "sotf-collections",
- "sotf-gpui-toolkit-gpui",
- "sotf-gpui-toolkit-scheduler",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-gpui 0.2.3 (git+https://github.com/pierreaubert/sotf-3rdparties)",
+ "sotf-gpui-toolkit-scheduler 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-util",
  "uuid",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "windows-numerics 0.3.1",
  "windows-registry",
+]
+
+[[package]]
+name = "sotf-gpui-toolkit-http-client"
+version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "futures",
+ "http",
+ "http-body",
+ "log",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "url",
 ]
 
 [[package]]
@@ -6109,6 +6240,21 @@ dependencies = [
 [[package]]
 name = "sotf-gpui-toolkit-scheduler"
 version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "async-channel",
+ "async-task",
+ "backtrace",
+ "chrono",
+ "futures",
+ "parking_lot 0.13.0",
+ "rand 0.10.3",
+ "web-time",
+]
+
+[[package]]
+name = "sotf-gpui-toolkit-scheduler"
+version = "0.1.0"
 source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
  "async-channel",
@@ -6120,6 +6266,16 @@ dependencies = [
  "rand 0.10.3",
  "wasm_thread",
  "web-time",
+]
+
+[[package]]
+name = "sotf-gpui-toolkit-sum-tree"
+version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "heapless",
+ "rayon",
+ "tracing",
 ]
 
 [[package]]
@@ -6160,9 +6316,9 @@ dependencies = [
  "serde_json_lenient",
  "shlex",
  "smol",
- "sotf-collections",
+ "sotf-collections 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "sotf-gpui-toolkit-path",
- "sotf-gpui_util",
+ "sotf-gpui_util 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
  "tempfile",
  "unicase",
  "url",
@@ -6174,11 +6330,31 @@ dependencies = [
 [[package]]
 name = "sotf-gpui_shared_string"
 version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "schemars",
+ "serde",
+ "smol_str",
+]
+
+[[package]]
+name = "sotf-gpui_shared_string"
+version = "0.1.0"
 source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
  "schemars",
  "serde",
  "smol_str",
+]
+
+[[package]]
+name = "sotf-gpui_util"
+version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "anyhow",
+ "log",
+ "which",
 ]
 
 [[package]]
@@ -6261,9 +6437,17 @@ dependencies = [
 [[package]]
 name = "sotf-refineable"
 version = "0.1.0"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "sotf-derive_refineable 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5)",
+]
+
+[[package]]
+name = "sotf-refineable"
+version = "0.1.0"
 source = "git+https://github.com/pierreaubert/sotf-3rdparties#9b7c2134cb5831391c7863f584cd631c63719fd5"
 dependencies = [
- "sotf-derive_refineable",
+ "sotf-derive_refineable 0.1.0 (git+https://github.com/pierreaubert/sotf-3rdparties)",
 ]
 
 [[package]]
@@ -6482,6 +6666,27 @@ dependencies = [
  "walkdir",
  "winapi",
  "yeslogic-fontconfig-sys",
+]
+
+[[package]]
+name = "sotf-zed-scap"
+version = "0.0.8-zed"
+source = "git+https://github.com/pierreaubert/sotf-3rdparties?rev=9b7c2134cb5831391c7863f584cd631c63719fd5#9b7c2134cb5831391c7863f584cd631c63719fd5"
+dependencies = [
+ "anyhow",
+ "cocoa 0.25.0",
+ "core-graphics-helmer-fork",
+ "log",
+ "objc",
+ "rand 0.8.8",
+ "screencapturekit",
+ "screencapturekit-sys",
+ "sysinfo",
+ "tao-core-video-sys",
+ "windows 0.61.3",
+ "windows-capture",
+ "x11",
+ "xcb",
 ]
 
 [[package]]

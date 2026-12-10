@@ -67,7 +67,7 @@ log = "0.4.28"
 num_cpus = "1.17"
 num-complex = "0.4"
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }
-metaheuristics-nature = { package = "sotf-metaheuristics-nature",  version = "10.1", git = "https://github.com/pierreaubert/sotf-3rdparties" }
+metaheuristics-nature = { package = "sotf-metaheuristics-nature",  version = "10.1", git = "https://github.com/pierreaubert/sotf-3rdparties", rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
 rustfft = "6.4"
 hound = "3.5"
 # Reports are self-contained HTML+WASM documents (no Plotly dependency).
@@ -96,7 +96,7 @@ math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-aud
 # Differential evolution uses seed_candidates and plateau_generation from 0.5.16.
 math-optimisation = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
 math-autodiff = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "7373753147899a886ab716bb7749e4ee11feef18" }
-sofa-reader = { version = "0.2", git = "https://github.com/pierreaubert/sofa-reader" }
+sofa-reader = { version = "0.2", git = "https://github.com/pierreaubert/sofa-reader", rev = "8e6926b1bd90fcdd88c172cf30fda09588c8b4f7" }
 
 # Core numerical computing
 ndarray = { version = "0.17", default-features = false, features = ["rayon", "serde"] }

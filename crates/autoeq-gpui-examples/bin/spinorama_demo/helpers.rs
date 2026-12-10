@@ -21,6 +21,11 @@ pub(super) fn colormap_to_color_scale(colormap: Colormap) -> ColorScale {
         Colormap::Inferno => ColorScale::Inferno,
         Colormap::Turbo => ColorScale::Inferno, // Turbo not available in ColorScale, use Inferno
         Colormap::CoolWarm => ColorScale::Coolwarm,
+        // No Spinorama variant in ColorScale; Turbo is the closest
+        // sequential rainbow ramp (blue at low values to red at high).
+        Colormap::Spinorama => ColorScale::Turbo,
+        Colormap::Magma => ColorScale::Magma,
+        Colormap::Heat => ColorScale::Heat,
     }
 }
 

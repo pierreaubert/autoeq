@@ -21,8 +21,11 @@ autoeq-report-wasm = { workspace = true }
 native = ["dep:gpui", "dep:gpui-ui-kit"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-gpui-ui-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", default-features = false, optional = true, rev = "36bb357e8d17667c6dc0bce7c2443223c9b9070e" }
-gpui = { package = "sotf-gpui-toolkit-gpui", git = "https://github.com/pierreaubert/sotf-3rdparties", version = "0.2.3", default-features = false, optional = true, rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
+gpui-ui-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", default-features = false, optional = true, rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+# No rev on the sotf-3rdparties gpui deps below (B7-fix): gpui-toolkit
+# crates depend on that repo with no rev; pinning ?rev= duplicates the
+# gpui crate. The lock pins the bare source's precise commit.
+gpui = { package = "sotf-gpui-toolkit-gpui", git = "https://github.com/pierreaubert/sotf-3rdparties", version = "0.2.3", default-features = false, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"
@@ -39,5 +42,5 @@ web-sys = { version = "0.3", features = [
     "Node",
     "console",
 ] }
-gpui = { package = "sotf-gpui-toolkit-gpui", git = "https://github.com/pierreaubert/sotf-3rdparties", version = "0.2.3", default-features = false, rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
-gpui_web = { package = "sotf-gpui-toolkit-gpui-web", git = "https://github.com/pierreaubert/sotf-3rdparties", version = "0.1.1", rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
+gpui = { package = "sotf-gpui-toolkit-gpui", git = "https://github.com/pierreaubert/sotf-3rdparties", version = "0.2.3", default-features = false }
+gpui_web = { package = "sotf-gpui-toolkit-gpui-web", git = "https://github.com/pierreaubert/sotf-3rdparties", version = "0.1.1" }

@@ -12,13 +12,16 @@ resolver = "3"
 [dependencies]
 autoeq-core = { path = "../autoeq-core" }
 autoeq-measurements = { path = "../autoeq-measurements", features = ["api"] }
-d3rs = { package = "gpui-d3rs", version = "0.10", git = "https://github.com/pierreaubert/gpui-toolkit", features = ["gpui", "gpu-2d", "gpu-3d"], rev = "3bdd8571e3efc755a95217977a73538d1a54c2c4" }
-gpui = { version = "0.2.3",  package = "sotf-gpui-toolkit-gpui", git = "https://github.com/pierreaubert/sotf-3rdparties", rev = "9b7c2134cb5831391c7863f584cd631c63719fd5" }
-gpui-builder = { version = "0.10", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "3bdd8571e3efc755a95217977a73538d1a54c2c4" }
-gpui-design = { version = "0.10", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "3bdd8571e3efc755a95217977a73538d1a54c2c4" }
-gpui-miniapp = { version = "0.10", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "3bdd8571e3efc755a95217977a73538d1a54c2c4" }
-gpui-px = { version = "0.10", git = "https://github.com/pierreaubert/gpui-toolkit", features = ["gpui", "gpu-3d"], rev = "3bdd8571e3efc755a95217977a73538d1a54c2c4" }
-gpui-ui-kit = { version = "0.10", git = "https://github.com/pierreaubert/gpui-toolkit", default-features = false, rev = "3bdd8571e3efc755a95217977a73538d1a54c2c4" }
+d3rs = { package = "gpui-d3rs", version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", features = ["gpui", "gpu-2d", "gpu-3d"], rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+# No rev here (B7-fix): gpui-toolkit crates depend on sotf-3rdparties with
+# no rev; pinning ?rev= duplicates the gpui crate. The lock pins the bare
+# source's precise commit (e2bd32ed at fix time).
+gpui = { version = "0.2.3",  package = "sotf-gpui-toolkit-gpui", git = "https://github.com/pierreaubert/sotf-3rdparties" }
+gpui-builder = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-design = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-miniapp = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-px = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", features = ["gpui", "gpu-3d"], rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
+gpui-ui-kit = { version = "0.11", git = "https://github.com/pierreaubert/gpui-toolkit", default-features = false, rev = "f1a07bf5617e72a662944093e9525c63cf0d64b6" }
 reqwest = { version = "0.13", features = ["json"] }
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "macros", "io-util", "process", "signal"] }
 urlencoding = "2.1"

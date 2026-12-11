@@ -105,7 +105,7 @@ pub(super) fn process_generic_channels(
         .map(|(speaker_idx, (channel_name, speaker_config))| {
             info!("Processing channel: {}", channel_name);
 
-            if let Err(err) = send_progress(
+            send_progress(
                 observer_shared,
                 PipelineStepId::GenericChannelOptimization,
                 PipelineStepStatus::InProgress,
@@ -122,9 +122,7 @@ pub(super) fn process_generic_channels(
                     step_id: None,
                     step_status: None,
                 },
-            ) {
-                return Err(err);
-            }
+            )?;
 
             let eq_callback: Option<roomeq_engine::OptimProgressCallback> = {
                 let observer = Arc::clone(observer_shared);
@@ -191,7 +189,7 @@ pub(super) fn process_generic_channels(
                     measurement_conditioning,
                     _segment_support,
                 )) => {
-                    if let Err(err) = send_progress(
+                    send_progress(
                         observer_shared,
                         PipelineStepId::GenericChannelOptimization,
                         PipelineStepStatus::InProgress,
@@ -211,9 +209,7 @@ pub(super) fn process_generic_channels(
                             step_id: None,
                             step_status: None,
                         },
-                    ) {
-                        return Err(err);
-                    }
+                    )?;
 
                     Ok((
                         channel_name,

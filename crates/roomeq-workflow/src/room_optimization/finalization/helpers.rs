@@ -3,6 +3,7 @@
 use super::super::*;
 use roomeq_model::PluginConfigWrapper;
 
+#[cfg(test)]
 pub(in super::super) fn assess_delivered_epa(
     result: &mut RoomOptimizationResult,
     config: &RoomConfig,

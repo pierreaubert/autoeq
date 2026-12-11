@@ -12,6 +12,10 @@ use std::f64::consts::TAU;
 /// Uses a coarse grid over `[min_delay_ms, max_delay_ms]` (0.25 ms step) to
 /// avoid phase-wrapping aliases, followed by 10 iterations of golden-section
 /// refinement (accuracy `< 0.01 ms`).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "public API: spectra, measurement band, delay search bounds, and polarity sign are independent estimator inputs with no existing options type in this crate"
+)]
 pub fn cross_spectral_delay_ms(
     freqs: &[f64],
     h_ref: &[Complex64],

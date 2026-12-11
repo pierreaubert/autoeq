@@ -17,8 +17,8 @@ mod types;
 #[path = "conformance/validate.rs"]
 mod validate;
 
-pub(crate) use camilladsp::*;
-pub(crate) use helpers::*;
-pub(crate) use routed::*;
-pub(crate) use types::*;
+pub(in super) use camilladsp::*;
+pub(in super) use helpers::*;
+pub(in super) use routed::*;
+pub(in super) use types::*;
 pub use validate::*;

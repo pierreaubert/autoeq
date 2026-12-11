@@ -375,6 +375,13 @@ pub fn optimize_multiseat(
     clippy::type_complexity,
     reason = "extracting a type alias for this dyn Fn requires explicit lifetimes that pollute every call site"
 )]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "production callers use optimize_continuous_mso_with_budget and the parallel search; this wrapper is exercised by multiseat unit tests"
+    )
+)]
 pub(super) fn optimize_continuous_mso(
     num_subs: usize,
     options: MsoSearchOptions,

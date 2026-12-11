@@ -246,13 +246,12 @@ pub(super) fn process_speaker_topology_impl(
         }
     }
     use ndarray::parallel::prelude::*;
-    let driver_results: Vec<
-        Result<(
-            Curve,
-            Vec<math_audio_iir_fir::Biquad>,
-            Vec<autoeq_optim::optim::OptimizerRunEvidence>,
-        )>,
-    > = driver_curves
+    type DriverResult = Result<(
+        Curve,
+        Vec<math_audio_iir_fir::Biquad>,
+        Vec<autoeq_optim::optim::OptimizerRunEvidence>,
+    )>;
+    let driver_results: Vec<DriverResult> = driver_curves
             .par_iter()
             .enumerate()
             .map(|(i, curve)| {

@@ -4,12 +4,7 @@ use super::apply::{
     apply_inter_channel_timbre_matching_stage,
     apply_topology_height_alignment_with_frequency_samples, apply_topology_phase_alignment,
 };
-use super::broadband::{
-    broadband_matching_within_correction_band, broadband_shelves_supported_by_band,
-    shared_alignment_fit_band,
-};
 use super::gd::*;
-use super::helpers::is_subwoofer_channel;
 use super::misc_mod::{
     create_time_alignment_plugin, group_delay_budget_ms,
     phase_arrivals_for_channels_with_frequency_samples, record_missing_fir_reversions,
@@ -23,11 +18,10 @@ use super::room_optimization_progress::{
 };
 use super::room_optimization_result::{RoomOptimizationResult, apply_ctc_if_enabled};
 use crate::chain_realization::total_chain_delay_ms;
-use log::{debug, info, warn};
-use roomeq_engine::{PipelineEvent, PipelineStepId, PipelineStepStatus, output};
+use log::warn;
+use roomeq_engine::{PipelineEvent, PipelineStepId, PipelineStepStatus};
 use roomeq_model::{
-    AutoeqError, Curve, ProcessingMode, Result, RoomConfig, StageOutcome, StageStatus,
-    SystemConfig, SystemModel,
+    AutoeqError, ProcessingMode, Result, RoomConfig, StageStatus, SystemConfig, SystemModel,
 };
 use std::collections::HashMap;
 use std::path::Path;

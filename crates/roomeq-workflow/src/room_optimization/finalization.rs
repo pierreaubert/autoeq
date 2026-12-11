@@ -7,6 +7,7 @@
 #[cfg(test)]
 use super::room_optimization_result::configured_acceptance_graph;
 use super::*;
+#[cfg(test)]
 pub(super) use correction_safety_gate_context::rebuild;
 #[cfg(test)]
 pub(super) use correction_safety_gate_context::run_full_strength_output_attenuation_trial_for_test;
@@ -14,6 +15,7 @@ pub(super) use correction_safety_gate_context::run_full_strength_output_attenuat
 pub(super) use failed::initialize_pending_native_acceptance;
 #[cfg(test)]
 use install::install_output_attenuation_requirements;
+#[cfg(test)]
 pub(super) use helpers::assess_delivered_epa;
 pub(super) use helpers::same_correction_kernels;
 #[cfg(test)]

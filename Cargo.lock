@@ -2591,7 +2591,7 @@ dependencies = [
 [[package]]
 name = "math-autodiff"
 version = "0.6.0"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "math-dsp",
  "math-iir-fir",
@@ -2617,7 +2617,7 @@ dependencies = [
 [[package]]
 name = "math-dsp"
 version = "0.5.38"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "clap",
  "hound",
@@ -2639,7 +2639,7 @@ dependencies = [
 [[package]]
 name = "math-iir-fir"
 version = "0.5.30"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "base64",
  "byteorder",
@@ -2656,7 +2656,7 @@ dependencies = [
 [[package]]
 name = "math-optimisation"
 version = "0.6.2"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "chacha20",
  "clap",
@@ -2675,7 +2675,7 @@ dependencies = [
 [[package]]
 name = "math-rir"
 version = "0.5.15"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "math-iir-fir",
  "rayon",
@@ -2684,7 +2684,7 @@ dependencies = [
 [[package]]
 name = "math-test-functions"
 version = "0.5.5"
-source = "git+https://github.com/pierreaubert/math-audio?rev=7373753147899a886ab716bb7749e4ee11feef18#7373753147899a886ab716bb7749e4ee11feef18"
+source = "git+https://github.com/pierreaubert/math-audio?rev=99312dd7baf398b2641184c1e55e818e28b78c01#99312dd7baf398b2641184c1e55e818e28b78c01"
 dependencies = [
  "clap",
  "ndarray",

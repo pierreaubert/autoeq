@@ -310,7 +310,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "autoeq-cli"
-version = "0.5.6"
+version = "0.5.7"
 dependencies = [
  "anyhow",
  "assert_fs",
@@ -337,7 +337,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-core"
-version = "0.5.15"
+version = "0.5.16"
 dependencies = [
  "libm",
  "log",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-measurements"
-version = "0.5.7"
+version = "0.5.8"
 dependencies = [
  "async-trait",
  "autoeq-core",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-optim"
-version = "0.5.68"
+version = "0.5.69"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -406,7 +406,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-qa"
-version = "0.5.6"
+version = "0.5.7"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-gpui"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "autoeq-report-wasm",
  "console_error_panic_hook",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-native"
-version = "0.5.85"
+version = "0.5.86"
 dependencies = [
  "autoeq-core",
  "autoeq-report-wasm",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-wasm"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "autoeq-core",
  "base64",
@@ -485,7 +485,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-report-wasm-shell"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "autoeq-report-wasm",
  "js-sys",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "autoeq-workflow"
-version = "0.5.8"
+version = "0.5.9"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -3790,7 +3790,7 @@ checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
 name = "roomeq-cli"
-version = "0.5.13"
+version = "0.5.14"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -3819,7 +3819,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-engine"
-version = "0.5.87"
+version = "0.5.88"
 dependencies = [
  "autoeq-core",
  "autoeq-measurements",
@@ -3849,7 +3849,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-model"
-version = "0.5.19"
+version = "0.5.20"
 dependencies = [
  "autoeq-core",
  "log",
@@ -3866,7 +3866,7 @@ dependencies = [
 
 [[package]]
 name = "roomeq-workflow"
-version = "0.5.39"
+version = "0.5.40"
 dependencies = [
  "anyhow",
  "autoeq-core",
@@ -4072,15 +4072,6 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
-
-[[package]]
-name = "safe_arch"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42c6efa15875e6ecb39ca61fb0b0c1a40b84fac5a5ffe71eef7d1000c8eb3f5f"
-dependencies = [
- "bytemuck",
-]
 
 [[package]]
 name = "same-file"
@@ -5857,12 +5848,11 @@ dependencies = [
 
 [[package]]
 name = "wide"
-version = "1.7.1"
+version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d920ac99c3c8edce110cb8d07dbb324d6d026011dce85b1e9355b70f0adacc4f"
+checksum = "bbd369bff78f02972ae98b7c4f78e737b626266f55d779fb1e40e91babb72a09"
 dependencies = [
  "bytemuck",
- "safe_arch",
 ]
 
 [[package]]

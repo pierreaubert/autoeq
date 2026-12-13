@@ -277,14 +277,84 @@ pub fn x2spl_into_precomputed_with_hf_matched(
     resp.fill(1.0);
     let phi = &grid.phi;
     let phi2 = &grid.phi2;
-    for &(_weight, ref filter) in peq.iter() {
-        let [u0, u1, u2, d0, d1, d2] = biquad_mag_sq_coeffs(filter);
-        for ((prod, &p), &p2) in resp.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
-            let num = u0 + u1 * p + u2 * p2;
-            let den = d0 + d1 * p + d2 * p2;
-            let ratio = num / den;
-            // Branchless-friendly clamp that preserves NaN (since NaN < 1e-30 is false).
-            *prod *= if ratio < 1e-30 { 1e-30 } else { ratio };
+    // Fuse up to 4 biquads per memory pass so `(resp, phi, phi2)` stay in registers
+    // and floating-point divisions drop by 4x without risking f64 underflow/overflow.
+    for chunk in peq.chunks(4) {
+        match chunk.len() {
+            4 => {
+                let c0 = biquad_mag_sq_coeffs(&chunk[0].1);
+                let c1 = biquad_mag_sq_coeffs(&chunk[1].1);
+                let c2 = biquad_mag_sq_coeffs(&chunk[2].1);
+                let c3 = biquad_mag_sq_coeffs(&chunk[3].1);
+                for ((prod, &p), &p2) in resp.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
+                    let n0 = c0[0] + c0[1] * p + c0[2] * p2;
+                    let d0 = c0[3] + c0[4] * p + c0[5] * p2;
+                    let n0 = if n0 < 1e-30 * d0 { 1e-30 * d0 } else { n0 };
+
+                    let n1 = c1[0] + c1[1] * p + c1[2] * p2;
+                    let d1 = c1[3] + c1[4] * p + c1[5] * p2;
+                    let n1 = if n1 < 1e-30 * d1 { 1e-30 * d1 } else { n1 };
+
+                    let n2 = c2[0] + c2[1] * p + c2[2] * p2;
+                    let d2 = c2[3] + c2[4] * p + c2[5] * p2;
+                    let n2 = if n2 < 1e-30 * d2 { 1e-30 * d2 } else { n2 };
+
+                    let n3 = c3[0] + c3[1] * p + c3[2] * p2;
+                    let d3 = c3[3] + c3[4] * p + c3[5] * p2;
+                    let n3 = if n3 < 1e-30 * d3 { 1e-30 * d3 } else { n3 };
+
+                    let ratio = ((n0 * n1) * (n2 * n3)) / ((d0 * d1) * (d2 * d3));
+                    *prod *= if ratio < 1e-30 { 1e-30 } else { ratio };
+                }
+            }
+            2 | 3 => {
+                let c0 = biquad_mag_sq_coeffs(&chunk[0].1);
+                let c1 = biquad_mag_sq_coeffs(&chunk[1].1);
+                if chunk.len() == 3 {
+                    let c2 = biquad_mag_sq_coeffs(&chunk[2].1);
+                    for ((prod, &p), &p2) in resp.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
+                        let n0 = c0[0] + c0[1] * p + c0[2] * p2;
+                        let d0 = c0[3] + c0[4] * p + c0[5] * p2;
+                        let n0 = if n0 < 1e-30 * d0 { 1e-30 * d0 } else { n0 };
+
+                        let n1 = c1[0] + c1[1] * p + c1[2] * p2;
+                        let d1 = c1[3] + c1[4] * p + c1[5] * p2;
+                        let n1 = if n1 < 1e-30 * d1 { 1e-30 * d1 } else { n1 };
+
+                        let n2 = c2[0] + c2[1] * p + c2[2] * p2;
+                        let d2 = c2[3] + c2[4] * p + c2[5] * p2;
+                        let n2 = if n2 < 1e-30 * d2 { 1e-30 * d2 } else { n2 };
+
+                        let ratio = (n0 * n1 * n2) / (d0 * d1 * d2);
+                        *prod *= if ratio < 1e-30 { 1e-30 } else { ratio };
+                    }
+                } else {
+                    for ((prod, &p), &p2) in resp.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
+                        let n0 = c0[0] + c0[1] * p + c0[2] * p2;
+                        let d0 = c0[3] + c0[4] * p + c0[5] * p2;
+                        let n0 = if n0 < 1e-30 * d0 { 1e-30 * d0 } else { n0 };
+
+                        let n1 = c1[0] + c1[1] * p + c1[2] * p2;
+                        let d1 = c1[3] + c1[4] * p + c1[5] * p2;
+                        let n1 = if n1 < 1e-30 * d1 { 1e-30 * d1 } else { n1 };
+
+                        let ratio = (n0 * n1) / (d0 * d1);
+                        *prod *= if ratio < 1e-30 { 1e-30 } else { ratio };
+                    }
+                }
+            }
+            _ => {
+                for &(_weight, ref filter) in chunk {
+                    let [u0, u1, u2, d0, d1, d2] = biquad_mag_sq_coeffs(filter);
+                    for ((prod, &p), &p2) in resp.iter_mut().zip(phi.iter()).zip(phi2.iter()) {
+                        let num = u0 + u1 * p + u2 * p2;
+                        let den = d0 + d1 * p + d2 * p2;
+                        let ratio = num / den;
+                        // Branchless-friendly clamp that preserves NaN (since NaN < 1e-30 is false).
+                        *prod *= if ratio < 1e-30 { 1e-30 } else { ratio };
+                    }
+                }
+            }
         }
     }
     for v in resp.iter_mut() {

@@ -370,12 +370,13 @@ impl Curve {
         }
 
         use crate::phase_utils::{
-            compute_excess_phase, estimate_delay_from_excess_phase, reconstruct_minimum_phase,
-            unwrap_phase_degrees,
+            compute_excess_phase, ensure_unwrapped_phase_degrees, estimate_delay_from_excess_phase,
+            reconstruct_minimum_phase,
         };
 
-        // Step 1: unwrap the measured phase to remove ±180° discontinuities.
-        let unwrapped = unwrap_phase_degrees(measured_phase);
+        // Step 1: unwrap the measured phase if still in a wrapped principal branch,
+        // preserving already-unwrapped curves whose sparse HF steps exceed 180°.
+        let unwrapped = ensure_unwrapped_phase_degrees(measured_phase);
 
         // Step 2: reconstruct minimum phase from the magnitude via Hilbert
         //         transform of ln|H|.

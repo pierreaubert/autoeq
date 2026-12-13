@@ -16,14 +16,14 @@ pub const ISO226_FREQS_HZ: [f64; 29] = [
 
 /// Exponent of loudness perception $\alpha_f$ (ISO 226:2023 Table 1).
 const ISO226_ALPHA_F: [f64; 29] = [
-    0.635, 0.602, 0.569, 0.537, 0.509, 0.482, 0.456, 0.433, 0.412, 0.391, 0.373, 0.355, 0.339,
-    0.324, 0.311, 0.298, 0.286, 0.276, 0.267, 0.259, 0.253, 0.250, 0.246, 0.244, 0.243, 0.243,
-    0.243, 0.242, 0.242,
+    0.635, 0.602, 0.569, 0.537, 0.509, 0.482, 0.456, 0.433, 0.412, 0.391, 0.373, 0.357, 0.343,
+    0.330, 0.320, 0.311, 0.303, 0.300, 0.295, 0.292, 0.290, 0.290, 0.289, 0.289, 0.289, 0.293,
+    0.303, 0.323, 0.354,
 ];
 
 /// Magnitude of the linear transfer function normalized at 1 kHz, $L_U$ (dB)
-/// (ISO 226:2023 Table 1). Positive values denote attenuation relative to 1 kHz;
-/// negative values (e.g. -6.2 dB at 3.15 kHz) denote ear-canal resonance gain.
+/// (ISO 226:2023 Table 1). Positive values (e.g. +2.3 dB at 3.15 kHz) denote
+/// higher ear-canal transfer gain relative to 1 kHz; negative values denote attenuation.
 const ISO226_L_U_DB: [f64; 29] = [
     -31.5, -27.2, -23.1, -19.3, -16.1, -13.1, -10.4, -8.2, -6.3, -4.6, -3.2, -2.1, -1.2, -0.5,
     0.0, 0.4, 0.5, 0.0, -2.7, -4.2, -1.2, 1.4, 2.3, 1.0, -2.3, -7.2, -11.2, -10.9, -3.5,
@@ -91,8 +91,8 @@ pub fn iso226_spl_for_phon(freq_hz: f64, phon: f64) -> f64 {
     let l_u = interp_iso226(&ISO226_L_U_DB, freq_hz);
     let t_f = iso226_hearing_threshold_db(freq_hz);
 
-    // ISO 226:2023 reference exponent at 1 kHz is alpha_r = 0.276.
-    const ALPHA_R: f64 = 0.276;
+    // ISO 226:2023 reference exponent at 1 kHz is alpha_r = 0.300.
+    const ALPHA_R: f64 = 0.300;
     const T_R: f64 = 2.4;
 
     // Equal-loudness contour equation:
@@ -203,6 +203,20 @@ mod tests {
         assert!(
             (12.0..=25.0).contains(&t_13_5),
             "13.5 kHz hearing threshold must stay physical (~15-20 dB), got {t_13_5:.2} dB"
+        );
+    }
+
+    #[test]
+    fn iso226_2023_alpha_table_uses_0_300_at_1khz_and_boosts_8khz_when_quiet() {
+        assert!((ISO226_ALPHA_F[17] - 0.300).abs() < 1e-12);
+        assert!(ISO226_ALPHA_F[26] > ISO226_ALPHA_F[17]);
+        // At 8 kHz (alpha_f = 0.303 > 0.300, T_f = 12.6 dB > 2.4 dB), quiet
+        // listening (40 phon vs 80 phon) requires positive high-shelf boost.
+        let shelves = iso226_compensation_shelves(40.0, 80.0, 48_000.0);
+        assert!(
+            shelves[1].db_gain > 0.0,
+            "ISO 226:2023 8 kHz shelf must boost at quiet levels, got {:.3} dB",
+            shelves[1].db_gain
         );
     }
 }

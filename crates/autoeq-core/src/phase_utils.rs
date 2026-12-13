@@ -326,9 +326,20 @@ pub fn estimate_delay_from_excess_phase(
     freq: &Array1<f64>,
     excess_phase: &Array1<f64>,
 ) -> (f64, Array1<f64>) {
+    let (delay_ms, _intercept_deg, residual) =
+        estimate_delay_and_offset_from_excess_phase(freq, excess_phase);
+    (delay_ms, residual)
+}
+
+/// Estimate linear propagation delay (ms), zero-frequency phase offset / polarity
+/// intercept (degrees), and remaining non-linear excess phase (degrees).
+pub fn estimate_delay_and_offset_from_excess_phase(
+    freq: &Array1<f64>,
+    excess_phase: &Array1<f64>,
+) -> (f64, f64, Array1<f64>) {
     let n = freq.len();
-    if n < 2 {
-        return (0.0, excess_phase.clone());
+    if n < 2 || excess_phase.len() != n {
+        return (0.0, 0.0, excess_phase.clone());
     }
 
     // Linear phase: φ = -2πfτ where τ is delay
@@ -349,12 +360,13 @@ pub fn estimate_delay_from_excess_phase(
     let n_f = n as f64;
     let denom = n_f * sum_f2 - sum_f * sum_f;
 
-    if denom.abs() < 1e-12 {
-        return (0.0, excess_phase.clone());
+    if !denom.is_finite() || denom.abs() < 1e-12 {
+        return (0.0, 0.0, excess_phase.clone());
     }
 
     let slope = (n_f * sum_f_phi - sum_f * sum_phi) / denom;
     let intercept = (sum_phi - slope * sum_f) / n_f;
+    let intercept_deg = intercept.to_degrees();
 
     // Delay in seconds
     let delay_s = -slope / (2.0 * PI);
@@ -370,7 +382,7 @@ pub fn estimate_delay_from_excess_phase(
         })
         .collect();
 
-    (delay_ms, Array1::from_vec(residual))
+    (delay_ms, intercept_deg, Array1::from_vec(residual))
 }
 
 /// Compute a smooth $C^\infty$ boost-eligibility mask $w_{\text{boost}}(f) \in (0, 1]$
@@ -398,12 +410,7 @@ pub fn excess_group_delay_boost_mask(
         return Array1::ones(n);
     }
 
-    let already_unwrapped = phase_deg.iter().any(|p| p.abs() > 180.0);
-    let unwrapped = if already_unwrapped {
-        phase_deg.clone()
-    } else {
-        unwrap_phase_degrees(phase_deg)
-    };
+    let unwrapped = ensure_unwrapped_phase_degrees(phase_deg);
     let min_phase = reconstruct_minimum_phase(freq, spl);
     let excess = compute_excess_phase(&unwrapped, &min_phase);
     let (_delay_ms, residual) = estimate_delay_from_excess_phase(freq, &excess);
@@ -472,6 +479,39 @@ pub fn unwrap_phase_degrees(phase_deg: &Array1<f64>) -> Array1<f64> {
     }
 
     Array1::from_vec(unwrapped)
+}
+
+/// Return a continuous unwrapped phase array without destructively re-unwrapping
+/// phase curves that were already unwrapped upstream.
+///
+/// Wrapped phase exports lie inside a single 360-degree principal branch
+/// (`[-180°, +180°]` or `[0°, 360°)` within floating-point rounding tolerance).
+/// Once unwrapped, room-scale propagation delays routinely span thousands of
+/// degrees and exhibit `> 180°` per-bin steps at high frequencies on log/hybrid
+/// grids; running `unwrap_phase_degrees` a second time would fold those real
+/// propagation steps modulo `360°`.
+pub fn ensure_unwrapped_phase_degrees(phase_deg: &Array1<f64>) -> Array1<f64> {
+    if phase_deg.len() < 2 {
+        return phase_deg.clone();
+    }
+    let mut p_min = f64::INFINITY;
+    let mut p_max = f64::NEG_INFINITY;
+    for &p in phase_deg {
+        if p.is_finite() {
+            p_min = p_min.min(p);
+            p_max = p_max.max(p);
+        }
+    }
+    if !p_min.is_finite() || !p_max.is_finite() {
+        return phase_deg.clone();
+    }
+    let in_signed_principal_branch = p_min >= -180.5 && p_max <= 180.5;
+    let in_unsigned_principal_branch = p_min >= -0.5 && p_max <= 360.5 && (p_max - p_min) <= 361.0;
+    if in_signed_principal_branch || in_unsigned_principal_branch {
+        unwrap_phase_degrees(phase_deg)
+    } else {
+        phase_deg.clone()
+    }
 }
 
 #[cfg(test)]

@@ -22,7 +22,6 @@
 //! replayed stages are still zeroed for playback causality, with an
 //! advisory recording the replay divergence.
 
-
 #[path = "delay_compile/branch.rs"]
 mod branch;
 #[path = "delay_compile/branch_endpoints.rs"]

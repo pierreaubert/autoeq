@@ -1,4 +1,3 @@
-
 use super::helpers::PHASE_AMBIGUITY_THRESHOLD;
 
 /// Configuration for the spatial interpolator.

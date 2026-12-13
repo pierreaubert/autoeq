@@ -1,9 +1,8 @@
-
-use super::logical::logical_channel_names;
 use super::helpers::group_id_for_role;
 use super::helpers::home_cinema_role_sort_index;
 use super::helpers::linear_to_db;
 use super::helpers::optimization_group_result;
+use super::logical::logical_channel_names;
 use super::resolve::effective_bass_management;
 use super::resolved::resolved_bass_sub_outputs;
 use super::resolved::resolved_group_crossover;

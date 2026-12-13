@@ -1,4 +1,3 @@
-
 use super::consts::MAX_BUNDLE_MEMBER_BYTES;
 use super::helpers::io_invalid;
 use sha2::{Digest, Sha256};

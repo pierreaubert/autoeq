@@ -1,4 +1,3 @@
-
 use super::super::ObjectiveData;
 use super::check::check_composite_gain_envelope;
 use super::constrained_candidate::constrain_candidate;
@@ -6,10 +5,10 @@ use super::constraint_spec::finalize_candidate;
 use super::enforce::enforce_local_q_at_centers;
 use super::enforce::enforce_local_q_envelope_at_centers;
 use super::gain_adjustment::project_gains_onto_envelopes;
-use super::judge::judge_pareto_members_with_stop;
 use super::helpers::VALIDATED_SUBDIVISIONS_PER_BIN;
 use super::helpers::envelope_bound_at;
 use super::helpers::policy_local_q_knots;
+use super::judge::judge_pareto_members_with_stop;
 use crate::LossType;
 use crate::PeqModel;
 
@@ -785,6 +784,7 @@ pub(super) mod constraint_envelope_tests {
             minimum_q: 0.1,
             maximum_q: 6.0,
             boost_max_q: None,
+            low_freq_max_q: None,
             smoothing_octaves: 0.0,
         });
         data
@@ -888,13 +888,9 @@ pub(super) mod constraint_envelope_tests {
             .unwrap();
             assert!(emitted.feasible);
             assert!(emitted.params[2] < 6.0 && emitted.params[2] >= 0.1);
-            let feature = crate::optim::matched_resolution::feature(
-                60.0,
-                48_000.0,
-                emitted.params[2],
-                gain,
-            )
-            .unwrap();
+            let feature =
+                crate::optim::matched_resolution::feature(60.0, 48_000.0, emitted.params[2], gain)
+                    .unwrap();
             assert!(feature.width_octaves >= 0.5);
             let mut plain = data.clone();
             plain.peak_resolution_guard = None;

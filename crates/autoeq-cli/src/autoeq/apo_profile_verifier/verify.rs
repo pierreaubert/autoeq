@@ -1,4 +1,3 @@
-
 use super::helpers::MAX_VERIFIED_TEXT_BYTES;
 use super::helpers::core_coefficients;
 use super::helpers::emitted_kind;
@@ -156,7 +155,11 @@ pub(in super::super) fn verify_emitted_apo_text(
         };
         let realized_q = match parsed.q {
             Some(value) if value == approved.q => value,
-            None if is_shelf(approved.filter_type) => approved.q,
+            None if is_shelf(approved.filter_type)
+                && (approved.q - DEFAULT_Q_HIGH_LOW_PASS).abs() <= f64::EPSILON =>
+            {
+                DEFAULT_Q_HIGH_LOW_PASS
+            }
             None if approved.q == DEFAULT_Q_HIGH_LOW_PASS => approved.q,
             _ => {
                 return Err(format!(

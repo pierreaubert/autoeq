@@ -1,13 +1,12 @@
-
 use super::estimated_position::EstimatedPosition;
+use super::helpers::ESTIMATED_POSITION_MAX_RMS_M;
+use super::helpers::ESTIMATED_POSITION_MAX_SIGMA_M;
 use super::inline_measurement::InlineMeasurement;
 use super::measurement_multiple::MeasurementMultiple;
 use super::measurement_provenance::MeasurementProvenance;
 use super::measurement_ref::MeasurementRef;
 use super::measurement_single::MeasurementSingle;
 use super::measurement_source::MeasurementSource;
-use super::helpers::ESTIMATED_POSITION_MAX_RMS_M;
-use super::helpers::ESTIMATED_POSITION_MAX_SIGMA_M;
 use super::types::EstimatedRangeCell;
 use super::types::ProvenanceCaptureKind;
 use crate::Curve;

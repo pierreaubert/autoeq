@@ -3142,6 +3142,44 @@
       ],
       "description": "Source of measurements (single file, multiple files for averaging, or in-memory curve)"
     },
+    "MimoActiveDampingConfig": {
+      "additionalProperties": false,
+      "description": "Configuration for 20–150 Hz coherent MIMO Active Room Damping (\"Open-Source\nActive Room Treatment\", Brännmark & Ahlén 2009).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Enable coherent MIMO active room damping across bass-capable speakers/subs.",
+          "type": "boolean"
+        },
+        "max_freq_hz": {
+          "default": 150.0,
+          "description": "Upper support bandwidth cap in Hz (default `150.0` Hz; zero cross-feed above this).",
+          "format": "double",
+          "type": "number"
+        },
+        "max_support_level_db": {
+          "default": -6.0,
+          "description": "Haas localization guard: maximum support speaker RMS level relative to\nprimary source in dB (default `-6.0` dB, i.e. `<= 0.50` linear norm).",
+          "format": "double",
+          "type": "number"
+        },
+        "support_channels": {
+          "description": "Explicit physical support channels participating in MIMO cancellation\n(empty uses all bass-capable physical outputs).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tap_length": {
+          "default": 512,
+          "description": "FIR support filter tap length per physical source (default `512`).",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "MixedModeConfig": {
       "additionalProperties": false,
       "description": "Configuration for frequency-based mixed mode crossover",
@@ -3874,6 +3912,17 @@
           "format": "double",
           "type": "number"
         },
+        "mimo_active_damping": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MimoActiveDampingConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Coherent 20–150 Hz MIMO active room damping configuration (§5.1)."
+        },
         "min_cut_envelope": {
           "description": "Optional frequency-dependent minimum-cut safety envelope.\nEach entry is (frequency_hz, max_cut_db), where max_cut_db is negative.\nDefault: None (use the existing flat `min_db` limit).",
           "items": {
@@ -4145,6 +4194,19 @@
             }
           ],
           "description": "Unified target response configuration (shape + preference shelves + broadband pre-correction)"
+        },
+        "temperature_margin_c": {
+          "default": 3.0,
+          "description": "Expected room temperature swing `±ΔT` in °C used to bound static modal\nnotch Q below Schroeder (`Q_robust(ΔT) = c / (2 Δc)`). Defaults to\n`Some(3.0)` (`Q_robust ≈ 9.4`); set to `None` or `Some(0.0)` to disable.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "temperature_quadrature": {
+          "description": "Evaluate low-frequency (`< 250 Hz`) modal loss expectation over 3-point\nGauss-Legendre sound-speed frequency-warped perturbations `f * (1 + δ_j)`.",
+          "type": "boolean"
         },
         "tilt_stage": {
           "anyOf": [
@@ -6655,6 +6717,7 @@
         "refine": true,
         "smooth_n": 2,
         "strategy": "lshade",
+        "temperature_margin_c": 3.0,
         "tolerance": 1e-05
       },
       "description": "Optimizer configuration"

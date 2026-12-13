@@ -1,4 +1,3 @@
-
 use super::helpers::parse_finite;
 use super::types::CurvePoints;
 use super::types::HeadphoneEarCurves;

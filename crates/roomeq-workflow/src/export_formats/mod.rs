@@ -10,7 +10,6 @@
 //! - Room EQ Wizard Generic EQ (text)
 //! - Canonical normalized biquad coefficients (JSON)
 
-
 use channel::equalizer_apo_channel_name;
 use channel::sorted_channels;
 pub use conformance::validate_camilladsp_input;
@@ -27,13 +26,13 @@ use extract::extract_delay_ms;
 use extract::extract_eq_filters;
 use extract::extract_gain_db;
 pub use extract::{checked_convolution_resource_references, convolution_resource_references};
+use helpers::apo_filter_type;
+pub use helpers::parse_biquad_filter_type;
 pub use identity::{
     BoundConvolution, DspIdentity, ExportReadiness, canonical_dsp_identity, export_readiness,
     package_fingerprint,
 };
 use math_audio_iir_fir::peq_linkwitzriley_q;
-use helpers::apo_filter_type;
-pub use helpers::parse_biquad_filter_type;
 pub use package::{
     ConvolutionResource, ExportPackage, ExportPackageMember, package_convolution_sidecars,
     validate_final_convolution_identity,
@@ -54,8 +53,8 @@ mod easyeffects;
 mod export_format;
 mod extract;
 mod hash;
-pub mod identity;
 mod helpers;
+pub mod identity;
 mod package;
 mod pipewire;
 mod rew;

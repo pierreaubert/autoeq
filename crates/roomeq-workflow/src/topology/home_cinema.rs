@@ -1,8 +1,3 @@
-
-#[cfg(test)]
-use main::main_preeq_lower_bound;
-#[cfg(test)]
-use math_audio_iir_fir::{Biquad, BiquadFilterType};
 #[cfg(test)]
 use helpers::embedded_convolution_irs;
 #[cfg(test)]
@@ -10,6 +5,10 @@ use helpers::{
     configured_crossover_phase_advisories, protected_main_target_preservation,
     supporting_only_home_cinema_result, with_sub_crossover_alignment,
 };
+#[cfg(test)]
+use main::main_preeq_lower_bound;
+#[cfg(test)]
+use math_audio_iir_fir::{Biquad, BiquadFilterType};
 #[cfg(test)]
 use physical::physical_sub_speaker_config;
 #[cfg(test)]
@@ -33,6 +32,7 @@ pub(crate) use reconstruct::reconstruct_deployed_snapshot_best_effort;
 pub(crate) use reconstruct::reconstruct_deployed_source_curves;
 pub(crate) use reconstruct::reconstruct_deployed_source_curves_unenforced;
 pub(crate) use reconstruct::reconstruct_deployed_source_curves_with_evidence;
+pub use post_eq::routed_sub_training_gain_adjust_db;
 pub use reconstruct::reconstruct_deployed_source_curves_with_ir_provider;
 pub use reconstruct::reconstruct_deployed_source_curves_with_ir_provider_and_evidence;
 pub(crate) use role_splice_outcome::collect_routed_splice_outcomes;
@@ -48,14 +48,14 @@ mod assemble_cinema;
 mod consts;
 #[path = "home_cinema/crossover_solve.rs"]
 mod crossover_solve;
+#[path = "home_cinema/helpers.rs"]
+mod helpers;
 #[path = "home_cinema/home_cinema_executor.rs"]
 mod home_cinema_executor;
 #[path = "home_cinema/is.rs"]
 mod is;
 #[path = "home_cinema/main.rs"]
 mod main;
-#[path = "home_cinema/helpers.rs"]
-mod helpers;
 #[path = "home_cinema/no_sub.rs"]
 mod no_sub;
 #[path = "home_cinema/optimize.rs"]

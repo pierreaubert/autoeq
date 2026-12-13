@@ -11,7 +11,6 @@
 //! generation and capture import run in the binary, never in these
 //! helpers. Diagnostics name the flags the operator must pass.
 
-
 pub mod convert_ir;
 pub mod ir;
 pub mod ir_compare;

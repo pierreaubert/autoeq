@@ -1,4 +1,3 @@
-
 use super::helpers::seat_labels;
 use super::types::Capture;
 use super::types::SourceCapture;

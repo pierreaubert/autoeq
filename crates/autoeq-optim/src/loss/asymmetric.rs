@@ -56,6 +56,27 @@ pub struct AsymmetricLossConfig {
     pub transition_freq: f64,
 }
 
+impl AsymmetricLossConfig {
+    /// Symmetric unity weights (`1.0` for all peak and dip branches).
+    pub const fn symmetric() -> Self {
+        Self {
+            peak_weight: 1.0,
+            dip_weight: 1.0,
+            bass_peak_weight: 1.0,
+            bass_dip_weight: 1.0,
+            transition_freq: 300.0,
+        }
+    }
+
+    /// Whether all peak and dip weights equal `1.0` within floating-point tolerance.
+    pub fn is_symmetric(&self) -> bool {
+        (self.peak_weight - 1.0).abs() <= 1e-12
+            && (self.dip_weight - 1.0).abs() <= 1e-12
+            && (self.bass_peak_weight - 1.0).abs() <= 1e-12
+            && (self.bass_dip_weight - 1.0).abs() <= 1e-12
+    }
+}
+
 impl Default for AsymmetricLossConfig {
     fn default() -> Self {
         Self {
@@ -75,7 +96,7 @@ impl Default for AsymmetricLossConfig {
 /// in log frequency centred on `config.transition_freq` with ~90% of
 /// the transition completing within ±0.5 octaves. The dip branch is
 /// additionally scaled by `null_mask` when provided.
-fn asymmetric_weight(
+pub(crate) fn asymmetric_weight(
     freq: f64,
     error: f64,
     config: &AsymmetricLossConfig,

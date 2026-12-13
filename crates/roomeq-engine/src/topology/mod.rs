@@ -5,13 +5,13 @@ mod bass;
 mod cancellation;
 pub use cancellation::*;
 mod compute;
-mod mark;
 mod helpers;
+mod mark;
 mod phase;
 
 pub use apply::*;
 pub use bass::*;
 pub use compute::*;
-pub use mark::*;
 pub use helpers::*;
+pub use mark::*;
 pub use phase::*;

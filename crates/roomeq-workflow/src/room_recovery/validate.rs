@@ -1,10 +1,9 @@
-
 use super::consts::CALLBACK_STOP_MESSAGE;
 use super::consts::ROOM_RECOVERY_ALGORITHM_VERSION;
 use super::consts::ROOM_RECOVERY_SCHEMA_VERSION;
+use super::helpers::stage_paths;
 use super::is::is_callback_cancelled_checkpoint;
 use super::is::is_sha256;
-use super::helpers::stage_paths;
 use super::types::RoomRecoveryJournal;
 use super::types::RoomRecoveryStatus;
 use super::types::capture_output_identity;

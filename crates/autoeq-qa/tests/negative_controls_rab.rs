@@ -105,7 +105,9 @@ fn ra04_power_vs_amplitude_db_fails_tolerance() {
 /// Endpoint clamping outside 32-250 Hz must not pass as a valid limit.
 #[test]
 fn ra04_out_of_domain_clamp_fails_gate() {
-    use roomeq_engine::analysis::temporal_targets::{max_acceptable_decay_time_checked, temporal_severity};
+    use roomeq_engine::analysis::temporal_targets::{
+        max_acceptable_decay_time_checked, temporal_severity,
+    };
     for f in [20.0, 300.0] {
         assert!(
             max_acceptable_decay_time_checked(f, false).is_none(),
@@ -125,7 +127,9 @@ fn ra04_out_of_domain_clamp_fails_gate() {
 /// estimate by twice the planted delay.
 #[test]
 fn ra05_sign_flipped_delay_fails_tolerance() {
-    use roomeq_engine::analysis::excess_phase::{ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase};
+    use roomeq_engine::analysis::excess_phase::{
+        ExcessPhaseConfig, ExcessPhaseInput, assess_excess_phase,
+    };
     let payload = load_golden("ra05_delay_excess_phase");
     let freqs = vec_f64(&payload, "grid_hz");
     let phase: Vec<f64> = vec_f64(&payload, "phase_delay_deg");

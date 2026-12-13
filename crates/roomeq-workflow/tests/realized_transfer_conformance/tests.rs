@@ -1,4 +1,3 @@
-
 use super::helpers::SUB_IR_FILE;
 use super::helpers::SUB_IR_TAPS;
 use super::helpers::analytic_lr_lowpass;
@@ -18,9 +17,9 @@ use super::reference::reference_transfer;
 use super::reference::reference_transfer_with_delay_model;
 use super::types::render_routed;
 use num_complex::Complex64;
+use roomeq_model::{ChannelDspChain, DspGraph, PluginConfigWrapper};
 use roomeq_workflow::export_formats::ExportFormat;
 use roomeq_workflow::export_formats::render_dsp_graph as render_dsp_chain;
-use roomeq_model::{ChannelDspChain, DspGraph, PluginConfigWrapper};
 use serde_json::json;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
@@ -931,7 +930,8 @@ fn tiny_route_delay_survives_export_and_missing_branch_padding_is_detected() {
     let rate = 48_000.0;
     let frequencies = [100.0, 1000.0];
     let expected = reference_transfer(&graph, rate, &frequencies, &irs);
-    let report = roomeq_workflow::export_formats::camilladsp_delay_realization(&graph, rate).unwrap();
+    let report =
+        roomeq_workflow::export_formats::camilladsp_delay_realization(&graph, rate).unwrap();
     assert_eq!(report.route_padding_samples, 64);
     assert_eq!(report.common_padding_samples, 64);
     let yaml = render_dsp_chain(&graph, ExportFormat::CamillaDsp, rate).unwrap();

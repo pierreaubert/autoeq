@@ -1,8 +1,8 @@
 //! Export separate channels so the receiver can recover each filter's signed impulse.
 
 // Rust guideline compliant 2026-10-09
-use roomeq_workflow::export_formats::{ExportFormat, render_dsp_graph};
 use roomeq_model::DspGraph;
+use roomeq_workflow::export_formats::{ExportFormat, render_dsp_graph};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 

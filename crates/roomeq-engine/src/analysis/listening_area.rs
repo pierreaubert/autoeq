@@ -40,23 +40,25 @@
 //! or [`ListeningArea::interpolate_with_evidence`], which reject
 //! non-finite and out-of-support queries.
 
-
 use crate::analysis::Curve;
 use crate::analysis::error::{AutoeqError, Result};
+use crate::analysis::helmholtz_field::{
+    DEFAULT_MEASURED_SUPPORT_RADIUS_M, HelmholtzField, classify_spatial_support,
+};
 use ndarray::Array1;
 
-#[path = "listening_area/listening_area_interpolator_config.rs"]
-mod listening_area_interpolator_config;
 #[path = "listening_area/helpers.rs"]
 mod helpers;
+#[path = "listening_area/listening_area_interpolator_config.rs"]
+mod listening_area_interpolator_config;
 #[cfg(test)]
 #[path = "listening_area/tests.rs"]
 mod tests;
 #[path = "listening_area/types.rs"]
 mod types;
 
-pub use listening_area_interpolator_config::*;
 pub use helpers::*;
+pub use listening_area_interpolator_config::*;
 pub use types::*;
 
 use helpers::wrap_degrees;
@@ -84,6 +86,10 @@ pub struct ListeningArea<const D: usize> {
     phasor_re: Vec<Vec<Array1<f64>>>,
     /// Precomputed unit-phasor imaginary parts (`sin(phase)`), same layout.
     phasor_im: Vec<Vec<Array1<f64>>>,
+    /// Optional physics-informed Helmholtz GP (`20–300 Hz`) interpolator (§5.3).
+    helmholtz: Option<HelmholtzField<D>>,
+    /// When true, `interpolate_with_evidence` enforces convex-hull support rather than AABB.
+    enforce_convex_hull_support: bool,
 }
 
 impl<const D: usize> ListeningArea<D> {
@@ -190,7 +196,10 @@ impl<const D: usize> ListeningArea<D> {
                         ),
                     });
                 }
-                if !crate::analysis::frequency_grid::same_frequency_grid(reference_freq, &curve.freq) {
+                if !crate::analysis::frequency_grid::same_frequency_grid(
+                    reference_freq,
+                    &curve.freq,
+                ) {
                     return Err(AutoeqError::InvalidMeasurement {
                         message: format!(
                             "ListeningArea: sub {} pos {} has a different frequency grid \
@@ -232,7 +241,41 @@ impl<const D: usize> ListeningArea<D> {
             config,
             phasor_re,
             phasor_im,
+            helmholtz: None,
+            enforce_convex_hull_support: false,
         })
+    }
+
+    /// Construct a physics-informed [`ListeningArea`] backed by a [`HelmholtzField`]
+    /// (`20–300 Hz` Bessel/sinc wave kernel blending smoothly into IDW above `300 Hz`)
+    /// and enforcing honest Delaunay / Quickhull convex-hull geometric support (§5.3).
+    pub fn new_helmholtz(
+        positions: Vec<[f64; D]>,
+        measurements: Vec<Vec<Curve>>,
+        config: ListeningAreaInterpolatorConfig,
+        helmholtz_config: HelmholtzFieldConfig,
+    ) -> Result<Self> {
+        let mut area = Self::new(positions.clone(), measurements.clone(), config)?;
+        area.helmholtz = Some(HelmholtzField::new(
+            positions,
+            measurements,
+            helmholtz_config,
+        )?);
+        area.enforce_convex_hull_support = true;
+        Ok(area)
+    }
+
+    /// Convenience constructor for [`Self::new_helmholtz`] with default configs.
+    pub fn with_helmholtz_default(
+        positions: Vec<[f64; D]>,
+        measurements: Vec<Vec<Curve>>,
+    ) -> Result<Self> {
+        Self::new_helmholtz(
+            positions,
+            measurements,
+            ListeningAreaInterpolatorConfig::default(),
+            HelmholtzFieldConfig::default(),
+        )
     }
 
     /// Number of subwoofers / drivers.
@@ -265,6 +308,40 @@ impl<const D: usize> ListeningArea<D> {
             }
         }
         bounds
+    }
+
+    /// Classify geometric support of `p` (`Measured`, `ConvexHullInterpolated`, or `Extrapolated`)
+    /// using `math-delaunay` (2D) or `math-convex-hull` (3D) (§5.3.2.1).
+    pub fn classify_support(&self, p: [f64; D]) -> SpatialSupportClass {
+        if let Some(ref field) = self.helmholtz {
+            field.classify_support(p)
+        } else {
+            classify_spatial_support(&self.positions, p, DEFAULT_MEASURED_SUPPORT_RADIUS_M)
+        }
+    }
+
+    /// Returns `true` when `p` lies inside or on the boundary of the convex hull of measured mics.
+    pub fn contains_convex_hull(&self, p: [f64; D]) -> bool {
+        self.classify_support(p).is_in_hull()
+    }
+
+    /// Recommend the next microphone position maximizing ERB-weighted Helmholtz posterior variance
+    /// over `band_hz` (e.g. `[20.0, 250.0]`) (§5.3.2.3).
+    pub fn recommend_next_mic_position(
+        &self,
+        candidates: &[[f64; D]],
+        band_hz: [f64; 2],
+    ) -> Result<Option<HelmholtzNextMicRecommendation<D>>> {
+        if let Some(ref field) = self.helmholtz {
+            Ok(field.recommend_next_mic_position(candidates, band_hz))
+        } else {
+            let field = HelmholtzField::new(
+                self.positions.clone(),
+                self.measurements.clone(),
+                HelmholtzFieldConfig::default(),
+            )?;
+            Ok(field.recommend_next_mic_position(candidates, band_hz))
+        }
     }
 
     /// Returns true when `p` is a supported query: all coordinates finite
@@ -310,7 +387,12 @@ impl<const D: usize> ListeningArea<D> {
             Ok(weights) => weights,
             Err(_) => self.nearest_weights(p),
         };
-        self.interpolate_core(&weights).curves
+        if let Some(ref field) = self.helmholtz
+            && let Ok(eval) = field.evaluate(p)
+        {
+            return eval.curves;
+        }
+        self.interpolate_core(p, &weights).curves
     }
 
     /// Fallible interpolation: like [`Self::interpolate_at`] but rejects
@@ -332,7 +414,17 @@ impl<const D: usize> ListeningArea<D> {
                 message: "ListeningArea query position must be finite".into(),
             });
         }
-        if !self.contains(p) {
+        let support_class = self.classify_support(p);
+        if self.enforce_convex_hull_support {
+            if !support_class.is_in_hull() {
+                return Err(AutoeqError::InvalidMeasurement {
+                    message: format!(
+                        "ListeningArea query position {p:?} is outside the measured convex hull \
+                         (classified as {support_class:?}); use interpolate_at to extrapolate instead"
+                    ),
+                });
+            }
+        } else if !self.contains(p) {
             let bounds = self.bounding_box();
             return Err(AutoeqError::InvalidMeasurement {
                 message: format!(
@@ -342,12 +434,19 @@ impl<const D: usize> ListeningArea<D> {
             });
         }
         let weights = self.idw_weights(p)?;
-        Ok(self.interpolate_core(&weights))
+        let mut resp = self.interpolate_core(p, &weights);
+        if let Some(ref field) = self.helmholtz {
+            let eval = field.evaluate(p)?;
+            resp.curves = eval.curves;
+            resp.support_class = eval.support_class;
+            resp.helmholtz_variance = Some(eval.posterior_variance);
+        }
+        Ok(resp)
     }
 
     /// Shared interpolation core: weighted dB mean for SPL and weighted
     /// circular (complex) mean for phase, plus confidence evidence.
-    fn interpolate_core(&self, weights: &[f64]) -> InterpolatedResponse {
+    fn interpolate_core(&self, query: [f64; D], weights: &[f64]) -> InterpolatedResponse {
         let reference_freq = self.measurements[0][0].freq.clone();
         let num_bins = reference_freq.len();
         let threshold = self.config.ambiguity_threshold;
@@ -401,6 +500,8 @@ impl<const D: usize> ListeningArea<D> {
             weights: weights.to_vec(),
             confidence,
             phase_ambiguous,
+            support_class: self.classify_support(query),
+            helmholtz_variance: None,
         }
     }
 

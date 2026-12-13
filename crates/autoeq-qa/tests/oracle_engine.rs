@@ -78,6 +78,18 @@ mod wolfram_re23_ctc_regularized;
 #[path = "wolfram_re24_cardioid.rs"]
 mod wolfram_re24_cardioid;
 
+#[path = "wolfram_re25_delay_ledger_advance.rs"]
+mod wolfram_re25_delay_ledger_advance;
+
+#[path = "wolfram_re26_fir_group_delay_exact.rs"]
+mod wolfram_re26_fir_group_delay_exact;
+
+#[path = "wolfram_re27_excess_phase_window.rs"]
+mod wolfram_re27_excess_phase_window;
+
+#[path = "wolfram_re28_hrir_crossover_phase.rs"]
+mod wolfram_re28_hrir_crossover_phase;
+
 #[path = "wolfram_root01_facade_passthrough.rs"]
 mod wolfram_root01_facade_passthrough;
 

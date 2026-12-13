@@ -1,4 +1,3 @@
-
 use super::{build::build_global_report_sections, helpers::capture_view_bindings_verified};
 use crate::PreparedReportData;
 use crate::report_dataset::ReportDatasetOptions;

@@ -1,4 +1,3 @@
-
 use super::super::types::TestResult;
 use super::helpers::channel_chain_with_slopes;
 use super::helpers::curve_with_slope;
@@ -78,6 +77,7 @@ pub(super) fn result_with_channel_slopes(
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         },
     }
 }

@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 pub(super) mod post_dsp_level_tests {
 
@@ -3926,8 +3925,8 @@ fn physical_sub_group_preserves_topology_and_requires_complete_outputs() {
 use super::super::executor_tests::{flat_curve, flat_curve_with_phase, make_assembly};
 use super::super::types::WorkflowExecutor;
 use super::{
-    home_cinema_executor::HomeCinemaExecutor, helpers::canonical_main_roles,
-    helpers::per_driver_low_pass_plan,
+    helpers::canonical_main_roles, helpers::per_driver_low_pass_plan,
+    home_cinema_executor::HomeCinemaExecutor,
 };
 use roomeq_model::{
     BassManagementConfig, BassManagementSubOutputReport, CrossoverConfig, MeasurementSource,

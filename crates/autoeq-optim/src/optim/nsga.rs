@@ -5,7 +5,6 @@
 //! summary of the rank-0 front, then writes back a normalised compromise point
 //! from that front.
 
-
 use math_audio_optimisation::ParetoSolution;
 
 #[path = "nsga/autoeq_nsga_backend.rs"]

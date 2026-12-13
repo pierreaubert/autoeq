@@ -1,8 +1,8 @@
 //! Exact polarity branch-and-bound and closed-form cross-spectral delay seeding
 //! for multi-subwoofer and crossover alignment.
 
-use num_complex::Complex64;
 use ndarray::parallel::prelude::*;
+use num_complex::Complex64;
 use std::f64::consts::TAU;
 
 /// Estimate the optimal relative delay (in milliseconds) to align `h_sub` with
@@ -26,10 +26,7 @@ pub fn cross_spectral_delay_ms(
     max_delay_ms: f64,
     invert_polarity: bool,
 ) -> f64 {
-    if freqs.len() != h_ref.len()
-        || freqs.len() != h_sub.len()
-        || min_delay_ms >= max_delay_ms
-    {
+    if freqs.len() != h_ref.len() || freqs.len() != h_sub.len() || min_delay_ms >= max_delay_ms {
         return 0.0_f64.clamp(min_delay_ms, max_delay_ms);
     }
     let sign = if invert_polarity { -1.0 } else { 1.0 };
@@ -100,7 +97,10 @@ pub fn cross_spectral_delay_ms(
 ///
 /// For `num_subs <= 1`, evaluates `[false]`. For `num_subs > 6`, caps to
 /// `64` combinations to prevent exponential blowup.
-pub fn branch_and_bound_polarities<T, F>(num_subs: usize, eval_branch: F) -> Option<(Vec<bool>, f64, T)>
+pub fn branch_and_bound_polarities<T, F>(
+    num_subs: usize,
+    eval_branch: F,
+) -> Option<(Vec<bool>, f64, T)>
 where
     T: Send,
     F: Fn(&[bool]) -> (f64, T) + Sync,

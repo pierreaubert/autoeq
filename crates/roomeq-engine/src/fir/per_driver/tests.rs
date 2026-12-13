@@ -1,14 +1,13 @@
-
 use crate::Curve;
 use ndarray::Array1;
 use roomeq_model::{OptimizerConfig, ProcessingMode};
 
 use super::error::PerDriverPhaseError;
 use super::error::assess_per_driver_phase_target;
-use super::magnitude_basis::generate_per_driver_firs;
-use super::magnitude_basis::magnitude_basis;
 use super::helpers::fir_null_mask;
 use super::helpers::sum;
+use super::magnitude_basis::generate_per_driver_firs;
+use super::magnitude_basis::magnitude_basis;
 
 fn flat(level: f64) -> Curve {
     let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20000.0_f64.log10(), 160);

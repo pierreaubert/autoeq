@@ -114,12 +114,22 @@ pub fn interpolate_log_space(output_frequencies: &Array1<f64>, curve: &Curve) ->
         .noise_floor_db
         .as_ref()
         .map(|values| interpolate_log_space_values(&output_axis, &input_axis, values));
+    let thd_db = curve
+        .thd_db
+        .as_ref()
+        .map(|values| interpolate_log_space_values(&output_axis, &input_axis, values));
+    let compression_db = curve
+        .compression_db
+        .as_ref()
+        .map(|values| interpolate_log_space_values(&output_axis, &input_axis, values));
     Curve {
         freq: output_frequencies.clone(),
         spl,
         phase,
         coherence,
         noise_floor_db,
+        thd_db,
+        compression_db,
         resolution: Some(curve.retained_resolution()),
         ..Default::default()
     }
@@ -156,6 +166,14 @@ pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
         .noise_floor_db
         .as_ref()
         .map(|_| Array1::zeros(output_frequencies.len()));
+    let mut thd_db = curve
+        .thd_db
+        .as_ref()
+        .map(|_| Array1::zeros(output_frequencies.len()));
+    let mut compression_db = curve
+        .compression_db
+        .as_ref()
+        .map(|_| Array1::zeros(output_frequencies.len()));
     if curve.freq.is_empty() {
         return Curve {
             freq: output_frequencies.clone(),
@@ -163,6 +181,8 @@ pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
             phase,
             coherence,
             noise_floor_db,
+            thd_db,
+            compression_db,
             resolution: Some(curve.retained_resolution()),
             ..Default::default()
         };
@@ -198,6 +218,14 @@ pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
         {
             output[index] = mix(input);
         }
+        if let (Some(output), Some(input)) = (thd_db.as_mut(), curve.thd_db.as_ref()) {
+            output[index] = mix(input);
+        }
+        if let (Some(output), Some(input)) =
+            (compression_db.as_mut(), curve.compression_db.as_ref())
+        {
+            output[index] = mix(input);
+        }
     }
     Curve {
         freq: output_frequencies.clone(),
@@ -205,6 +233,8 @@ pub fn interpolate(output_frequencies: &Array1<f64>, curve: &Curve) -> Curve {
         phase,
         coherence,
         noise_floor_db,
+        thd_db,
+        compression_db,
         resolution: Some(curve.retained_resolution()),
         ..Default::default()
     }
@@ -255,6 +285,22 @@ pub fn interpolate_log_space_hold_edges(output_frequencies: &Array1<f64>, curve:
         .noise_floor_db
         .as_ref()
         .and_then(|values| values.last().copied());
+    let first_thd = curve
+        .thd_db
+        .as_ref()
+        .and_then(|values| values.first().copied());
+    let last_thd = curve
+        .thd_db
+        .as_ref()
+        .and_then(|values| values.last().copied());
+    let first_comp = curve
+        .compression_db
+        .as_ref()
+        .and_then(|values| values.first().copied());
+    let last_comp = curve
+        .compression_db
+        .as_ref()
+        .and_then(|values| values.last().copied());
     for (index, &frequency) in output_frequencies.iter().enumerate() {
         if frequency < first_freq {
             interpolated.spl[index] = first_spl;
@@ -265,12 +311,24 @@ pub fn interpolate_log_space_hold_edges(output_frequencies: &Array1<f64>, curve:
             {
                 values[index] = edge;
             }
+            if let (Some(values), Some(edge)) = (interpolated.thd_db.as_mut(), first_thd) {
+                values[index] = edge;
+            }
+            if let (Some(values), Some(edge)) = (interpolated.compression_db.as_mut(), first_comp) {
+                values[index] = edge;
+            }
         } else if frequency > last_freq {
             interpolated.spl[index] = last_spl;
             if let (Some(phase), Some(edge)) = (interpolated.phase.as_mut(), last_phase) {
                 phase[index] = edge;
             }
             if let (Some(values), Some(edge)) = (interpolated.noise_floor_db.as_mut(), last_noise) {
+                values[index] = edge;
+            }
+            if let (Some(values), Some(edge)) = (interpolated.thd_db.as_mut(), last_thd) {
+                values[index] = edge;
+            }
+            if let (Some(values), Some(edge)) = (interpolated.compression_db.as_mut(), last_comp) {
                 values[index] = edge;
             }
         }

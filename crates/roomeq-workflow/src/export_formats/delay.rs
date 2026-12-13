@@ -97,8 +97,9 @@ pub(super) fn write_delay(
             samples.round()
         )?;
     } else {
-        let realized = roomeq_model::dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, padding)
-            .map_err(anyhow::Error::msg)?;
+        let realized =
+            roomeq_model::dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, padding)
+                .map_err(anyhow::Error::msg)?;
         writeln!(
             out,
             "  {name}:\n    type: Conv\n    parameters:\n      type: Values\n      values:"
@@ -135,7 +136,8 @@ pub(super) fn write_stage(
         // delays commute into it, but unrelated processors retain their order.
         let index = if let Some(first) = plugins.iter().position(|p| p.plugin_type == "delay") {
             let mut scratch = String::new();
-            let mut scratch_manifest = ExportArtifactManifest::new(crate::export_formats::ExportFormat::CamillaDsp);
+            let mut scratch_manifest =
+                ExportArtifactManifest::new(crate::export_formats::ExportFormat::CamillaDsp);
             super::write::write_camilladsp_filters_for_plugins(
                 &mut scratch,
                 &mut scratch_manifest,
@@ -162,7 +164,8 @@ mod tests {
         let delay = 0.10478137820238476;
         let common = padding([0.0, delay], rate);
         assert_eq!(common, 59);
-        let mut manifest = ExportArtifactManifest::new(crate::export_formats::ExportFormat::CamillaDsp);
+        let mut manifest =
+            ExportArtifactManifest::new(crate::export_formats::ExportFormat::CamillaDsp);
         let mut out = String::new();
         let reference =
             write_stage(&mut out, &mut manifest, "reference", &[], rate, common).unwrap();
@@ -188,7 +191,8 @@ mod tests {
             let common = padding([0.0, delay_ms], rate);
             assert_eq!(common, 59, "rate {rate}");
             let realized =
-                roomeq_model::dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, common).unwrap();
+                roomeq_model::dsp::fir::realize_gd_fir_delay(&[1.0], delay_ms, rate, common)
+                    .unwrap();
             assert_eq!(realized.common_padding_samples, 59);
             let dc: f64 = realized.coefficients.iter().sum();
             assert!((dc - 1.0).abs() < 1e-9, "rate {rate}: DC gain {dc}");
@@ -281,7 +285,8 @@ mod tests {
     fn exact_integer_delay_needs_no_padding_or_decimal_ms_rounding() {
         for rate in [44_100.0, 48_000.0, 96_000.0] {
             assert_eq!(padding([0.0, 5.0 * 1000.0 / rate], rate), 0);
-            let mut manifest = ExportArtifactManifest::new(crate::export_formats::ExportFormat::CamillaDsp);
+            let mut manifest =
+                ExportArtifactManifest::new(crate::export_formats::ExportFormat::CamillaDsp);
             let mut out = String::new();
             write_delay(
                 &mut out,

@@ -1,15 +1,14 @@
-
 use super::consts::WAVELET_IMPORT_NOTICE;
 use super::consts::export_preflight_warnings;
 use super::execute::execute_fallback_candidate;
 use super::execute::execute_optimization;
 use super::execute::execute_with_fallback;
-use super::intersect::intersect_spans;
 use super::helpers::collect_measurement_paths;
 use super::helpers::enabled_phase_controls;
 use super::helpers::is_known_algorithm;
 use super::helpers::manifest_path_for;
 use super::helpers::strict_input_schema;
+use super::intersect::intersect_spans;
 use super::multisub::multisub_seat_order_mismatch;
 use super::require::require_output_playback_approval;
 use super::resolve::resolve_external_destination;
@@ -405,7 +404,10 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
     outcome?;
     if let Some(report_html_path) = report_html {
         let raw_bytes = std::fs::read_to_string(&output_path).with_context(|| {
-            format!("reading DSP output {} for HTML report", output_path.display())
+            format!(
+                "reading DSP output {} for HTML report",
+                output_path.display()
+            )
         })?;
         let graph_value: serde_json::Value = serde_json::from_str(&raw_bytes)
             .with_context(|| "parsing DSP output JSON for HTML report")?;
@@ -432,7 +434,10 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::write(&report_html_path, html).with_context(|| {
-            format!("writing RoomEQ HTML report to {}", report_html_path.display())
+            format!(
+                "writing RoomEQ HTML report to {}",
+                report_html_path.display()
+            )
         })?;
         info!("Wrote RoomEQ HTML report to {:?}", report_html_path);
     }

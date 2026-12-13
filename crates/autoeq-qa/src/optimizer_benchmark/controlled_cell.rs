@@ -1,6 +1,5 @@
 //! One immutable, independently executable cell from the controlled matrix.
 
-
 pub use benchmark::benchmark_cell_spec_inventory;
 pub use benchmark::benchmark_cell_specs;
 pub use benchmark_cell_spec::BenchmarkCellSpec;

@@ -1,7 +1,6 @@
-
+use super::helpers::mean_over_log_frequency;
 use super::interpolate::interpolate;
 use super::interpolate::interpolate_log_space;
-use super::helpers::mean_over_log_frequency;
 use super::psychoacoustic_smoothing_config::PsychoacousticSmoothingConfig;
 use super::smooth::smooth_one_over_n_octave;
 use super::smooth::smooth_psychoacoustic;

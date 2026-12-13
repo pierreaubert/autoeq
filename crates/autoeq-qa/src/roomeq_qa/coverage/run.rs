@@ -1,9 +1,9 @@
 use super::consts::SAMPLE_RATE;
 use super::consts::TEMP_DIR_COUNTER;
 use super::consts::{apply_legacy_fast_overrides, apply_qa_overrides};
+use super::helpers::avg_epa_preference;
 use super::home_cinema::validate_home_cinema_result;
 use super::is::qa_primary_score_pair;
-use super::helpers::avg_epa_preference;
 use super::processing_method::ProcessingMethod;
 use super::processing_method::validate_result;
 use super::test_case::TestCase;
@@ -53,7 +53,9 @@ pub(super) fn run_optimization(
                 .map(|result| (result, seed))
                 .map_err(|error| anyhow::anyhow!(error.to_string()))
         }
-        5 => crate::roomeq_qa::optimize_room_with_selected_seed(config, SAMPLE_RATE, Some(&temp_dir)),
+        5 => {
+            crate::roomeq_qa::optimize_room_with_selected_seed(config, SAMPLE_RATE, Some(&temp_dir))
+        }
         other => panic!("unsupported QA seed_runs {other}: expected 1 or 5"),
     };
     match outcome {
@@ -303,7 +305,9 @@ pub(super) fn run_test_case(tc: &TestCase, maxeval: usize, options: CaseOptions)
             &temp_dir,
         ));
     }
-    validation_failures.extend(crate::roomeq_qa::registry::verify_result_claims(&result, &tc.claims));
+    validation_failures.extend(crate::roomeq_qa::registry::verify_result_claims(
+        &result, &tc.claims,
+    ));
     if options.metamorphic {
         validation_failures.extend(validate_metamorphic_optimization(
             &config,

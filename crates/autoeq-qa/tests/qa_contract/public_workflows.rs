@@ -1,7 +1,6 @@
 //! Registry-backed public workflow contracts for CTC, DBA, supporting-source,
 //! and explicit multiway speaker topologies.
 
-
 #[path = "public_workflows/consts.rs"]
 mod consts;
 #[path = "public_workflows/ctc.rs"]

@@ -1,6 +1,6 @@
 use autoeq_core::Curve;
-use roomeq_engine::fir_design::{FirPhase, generate_fir_from_response, save_fir_to_wav};
 use ndarray::Array1;
+use roomeq_engine::fir_design::{FirPhase, generate_fir_from_response, save_fir_to_wav};
 use tempfile::TempDir;
 
 /// Create a synthetic frequency response curve

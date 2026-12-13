@@ -1,4 +1,3 @@
-
 use super::consts::BUNDLE_DIRECTORY_LOCK_FILE_NAME;
 use super::consts::canonical_output_path_for_lock;
 use super::helpers::io_invalid;

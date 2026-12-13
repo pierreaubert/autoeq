@@ -126,6 +126,9 @@ impl OptimizerConfigBuilder {
     setter!(ssir_wav_path, Option<PathBuf>);
     setter!(max_boost_envelope, Option<Vec<(f64, f64)>>);
     setter!(min_cut_envelope, Option<Vec<(f64, f64)>>);
+    setter!(temperature_margin_c, Option<f64>);
+    setter!(temperature_quadrature, bool);
+    setter!(mimo_active_damping, Option<super::MimoActiveDampingConfig>);
     setter!(from_measurement_slope_override, Option<f64>);
 }
 

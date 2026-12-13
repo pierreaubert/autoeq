@@ -1,4 +1,3 @@
-
 use super::helpers::labelled_heading;
 use crate::report_document::render_waveform_status;
 use crate::report_table::ReportTable;

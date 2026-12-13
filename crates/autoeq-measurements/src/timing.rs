@@ -205,14 +205,16 @@ pub fn fit_clock_markers(markers: &[ReferenceMarker]) -> Result<ClockFit, crate:
     }
     if var == 0.0 {
         let offset = mean_obs - mean_ref;
+        let residuals: Vec<f64> = markers
+            .iter()
+            .map(|m| m.observed_time_s - (m.reference_time_s + offset))
+            .collect();
+        let rms = (residuals.iter().map(|r| r.powi(2)).sum::<f64>() / n).sqrt();
         return Ok(ClockFit {
             offset_s: offset,
             rate_ppm: None,
-            residuals_s: markers
-                .iter()
-                .map(|m| m.observed_time_s - (m.reference_time_s + offset))
-                .collect(),
-            rms_residual_s: 0.0,
+            residuals_s: residuals,
+            rms_residual_s: rms,
             n_markers: markers.len(),
         });
     }
@@ -336,15 +338,18 @@ pub fn apply_clock_correction(
     if !rate_ppm.is_finite() || !fit.offset_s.is_finite() {
         return Err(invalid("clock fit parameters must be finite".into()));
     }
-    // Device stamp model: observed = truth * (1 + drift) + offset, so the
-    // corrected (true-time) sample at output index i comes from the input
-    // at warped time ((i / sr) - offset) / (1 + drift), linearly
-    // interpolated. Identity map (zero drift/offset) reproduces the input.
+    // Device stamp model: observed = truth * (1 + drift) + offset.
+    // Recorded sample k at device time k / sr therefore holds x_true((k / sr - offset) / (1 + drift)).
+    // Backward (pull) resampling to reconstruct x_true(true_time) at true_time = i / sr
+    // samples the recorded buffer at the forward device time true_time * (1 + drift) + offset.
     let drift = rate_ppm * 1e-6;
+    if 1.0 + drift <= 0.0 {
+        return Err(invalid("clock drift implies non-positive clock rate".into()));
+    }
     let mut corrected = Vec::with_capacity(samples.len());
     for i in 0..samples.len() {
         let true_time = i as f64 / sample_rate_hz;
-        let warped = (true_time - fit.offset_s) / (1.0 + drift);
+        let warped = true_time * (1.0 + drift) + fit.offset_s;
         let position = warped * sample_rate_hz;
         let value = if position <= 0.0 {
             samples[0]

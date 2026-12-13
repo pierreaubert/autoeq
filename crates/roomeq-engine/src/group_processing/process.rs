@@ -1,4 +1,3 @@
-
 use super::helpers::expand_acoustic_optimization_bands;
 use super::helpers::initial_crossover_frequencies;
 use super::types::GroupProcessingResult;
@@ -7,6 +6,7 @@ use super::types::PreparedCardioidInput;
 use super::types::PreparedSpeakerTopology;
 use super::types::SpeakerTopologyProcessingOptions;
 use super::types::aggregate_topology_bands;
+use crate::analysis::response_metrics::detect_passband_and_mean;
 pub use crate::config_adapter::sub_optimizer_config;
 use crate::crossover;
 use crate::dba::{self, DbaPreparedInput};
@@ -25,7 +25,6 @@ use autoeq_optim::loss::{CrossoverType, DriverMeasurement, DriversLossData, driv
 use autoeq_optim::optim::OptimProgressCallback;
 use log::{debug, info, warn};
 use math_audio_dsp::analysis::compute_average_response;
-use crate::analysis::response_metrics::detect_passband_and_mean;
 use roomeq_model::{
     CardioidConfig, CurveData, LEGACY_SPEAKER_GROUP_ADVISORY, MultiSubGroup, RoomConfig,
     SpeakerGroup, SpeakerTopology,
@@ -252,34 +251,34 @@ pub(super) fn process_speaker_topology_impl(
         Vec<autoeq_optim::optim::OptimizerRunEvidence>,
     )>;
     let driver_results: Vec<DriverResult> = driver_curves
-            .par_iter()
-            .enumerate()
-            .map(|(i, curve)| {
-                let (min_f, max_f) = optimization_bands[i];
-                info!(
-                    "    Driver {}: optimizing bandwidth {:.1}-{:.1} Hz",
-                    i, min_f, max_f
-                );
+        .par_iter()
+        .enumerate()
+        .map(|(i, curve)| {
+            let (min_f, max_f) = optimization_bands[i];
+            info!(
+                "    Driver {}: optimizing bandwidth {:.1}-{:.1} Hz",
+                i, min_f, max_f
+            );
 
-                let mut driver_opt_config = room_config.optimizer.clone();
-                driver_opt_config.min_freq = min_f;
-                driver_opt_config.max_freq = max_f;
+            let mut driver_opt_config = room_config.optimizer.clone();
+            driver_opt_config.min_freq = min_f;
+            driver_opt_config.max_freq = max_f;
 
-                let result = eq::optimize_channel_eq_detailed(
-                    curve,
-                    &driver_opt_config,
-                    Some(eq_resources),
-                    sample_rate,
-                )
-                .map_err(|e| AutoeqError::OptimizationFailed {
-                    message: format!("Linearization failed for driver {}: {}", i, e),
-                })?;
-                let filters = result.filters;
-                let resp = response::compute_peq_complex_response(&filters, &curve.freq, sample_rate);
-                let linear_curve = response::apply_complex_response(curve, &resp);
-                Ok((linear_curve, filters, result.optimizer_evidence))
-            })
-            .collect();
+            let result = eq::optimize_channel_eq_detailed(
+                curve,
+                &driver_opt_config,
+                Some(eq_resources),
+                sample_rate,
+            )
+            .map_err(|e| AutoeqError::OptimizationFailed {
+                message: format!("Linearization failed for driver {}: {}", i, e),
+            })?;
+            let filters = result.filters;
+            let resp = response::compute_peq_complex_response(&filters, &curve.freq, sample_rate);
+            let linear_curve = response::apply_complex_response(curve, &resp);
+            Ok((linear_curve, filters, result.optimizer_evidence))
+        })
+        .collect();
 
     let mut linearized_drivers = Vec::with_capacity(driver_curves.len());
     let mut per_driver_filters = Vec::with_capacity(driver_curves.len());

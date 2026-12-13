@@ -1,4 +1,3 @@
-
 use super::add::config_and_input_identity;
 use super::allows::allows_mark_committed;
 use super::allows::allows_mark_publishing;
@@ -10,10 +9,10 @@ use super::consts::ROOM_RECOVERY_ALGORITHM_VERSION;
 use super::consts::ROOM_RECOVERY_FILE_NAME;
 use super::consts::ROOM_RECOVERY_LOCK_FILE_NAME;
 use super::consts::ROOM_RECOVERY_SCHEMA_VERSION;
-use super::is::is_callback_cancelled_checkpoint;
 use super::helpers::curve_sha256;
 use super::helpers::only_channel_name;
 use super::helpers::stage_paths;
+use super::is::is_callback_cancelled_checkpoint;
 use super::sha256::current_executable_sha256;
 use super::types::OutputIntent;
 use super::types::RecoveryRunIdentity;

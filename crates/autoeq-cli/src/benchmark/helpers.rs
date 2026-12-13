@@ -1,4 +1,3 @@
-
 use autoeq::optim::ObjectiveData;
 use autoeq::read;
 use ndarray::Array1;

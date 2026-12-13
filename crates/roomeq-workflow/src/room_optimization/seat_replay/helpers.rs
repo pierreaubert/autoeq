@@ -1,4 +1,3 @@
-
 use super::super::RoomOptimizationResult;
 pub use crate::evidence_intake::Capture;
 use roomeq_model::{

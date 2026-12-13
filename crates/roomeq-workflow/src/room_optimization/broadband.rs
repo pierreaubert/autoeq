@@ -1,4 +1,3 @@
-
 use super::helpers::is_subwoofer_channel;
 use super::reports::*;
 use roomeq_model::{Curve, RoomConfig};

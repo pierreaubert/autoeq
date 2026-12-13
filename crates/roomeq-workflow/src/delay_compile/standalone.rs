@@ -1,4 +1,3 @@
-
 use super::branch::Branch;
 use super::branch_endpoints::branch_gain_bound;
 use super::branch_endpoints::resolve_branch_endpoints;

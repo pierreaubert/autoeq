@@ -3,11 +3,11 @@ use super::consts::MSO_HEADROOM_BOOST_WEIGHT;
 use super::consts::MSO_NULL_DEFICIT_ALLOWANCE_DB;
 use super::consts::MSO_NULL_DEFICIT_WEIGHT;
 use super::extension::extension_indices;
+use super::helpers::peak_response_curve;
+use super::helpers::violation_rms_db;
 use super::mean::mean_level;
 use super::mean::mean_output_loss_penalty;
 use super::mean::mean_response_curve;
-use super::helpers::peak_response_curve;
-use super::helpers::violation_rms_db;
 use ndarray::Array1;
 
 #[derive(Debug, Clone)]

@@ -64,14 +64,16 @@ fn routed_identity_ignores_search_notes_and_binds_the_rendered_routes() {
         route.pre_chain_channel = Some(route.source_channel.clone());
         route.post_chain_channel = Some(route.destination.clone());
     }
-    let mut graph = roomeq_model::dsp::output::create_dsp_chain_output(source.channels, source.metadata);
+    let mut graph =
+        roomeq_model::dsp::output::create_dsp_chain_output(source.channels, source.metadata);
     let digest = |g: &DspGraph, version| {
         canonical_dsp_identity_for_version(g, 48_000.0, &[], version)
             .unwrap()
             .dsp_identity
     };
-    let render =
-        |g: &DspGraph| crate::export_formats::render_dsp_graph(g, ExportFormat::CamillaDsp, 48_000.0).unwrap();
+    let render = |g: &DspGraph| {
+        crate::export_formats::render_dsp_graph(g, ExportFormat::CamillaDsp, 48_000.0).unwrap()
+    };
     let mut annotated = graph.clone();
     let metadata = &mut annotated.global_plugins[0].parameters["metadata"];
     metadata["advisories"] = json!(["final_channel_levels_realigned_after_safety"]);

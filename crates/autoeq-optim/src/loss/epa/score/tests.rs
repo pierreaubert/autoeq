@@ -108,7 +108,7 @@ fn test_epa_loss_flat_is_low() {
 }
 
 #[test]
-fn test_epa_transfer_descriptors_do_not_change_optimizer_loss() {
+fn test_epa_loss_penalizes_peaked_and_boomy_spectra_above_flat() {
     let (freqs_flat, spl_flat) = make_flat_response(75.0);
     let (freqs_peaked, spl_peaked) = make_peaked_response();
     let config = EpaConfig::default();
@@ -116,7 +116,53 @@ fn test_epa_transfer_descriptors_do_not_change_optimizer_loss() {
     let flat_loss = epa_loss(&freqs_flat, &spl_flat, &config, 0.0);
     let peaked_loss = epa_loss(&freqs_peaked, &spl_peaked, &config, 0.0);
 
-    assert_eq!(peaked_loss, flat_loss);
+    assert!(
+        peaked_loss > flat_loss + 0.05,
+        "Peaked spectrum ({peaked_loss}) must have higher EPA loss than flat ({flat_loss})"
+    );
+
+    // Cutting booming bass room modes toward a downward room tilt must improve
+    // EpaScore evaluation, loudness_balance, and composite preference.
+    let freqs_log: Vec<f64> = (0..=200)
+        .map(|i| 20.0 * 1000.0_f64.powf(i as f64 / 200.0))
+        .collect();
+    let clean_tilt: Vec<f64> = freqs_log
+        .iter()
+        .map(|&f| 75.0 - 0.7 * (f / 1_000.0).log2())
+        .collect();
+    let boomy_room: Vec<f64> = freqs_log
+        .iter()
+        .zip(clean_tilt.iter())
+        .map(|(&f, &base)| {
+            base + 12.0 * (-(((f / 65.0).log2()) / 0.25).powi(2)).exp()
+                + 9.0 * (-(((f / 125.0).log2()) / 0.25).powi(2)).exp()
+        })
+        .collect();
+    let pre = compute_epa(&freqs_log, &boomy_room, &config);
+    let post = compute_epa(&freqs_log, &clean_tilt, &config);
+    assert!(
+        post.loudness_balance > pre.loudness_balance,
+        "Cutting booming bass modes must improve loudness_balance: pre={} post={}",
+        pre.loudness_balance,
+        post.loudness_balance
+    );
+    assert!(
+        post.evaluation > pre.evaluation,
+        "Cutting booming bass modes must improve EPA evaluation: pre={} post={}",
+        pre.evaluation,
+        post.evaluation
+    );
+    assert!(
+        post.preference > pre.preference,
+        "Cutting booming bass modes must improve EPA preference: pre={} post={}",
+        pre.preference,
+        post.preference
+    );
+    assert!(
+        post.potency < 9.5,
+        "75 phon broadband programme potency must not saturate at 10.0, got {}",
+        post.potency
+    );
 }
 
 #[test]

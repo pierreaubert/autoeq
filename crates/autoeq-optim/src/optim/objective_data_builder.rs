@@ -111,7 +111,11 @@ impl ObjectiveDataBuilder {
             detected_problems: Vec::new(),
             mode_proximity_evidence: Vec::new(),
             null_suppression: None,
-            asymmetric_loss_config: AsymmetricLossConfig::default(),
+            asymmetric_loss_config: if matches!(loss_type, LossType::SpeakerFlatAsymmetric) {
+                AsymmetricLossConfig::default()
+            } else {
+                AsymmetricLossConfig::symmetric()
+            },
             smoothness_penalty: None,
             audibility_deadband: None,
         }
@@ -524,6 +528,7 @@ impl ObjectiveDataBuilder {
             smoothness_penalty: self.smoothness_penalty,
             audibility_deadband: self.audibility_deadband,
             seat_regression_hinge: None,
+            temperature_warp_epsilon: None,
         };
 
         // Flat, asymmetric, and EPA losses execute via `PreparedObjective`

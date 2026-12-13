@@ -1,4 +1,3 @@
-
 use super::capture::capture_impulse_response;
 use super::capture::capture_source_id;
 use super::consts::MAX_CAPTURE_IR_SECONDS;

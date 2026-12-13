@@ -1,4 +1,3 @@
-
 use super::evaluate::evaluate_robustness;
 use super::helpers::replay_qa_partition;
 use super::helpers::sha256_hex;
@@ -10,7 +9,9 @@ use super::types::align_held_out_captures;
 use anyhow::{Context, Result, anyhow};
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::DspIdentityVersion;
-use roomeq_model::quality::{AcousticCorpusScenario, QualityEvaluationConfig, evaluate_acoustic_quality};
+use roomeq_model::quality::{
+    AcousticCorpusScenario, QualityEvaluationConfig, evaluate_acoustic_quality,
+};
 use roomeq_workflow::load_curve_from_csv_with_frequency_samples;
 use std::path::Path;
 

@@ -18,7 +18,12 @@ mod field;
 mod live;
 pub mod retake;
 #[doc(inline)]
-pub use field::load_field_report;
+pub use field::{
+    FieldSeatRecaptureInput, FieldVerificationDiff, FieldVerificationVerdict,
+    MAX_LF_PREDICTION_VS_RECAPTURE_RMS_DB, SeatVerificationDiff, compute_field_verification_diff,
+    extract_field_verification_diff, load_field_report, load_field_report_with_diff,
+    persist_field_verification_diff,
+};
 pub use live::{
     LiveReportInput, hydrate_live_report, prepare_live_report, verify_live_payload_binding,
 };

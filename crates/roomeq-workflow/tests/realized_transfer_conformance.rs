@@ -15,7 +15,6 @@
 //! The analytic anchors (LR −6.02 dB at fc, all-pass unity magnitude) are
 //! checked independently of backend availability.
 
-
 #[path = "realized_transfer_conformance/sidecar_contract.rs"]
 mod sidecar_contract;
 

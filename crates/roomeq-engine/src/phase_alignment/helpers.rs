@@ -1,8 +1,8 @@
 use crate::Curve;
+use crate::analysis::frequency_grid;
 use crate::error::{AutoeqError, Result};
 use ndarray::Array1;
 use num_complex::Complex64;
-use crate::analysis::frequency_grid;
 
 /// Global scan followed by local golden-section refinement for delay search.
 pub(super) fn maximize_delay_globally<F>(
@@ -222,7 +222,7 @@ pub(super) fn create_common_freq_grid(
 }
 
 /// Interpolate a curve to new frequencies, returning complex values
-pub(super) fn interpolate_curve_complex(
+pub fn interpolate_curve_complex(
     curve: &Curve,
     new_freqs: &Array1<f64>,
 ) -> Result<Vec<Complex64>> {
@@ -249,14 +249,10 @@ pub(super) fn interpolate_curve_complex(
         };
 
         let spl_interp = curve.spl[lower_idx] + t * (curve.spl[upper_idx] - curve.spl[lower_idx]);
-        // Shortest-arc interpolation to handle phase wrapping (e.g., 179° to -179°)
-        let mut phase_delta = phase[upper_idx] - phase[lower_idx];
-        if phase_delta > 180.0 {
-            phase_delta -= 360.0;
-        }
-        if phase_delta < -180.0 {
-            phase_delta += 360.0;
-        }
+        // Shortest-arc modulo reduction into [-180°, +180°] handles arbitrarily large
+        // wrapped or unwrapped steps (e.g., 179° to -179° or 0° to -600°).
+        let raw_delta = phase[upper_idx] - phase[lower_idx];
+        let phase_delta = raw_delta - 360.0 * (raw_delta / 360.0).round();
         let phase_interp = phase[lower_idx] + t * phase_delta;
 
         let magnitude = 10.0_f64.powf(spl_interp / 20.0);

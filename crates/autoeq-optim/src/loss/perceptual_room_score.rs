@@ -73,6 +73,12 @@ pub struct PerceptualRoomScoreInput<'a> {
     pub inter_channel_ild_db: Option<&'a [f64]>,
     /// Absolute inter-channel arrival time asymmetry in ms (`0.0` for mono).
     pub inter_channel_itd_ms: f64,
+    /// Optional 24-Bark ISO 532-2 virtual binaural specific loudness (`post`, §5.4).
+    pub binaural_specific_loudness_post: Option<&'a [f64]>,
+    /// Optional 24-Bark ISO 532-2 virtual binaural specific loudness (`target`, §5.4).
+    pub binaural_specific_loudness_target: Option<&'a [f64]>,
+    /// Optional early interaural cross-correlation $\text{IACC}_{E3} \in [0, 1]$ (`0–80 ms`, `500 Hz–4 kHz`, §5.4).
+    pub early_iacc_e3: Option<f64>,
     pub weights: PerceptualScoreWeights,
 }
 
@@ -166,7 +172,9 @@ fn log_band_mean_db(freqs: &[f64], spl: &[f64], lo_hz: f64, hi_hz: f64) -> Optio
 }
 
 /// Compute `PerceptualRoomScore v2` at a level-matched reference loudness.
-pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) -> PerceptualRoomScoreV2 {
+pub fn compute_perceptual_room_score_v2(
+    input: &PerceptualRoomScoreInput<'_>,
+) -> PerceptualRoomScoreV2 {
     let phon = if input.listening_level_phon.is_finite() && input.listening_level_phon > 20.0 {
         input.listening_level_phon
     } else {
@@ -174,17 +182,29 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
     };
 
     // 1. Level-matched LTASS specific-loudness coloration error (24 Bark bands).
-    let n_post = specific_loudness_ltass(input.freqs_hz, input.post_spl_db, phon);
-    let n_target = specific_loudness_ltass(input.freqs_hz, input.target_spl_db, phon);
-    let target_norm = n_target
+    //    When virtual binaural specific loudness (with ISO 532-2 contralateral inhibition)
+    //    is supplied (§5.4), evaluate Bark-band coloration directly on the binaural ear signals.
+    let (n_post_vec, n_target_vec): (Vec<f64>, Vec<f64>) = match (
+        input.binaural_specific_loudness_post,
+        input.binaural_specific_loudness_target,
+    ) {
+        (Some(bp), Some(bt)) if bp.len() == bt.len() && !bp.is_empty() => {
+            (bp.to_vec(), bt.to_vec())
+        }
+        _ => (
+            specific_loudness_ltass(input.freqs_hz, input.post_spl_db, phon).to_vec(),
+            specific_loudness_ltass(input.freqs_hz, input.target_spl_db, phon).to_vec(),
+        ),
+    };
+    let target_norm = n_target_vec
         .iter()
         .map(|v| v * v)
         .sum::<f64>()
         .sqrt()
         .max(1e-6);
-    let diff_norm = n_post
+    let diff_norm = n_post_vec
         .iter()
-        .zip(n_target.iter())
+        .zip(n_target_vec.iter())
         .map(|(&p, &t)| {
             let d = p - t;
             d * d
@@ -210,13 +230,18 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
                     anchor_hi,
                 ))
                 .or_else(|| {
-                    log_band_mean_db(input.freqs_hz, direct, input.schroeder_hz.max(20.0), 20_000.0)
-                        .zip(log_band_mean_db(
-                            input.freqs_hz,
-                            input.target_spl_db,
-                            input.schroeder_hz.max(20.0),
-                            20_000.0,
-                        ))
+                    log_band_mean_db(
+                        input.freqs_hz,
+                        direct,
+                        input.schroeder_hz.max(20.0),
+                        20_000.0,
+                    )
+                    .zip(log_band_mean_db(
+                        input.freqs_hz,
+                        input.target_spl_db,
+                        input.schroeder_hz.max(20.0),
+                        20_000.0,
+                    ))
                 })
                 .map_or(0.0, |(d_mean, t_mean)| d_mean - t_mean);
 
@@ -246,7 +271,12 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
     let modal_decay_error = input
         .modal_decays
         .iter()
-        .filter(|m| m.freq_hz <= 250.0 && m.freq_hz >= 20.0 && m.t30_seconds.is_finite() && m.t30_seconds > 0.0)
+        .filter(|m| {
+            m.freq_hz <= 250.0
+                && m.freq_hz >= 20.0
+                && m.t30_seconds.is_finite()
+                && m.t30_seconds > 0.0
+        })
         .map(|m| {
             let thresh = fazenda_music_t60_threshold_s(m.freq_hz);
             (20.0 * (m.t30_seconds / thresh).log10()).max(0.0) / 6.0
@@ -293,7 +323,20 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
         _ => 0.0,
     };
     let itd_error = ((input.inter_channel_itd_ms.abs() - 0.5).max(0.0)) / 1.0;
-    let binaural_error = ild_error + itd_error;
+    // Virtual binaural early IACC_E3 (`0-80 ms`, `500 Hz-4 kHz`, §5.4):
+    // Lateral reflections lower IACC_E3 into the spaciousness corridor `[0.45, 0.88]`,
+    // whereas median-plane desk/ceiling reflections keep IACC_E3 pinned near `1.0`
+    // (zero Apparent Source Width benefit) and overly diffuse phasey smear drops `< 0.35`.
+    let iacc_error = match input.early_iacc_e3 {
+        Some(iacc) if iacc.is_finite() => {
+            let clamped = iacc.clamp(0.0, 1.0);
+            let lack_of_asw = ((clamped - 0.88).max(0.0) / 0.12) * 0.45;
+            let excess_decorr = ((0.35 - clamped).max(0.0) / 0.35) * 0.60;
+            lack_of_asw + excess_decorr
+        }
+        _ => 0.0,
+    };
+    let binaural_error = ild_error + itd_error + iacc_error;
 
     let penalty = input.weights.timbre * (timbre_error + haas_direct_error)
         + input.weights.modal_decay * modal_decay_error
@@ -338,6 +381,9 @@ mod tests {
             pre_ringing_exceedance_db: 0.0,
             inter_channel_ild_db: Some(&vec![0.3; freqs.len()]),
             inter_channel_itd_ms: 0.2,
+            binaural_specific_loudness_post: None,
+            binaural_specific_loudness_target: None,
+            early_iacc_e3: None,
             weights: PerceptualScoreWeights::default(),
         });
         assert!(
@@ -370,7 +416,10 @@ mod tests {
             excess_group_delay_ms: None,
             pre_ringing_exceedance_db: 0.0,
             inter_channel_ild_db: Some(&vec![2.75; freqs.len()]), // 2.0 dB over 0.75 dB JND
-            inter_channel_itd_ms: 1.5, // 1.0 ms over 0.5 ms JND
+            inter_channel_itd_ms: 1.5,                            // 1.0 ms over 0.5 ms JND
+            binaural_specific_loudness_post: None,
+            binaural_specific_loudness_target: None,
+            early_iacc_e3: None,
             weights: PerceptualScoreWeights::default(),
         });
         assert!(score.modal_decay_error > 0.9);
@@ -397,6 +446,9 @@ mod tests {
             pre_ringing_exceedance_db: 0.0,
             inter_channel_ild_db: None,
             inter_channel_itd_ms: 0.0,
+            binaural_specific_loudness_post: None,
+            binaural_specific_loudness_target: None,
+            early_iacc_e3: None,
             weights: PerceptualScoreWeights::default(),
         });
         assert_eq!(score.haas_direct_error, 0.0);

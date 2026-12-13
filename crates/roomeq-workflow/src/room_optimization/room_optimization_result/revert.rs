@@ -1,4 +1,3 @@
-
 use super::captured_branch_latency::capture_branch_latency;
 use super::captured_branch_latency::reinstall_orphaned_latency_alignment;
 use super::helpers::excursion_aware_band;

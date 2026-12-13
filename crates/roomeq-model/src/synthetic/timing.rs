@@ -224,8 +224,11 @@ pub fn uncertainty_band_fixture(params: &UncertaintyBandParams) -> Result<Uncert
                 .to_string(),
         });
     }
-    let raw_curve =
-        crate::synthetic::generate_flat_curve(params.min_freq_hz, params.max_freq_hz, params.n_points);
+    let raw_curve = crate::synthetic::generate_flat_curve(
+        params.min_freq_hz,
+        params.max_freq_hz,
+        params.n_points,
+    );
     let expected_degraded_mask: Vec<bool> = raw_curve
         .freq
         .iter()
@@ -311,8 +314,11 @@ pub fn coverage_gap_fixture(params: &CoverageGapParams) -> Result<CoverageGapFix
                     .to_string(),
         });
     }
-    let raw_curve =
-        crate::synthetic::generate_harman_tilt_curve(params.min_freq_hz, params.max_freq_hz, params.n_points);
+    let raw_curve = crate::synthetic::generate_harman_tilt_curve(
+        params.min_freq_hz,
+        params.max_freq_hz,
+        params.n_points,
+    );
     let supported: Vec<bool> = raw_curve
         .freq
         .iter()
@@ -366,7 +372,8 @@ pub fn spatial_magnitude_only_sample(
     n_points: usize,
     seed: u64,
 ) -> Result<MagnitudeOnlySample> {
-    let base = crate::synthetic::try_generate_harman_tilt_curve(min_freq_hz, max_freq_hz, n_points)?;
+    let base =
+        crate::synthetic::try_generate_harman_tilt_curve(min_freq_hz, max_freq_hz, n_points)?;
     let noise = gaussian_noise_vec(n_points, 0.4, seed);
     let spl = &base.spl + &Array1::from(noise);
     Ok(MagnitudeOnlySample {

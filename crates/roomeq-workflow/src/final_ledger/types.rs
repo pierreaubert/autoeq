@@ -1,4 +1,3 @@
-
 use super::helpers::observed;
 use roomeq_model::CorrectionAcceptanceReport;
 #[doc = " Canonical delivered-payload identity lives with the ledger contract in"]

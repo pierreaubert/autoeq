@@ -1,4 +1,3 @@
-
 use super::benchmark_manifest::BenchmarkManifest;
 use super::benchmark_manifest::objective_for_curve;
 use super::helpers::NORMALIZATION_REFERENCE_HZ;

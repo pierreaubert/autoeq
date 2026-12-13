@@ -125,8 +125,9 @@ fn public_exports_refuse_malformed_gain_and_delay() {
                     .unwrap_err()
                     .to_string();
                 assert!(error.contains(kind), "{format:?}: {error}");
-                let capability =
-                    crate::export_formats::query_export_capability_at_sample_rate(&graph, format, 48000.0);
+                let capability = crate::export_formats::query_export_capability_at_sample_rate(
+                    &graph, format, 48000.0,
+                );
                 assert!(
                     !capability.supported
                         && capability.reasons.iter().any(|r| r.message.contains(kind)),
@@ -151,7 +152,8 @@ fn public_exports_preserve_sub_microsecond_delay() {
         (RoonDsp, "\"delay_ms\": 0.0005"),
         (BiquadCoefficients, "\"delay_ms\": 0.0005"),
     ] {
-        let cap = crate::export_formats::query_export_capability_at_sample_rate(&graph, format, 48000.0);
+        let cap =
+            crate::export_formats::query_export_capability_at_sample_rate(&graph, format, 48000.0);
         assert!(cap.supported, "{cap:?}");
         let artifact = render_dsp_chain(&graph, format, 48000.0).unwrap();
         if format == CamillaDsp {
@@ -175,7 +177,8 @@ fn public_exports_preserve_sub_microsecond_delay() {
         assert!(artifact.contains(expected), "{format:?}: {artifact}");
     }
     for format in [EasyEffects, Rew, Wavelet] {
-        let cap = crate::export_formats::query_export_capability_at_sample_rate(&graph, format, 48000.0);
+        let cap =
+            crate::export_formats::query_export_capability_at_sample_rate(&graph, format, 48000.0);
         assert!(
             !cap.supported && cap.reasons.iter().any(|r| r.message.contains("delay")),
             "{cap:?}"
@@ -369,8 +372,11 @@ fn pipewire_mixed_aux_map_is_refused_before_delivery() {
     graph
         .channels
         .insert("aux63".into(), channel("aux63", vec![]));
-    let capability =
-        crate::export_formats::query_export_capability_at_sample_rate(&graph, ExportFormat::PipeWire, 48000.0);
+    let capability = crate::export_formats::query_export_capability_at_sample_rate(
+        &graph,
+        ExportFormat::PipeWire,
+        48000.0,
+    );
     assert!(
         !capability.supported && !capability.ready_to_export,
         "the mixed PipeWire serial layout was offered for playback"

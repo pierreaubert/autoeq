@@ -642,3 +642,7 @@ pub(super) fn default_ctc_harmonic_window_ms() -> f64 {
 pub(super) fn default_ctc_minimax_iterations() -> usize {
     8
 }
+
+pub(super) fn default_temperature_margin_c() -> Option<f64> {
+    Some(3.0)
+}

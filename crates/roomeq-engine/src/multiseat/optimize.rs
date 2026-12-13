@@ -1,14 +1,13 @@
-
 use super::area_evaluator::AreaEvaluator;
 use super::average::average_perceptual_from_responses;
 use super::compute::compute_combined_complex_responses;
 use super::compute::compute_combined_responses;
 use super::consts::MSO_DE_SEED;
 use super::consts::spl_from_complex_responses;
-use super::interpolate::evidence_response_to_complex;
-use super::interpolate::interpolate_all_measurements;
 use super::helpers::sobol_quadrature_points;
 use super::helpers::weighted_variance_from_responses;
+use super::interpolate::evidence_response_to_complex;
+use super::interpolate::interpolate_all_measurements;
 use super::modal::modal_basis_objective_from_responses;
 use super::modal_basis::build_modal_basis;
 use super::mso::mso_bounds;
@@ -535,7 +534,12 @@ fn optimize_continuous_mso_parallel(
     if best_idx == 0 && options.allpass_filters_per_sub > 0 {
         best_allpass_filters = vec![Vec::new(); num_subs];
     }
-    (best_gains, best_delays, best_polarities, best_allpass_filters)
+    (
+        best_gains,
+        best_delays,
+        best_polarities,
+        best_allpass_filters,
+    )
 }
 
 /// Budget-aware continuous MSO differential-evolution search.
@@ -1103,10 +1107,10 @@ fn optimize_continuous_area_dispatch<const D: usize>(
     sample_rate: f64,
     budget: &MsoSearchBudget,
 ) -> Result<(MultiSeatOptimizationResult, MsoSearchReport)> {
+    use crate::analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
     use math_audio_optimisation::continuous_area::{
         AreaScalarisation, Prior, Quadrature, build_quadrature_points,
     };
-    use crate::analysis::listening_area::{ListeningArea, ListeningAreaInterpolatorConfig};
     use roomeq_model::{AreaPriorKind, AreaQuadratureKind, AreaScalarisationKind};
 
     let area_cfg =

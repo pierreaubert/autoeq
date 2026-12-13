@@ -10,6 +10,9 @@ pub fn crossover_filters_for_headroom(
         peq_butterworth_highpass, peq_butterworth_lowpass, peq_linkwitzriley_highpass,
         peq_linkwitzriley_lowpass,
     };
+    if super::helpers::is_linear_phase_crossover_type(crossover_type) {
+        return Vec::new();
+    }
     let peq = match crossover_type.to_lowercase().as_str() {
         "lr12" | "lr2" | "linkwitzriley12" | "linkwitzriley2" => {
             if is_lowpass {

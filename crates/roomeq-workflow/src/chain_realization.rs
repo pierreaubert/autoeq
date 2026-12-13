@@ -570,6 +570,8 @@ pub(crate) fn crop_curve_to_band(
         phase: curve.phase.as_ref().map(select),
         coherence: curve.coherence.as_ref().map(select),
         noise_floor_db: curve.noise_floor_db.as_ref().map(select),
+        thd_db: curve.thd_db.as_ref().map(select),
+        compression_db: curve.compression_db.as_ref().map(select),
         min_phase: curve.min_phase.as_ref().map(select),
         excess_phase: curve.excess_phase.as_ref().map(select),
         excess_delay_ms: curve.excess_delay_ms,

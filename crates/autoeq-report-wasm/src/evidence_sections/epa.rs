@@ -1,4 +1,3 @@
-
 use super::consts::EPA_FIELDS;
 use super::helpers::delta;
 use super::helpers::number;

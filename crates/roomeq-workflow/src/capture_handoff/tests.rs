@@ -1,4 +1,3 @@
-
 use autoeq_core::capture_handoff::CAPTURE_HANDOFF_FILENAME;
 use autoeq_core::capture_handoff::CaptureArtifactIdentity;
 use autoeq_core::capture_handoff::CaptureArtifactRole;

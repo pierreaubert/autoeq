@@ -103,7 +103,12 @@ enum CompiledCrossover {
 }
 
 impl CompiledCrossover {
-    fn compile(crossover_type: &str, crossover_hz: f64, sample_rate: f64, is_lowpass: bool) -> Self {
+    fn compile(
+        crossover_type: &str,
+        crossover_hz: f64,
+        sample_rate: f64,
+        is_lowpass: bool,
+    ) -> Self {
         if crate::crossover::is_linear_phase_crossover_type(crossover_type) {
             Self::LinearPhase(crate::crossover::linear_phase_crossover_coefficients(
                 crossover_hz,
@@ -138,9 +143,15 @@ impl CompiledCrossover {
 
 #[derive(Debug)]
 enum CompiledPlugin {
-    Limiter { latency_samples: f64 },
-    Gain { linear: Complex64 },
-    Delay { delay_s: f64 },
+    Limiter {
+        latency_samples: f64,
+    },
+    Gain {
+        linear: Complex64,
+    },
+    Delay {
+        delay_s: f64,
+    },
     Eq(Vec<CompiledFilter>),
     Crossover(CompiledCrossover),
     Convolution {
@@ -178,10 +189,15 @@ impl CompiledPlugin {
                     .ok_or_else(|| AutoeqError::InvalidConfiguration {
                         message: "serialized convolution plugin has no ir_file".to_string(),
                     })?;
-                let mix = optional_finite_number(&plugin.parameters, "mix", 1.0, "convolution plugin")?
-                    .clamp(0.0, 1.0);
-                let gain_db =
-                    optional_finite_number(&plugin.parameters, "gain_db", 0.0, "convolution plugin")?;
+                let mix =
+                    optional_finite_number(&plugin.parameters, "mix", 1.0, "convolution plugin")?
+                        .clamp(0.0, 1.0);
+                let gain_db = optional_finite_number(
+                    &plugin.parameters,
+                    "gain_db",
+                    0.0,
+                    "convolution plugin",
+                )?;
                 let gain = 10.0_f64.powf(gain_db / 20.0);
                 Ok(Self::Convolution {
                     ir_file: ir_file.to_string(),
@@ -256,9 +272,10 @@ impl CompiledPlugin {
                 -2.0 * PI * frequency_hz * latency_samples / sample_rate,
             )),
             Self::Gain { linear } => Ok(*linear),
-            Self::Delay { delay_s } => {
-                Ok(Complex64::from_polar(1.0, -2.0 * PI * frequency_hz * delay_s))
-            }
+            Self::Delay { delay_s } => Ok(Complex64::from_polar(
+                1.0,
+                -2.0 * PI * frequency_hz * delay_s,
+            )),
             Self::Eq(filters) => {
                 let mut response = Complex64::new(1.0, 0.0);
                 for filter in filters {
@@ -381,7 +398,9 @@ impl CompiledPluginChain {
                     let mut high = high_crossover.response_at(frequency_hz, sample_rate);
                     for branch in branches {
                         let branch_response =
-                            branch.plugin.response_at(frequency_hz, sample_rate, convolution)?;
+                            branch
+                                .plugin
+                                .response_at(frequency_hz, sample_rate, convolution)?;
                         if branch.affects_low {
                             low *= branch_response;
                         }

@@ -53,20 +53,25 @@ pub(crate) fn protect_shared_eq_seats(
             crate::response::apply_complex_response(seat, &transfer)
         })
         .collect();
-    let reason =
-        match roomeq_model::quality::evaluate_multi_seat_acceptance(seats, &post, &[], &[], &target) {
-            Ok(assessment) if assessment.accepted() => return Ok(None),
-            Ok(assessment) => format!(
-                "shared EQ reverted: protected-seat runtime acceptance failed: {:?}",
-                assessment
-                    .training
-                    .seats
-                    .iter()
-                    .filter(|seat| !seat.accepted)
-                    .collect::<Vec<_>>()
-            ),
-            Err(reason) => format!("shared EQ reverted: seat acceptance unavailable: {reason}"),
-        };
+    let reason = match roomeq_model::quality::evaluate_multi_seat_acceptance(
+        seats,
+        &post,
+        &[],
+        &[],
+        &target,
+    ) {
+        Ok(assessment) if assessment.accepted() => return Ok(None),
+        Ok(assessment) => format!(
+            "shared EQ reverted: protected-seat runtime acceptance failed: {:?}",
+            assessment
+                .training
+                .seats
+                .iter()
+                .filter(|seat| !seat.accepted)
+                .collect::<Vec<_>>()
+        ),
+        Err(reason) => format!("shared EQ reverted: seat acceptance unavailable: {reason}"),
+    };
     let identity_loss = recompiled_loss(&[], &prep);
     if !identity_loss.is_finite() {
         return Err("shared-EQ identity objective is nonfinite".into());

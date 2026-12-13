@@ -39,6 +39,9 @@ pub fn install_constraints(
 /// Build the three core PEQ constraints, each guarded by the same enable
 /// conditions retained from the pre-registry backend implementations.
 pub fn build_constraint_set(obj: &ObjectiveData) -> Vec<NativeConstraint> {
+    if !crate::loss::is_peq_layout_loss(obj.loss_type) {
+        return Vec::new();
+    }
     let mut out: Vec<NativeConstraint> = Vec::new();
 
     if obj.max_db > 0.0 {
@@ -61,7 +64,7 @@ pub fn build_constraint_set(obj: &ObjectiveData) -> Vec<NativeConstraint> {
 /// than every backend picking it up by accident.
 pub fn build_crossover_monotonicity_constraint(obj: &ObjectiveData) -> Option<NativeConstraint> {
     use crate::LossType;
-    if obj.loss_type != LossType::DriversFlat {
+    if obj.loss_type != LossType::DriversFlat || obj.fixed_crossover_freqs.is_some() {
         return None;
     }
     let drivers = obj.drivers_data.as_ref()?;
@@ -114,13 +117,7 @@ fn build_ceiling_constraint(obj: &ObjectiveData) -> NativeConstraint {
     NativeConstraint {
         label: "ceiling",
         fun: Box::new(move |x| {
-            compute_ceiling_violation_into(
-                &data.freqs,
-                x,
-                data.srate,
-                data.peq_model,
-                data.max_db,
-            )
+            compute_ceiling_violation_into(&data.freqs, x, data.srate, data.peq_model, data.max_db)
         }),
         tol: 1e-6,
     }

@@ -1,4 +1,3 @@
-
 use super::helpers::is_header_parts;
 use super::helpers::measurement_record;
 use super::helpers::sort_curve_by_frequency;

@@ -1,14 +1,13 @@
-
 use super::super::helpers::invalid;
 use super::super::helpers::measured;
 use super::super::physical::physical_captures;
 use super::super::replay::replay;
 use super::super::types::ReplayContext;
 use super::super::*;
-pub(super) use super::lfe_target::LfeTargetReference;
 use super::helpers::METHOD;
 use super::helpers::graph_hash;
 use super::helpers::observation_config;
+pub(super) use super::lfe_target::LfeTargetReference;
 use super::restore::reference_graph;
 use super::restore::restore_configured_excursion;
 use super::types::PreparedBaseline;

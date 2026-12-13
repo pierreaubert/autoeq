@@ -1,4 +1,3 @@
-
 use super::consts::CTC_POSITIVE_OUTCOME;
 use super::helpers::clear_previous_evidence;
 use super::helpers::evidence_directory;

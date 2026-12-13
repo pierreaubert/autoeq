@@ -54,7 +54,11 @@ impl RerankCache {
         }
         hasher.update(b"\0");
         for &p in &candidate.params {
-            let canonical = if p == 0.0 { 0.0_f64.to_bits() } else { p.to_bits() };
+            let canonical = if p == 0.0 {
+                0.0_f64.to_bits()
+            } else {
+                p.to_bits()
+            };
             hasher.update(canonical.to_le_bytes());
         }
         let digest: String = hasher

@@ -486,6 +486,7 @@ pub(super) fn supporting_only_home_cinema_result(config: &RoomConfig) -> RoomOpt
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         },
     }
 }

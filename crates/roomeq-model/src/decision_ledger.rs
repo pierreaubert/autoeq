@@ -11,7 +11,6 @@
 //! These types must not import `roomeq-quality`; that would create a
 //! dependency cycle. Quality owns evaluation, this crate owns the record.
 
-
 pub use crate::output::{canonical_graph_identity, graph_identity_binds};
 
 #[path = "decision_ledger/channel_operational_summary.rs"]

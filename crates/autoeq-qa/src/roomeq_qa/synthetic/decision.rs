@@ -25,7 +25,6 @@
 //! [`matrix_caps`]; immutable fixtures are built once and shared via
 //! [`canonical_fixture`] / [`modal_fixture`].
 
-
 #[path = "decision/candidate.rs"]
 mod candidate;
 #[path = "decision/continuous.rs"]

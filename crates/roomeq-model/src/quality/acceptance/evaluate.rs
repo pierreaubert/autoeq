@@ -1,4 +1,3 @@
-
 use super::super::metrics::{rms, weighted_percentile};
 use super::helpers::check_seat_grid;
 use super::helpers::validate_shared_grid;
@@ -6,11 +5,11 @@ use super::multi_seat_acceptance::MultiSeatAcceptance;
 use super::runtime::runtime_epsilon;
 use super::seat_partition_acceptance::SeatPartitionAcceptance;
 use super::types::SeatSpectralOutcome;
-use autoeq_core::{Curve, MeasurementQuality, MeasurementQualityReport};
 pub use crate::{
     CorrectionAcceptancePolicy, CorrectionAcceptanceReport, CorrectionDecision,
     CorrectionMetricSummary,
 };
+use autoeq_core::{Curve, MeasurementQuality, MeasurementQualityReport};
 
 /// Evaluate a single pre/post/target triplet against a fixture policy.
 ///

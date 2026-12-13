@@ -7,7 +7,6 @@
 //! [`ViewProvenance`]; a smoother plot alone never passes a gate, and reduced
 //! playback ringing is never reported as changed passive room damping.
 
-
 #[doc(inline)]
 pub use captured_decay::{
     DecayFit, MatchedDecayBand, MatchedDecaySettings, MatchedDecayView, matched_capture_decay,

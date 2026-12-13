@@ -7,7 +7,6 @@
 //! `autoeq-report-wasm-shell` crate, a recording implementation drives
 //! native unit tests.
 
-
 use crate::schema::{BarChart, Figure, SankeyChart, XScale};
 use d3rs::axis::{AxisConfig, AxisLayout};
 use d3rs::sankey::{SankeyLayout, SankeyLinkInput};
@@ -19,10 +18,10 @@ mod consts;
 mod ctx;
 #[path = "draw/fmt.rs"]
 mod fmt;
-#[path = "draw/log.rs"]
-mod log;
 #[path = "draw/helpers.rs"]
 mod helpers;
+#[path = "draw/log.rs"]
+mod log;
 #[path = "draw/plot_geometry.rs"]
 mod plot_geometry;
 #[cfg(test)]
@@ -34,8 +33,8 @@ mod types;
 pub(crate) use consts::*;
 pub use ctx::*;
 pub use fmt::*;
-pub(crate) use log::*;
 pub use helpers::*;
+pub(crate) use log::*;
 pub use plot_geometry::*;
 pub use types::*;
 
@@ -49,12 +48,12 @@ use consts::GRID_MINOR;
 use consts::INK;
 use consts::INK_FAINT;
 use ctx::truncate_label;
-use log::log_domain;
 use helpers::domain;
 use helpers::extent;
 use helpers::extent_opt;
 use helpers::mark_dash;
 use helpers::on_y2;
+use log::log_domain;
 use types::Pad;
 
 /// Draw one Cartesian line figure; returns legend geometry.

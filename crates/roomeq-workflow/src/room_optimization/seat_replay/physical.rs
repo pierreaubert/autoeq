@@ -1,4 +1,3 @@
-
 use super::super::RoomOptimizationResult;
 use super::capture::capture_measurement_contributors;
 use super::helpers::correction;

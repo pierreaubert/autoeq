@@ -1,4 +1,3 @@
-
 use super::helpers::mergeable_band;
 use super::types::GroupKey;
 use roomeq_model::decision_ledger::DecisionRecord;

@@ -15,7 +15,6 @@
 //! You should have received a copy of the GNU General Public License
 //! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-
 #[path = "autoeq/apo_profile_verifier.rs"]
 mod apo_profile_verifier;
 #[path = "autoeq/load.rs"]
@@ -60,10 +59,10 @@ mod spacing_tests;
 mod cli;
 #[path = "autoeq_command/cli_checkpoint_identity.rs"]
 mod cli_checkpoint_identity;
-#[path = "autoeq_command/max.rs"]
-mod max;
 #[path = "autoeq_command/helpers.rs"]
 mod helpers;
+#[path = "autoeq_command/max.rs"]
+mod max;
 #[path = "autoeq_command/run.rs"]
 mod run;
 #[cfg(test)]

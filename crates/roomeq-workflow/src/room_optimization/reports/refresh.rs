@@ -1,4 +1,3 @@
-
 use super::super::room_optimization_result::RoomOptimizationResult;
 use super::super::*;
 use super::build::build_bootstrap_uncertainty_report;

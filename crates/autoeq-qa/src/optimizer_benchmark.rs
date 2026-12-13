@@ -3,7 +3,6 @@
 //! This runner reports measured outcomes. It does not map algorithms to user
 //! presets or infer quality tiers from one run.
 
-
 use crate::optimizer_benchmark_sources::snapshot_declared_sources;
 use autoeq_optim::optim::run_control::OptimizerRunControl;
 use autoeq_optim::optim::setup::{initial_guess, setup_bounds};
@@ -42,14 +41,14 @@ use ensure::{ensure_unique_case_ids, ensure_unique_seeds};
 use load::load_analytic_case;
 #[cfg(test)]
 use validate::validate_sample_rate_support;
+#[path = "optimizer_benchmark/helpers.rs"]
+mod helpers;
 #[path = "optimizer_benchmark/load.rs"]
 mod load;
 #[path = "optimizer_benchmark/loaded_case.rs"]
 mod loaded_case;
 #[path = "optimizer_benchmark/measurement_objective.rs"]
 mod measurement_objective;
-#[path = "optimizer_benchmark/helpers.rs"]
-mod helpers;
 #[path = "optimizer_benchmark/read.rs"]
 mod read;
 #[path = "optimizer_benchmark/run.rs"]

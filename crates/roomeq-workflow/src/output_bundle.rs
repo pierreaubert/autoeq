@@ -19,7 +19,6 @@
 //! The Python viewer (`scripts/src/loaders.py`) re-injects them from the
 //! sibling directory, so plots are unchanged while `dsp.json` stays small.
 
-
 pub use crate::artifacts::FsArtifactStore;
 #[doc(inline)]
 pub use playback::load_playback_graph;
@@ -43,12 +42,12 @@ mod frozen;
 mod frozen_bundle_resource;
 #[path = "output_bundle/frozen_output_bundle.rs"]
 mod frozen_output_bundle;
+#[path = "output_bundle/helpers.rs"]
+mod helpers;
 #[path = "output_bundle/indexed.rs"]
 mod indexed;
 #[path = "output_bundle/load.rs"]
 mod load;
-#[path = "output_bundle/helpers.rs"]
-mod helpers;
 #[path = "output_bundle/output_bundle_locks.rs"]
 mod output_bundle_locks;
 #[path = "output_bundle/publish.rs"]
@@ -84,8 +83,8 @@ pub use consts::*;
 pub use extract::*;
 pub use frozen_bundle_resource::*;
 pub use frozen_output_bundle::*;
-pub use load::*;
 pub use helpers::*;
+pub use load::*;
 pub use publish::*;
 pub use read::*;
 pub use recover::*;

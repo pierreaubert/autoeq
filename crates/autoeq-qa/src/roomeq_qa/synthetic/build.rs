@@ -6,15 +6,15 @@ use super::types::DifficultyLevel;
 use super::types::SubTopology;
 use autoeq_core::{MeasurementProvenance, ProvenanceCaptureKind};
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
+use roomeq_model::synthetic::{
+    generate_cardioid_scenario, generate_channel_curve, generate_dba_scenario,
+    generate_multisub_scenario, generate_subwoofer_rolloff_curve,
+};
 use roomeq_model::{
     CardioidConfig, CrossoverConfig, Curve, DBAConfig, FirConfig, InlineMeasurement,
     MeasurementRef, MeasurementSingle, MeasurementSource, MixedPhaseSerdeConfig, MultiSubGroup,
     OptimizerConfig, ProcessingMode, RoomConfig, SpeakerConfig, SubwooferStrategy,
     SubwooferSystemConfig, SystemConfig, default_config_version,
-};
-use roomeq_model::synthetic::{
-    generate_cardioid_scenario, generate_channel_curve, generate_dba_scenario,
-    generate_multisub_scenario, generate_subwoofer_rolloff_curve,
 };
 use std::collections::HashMap;
 
@@ -698,8 +698,9 @@ mod tests {
             .iter()
             .find(|layout| layout.name == "2.1")
             .unwrap();
-        let base =
-            roomeq_model::synthetic::generate_speaker_rolloff_curve(20.0, 20_000.0, 200, 80.0, -6.0);
+        let base = roomeq_model::synthetic::generate_speaker_rolloff_curve(
+            20.0, 20_000.0, 200, 80.0, -6.0,
+        );
         let config = build_multichannel_config(
             layout,
             Some(&super::super::consts::SUB_DBA),

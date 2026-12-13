@@ -1,4 +1,3 @@
-
 use super::channel_operational_summary::ChannelOperationalSummary;
 use super::decision_record::DecisionRecord;
 use super::helpers::DECISION_LEDGER_VERSION;

@@ -81,6 +81,9 @@ pub fn measured_early_reflections(
             distance_cm: event.path_difference_m * 100.0,
             first_dip_hz: event.first_dip_hz,
             ripple_db: (denominator > 1e-12).then(|| 20.0 * ((1.0 + gain) / denominator).log10()),
+            azimuth_deg: None,
+            elevation_deg: None,
+            coaching: None,
         });
     }
     Some(ChannelEarlyReflections {

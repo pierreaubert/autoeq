@@ -1,4 +1,3 @@
-
 use super::helpers::log_frequency_weights;
 
 /// Lower weighted quantile: the first value (in ascending order) whose

@@ -1,4 +1,3 @@
-
 use super::helpers::checked_bundle_member;
 use super::helpers::io_invalid;
 use super::types::BundleManifest;

@@ -174,6 +174,7 @@ impl WorkflowExecutor for GenericExecutor {
                 provisional_decisions: Vec::new(),
                 epa_provenance: None,
                 playback_summary: None,
+                ..Default::default()
             },
         })
     }

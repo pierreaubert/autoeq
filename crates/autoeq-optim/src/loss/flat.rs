@@ -57,7 +57,12 @@ pub fn headphone_hf_max_q(freq_hz: f64) -> f64 {
 /// Frequency-dependent headphone maximum boost envelope capping positive gain
 /// to `+3.5 dB` above 6 kHz to prevent chasing coupler-specific pinna notches.
 pub fn headphone_hf_max_boost_envelope() -> Vec<(f64, f64)> {
-    vec![(20.0, 12.0), (4_000.0, 12.0), (6_000.0, 3.5), (20_000.0, 3.5)]
+    vec![
+        (20.0, 12.0),
+        (4_000.0, 12.0),
+        (6_000.0, 3.5),
+        (20_000.0, 3.5),
+    ]
 }
 
 fn hf_taper_weight(freq: f64, taper_start_hz: f64, taper_end_hz: f64) -> f64 {
@@ -104,12 +109,8 @@ impl PreparedFlatLoss {
         taper_start_hz: f64,
         taper_end_hz: f64,
     ) -> Self {
-        let weighted = PreparedWeightedLoss::new(
-            freqs,
-            min_freq,
-            max_freq,
-            FrequencyBandWeights::default(),
-        );
+        let weighted =
+            PreparedWeightedLoss::new(freqs, min_freq, max_freq, FrequencyBandWeights::default());
         let hf_weights = weighted
             .indices()
             .iter()
@@ -126,12 +127,8 @@ impl PreparedFlatLoss {
     /// coupler-uncertainty weight envelope (`1.0` <= 4 kHz, smooth cosine taper
     /// over 4–10 kHz, `0.15` >= 10 kHz).
     pub fn new_headphone_uncertain(freqs: &Array1<f64>, min_freq: f64, max_freq: f64) -> Self {
-        let weighted = PreparedWeightedLoss::new(
-            freqs,
-            min_freq,
-            max_freq,
-            FrequencyBandWeights::default(),
-        );
+        let weighted =
+            PreparedWeightedLoss::new(freqs, min_freq, max_freq, FrequencyBandWeights::default());
         let hf_weights = weighted
             .indices()
             .iter()

@@ -1,4 +1,3 @@
-
 use super::decision_status::DecisionStatus;
 use super::helpers::DECISION_LEDGER_VERSION;
 use super::helpers::decision_ledger_version_default;

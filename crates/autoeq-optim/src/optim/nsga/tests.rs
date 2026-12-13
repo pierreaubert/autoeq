@@ -1,4 +1,3 @@
-
 use super::super::ObjectiveData;
 use math_audio_optimisation::{NsgaConfig, NsgaVariant};
 

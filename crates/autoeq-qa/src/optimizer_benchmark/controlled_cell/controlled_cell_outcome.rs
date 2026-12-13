@@ -1,4 +1,3 @@
-
 use super::super::helpers::NORMALIZATION_REFERENCE_HZ;
 use super::super::types::worst_metric;
 use super::consts::CELL_RESULT_SCHEMA;

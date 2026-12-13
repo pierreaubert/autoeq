@@ -1,6 +1,5 @@
 //! Whole-playback scores use configured controls, never optimized baseline controls.
 
-
 pub(super) use configured::configured_bass_graph;
 pub(in super::super) use configured::configured_selection_metrics;
 pub(in super::super) use configured_comparison::ConfiguredComparison;

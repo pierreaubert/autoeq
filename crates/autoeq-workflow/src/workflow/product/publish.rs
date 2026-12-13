@@ -1,4 +1,3 @@
-
 use super::helpers::output_parent;
 use super::helpers::rollback_product_publication_error;
 use super::read_mod::read_existing_product_file;

@@ -14,8 +14,8 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, complex_rel_error, emit_result, provenance};
 use num_complex::Complex64;
-use roomeq_workflow::export_formats::{ExportFormat, render_dsp_graph};
 use roomeq_model::{ChannelDspChain, DspGraph, OptimizationMetadata, PluginConfigWrapper};
+use roomeq_workflow::export_formats::{ExportFormat, render_dsp_graph};
 use std::collections::HashMap;
 use std::f64::consts::PI;
 
@@ -112,6 +112,7 @@ fn graph() -> DspGraph {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         }),
         correction_decisions: None,
     }

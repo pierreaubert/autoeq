@@ -280,6 +280,78 @@ impl PreparedWeightedLoss {
         })
     }
 
+    /// Evaluate with sign-dependent peak/dip amplitude weights while restoring
+    /// peak-equivalent restoring slope whenever EQ over-cuts below the
+    /// pre-existing room dip floor (`dip_floors[k] <= 0.0`).
+    ///
+    /// Pre-existing room deficits left unboosted (`dip_floors[k] <= error < 0`)
+    /// stay lightly weighted (`sqrt_dip_weights`), whereas EQ-induced holes
+    /// below target (`error < dip_floors[k]`) pay `sqrt_peak_weights`, keeping
+    /// broadband speaker level anchored to target even under 25:1 / 60:1
+    /// perceptual-policy peak:dip asymmetry.
+    pub(crate) fn evaluate_asymmetric_with_dip_floor(
+        &self,
+        error: &Array1<f64>,
+        sqrt_peak_weights: &[f64],
+        sqrt_dip_weights: &[f64],
+        dip_floors: &[f64],
+        erb_mix: f64,
+        band_mix: f64,
+    ) -> f64 {
+        let m = self.indices.len();
+        if m == 0
+            || sqrt_peak_weights.len() != m
+            || sqrt_dip_weights.len() != m
+            || dip_floors.len() != m
+        {
+            return f64::INFINITY;
+        }
+        let mut erb_sum = 0.0;
+        let mut band_sums = [0.0; 3];
+        for k in 0..m {
+            let value = error[self.indices[k]];
+            let eff = if value >= 0.0 {
+                value * sqrt_peak_weights[k]
+            } else {
+                let floor = dip_floors[k];
+                if value >= floor {
+                    value * sqrt_dip_weights[k]
+                } else {
+                    floor * sqrt_dip_weights[k] + (value - floor) * sqrt_peak_weights[k]
+                }
+            };
+            let square = eff * eff;
+            erb_sum += square * self.erb_weights[k];
+            let band_index = self.band[k] as usize;
+            if band_index < 3 {
+                band_sums[band_index] += square * self.quadrature_weights[k];
+            }
+        }
+        let erb_loss = if self.erb_total > 0.0 {
+            (erb_sum / self.erb_total).sqrt()
+        } else {
+            0.0
+        };
+        let mut band_loss = 0.0;
+        let mut active_band_weight = 0.0;
+        let output_weights = [
+            self.bands.bass_weight,
+            self.bands.mid_weight,
+            self.bands.treble_weight,
+        ];
+        for band_index in 0..3 {
+            if self.band_totals[band_index] > 0.0 {
+                let rms = (band_sums[band_index] / self.band_totals[band_index]).sqrt();
+                band_loss += output_weights[band_index] * rms;
+                active_band_weight += output_weights[band_index];
+            }
+        }
+        if active_band_weight > 0.0 {
+            band_loss /= active_band_weight;
+        }
+        erb_mix * erb_loss + band_mix * band_loss
+    }
+
     pub(crate) fn evaluate_weighted(
         &self,
         error: &Array1<f64>,

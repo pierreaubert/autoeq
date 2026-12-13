@@ -16,20 +16,20 @@
 //! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 pub use backend::{AlgorithmType, ConstraintCapabilities, FilterOptimizer, FilterOptimizerOutput};
-/// Strategy-based objective functions.
-pub mod loss;
-pub mod prepared_objective;
-/// Hard objective-evaluation budgets and cooperative cancellation.
-pub mod run_control;
 pub mod clamp;
 pub mod compute;
 /// Named physical components of an objective evaluation.
 pub mod evaluation;
-pub mod matched_resolution;
 pub mod helpers;
+/// Strategy-based objective functions.
+pub mod loss;
+pub mod matched_resolution;
 pub mod objective_data;
 pub mod objective_data_builder;
+pub mod prepared_objective;
 pub mod resolution_guard;
+/// Hard objective-evaluation budgets and cooperative cancellation.
+pub mod run_control;
 /// Penalty configuration mode (crate-root module, re-exported here
 /// for the historical `optim::penalty_mode` path).
 pub mod penalty_mode {
@@ -58,9 +58,6 @@ pub const OPTIMIZER_IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub mod backend;
 /// Gaussian-process Bayesian optimisation backend.
 pub mod bo;
-pub mod fir_admm;
-pub mod scbo;
-pub mod varpro;
 /// Shared callback utilities for optimization
 pub mod callback;
 /// Pure-Rust CMA-ES backend.
@@ -75,6 +72,7 @@ pub mod constraint_envelope;
 pub mod constraints_install;
 /// AutoEQ DE-specific optimization code
 pub mod de;
+pub mod fir_admm;
 /// Pure-Rust ISRES backend.
 pub mod isres;
 /// Pure-Rust bounded Levenberg-Marquardt local refinement backend.
@@ -82,6 +80,7 @@ pub mod lm;
 /// Metaheuristics-specific optimization code.
 #[cfg(feature = "backend-metaheuristics")]
 pub mod mh;
+pub mod mimo_admm;
 /// Pure-Rust NSGA-II/III Pareto backends.
 pub mod nsga;
 /// Testable high-level optimizer seam for EQ pipelines.
@@ -94,10 +93,12 @@ pub mod pareto;
 pub mod registry;
 /// Shared bounded scalar-objective optimizer dispatch.
 pub mod scalar;
+pub mod scbo;
 /// Shared optimization setup (bounds, initial guess, objective data)
 pub mod setup;
 /// Backend progress callbacks and shared objective inputs.
 pub mod types;
+pub mod varpro;
 
 mod algorithm_info;
 mod optimize;

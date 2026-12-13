@@ -1,4 +1,3 @@
-
 use super::assess::assess_output_headroom;
 use super::assess::assess_routed_headroom;
 use super::derive_::derive_dsp_dispositions;
@@ -429,8 +428,7 @@ fn roadmap_correction_disposition_composes_polarity_and_rejects_overflow() {
             parameters: serde_json::json!({"gain_db": 0.0, "invert": true}),
         });
     let mut capture = provenance();
-    capture.graph_identity =
-        crate::decision_ledger::canonical_graph_identity(&graph).fingerprint;
+    capture.graph_identity = crate::decision_ledger::canonical_graph_identity(&graph).fingerprint;
     let view = derive_dsp_dispositions(
         &graph,
         capture.clone(),
@@ -453,8 +451,7 @@ fn roadmap_correction_disposition_composes_polarity_and_rejects_overflow() {
                 parameters: serde_json::json!({"gain_db": f64::MAX}),
             });
     }
-    capture.graph_identity =
-        crate::decision_ledger::canonical_graph_identity(&graph).fingerprint;
+    capture.graph_identity = crate::decision_ledger::canonical_graph_identity(&graph).fingerprint;
     let error = derive_dsp_dispositions(&graph, capture, ViewSettings::default().settings_hash())
         .unwrap_err();
     assert!(error.contains("nonfinite aggregate"));

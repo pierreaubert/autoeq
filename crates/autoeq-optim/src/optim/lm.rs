@@ -140,7 +140,10 @@ impl AutoeqLmBackend {
             let fallback = AutoeqCobylaBackend::new("autoeq:cobyla");
             let (out, completion) =
                 fallback.optimize_with_typed_completion(x, lower, upper, objective, params, None);
-            return ((out.into_legacy_result(), completion), params.maxeval.max(1));
+            return (
+                (out.into_legacy_result(), completion),
+                params.maxeval.max(1),
+            );
         }
 
         let _ = install_constraints(self.capabilities(), &mut objective);
@@ -170,7 +173,10 @@ impl AutoeqLmBackend {
             x.copy_from_slice(&best_x);
             return (
                 (
-                    Ok((format!("AutoEQ LM: initial evaluation only (nfev={evals})"), best_loss)),
+                    Ok((
+                        format!("AutoEQ LM: initial evaluation only (nfev={evals})"),
+                        best_loss,
+                    )),
                     Some(OptimizerBackendCompletion::EvaluationLimit),
                 ),
                 evals,
@@ -207,7 +213,10 @@ impl AutoeqLmBackend {
             x.copy_from_slice(&best_x);
             return (
                 (
-                    Ok((format!("AutoEQ LM: no free dimensions (nfev={evals})"), best_loss)),
+                    Ok((
+                        format!("AutoEQ LM: no free dimensions (nfev={evals})"),
+                        best_loss,
+                    )),
                     Some(OptimizerBackendCompletion::Converged),
                 ),
                 evals,
@@ -261,7 +270,13 @@ impl AutoeqLmBackend {
             let resp_slice = response.as_slice().unwrap_or(&[]);
 
             // 2. Accumulate per-bin gradient and Hessian weights across seats.
-            accumulate_bin_residuals(resp_slice, &objective, &base_weights, &mut g_bin, &mut h_bin);
+            accumulate_bin_residuals(
+                resp_slice,
+                &objective,
+                &base_weights,
+                &mut g_bin,
+                &mut h_bin,
+            );
 
             // 3. Build separable single-biquad Jacobian columns.
             for (col, &(dim, filter_idx, kind)) in active_dims.iter().enumerate() {
@@ -470,7 +485,11 @@ fn compute_frequency_weights(objective: &ObjectiveData) -> Vec<f64> {
             }
         }
         for k in 0..active.len() {
-            let ne = if total_erb > 0.0 { w_erb[k] / total_erb } else { 0.0 };
+            let ne = if total_erb > 0.0 {
+                w_erb[k] / total_erb
+            } else {
+                0.0
+            };
             let b = band_idx[k] as usize;
             let nb = if b < 3 && band_totals[b] > 0.0 && active_bw_sum > 0.0 {
                 (bw_arr[b].max(0.0) / active_bw_sum) * (w_log[k] / band_totals[b])
@@ -481,8 +500,16 @@ fn compute_frequency_weights(objective: &ObjectiveData) -> Vec<f64> {
         }
     } else {
         for k in 0..active.len() {
-            let nl = if total_log > 0.0 { w_log[k] / total_log } else { 0.0 };
-            let ne = if total_erb > 0.0 { w_erb[k] / total_erb } else { 0.0 };
+            let nl = if total_log > 0.0 {
+                w_log[k] / total_log
+            } else {
+                0.0
+            };
+            let ne = if total_erb > 0.0 {
+                w_erb[k] / total_erb
+            } else {
+                0.0
+            };
             // Match PreparedFlatLoss / PreparedAsymmetricLoss: 0.7 ERB + 0.3 log-band.
             weights[active[k]] = erb_mix * ne + band_mix * nl;
         }
@@ -653,7 +680,10 @@ impl Dual {
     #[inline]
     fn exp(self) -> Self {
         let e = self.v.exp();
-        Self { v: e, d: e * self.d }
+        Self {
+            v: e,
+            d: e * self.d,
+        }
     }
     #[inline]
     fn pow10(self) -> Self {
@@ -734,7 +764,21 @@ fn analytical_biquad_mag_sq_deriv(
     let zero = Dual::constant(0.0);
 
     // Match Biquad::new Q floor/default handling.
-    let q = if q_in.v <= 0.0 {
+    let q = if q_in.v == 0.0 {
+        match ftype {
+            BiquadFilterType::Notch => Dual::constant(30.0),
+            BiquadFilterType::Bandpass | BiquadFilterType::Highpass | BiquadFilterType::Lowpass => {
+                Dual::constant(crate::iir::DEFAULT_Q_HIGH_LOW_PASS)
+            }
+            BiquadFilterType::Lowshelf
+            | BiquadFilterType::Highshelf
+            | BiquadFilterType::LowshelfOrf
+            | BiquadFilterType::HighshelfOrf => {
+                Dual::constant(crate::iir::DEFAULT_Q_HIGH_LOW_SHELF)
+            }
+            _ => Dual::constant(1.0e-2),
+        }
+    } else if !q_in.v.is_finite() || q_in.v <= 0.0 {
         Dual::constant(1.0e-2)
     } else {
         q_in
@@ -745,7 +789,7 @@ fn analytical_biquad_mag_sq_deriv(
     let cs = omega.cos();
     let alpha = sn / (two * q);
     let a = (gain_db * Dual::constant(1.0 / 40.0)).pow10();
-    let beta = (a + a).sqrt();
+    let shelf = two * a.sqrt() * alpha;
 
     let (b0, b1, b2, a0, a1, a2) = match ftype {
         BiquadFilterType::Lowpass => (
@@ -775,20 +819,20 @@ fn analytical_biquad_mag_sq_deriv(
             one - alpha / a,
         ),
         BiquadFilterType::Lowshelf => (
-            a * ((a + one) - (a - one) * cs + beta * sn),
+            a * ((a + one) - (a - one) * cs + shelf),
             two * a * ((a - one) - (a + one) * cs),
-            a * ((a + one) - (a - one) * cs - beta * sn),
-            (a + one) + (a - one) * cs + beta * sn,
+            a * ((a + one) - (a - one) * cs - shelf),
+            (a + one) + (a - one) * cs + shelf,
             -two * ((a - one) + (a + one) * cs),
-            (a + one) + (a - one) * cs - beta * sn,
+            (a + one) + (a - one) * cs - shelf,
         ),
         BiquadFilterType::Highshelf => (
-            a * ((a + one) + (a - one) * cs + beta * sn),
+            a * ((a + one) + (a - one) * cs + shelf),
             -two * a * ((a - one) + (a + one) * cs),
-            a * ((a + one) + (a - one) * cs - beta * sn),
-            (a + one) - (a - one) * cs + beta * sn,
+            a * ((a + one) + (a - one) * cs - shelf),
+            (a + one) - (a - one) * cs + shelf,
             two * ((a - one) - (a + one) * cs),
-            (a + one) - (a - one) * cs - beta * sn,
+            (a + one) - (a - one) * cs - shelf,
         ),
         BiquadFilterType::AllPass => (
             one - alpha,
@@ -1033,7 +1077,11 @@ impl FilterOptimizer for AutoeqLmBackend {
         AlgorithmType::Local
     }
 
-    fn supports_iteration_callback(&self, _params: &OptimParams, objective: &ObjectiveData) -> bool {
+    fn supports_iteration_callback(
+        &self,
+        _params: &OptimParams,
+        objective: &ObjectiveData,
+    ) -> bool {
         Self::supports_fast_lm(objective)
     }
 
@@ -1572,7 +1620,12 @@ mod tests {
 
     #[test]
     fn registry_resolves_lm_and_aliases() {
-        for name in ["autoeq:lm", "lm", "levenberg-marquardt", "levenberg_marquardt"] {
+        for name in [
+            "autoeq:lm",
+            "lm",
+            "levenberg-marquardt",
+            "levenberg_marquardt",
+        ] {
             let backend = crate::optim::registry::resolve(name).expect("resolve LM");
             assert_eq!(backend.name(), "autoeq:lm");
             assert_eq!(backend.algorithm_type(), AlgorithmType::Local);
@@ -1591,10 +1644,22 @@ mod tests {
         let grid = PrecomputedFreqGrid::new(freqs.as_slice().unwrap(), srate);
         let test_cases = [
             (BiquadFilterType::Peak, 1000.0_f64.log10(), 2.5, -5.5),
-            (BiquadFilterType::PeakMatched, 12_000.0_f64.log10(), 1.8, 4.0),
-            (BiquadFilterType::PeakMatched, 12_000.0_f64.log10(), 1.8, -4.0),
+            (
+                BiquadFilterType::PeakMatched,
+                12_000.0_f64.log10(),
+                1.8,
+                4.0,
+            ),
+            (
+                BiquadFilterType::PeakMatched,
+                12_000.0_f64.log10(),
+                1.8,
+                -4.0,
+            ),
             (BiquadFilterType::Lowshelf, 120.0_f64.log10(), 0.707, 3.5),
-            (BiquadFilterType::Highshelf, 6000.0_f64.log10(), 0.707, -3.0),
+            (BiquadFilterType::Lowshelf, 180.0_f64.log10(), 1.35, -4.0),
+            (BiquadFilterType::Highshelf, 6000.0_f64.log10(), 0.55, -3.0),
+            (BiquadFilterType::Highshelf, 8000.0_f64.log10(), 1.6, 4.5),
         ];
         for (ftype, f_log, q, gain) in test_cases {
             for kind in [ParamKind::Freq, ParamKind::Q, ParamKind::Gain] {

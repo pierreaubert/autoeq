@@ -1,4 +1,3 @@
-
 use super::helpers::fnv1a_hex;
 use super::helpers::sort_canonical;
 use schemars::JsonSchema;

@@ -1,4 +1,3 @@
-
 use super::super::helpers::invalid;
 use super::super::*;
 use super::configured::configured_bass_graph;

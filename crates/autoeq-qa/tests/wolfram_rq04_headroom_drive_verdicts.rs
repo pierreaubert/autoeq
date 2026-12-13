@@ -16,7 +16,9 @@ use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use num_complex::Complex64;
 use roomeq_model::physical_drive::PhysicalDrivePolicy;
-use roomeq_model::quality::electrical_headroom::{ElectricalPath, evaluate_sampled_electrical_headroom};
+use roomeq_model::quality::electrical_headroom::{
+    ElectricalPath, evaluate_sampled_electrical_headroom,
+};
 use roomeq_model::quality::physical_drive::assess_declared_physical_drive;
 use std::collections::BTreeMap;
 

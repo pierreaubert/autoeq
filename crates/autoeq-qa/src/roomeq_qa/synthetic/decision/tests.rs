@@ -1,9 +1,9 @@
-
 use super::{
     candidate::nsga_decision, candidate::nsga2_pool, candidate::pareto_knee_decision,
     candidate::to_pareto_filters, continuous::continuous_scalarisation, helpers::compromise_pick,
-    helpers::knee_pick, helpers::release_decision_case_count, helpers::shuffled_order, helpers::validate_front,
-    run::run_release_decision_matrix, run::run_release_decision_matrix_for, types::matrix_caps,
+    helpers::knee_pick, helpers::release_decision_case_count, helpers::shuffled_order,
+    helpers::validate_front, run::run_release_decision_matrix,
+    run::run_release_decision_matrix_for, types::matrix_caps,
 };
 use crate::roomeq_qa::registry::{DecisionCaseKind, QaTier, load_registry};
 use autoeq_optim::optim::pareto::extract_non_dominated;

@@ -18,7 +18,6 @@
 //! across 40-150 Hz; `ROUNDTRIP_GRADE=1` prints grading band statistics.
 //! `ROUNDTRIP_DIAGNOSTICS=<directory>` retains the production finalization trace.
 
-
 use autoeq_core::MeasurementProvenance;
 use autoeq_core::ProvenanceCaptureKind;
 use roomeq_model::Curve;

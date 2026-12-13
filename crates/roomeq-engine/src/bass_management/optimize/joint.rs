@@ -1,4 +1,3 @@
-
 use super::helpers::configured_group_frequency_bounds;
 use roomeq_model::RoomConfig;
 

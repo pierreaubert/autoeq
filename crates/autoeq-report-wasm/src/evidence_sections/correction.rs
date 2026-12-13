@@ -1,17 +1,16 @@
-
 use super::evidence::evidence_band;
 use super::evidence::evidence_band_label;
 use super::evidence::measurement_conditioning_history;
-use super::k4::k4_decision_text;
-use super::k4::k4_frequency_text;
-use super::k4::k4_reason_text;
-use super::k4::k4_scope_text;
 use super::helpers::finite;
 use super::helpers::format_general;
 use super::helpers::labelled_heading;
 use super::helpers::output_loss_table;
 use super::helpers::populated;
 use super::helpers::verification_items;
+use super::k4::k4_decision_text;
+use super::k4::k4_frequency_text;
+use super::k4::k4_reason_text;
+use super::k4::k4_scope_text;
 use crate::report_document::{
     DiagnosticBlock, DiagnosticIntroduction, DiagnosticSectionStyle, diagnostic_section,
     section_fragment,

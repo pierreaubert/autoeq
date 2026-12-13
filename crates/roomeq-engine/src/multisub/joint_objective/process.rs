@@ -1,4 +1,3 @@
-
 use super::super::seat_response::render_mso_seat_responses;
 use super::helpers::mean_band_level;
 use super::optimize::optimize_joint_sub_array_with_control;

@@ -5,7 +5,6 @@
 //! They should still honor the user-selected optimizer algorithm without each
 //! caller wiring algorithm-specific code.
 
-
 #[path = "scalar/helpers.rs"]
 mod helpers;
 #[path = "scalar/optimize.rs"]

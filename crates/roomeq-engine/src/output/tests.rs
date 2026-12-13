@@ -1,4 +1,3 @@
-
 use super::build::PerDriverLowPass;
 use super::build::build_cardioid_dsp_chain_with_curves;
 use super::build::build_channel_dsp_chain;
@@ -506,6 +505,7 @@ fn test_create_dsp_chain_output() {
         provisional_decisions: Vec::new(),
         epa_provenance: None,
         playback_summary: None,
+        ..Default::default()
     };
 
     let output = create_dsp_chain_output(channels, Some(metadata));
@@ -590,6 +590,7 @@ fn test_create_dsp_chain_output_adds_ctc_global_xtc_plugin() {
         provisional_decisions: Vec::new(),
         epa_provenance: None,
         playback_summary: None,
+        ..Default::default()
     };
 
     let output = create_dsp_chain_output(channels, Some(metadata));
@@ -1032,6 +1033,53 @@ fn multichannel_epa_ignores_mismatched_zero_weight_lfe_grid() {
     assert!(
         super::compute::compute_epa_multichannel(&channels, &Default::default()).is_some(),
         "zero-weight LFE must not invalidate aggregation of full-range channels"
+    );
+}
+
+#[test]
+fn multichannel_and_per_channel_epa_anchor_raw_80db_spl_without_double_lifting() {
+    let freqs = vec![20.0, 100.0, 500.0, 1000.0, 2000.0, 5000.0, 20000.0];
+    let raw_80 = crate::Curve {
+        freq: Array1::from(freqs.clone()),
+        spl: Array1::from_elem(freqs.len(), 80.0),
+        ..Default::default()
+    };
+    let rel_0 = crate::Curve {
+        freq: Array1::from(freqs),
+        spl: Array1::zeros(7),
+        ..Default::default()
+    };
+    let mut ch_raw = HashMap::new();
+    ch_raw.insert(
+        "L".to_string(),
+        build_channel_dsp_chain_with_curves("L", None, vec![], &[], Some(&raw_80), Some(&raw_80)),
+    );
+    ch_raw.insert(
+        "R".to_string(),
+        build_channel_dsp_chain_with_curves("R", None, vec![], &[], Some(&raw_80), Some(&raw_80)),
+    );
+    let mut ch_rel = HashMap::new();
+    ch_rel.insert(
+        "L".to_string(),
+        build_channel_dsp_chain_with_curves("L", None, vec![], &[], Some(&rel_0), Some(&rel_0)),
+    );
+    ch_rel.insert(
+        "R".to_string(),
+        build_channel_dsp_chain_with_curves("R", None, vec![], &[], Some(&rel_0), Some(&rel_0)),
+    );
+
+    let mc_raw = super::compute::compute_epa_multichannel(&ch_raw, &Default::default()).unwrap();
+    let mc_rel = super::compute::compute_epa_multichannel(&ch_rel, &Default::default()).unwrap();
+    assert!(
+        (mc_raw.pre.total_loudness_sone - mc_rel.pre.total_loudness_sone).abs() < 1e-9,
+        "raw 80 dB SPL curves must not double-lift sones: raw={} vs rel={}",
+        mc_raw.pre.total_loudness_sone,
+        mc_rel.pre.total_loudness_sone
+    );
+    assert!(
+        mc_raw.pre.total_loudness_sone < 120.0,
+        "75 phon stereo programme loudness must stay in realistic ~50-80 sone range, got {}",
+        mc_raw.pre.total_loudness_sone
     );
 }
 

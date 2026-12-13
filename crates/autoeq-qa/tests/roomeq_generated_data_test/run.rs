@@ -19,7 +19,8 @@ const QA_SEED_OFFSETS: [u64; 5] = [0, 17, 41, 73, 109];
 fn assert_integration_registry_contract() {
     static CHECKED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
     CHECKED.get_or_init(|| {
-        let registry = autoeq_qa::roomeq_qa::registry::load_registry().expect("load RoomEQ QA registry");
+        let registry =
+            autoeq_qa::roomeq_qa::registry::load_registry().expect("load RoomEQ QA registry");
         let suite = registry
             .suite_for_runner("integration")
             .expect("integration suite must be registered");

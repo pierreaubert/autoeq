@@ -219,6 +219,8 @@ fn preprocessed(curve: &Curve) -> PreprocessedFeatures {
         broadband_enabled: false,
         norm_range: Some((20.0, 20_000.0)),
         score_min_freq: 20.0,
+        bayesian_room_weights: None,
+        spinorama_prior: None,
     }
 }
 

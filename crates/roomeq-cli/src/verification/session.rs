@@ -1,6 +1,5 @@
 //! Resumable operator verification sessions backed by immutable evidence identities.
 
-
 mod field;
 mod report;
 

@@ -216,7 +216,7 @@ fn inventory_declares_the_full_matrix_and_is_deterministic() {
     // spec, fixture, registry, or optimizer-version change.
     assert_eq!(
         first.spec_inventory_sha256,
-        "4c67efb1a1f385868ad3c4eab7e3f61679c985d7702b1bd9db607d37cb0591d2"
+        "9e91836d7c116ce58b5986f0410eb0e6ccbecaaff3af976008cb21d71f7c9751"
     );
     assert_eq!(first.spec_inventory_sha256, second.spec_inventory_sha256);
     assert_eq!(first.cells, second.cells);

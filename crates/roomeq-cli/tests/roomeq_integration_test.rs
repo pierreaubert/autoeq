@@ -1,6 +1,5 @@
 //! Integration tests for the roomeq binary
 
-
 #[path = "../../autoeq-cli/tests/common/mod.rs"]
 mod common;
 

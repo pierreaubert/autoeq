@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 pub(super) mod comparison_metric_tests {
     use super::super::{

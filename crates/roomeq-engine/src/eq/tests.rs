@@ -10,17 +10,17 @@ use crate::Curve;
 use ndarray::Array1;
 use roomeq_model::{DecomposedCorrectionSerdeConfig, OptimizerConfig};
 
-#[path = "tests/make.rs"]
-mod make;
 #[path = "tests/helpers.rs"]
 mod helpers;
+#[path = "tests/make.rs"]
+mod make;
 
-use make::make_exponential_decay;
-use make::make_fdw_e2e_curve;
-use make::make_fdw_e2e_ir;
 use helpers::fdw_e2e_config;
 use helpers::lcg_noise;
 use helpers::nearest_value;
+use make::make_exponential_decay;
+use make::make_fdw_e2e_curve;
+use make::make_fdw_e2e_ir;
 
 #[test]
 fn adaptive_total_budget_matches_audit_schedule_sums() {

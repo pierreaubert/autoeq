@@ -388,20 +388,16 @@ fn combine_band_spread(
         .iter()
         .map(|band| band.common_bias.map(|bias| bias.magnitude_db))
         .collect();
-    let common = match biases.first().copied().flatten() {
-        Some(first) => {
-            if biases.iter().any(|bias| *bias != Some(first)) {
-                return Err(AutoeqError::InvalidMeasurement {
-                    message: format!(
-                        "band '{}' repeats disagree on their common bias; they cannot share one calibration",
-                        bands[0].id
-                    ),
-                });
-            }
-            first
-        }
-        None => 0.0,
-    };
+    let first_bias = biases.first().copied().unwrap_or(None);
+    if biases.iter().any(|bias| *bias != first_bias) {
+        return Err(AutoeqError::InvalidMeasurement {
+            message: format!(
+                "band '{}' repeats disagree on their common bias; they cannot share one calibration",
+                bands[0].id
+            ),
+        });
+    }
+    let common = first_bias.unwrap_or(0.0);
     let independent_variance: f64 = spreads
         .iter()
         .map(|spread| (spread.magnitude_db.powi(2) - common.powi(2)).max(0.0))

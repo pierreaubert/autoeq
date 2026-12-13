@@ -79,8 +79,8 @@ pub fn try_power_domain_spatial_std_dev_weighted(
     }
     let len = curves[0].freq.len();
     let weights = normalized_weights(curves.len(), weights);
-    let unbiased_denominator = (1.0 - weights.iter().map(|w| w * w).sum::<f64>())
-        .max(1.0 / curves.len() as f64);
+    let unbiased_denominator =
+        (1.0 - weights.iter().map(|w| w * w).sum::<f64>()).max(1.0 / curves.len() as f64);
 
     let mut spread_db = Array1::zeros(len);
     for bin in 0..len {

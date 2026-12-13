@@ -1,4 +1,3 @@
-
 use super::super::ObjectiveData;
 use super::constrained_candidate::constrain_candidate;
 use super::helpers::VALIDATED_SUBDIVISIONS_PER_BIN;

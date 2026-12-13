@@ -50,16 +50,15 @@ pub mod quality {
         GroupOutputScore, HEADROOM_EPSILON_DB, HeadPositionPerturbationConfig, HeadroomTrial,
         HeadroomVerdict, HeldOutEvidenceClass, HeldOutEvidenceStatus, HeldOutMeasurement,
         HoldoutSplit, ImpulseEvidence, InversionDecision, InversionEvidence, InversionVerdict,
-        IrStepView, JointSubScorecard, MagnitudeView, MatchedDecayBand,
-        MatchedDecaySettings, MatchedDecayView, MatchedEtcView, MeasurementNoise,
-        MissingDirectFallback, MultiSeatAcceptance, NO_FIR_PRE_RINGING_FLOOR_DB,
-        NoiseAnalysisError, NoisePressureCalibration, NullClassification,
-        ORACLE_FREQUENCY_MEASURE_VERSION, OptimizerBudget, OracleParameters, OutputHeadroomInput,
-        ParallelSourceParameters, PeakOrEnergy, PercentileDomain, PhaseAvailability,
-        PlaybackBinding, PlaybackEvidenceKind, PlaybackLevel, PreRingingDefinition,
-        ProhibitedBehavior, QaTier, QualityBaselineComparison, QualityBaselineMetrics,
-        QualityBaselinePartition, QualityEvaluationConfig, QualityGateMode, QualityGatePolicy,
-        QualityGateReport, QualityPartitionMetrics, QualityRegressionPolicy,
+        IrStepView, JointSubScorecard, MagnitudeView, MatchedDecayBand, MatchedDecaySettings,
+        MatchedDecayView, MatchedEtcView, MeasurementNoise, MissingDirectFallback,
+        MultiSeatAcceptance, NO_FIR_PRE_RINGING_FLOOR_DB, NoiseAnalysisError,
+        NoisePressureCalibration, NullClassification, ORACLE_FREQUENCY_MEASURE_VERSION,
+        OptimizerBudget, OracleParameters, OutputHeadroomInput, ParallelSourceParameters,
+        PeakOrEnergy, PercentileDomain, PhaseAvailability, PlaybackBinding, PlaybackEvidenceKind,
+        PlaybackLevel, PreRingingDefinition, ProhibitedBehavior, QaTier, QualityBaselineComparison,
+        QualityBaselineMetrics, QualityBaselinePartition, QualityEvaluationConfig, QualityGateMode,
+        QualityGatePolicy, QualityGateReport, QualityPartitionMetrics, QualityRegressionPolicy,
         RUNTIME_ACCEPTANCE_POLICY_VERSION, RealizationQualityEvidence, RoutedHeadroomView,
         RuntimeAcceptancePolicy, RuntimeOutputClass, SEAT_AGGREGATION_MEASURE_VERSION,
         ScenarioSpec, SeatMetricDefinition, SeatPartitionAcceptance, SeatScore,
@@ -129,6 +128,8 @@ pub mod crossover;
 pub mod ctc;
 /// Double-bass-array optimization and phase-critical array summation.
 pub mod dba;
+/// Low-rank differentiable sound-speed ($c(T)$) drift tracker (`math-autodiff`, §5.6).
+pub mod drift_tracker;
 /// DSP convention and numerical-discipline audit checks.
 pub mod dsp_conventions;
 /// Canonical complex-response evaluation of serialized DSP chains.
@@ -155,6 +156,8 @@ pub mod home_cinema;
 pub mod inter_channel_timbre_matching;
 /// Measured-room acoustics (early reflections, octave T60) for reporting.
 pub mod ir_acoustics;
+/// Coherent 20–150 Hz MIMO active room damping synthesis and modal diagnostics (§5.1).
+pub mod mimo_damping;
 /// Path-free frequency-split FIR/IIR channel processing.
 pub mod mixed_crossover;
 /// Mixed IIR/FIR phase decomposition and excess-phase correction.
@@ -178,14 +181,14 @@ pub mod progress;
 pub mod provenance;
 /// Provisional correction decision records emitted at the decision site (E2).
 pub mod provisional_decisions;
-/// Shared-bass coherent summation and gain-convention checks.
-pub mod shared_bass_verdict;
 pub mod report_adapter;
 /// Shared in-memory results returned by RoomEQ execution workflows.
 pub mod room_result;
 pub mod runtime_limiter;
 /// Post-realization authorization for multi-segment measurement support.
 pub mod segment_support;
+/// Shared-bass coherent summation and gain-convention checks.
+pub mod shared_bass_verdict;
 /// Broadband spectral inter-channel response alignment.
 pub mod spectral_align;
 pub mod summation_search;

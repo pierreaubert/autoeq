@@ -1,4 +1,3 @@
-
 use super::helpers::is_curve;
 use super::helpers::match_identity;
 use super::helpers::tagged_channel_curve;

@@ -22,9 +22,9 @@ use clap::Parser;
 
 mod args;
 mod consts;
+mod helpers;
 mod home_cinema;
 mod is;
-mod helpers;
 mod processing_method;
 mod room_size;
 mod run;
@@ -33,9 +33,9 @@ mod test_case;
 mod test_result;
 
 use args::Args;
-use home_cinema::{build_home_cinema_matrix, build_quick_home_cinema_matrix};
 use helpers::find_project_root;
 use helpers::scenario_description;
+use home_cinema::{build_home_cinema_matrix, build_quick_home_cinema_matrix};
 pub use processing_method::ProcessingMethod;
 use processing_method::{build_quick_test_matrix, build_test_matrix_for_tier};
 pub use run::run_regression_case;

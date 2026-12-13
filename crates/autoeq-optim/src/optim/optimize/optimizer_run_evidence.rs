@@ -1,4 +1,3 @@
-
 pub use super::super::backend::OptimizerBackendCompletion;
 use super::super::run_control::OptimizerStageSnapshot;
 use super::helpers::contains_status_word;
@@ -19,7 +18,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct OptimizerRunEvidence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub multi_input_normalization: Option<autoeq_core::optim_types::MultiInputNormalizationEvidence>,
+    pub multi_input_normalization:
+        Option<autoeq_core::optim_types::MultiInputNormalizationEvidence>,
     /// Analysis conditioning recorded by the owning preparation path, when available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_normalization: Option<autoeq_core::optim_types::InputNormalizationEvidence>,

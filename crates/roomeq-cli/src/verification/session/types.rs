@@ -1,4 +1,3 @@
-
 use super::super::{CaptureEntry, probe_capture_wav};
 use super::artifact::artifact;
 use super::artifact::current;

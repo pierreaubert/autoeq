@@ -9,8 +9,8 @@
 
 use autoeq_workflow::workflow::product::{DeviceProfile, DeviceRange, ProductRenderer};
 use autoeq_workflow::{OptimParams, OptimizationConfig};
-use roomeq_workflow::export_formats::{ExportFormat, query_export_capability_at_sample_rate};
 use roomeq_model::DspGraph;
+use roomeq_workflow::export_formats::{ExportFormat, query_export_capability_at_sample_rate};
 use serde_json::json;
 
 fn profile() -> DeviceProfile {

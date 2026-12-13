@@ -106,6 +106,12 @@ path = "src/bin/roomeq-qa-acoustic.rs"
 test = false
 bench = false
 
+[[bin]]
+name = "roomeq-qa-field"
+path = "src/bin/roomeq-qa-field.rs"
+test = false
+bench = false
+
 [[test]]
 name = "acoustic_identity_receipts"
 path = "tests/acoustic_identity_receipts.rs"
@@ -130,6 +136,7 @@ anyhow = { workspace = true }
 autoeq-core = { workspace = true }
 autoeq-measurements = { workspace = true }
 autoeq-optim = { workspace = true }
+autoeq-report-native = { workspace = true }
 roomeq-model = { workspace = true }
 roomeq-engine = { workspace = true }
 roomeq-workflow = { workspace = true }

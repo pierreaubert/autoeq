@@ -333,6 +333,8 @@ pub fn smooth_erb_power_curve_with_filterbank(
         phase: curve.phase.clone(),
         coherence: curve.coherence.clone(),
         noise_floor_db: curve.noise_floor_db.clone(),
+        thd_db: curve.thd_db.clone(),
+        compression_db: curve.compression_db.clone(),
         resolution,
         ..Default::default()
     }

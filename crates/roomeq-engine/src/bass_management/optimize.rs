@@ -1,7 +1,8 @@
-
 use super::correlated_routes::CORRELATED_BASS_MAX_HZ;
 use super::helpers::grouped_home_cinema_roles;
-use super::helpers::{differential_evolution_minimize, differential_evolution_minimize_with_control};
+use super::helpers::{
+    differential_evolution_minimize, differential_evolution_minimize_with_control,
+};
 use super::predict::apply_source_pre_route_transfer;
 use super::sub_driver_info::{
     sum_sub_output_responses_on_grid, sum_weighted_sub_output_responses_on_grid,
@@ -28,10 +29,10 @@ use std::collections::{BTreeMap, HashMap};
 mod apply;
 #[path = "optimize/consts.rs"]
 mod consts;
-#[path = "optimize/joint.rs"]
-mod joint;
 #[path = "optimize/helpers.rs"]
 mod helpers;
+#[path = "optimize/joint.rs"]
+mod joint;
 #[cfg(test)]
 #[path = "optimize/tests.rs"]
 mod tests;
@@ -46,12 +47,12 @@ use apply::apply_per_sub_splice_selection;
 use consts::ROUTE_OPTIMIZER_UNDERFILL_LIMIT_DB;
 use consts::constrained_route_loss;
 use consts::route_actuation_regularization_db;
-use joint::joint_group_frequency_bounds;
 use helpers::candidate_restores_hard_safety;
 use helpers::crossover_underfill_metrics;
 use helpers::low_pass_driver_inputs;
 use helpers::measured_source_route_trim_db;
 use helpers::should_accept_route_candidate;
+use joint::joint_group_frequency_bounds;
 
 #[allow(clippy::too_many_arguments)]
 pub fn optimize_home_cinema_group_crossovers(

@@ -8,7 +8,6 @@
 //! redirected-bass gains are traced in a ledger that refuses double
 //! application to the same physical output.
 
-
 #[path = "joint_objective/bass_gain_ledger.rs"]
 mod bass_gain_ledger;
 #[path = "joint_objective/helpers.rs"]

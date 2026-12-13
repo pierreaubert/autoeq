@@ -1,4 +1,3 @@
-
 use super::super::types::ExportFormat;
 use super::consts::CAMILLADSP_PLUGIN_TYPES;
 use super::consts::CAMILLADSP_ROUTED_STAGES;
@@ -25,8 +24,11 @@ pub(in super::super) fn camilladsp_physical_routing(
     output: &DspGraph,
     graph: &BassManagementRoutingGraph,
 ) -> anyhow::Result<CamillaDspPhysicalRouting> {
-    let physical = roomeq_model::dsp::physical_routing::resolve_physical_routing(&output.channels, graph)
-        .map_err(|error| anyhow::anyhow!("CamillaDsp physical routing is unavailable: {error}"))?;
+    let physical =
+        roomeq_model::dsp::physical_routing::resolve_physical_routing(&output.channels, graph)
+            .map_err(|error| {
+                anyhow::anyhow!("CamillaDsp physical routing is unavailable: {error}")
+            })?;
     let mut controls = HashMap::new();
     if let Some(report) = output
         .metadata
@@ -110,7 +112,8 @@ pub(in super::super) fn camilladsp_physical_routing(
                     plugins.push(gain);
                 }
                 if control.delay_ms > 0.0 {
-                    let mut delay = roomeq_model::dsp::output::create_delay_plugin(control.delay_ms);
+                    let mut delay =
+                        roomeq_model::dsp::output::create_delay_plugin(control.delay_ms);
                     delay.parameters["room_eq_stage"] = serde_json::json!("post_route");
                     plugins.push(delay);
                 }

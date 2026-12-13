@@ -11,17 +11,17 @@
 
 use autoeq_core::Curve;
 use autoeq_core::response::compute_fir_complex_response;
+use autoeq_qa::{
+    QaResult, assert_case_id, complex_rel_error, emit_result, provenance, require_reference,
+};
+use ndarray::Array1;
+use num_complex::Complex64;
 use roomeq_engine::fir_design::FirPhase;
 use roomeq_engine::fir_design::{
     FirDesignError, generate_fir_from_response_checked, generate_kirkeby_correction_checked,
     generate_kirkeby_correction_with_phase_checked, resolve_target_db_on_measurement_grid,
     save_fir_wav,
 };
-use autoeq_qa::{
-    QaResult, assert_case_id, complex_rel_error, emit_result, provenance, require_reference,
-};
-use ndarray::Array1;
-use num_complex::Complex64;
 
 const CASE: &str = "f02_target_grid_wav";
 const CASE_ID: &str = "autoeq-qa.f02-target-grid-wav.v1";

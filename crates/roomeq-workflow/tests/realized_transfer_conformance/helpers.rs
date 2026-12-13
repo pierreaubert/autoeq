@@ -2,12 +2,12 @@
 
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
 use num_complex::Complex64;
-use roomeq_workflow::export_formats::parse_biquad_filter_type;
 use roomeq_model::{
     BassManagementReport, BassManagementRoute, BassManagementRoutingGraph,
     BassManagementSubOutputReport, ChannelDspChain, DspGraph, OptimizationMetadata,
     PluginConfigWrapper,
 };
+use roomeq_workflow::export_formats::parse_biquad_filter_type;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -391,6 +391,7 @@ pub(super) fn multisub_fixture(sub_count: usize) -> (DspGraph, HashMap<String, V
         provisional_decisions: Vec::new(),
         epa_provenance: None,
         playback_summary: None,
+        ..Default::default()
     };
     let graph = DspGraph {
         deployed_source_curves: Default::default(),

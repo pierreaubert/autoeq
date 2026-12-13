@@ -1,4 +1,3 @@
-
 use super::super::extract::checked_convolution_resource_references;
 use super::super::hash::sha256_hex;
 use super::export_package_member::ExportPackageMember;
@@ -118,6 +117,25 @@ pub fn package_convolution_sidecars(
         if let Some(drivers) = chain.drivers.as_mut() {
             for driver in drivers {
                 rewrite_plugins(&mut driver.plugins, &packaged_by_reference)?;
+            }
+        }
+    }
+    if let Some(mimo) = graph
+        .metadata
+        .as_mut()
+        .and_then(|metadata| metadata.mimo_active_damping.as_mut())
+        .filter(|mimo| mimo.enabled)
+    {
+        for route in &mut mimo.routes {
+            if let Some(ref reference) = route.fir_wav_path {
+                let packaged_name =
+                    packaged_by_reference
+                        .get(reference)
+                        .cloned()
+                        .ok_or_else(|| {
+                            anyhow::anyhow!("missing explicit convolution resource '{reference}'")
+                        })?;
+                route.fir_wav_path = Some(packaged_name);
             }
         }
     }

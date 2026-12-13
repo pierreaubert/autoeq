@@ -1,4 +1,3 @@
-
 use anyhow::{Context, Result, anyhow};
 #[cfg(test)]
 use candidate::{candidate_deltas, candidate_numeric_preference, candidate_recommendation_status};
@@ -39,10 +38,10 @@ mod corpus_report;
 mod evaluate;
 #[path = "acoustic/frozen_graph_receipt.rs"]
 mod frozen_graph_receipt;
-#[path = "acoustic/input.rs"]
-mod input;
 #[path = "acoustic/helpers.rs"]
 mod helpers;
+#[path = "acoustic/input.rs"]
+mod input;
 #[path = "acoustic/tests_mod.rs"]
 mod tests_mod;
 #[path = "acoustic/types.rs"]

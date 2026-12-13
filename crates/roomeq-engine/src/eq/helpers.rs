@@ -4,22 +4,66 @@ use crate::config_adapter::{OptimizerConfigExt, apply_tilt_stage};
 use autoeq_optim::loss::LossType;
 use roomeq_model::OptimizerConfig;
 
+/// Reference speed of sound in m/s at 20 °C: $c(20) = 331.3 + 0.606 \times 20 = 343.42$.
+pub const ROOM_REFERENCE_SOUND_SPEED_M_S: f64 = 331.3 + 0.606 * 20.0;
+
+/// Linearized temperature derivative $dc/dT$ in m/(s·°C).
+pub const SOUND_SPEED_TEMP_SLOPE_M_S_PER_C: f64 = 0.606;
+
+/// Temperature-margin robust static modal Q ceiling (§5.6):
+///
+/// Keeping modal frequency drift $\Delta f / f_0 = \Delta c / c_0$ within 10%
+/// of the biquad half-power bandwidth ($\Delta f_{-3\text{dB}} / f_0 = 1/Q$, i.e.
+/// $2 Q\,\Delta c / c_0 \le 0.10$) bounds peak-dip doublet degradation below
+/// `~0.6 dB`:
+/// $$Q_{\text{robust}}(\Delta T) = \frac{c_0}{20\,\Delta c} \approx \frac{1}{0.0353\,\Delta T}$$
+/// (`~9.4` for `±3 °C`, `~5.7` for `±5 °C`).
+/// Returns `None` when `delta_t_c` is non-positive or non-finite.
+#[must_use]
+pub fn temperature_robust_q_cap(delta_t_c: f64) -> Option<f64> {
+    if !delta_t_c.is_finite() || delta_t_c <= 0.0 {
+        return None;
+    }
+    let delta_c = SOUND_SPEED_TEMP_SLOPE_M_S_PER_C * delta_t_c;
+    Some(ROOM_REFERENCE_SOUND_SPEED_M_S / (20.0 * delta_c))
+}
+
+/// Relative sound-speed perturbation $\epsilon = \Delta c / c_0$ for $\pm \Delta T$ (°C).
+#[must_use]
+pub fn temperature_sound_speed_epsilon(delta_t_c: f64) -> Option<f64> {
+    if !delta_t_c.is_finite() || delta_t_c <= 0.0 {
+        return None;
+    }
+    Some((SOUND_SPEED_TEMP_SLOPE_M_S_PER_C * delta_t_c) / ROOM_REFERENCE_SOUND_SPEED_M_S)
+}
+
 pub(super) fn apply_resolution_guard(
     objective: &mut autoeq_optim::ObjectiveData,
     curve: &Curve,
     config: &OptimizerConfig,
 ) {
+    let schroeder_hz = roomeq_model::auto_tune::resolved_schroeder_hz(config).unwrap_or(250.0);
+    let low_freq_max_q = config
+        .temperature_margin_c
+        .and_then(temperature_robust_q_cap)
+        .map(|q_robust| (schroeder_hz, q_robust.max(config.min_q)));
     objective.peak_resolution_guard = Some(autoeq_optim::optim::PeakResolutionGuard {
         support: curve.retained_resolution(),
         minimum_q: config.min_q,
         maximum_q: config.max_q,
         boost_max_q: Some(1.8_f64.min(config.max_q).max(config.min_q)),
+        low_freq_max_q,
         smoothing_octaves: if objective.smooth {
             1.0 / objective.smooth_n.max(1) as f64
         } else {
             0.0
         },
     });
+    if config.temperature_quadrature {
+        objective.temperature_warp_epsilon = config
+            .temperature_margin_c
+            .and_then(temperature_sound_speed_epsilon);
+    }
 }
 
 /// Whether any evaluated frequency can host a peak whose broadest
@@ -56,7 +100,13 @@ fn resolution_supports_any_placement(objective: &autoeq_optim::ObjectiveData) ->
             else {
                 return false;
             };
-            cap = cap.min(local_cap.min(guard.maximum_q));
+            let mut guard_max_q = guard.maximum_q;
+            if let Some((cutoff_hz, q_robust)) = guard.low_freq_max_q
+                && frequency <= cutoff_hz
+            {
+                guard_max_q = guard_max_q.min(q_robust.max(guard.minimum_q.max(0.1)));
+            }
+            cap = cap.min(local_cap.min(guard_max_q));
             minimum = minimum.max(guard.minimum_q.max(0.1));
         }
         cap >= minimum
@@ -322,4 +372,102 @@ pub(super) fn build_optim_params(
     params.num_filters = num_filters;
     params.tilt_bands_hz = tilt_bands_hz;
     params
+}
+
+#[cfg(test)]
+mod temp_q_tests {
+    use super::*;
+    use math_audio_iir_fir::{Biquad, BiquadFilterType};
+    use ndarray::Array1;
+
+    #[test]
+    fn temperature_robust_q_cap_bounds_plus_4c_modal_drift_degradation() {
+        // §5.6.4 verification gate:
+        // Simulated +4 °C temperature shift (+0.7% modal frequency drift).
+        // Compare temperature-robust Q-capped notch vs uncapped Q = 15 surgical notch
+        // on a +10 dB axial room mode at 60 Hz.
+        let sr = 48_000.0;
+        let f_mode_20c = 60.0_f64;
+        let drift_ratio = 1.0 + temperature_sound_speed_epsilon(4.0).unwrap(); // ~1.00706 (+0.7%)
+        let f_mode_24c = f_mode_20c * drift_ratio;
+
+        let freqs = Array1::linspace(45.0, 75.0, 601);
+
+        // Uncapped surgical Q_mode = 15 modal peak (+14 dB) matched at 20 °C by an
+        // exact inverse notch (RBJ Peak cut with `q_rbj = q_pole * 10^(G/40)`):
+        let peak_db = 14.0;
+        let q_surgical = 15.0;
+        let q_rbj_surgical = q_surgical * 10.0_f64.powf(peak_db / 40.0);
+        let room_surgical_20c = -Biquad::new(
+            BiquadFilterType::Peak,
+            f_mode_20c,
+            sr,
+            q_rbj_surgical,
+            -peak_db,
+        )
+        .np_log_result(&freqs);
+        let room_surgical_24c = -Biquad::new(
+            BiquadFilterType::Peak,
+            f_mode_24c,
+            sr,
+            q_rbj_surgical,
+            -peak_db,
+        )
+        .np_log_result(&freqs);
+        let eq_uncapped = Biquad::new(
+            BiquadFilterType::Peak,
+            f_mode_20c,
+            sr,
+            q_rbj_surgical,
+            -peak_db,
+        )
+        .np_log_result(&freqs);
+        let resid_uncapped_20c = &room_surgical_20c + &eq_uncapped;
+        let resid_uncapped_24c = &room_surgical_24c + &eq_uncapped;
+        let max_pos = resid_uncapped_24c
+            .iter()
+            .copied()
+            .fold(f64::NEG_INFINITY, f64::max);
+        let min_neg = resid_uncapped_24c
+            .iter()
+            .copied()
+            .fold(f64::INFINITY, f64::min);
+        let doublet_degradation_uncapped = max_pos - min_neg;
+        let single_sided_uncapped = resid_uncapped_24c
+            .iter()
+            .zip(resid_uncapped_20c.iter())
+            .map(|(r24, r20)| r24.abs() - r20.abs())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            single_sided_uncapped > 3.5,
+            "uncapped Q=15 single-sided drift error should exceed 3.5 dB, got {single_sided_uncapped:.2} dB"
+        );
+
+        // Temperature-robust Q-capped EQ (ΔT = ±5 °C -> Q_robust ≈ 5.67) on a room
+        // mode where PeakResolutionGuard clamps Q <= Q_robust:
+        let q_rob = temperature_robust_q_cap(5.0).unwrap();
+        assert!(q_rob > 5.0 && q_rob < 6.0, "Q_robust(5°C)={q_rob}");
+        let room_20c =
+            Biquad::new(BiquadFilterType::Peak, f_mode_20c, sr, q_rob, 5.5).np_log_result(&freqs);
+        let room_24c =
+            Biquad::new(BiquadFilterType::Peak, f_mode_24c, sr, q_rob, 5.5).np_log_result(&freqs);
+        let eq_robust =
+            Biquad::new(BiquadFilterType::Peak, f_mode_20c, sr, q_rob, -5.5).np_log_result(&freqs);
+        let resid_rob_20c = &room_20c + &eq_robust;
+        let resid_rob_24c = &room_24c + &eq_robust;
+        let max_err_rob_24c = resid_rob_24c
+            .iter()
+            .zip(resid_rob_20c.iter())
+            .map(|(r24, r20)| (r24.abs() - r20.abs()).max(0.0))
+            .fold(0.0_f64, f64::max);
+
+        assert!(
+            doublet_degradation_uncapped > 3.5,
+            "uncapped Q=15 notch should suffer > 3.5 dB peak-dip doublet error at +4 °C, got {doublet_degradation_uncapped:.2} dB"
+        );
+        assert!(
+            max_err_rob_24c < 0.6,
+            "temperature-robust Q-capped EQ should degrade by < 0.6 dB at +4 °C, got {max_err_rob_24c:.2} dB"
+        );
+    }
 }

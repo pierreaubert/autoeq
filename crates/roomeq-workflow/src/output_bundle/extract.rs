@@ -1,4 +1,3 @@
-
 use super::consts::MAX_IR_DISPLAY_POINTS;
 use super::consts::MEASUREMENTS_INDEX_FILENAME;
 use super::helpers::sanitize_name;

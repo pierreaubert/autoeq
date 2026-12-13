@@ -64,11 +64,12 @@ pub(super) fn relocate_resources(
     store: &dyn crate::artifacts::ArtifactStore,
     fs: f64,
 ) -> Result<()> {
-    let references =
-        crate::export_formats::checked_convolution_resource_references(&result.to_dsp_chain_output())
-            .map_err(|error| AutoeqError::InvalidMeasurement {
-                message: error.to_string(),
-            })?;
+    let references = crate::export_formats::checked_convolution_resource_references(
+        &result.to_dsp_chain_output(),
+    )
+    .map_err(|error| AutoeqError::InvalidMeasurement {
+        message: error.to_string(),
+    })?;
     let original = result
         .metadata
         .final_convolution_sha256

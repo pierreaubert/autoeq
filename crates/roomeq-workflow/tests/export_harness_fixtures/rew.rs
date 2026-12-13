@@ -52,7 +52,10 @@ fn rew_reopened_preset_reproduces_the_stock_gui_impulse() {
     let filters = &graph.channels["left"].plugins[1].parameters["filters"];
     for f in filters.as_array().unwrap() {
         let mut filter = math_audio_iir_fir::Biquad::new(
-            roomeq_workflow::export_formats::parse_biquad_filter_type(f["filter_type"].as_str().unwrap()).unwrap(),
+            roomeq_workflow::export_formats::parse_biquad_filter_type(
+                f["filter_type"].as_str().unwrap(),
+            )
+            .unwrap(),
             f["freq"].as_f64().unwrap(),
             rate,
             f["q"].as_f64().unwrap(),

@@ -1,4 +1,3 @@
-
 use autoeq_core::phase_utils::reconstruct_minimum_phase;
 use ndarray::Array1;
 use roomeq_model::Curve;
@@ -9,6 +8,7 @@ use std::path::Path;
 use super::cap::cap_measurement_curve;
 use super::cap::cap_source_curve;
 use super::consts::DEFAULT_FREQUENCY_SAMPLES;
+use super::helpers::interpolate_linear_values;
 use super::load::load_curve_from_csv;
 use super::load::load_curve_from_csv_with_frequency_samples;
 use super::load::load_measurement;
@@ -16,7 +16,6 @@ use super::load::load_source;
 use super::load::load_source_individual_with_frequency_samples;
 use super::load::load_source_with_frequency_samples;
 use super::load::load_source_with_individual_with_frequency_samples;
-use super::helpers::interpolate_linear_values;
 
 use super::*;
 use roomeq_model::MeasurementSingle;
@@ -505,8 +504,7 @@ fn phase_reconstruction_preserves_polarity_intercept_and_unwrapped_delay() {
     let delay_ms = 3.2;
     let spl = Array1::from_elem(401, 80.0);
     // Polarity-inverted (180°) already-unwrapped phase with 3.2 ms propagation delay
-    let unwrapped_inverted =
-        frequencies.mapv(|f| 180.0 - 360.0 * f * (delay_ms / 1_000.0));
+    let unwrapped_inverted = frequencies.mapv(|f| 180.0 - 360.0 * f * (delay_ms / 1_000.0));
     let curve = Curve {
         freq: frequencies,
         spl,

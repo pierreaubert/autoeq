@@ -1,4 +1,3 @@
-
 use super::consts::CAPTURE_QUALITY_BUCKET;
 use super::consts::CAPTURE_QUALITY_SUBHEAD;
 use super::helpers::escape_html_into;

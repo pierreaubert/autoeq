@@ -1,9 +1,8 @@
-
 use super::consts::MAX_SIDECAR_BYTES;
 use super::error::ProvenanceError;
+use super::helpers::sidecar_path;
 use super::measurement_record::MeasurementRecord;
 use super::measurement_record::migrate_sidecar;
-use super::helpers::sidecar_path;
 use std::{fs, path::Path};
 
 pub fn read_sidecar(data_path: &Path) -> Result<MeasurementRecord, ProvenanceError> {

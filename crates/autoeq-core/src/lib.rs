@@ -67,14 +67,14 @@ pub use erb_roex::{
     erb_width_octaves, freq_from_erb_rate, smooth_erb_power_curve,
     smooth_erb_power_curve_with_filterbank,
 };
-pub use iso226::{
-    iso226_compensation_shelves, iso226_hearing_threshold_db, iso226_outer_ear_gain_db,
-    iso226_spl_for_phon,
-};
 pub use error::{AutoeqError, Result};
 pub use evidence::{
     CalibrationStatus, CaptureKind, CommonReferenceScope, EVIDENCE_ENVELOPE_VERSION, EvidenceBand,
     EvidenceEnvelope, Uncertainty, UncertaintyKind, combine_repeats,
+};
+pub use iso226::{
+    iso226_compensation_shelves, iso226_hearing_threshold_db, iso226_outer_ear_gain_db,
+    iso226_spl_for_phon,
 };
 pub use measurement_contracts::{
     ESTIMATED_POSITION_MAX_RMS_M, ESTIMATED_POSITION_MAX_SIGMA_M, EstimatedPosition,

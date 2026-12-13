@@ -1,4 +1,3 @@
-
 use super::*;
 use crate::roomeq_qa::acoustic::apply::apply_deterministic_measurement_noise;
 use crate::roomeq_qa::acoustic::apply::apply_head_position_perturbation;
@@ -105,26 +104,27 @@ fn candidate_promotion_requires_absolute_gate_and_independent_evidence() {
         CandidateRecommendationStatus as Recommendation, HeldOutEvidenceStatus as Evidence,
     };
 
-    let partition = |post_rms, post_p95, improvement| roomeq_model::quality::QualityPartitionMetrics {
-        configured_baseline: None,
-        frozen_grid_residual: Vec::new(),
-        curve_count: 2,
-        pre_weighted_rms_median_db: post_rms + improvement,
-        post_weighted_rms_median_db: post_rms,
-        improvement_median_db: improvement,
-        worst_position_improvement_db: improvement,
-        pre_p95_abs_residual_db: post_p95 + improvement,
-        post_p95_abs_residual_db: post_p95,
-        post_worst_abs_residual_db: post_p95,
-        mean_normalized_seat_spread_db: 0.0,
-        max_normalized_seat_spread_db: 0.0,
-        bass_post_weighted_rms_db: None,
-        upper_pre_weighted_rms_db: None,
-        upper_post_weighted_rms_db: None,
-        bass_pre_modal_roughness_db_per_octave2: None,
-        bass_post_modal_roughness_db_per_octave2: None,
-        bass_modal_roughness_improvement_db_per_octave2: None,
-    };
+    let partition =
+        |post_rms, post_p95, improvement| roomeq_model::quality::QualityPartitionMetrics {
+            configured_baseline: None,
+            frozen_grid_residual: Vec::new(),
+            curve_count: 2,
+            pre_weighted_rms_median_db: post_rms + improvement,
+            post_weighted_rms_median_db: post_rms,
+            improvement_median_db: improvement,
+            worst_position_improvement_db: improvement,
+            pre_p95_abs_residual_db: post_p95 + improvement,
+            post_p95_abs_residual_db: post_p95,
+            post_worst_abs_residual_db: post_p95,
+            mean_normalized_seat_spread_db: 0.0,
+            max_normalized_seat_spread_db: 0.0,
+            bass_post_weighted_rms_db: None,
+            upper_pre_weighted_rms_db: None,
+            upper_post_weighted_rms_db: None,
+            bass_pre_modal_roughness_db_per_octave2: None,
+            bass_post_modal_roughness_db_per_octave2: None,
+            bass_modal_roughness_improvement_db_per_octave2: None,
+        };
     let scorecard = |post_rms, post_p95, improvement, max_boost_db| AcousticQualityScorecard {
         useful_output: vec![roomeq_model::UsefulOutputEvidence {
             logical_input: None,

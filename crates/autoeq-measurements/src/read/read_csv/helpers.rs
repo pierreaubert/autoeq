@@ -23,7 +23,10 @@ pub(super) fn split_csv_line(line: &str) -> Vec<&str> {
 /// are merged into the preceding column so column indices match data rows.
 pub(super) fn split_header_columns(line: &str) -> Vec<String> {
     if line.contains(',') || line.contains('\t') || line.contains(';') {
-        return split_csv_line(line).into_iter().map(str::to_string).collect();
+        return split_csv_line(line)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
     }
     let mut columns: Vec<String> = Vec::new();
     for token in line.split_whitespace() {
@@ -78,11 +81,7 @@ fn is_spl_header_label(col: &str) -> bool {
 
 pub(super) fn measurement_record(line: &str) -> Option<&str> {
     let line = line.trim();
-    if line.is_empty()
-        || line.starts_with('#')
-        || line.starts_with("//")
-        || line.starts_with(';')
-    {
+    if line.is_empty() || line.starts_with('#') || line.starts_with("//") || line.starts_with(';') {
         return None;
     }
     if let Some(comment) = line.strip_prefix('*') {
@@ -152,6 +151,12 @@ pub(super) fn sort_curve_by_frequency(curve: &mut crate::Curve) -> Result<(), Bo
     }
     if let Some(values) = curve.noise_floor_db.take() {
         curve.noise_floor_db = (values.len() == order.len()).then(|| reorder(&values));
+    }
+    if let Some(values) = curve.thd_db.take() {
+        curve.thd_db = (values.len() == order.len()).then(|| reorder(&values));
+    }
+    if let Some(values) = curve.compression_db.take() {
+        curve.compression_db = (values.len() == order.len()).then(|| reorder(&values));
     }
     Ok(())
 }

@@ -1,4 +1,3 @@
-
 use super::super::RoomOptimizationResult;
 use super::helpers::correction;
 use roomeq_model::{PluginConfigWrapper, Result, RoomConfig};

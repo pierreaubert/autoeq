@@ -65,7 +65,9 @@ fn biquad_json_roundtrip_rejects_bad_shapes() {
 
 #[test]
 fn normalized_biquad_refuses_nonfinite_rendered_values() {
-    use crate::export_formats::{ExportFormat, query_export_capability_at_sample_rate, render_dsp_graph};
+    use crate::export_formats::{
+        ExportFormat, query_export_capability_at_sample_rate, render_dsp_graph,
+    };
 
     let format = ExportFormat::BiquadCoefficients;
     let rate = 48_000.0;
@@ -107,10 +109,15 @@ fn normalized_biquad_refuses_nonfinite_rendered_values() {
 fn biquad_roundtrip_refuses_bass_routes_stored_in_metadata() {
     let mut graph = super::make::make_routed_bass_output();
     graph.global_plugins.clear();
-    crate::export_formats::render_dsp_graph(&graph, crate::export_formats::ExportFormat::CamillaDsp, 48_000.0)
-        .expect("CamillaDSP can render this metadata-routed fixture");
+    crate::export_formats::render_dsp_graph(
+        &graph,
+        crate::export_formats::ExportFormat::CamillaDsp,
+        48_000.0,
+    )
+    .expect("CamillaDSP can render this metadata-routed fixture");
     let format = crate::export_formats::ExportFormat::BiquadCoefficients;
-    let export_error = crate::export_formats::render_dsp_graph(&graph, format, 48_000.0).unwrap_err();
+    let export_error =
+        crate::export_formats::render_dsp_graph(&graph, format, 48_000.0).unwrap_err();
     let verification_error = verify_biquad_json_roundtrip(&graph, 48_000.0, 1e-12)
         .expect_err("round trip verified a serial projection of routed bass");
     assert!(
@@ -442,9 +449,11 @@ fn normalized_biquad_export_drives_partitioned_pcm_at_supported_rates() {
 
     for sample_rate_hz in [44_100_u32, 48_000, 96_000] {
         let graph = normalized_biquad_test_graph(sample_rate_hz);
-        let emitted =
-            crate::export_formats::export::export_normalized_biquad_coefficients(&graph, f64::from(sample_rate_hz))
-                .unwrap();
+        let emitted = crate::export_formats::export::export_normalized_biquad_coefficients(
+            &graph,
+            f64::from(sample_rate_hz),
+        )
+        .unwrap();
         // Read the exact serialized bytes; the downstream contract test never
         // constructs or asks production code for a Biquad.
         let document: serde_json::Value = serde_json::from_slice(emitted.as_bytes()).unwrap();

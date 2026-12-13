@@ -1,4 +1,3 @@
-
 use super::helpers::valid_sha256;
 use super::qa_tier::QaTier;
 use super::scenario_expect::ScenarioExpect;
@@ -224,6 +223,7 @@ fn unknown_runtime_claims_fail_closed() {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         },
     };
     assert_eq!(

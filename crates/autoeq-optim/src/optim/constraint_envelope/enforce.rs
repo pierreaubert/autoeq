@@ -1,17 +1,16 @@
-
 use super::helpers::envelope_bound_at;
 use super::helpers::peak_or_decoded;
 use super::helpers::validate_envelope_knots;
 use crate::LossType;
 use crate::PeqModel;
 use crate::iir::BiquadFilterType;
-use crate::param_utils;
-use crate::param_utils::PeqLayout;
 /// Whether a loss uses the PEQ parameter layout.
 ///
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than
 /// frequency/Q/gain triplets, so per-filter and composite PEQ envelope rules
 pub use crate::loss::is_peq_layout_loss;
+use crate::param_utils;
+use crate::param_utils::PeqLayout;
 pub use autoeq_core::optim_types::QAdjustment;
 use std::cmp::Ordering;
 

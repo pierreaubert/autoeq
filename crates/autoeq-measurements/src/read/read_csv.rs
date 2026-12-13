@@ -1,8 +1,7 @@
-
-#[path = "read_csv/load.rs"]
-mod load;
 #[path = "read_csv/helpers.rs"]
 mod helpers;
+#[path = "read_csv/load.rs"]
+mod load;
 #[path = "read_csv/parse.rs"]
 mod parse;
 #[path = "read_csv/read.rs"]

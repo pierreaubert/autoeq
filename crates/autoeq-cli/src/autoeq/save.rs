@@ -268,7 +268,8 @@ fn validate_profiled_output_envelope(
         .cloned()
         .map(|filter| (1.0, filter))
         .collect::<Vec<_>>();
-    let mut realized_parameters = autoeq::x2peq::peq2x(&realized_peq, envelope.peq_model);
+    let realized_parameters = autoeq::x2peq::peq2x(&realized_peq, envelope.peq_model);
+    let mut box_checked_parameters = realized_parameters.clone();
     let ppf = params_per_filter(envelope.peq_model);
     let q_index = envelope.peq_model.layout().q_idx;
     for (index, (_, source_filter)) in source_filters.iter().enumerate() {
@@ -278,12 +279,14 @@ fn validate_profiled_output_envelope(
         ) {
             // APO represents these shelves with fixed S=1 and no Q token.
             // Retain the source-only Q solely for checking the optimizer box;
-            // the realized artifact records Q as absent and slope as 12 dB/oct.
-            realized_parameters[index * ppf + q_index] = source_parameters[index * ppf + q_index];
+            // objective envelope checks evaluate the realized S=1 (1/sqrt(2)) Q,
+            // and the realized artifact records Q as absent and slope as 12 dB/oct.
+            box_checked_parameters[index * ppf + q_index] =
+                source_parameters[index * ppf + q_index];
         }
     }
     validate_parameter_bounds(
-        &realized_parameters,
+        &box_checked_parameters,
         &envelope.lower_bounds,
         &envelope.upper_bounds,
         envelope.peq_model,
@@ -493,9 +496,6 @@ pub(super) async fn save_profiled_apo_to_file(
         return Err("profiled APO transfer delta must be finite and non-negative".into());
     }
     let profile = &context.request.device_profile;
-    profile
-        .validate_filters(args.sample_rate, filters)
-        .map_err(std::io::Error::other)?;
     let expected_filters = profile
         .apo_serialized_filters(args.sample_rate, filters)
         .map_err(std::io::Error::other)?;

@@ -1,12 +1,11 @@
-
 use super::super::benchmark_manifest::benchmark_manifest;
-use super::super::load::load_case;
-use super::super::measurement_objective::pair_metrics;
-use super::super::measurement_objective::score_components;
 use super::super::helpers::NORMALIZATION_REFERENCE_HZ;
 use super::super::helpers::finite_option;
 use super::super::helpers::repository_root;
 use super::super::helpers::sha256_hex;
+use super::super::load::load_case;
+use super::super::measurement_objective::pair_metrics;
+use super::super::measurement_objective::score_components;
 use super::super::types::FixtureDeclaration;
 use super::super::types::LoadedCase;
 use super::super::types::fixture_provenance;

@@ -1,4 +1,3 @@
-
 use super::helpers::capture_view_bindings_verified;
 use super::helpers::combined_overview;
 use super::helpers::push_figure;

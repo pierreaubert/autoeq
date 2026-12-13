@@ -5,7 +5,6 @@
 //! no acoustic analysis. Unknown evidence remains unknown and is never
 //! converted into a numeric pass value.
 
-
 #[path = "capture_quality/append.rs"]
 mod append;
 #[path = "capture_quality/capture_quality_metric.rs"]

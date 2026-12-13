@@ -1,4 +1,3 @@
-
 use super::consts::MAX_BUNDLE_MEMBER_BYTES;
 use super::consts::MEASUREMENTS_INDEX_FILENAME;
 use super::helpers::has_inline_measurement_data;

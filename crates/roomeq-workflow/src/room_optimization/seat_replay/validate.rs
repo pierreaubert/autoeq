@@ -1,4 +1,3 @@
-
 use super::super::RoomOptimizationResult;
 use super::band::band_concealment_findings;
 use super::band::band_improvements;
@@ -431,12 +430,7 @@ pub(super) fn validate_final_seats_body(
                 };
                 let (pre, outputs) = if let Some(cache) = baseline_cache {
                     let safety_hash = baseline_safety_fingerprint(baseline_for_pre, config);
-                    let cache_key = (
-                        partition.to_owned(),
-                        input.clone(),
-                        seat,
-                        safety_hash,
-                    );
+                    let cache_key = (partition.to_owned(), input.clone(), seat, safety_hash);
                     if let Some(hit) = cache
                         .0
                         .read()

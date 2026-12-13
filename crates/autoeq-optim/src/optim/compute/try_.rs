@@ -1,4 +1,3 @@
-
 use super::super::evaluation::ObjectiveEvaluation;
 use super::super::objective_data::ObjectiveData;
 use super::compute_detailed_uncontrolled;

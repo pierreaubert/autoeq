@@ -1,4 +1,3 @@
-
 use super::super::constraints::viol_ceiling_from_spl;
 use super::super::loss::LossType;
 use super::super::x2peq::x2spl_into_precomputed;
@@ -7,8 +6,8 @@ use super::evaluation::{
     FeasibilityAssessment, ObjectiveComponents, ObjectiveEvaluation, SeatResidual,
     physical_residual_with_target,
 };
-use super::loss::ObjectiveContext;
 pub use super::helpers::compute_smoothness_penalty;
+use super::loss::ObjectiveContext;
 use super::objective_data::{ObjectiveData, SeatRegressionHinge};
 use super::types::MultiObjectiveData;
 use crate::PeqModel;
@@ -252,11 +251,14 @@ fn compute_base_fitness_single_unguarded(x: &[f64], data: &ObjectiveData) -> f64
 }
 
 fn compute_prepared_flat_fitness(x: &[f64], data: &ObjectiveData) -> f64 {
+    use autoeq_core::param_utils::PeqLayout;
+
     EVALUATION_SCRATCH.with(|slot| {
         let mut scratch = slot.borrow_mut();
         scratch.ensure_frequency_len(data.freqs.len());
         let EvaluationScratch {
             parameters,
+            warped_parameters,
             response_parameters,
             response_freqs,
             response_srate,
@@ -273,6 +275,58 @@ fn compute_prepared_flat_fitness(x: &[f64], data: &ObjectiveData) -> f64 {
             data.min_cut_envelope.as_deref(),
             data.peq_model,
         );
+
+        let mut warped_quad_loss = 0.0_f64;
+        let has_quad = if let Some(eps) = data.temperature_warp_epsilon
+            && eps.is_finite()
+            && eps > 0.0
+            && is_peq_warpable(data.peq_model, x)
+        {
+            // 3-point Gauss-Legendre quadrature over δ ∈ [-ε, +ε] (§5.6):
+            // δ_± = ±√(3/5) * ε, weights (5/18, 8/18, 5/18).
+            // Evaluate the two perturbed points first so the nominal δ = 0
+            // evaluation runs last and populates the thread-local response cache.
+            const SQRT_3_5: f64 = 0.774_596_669_241_483_4;
+            const W_SIDE: f64 = 5.0 / 18.0;
+            let width = data.peq_model.params_per_filter();
+            let freq_idx = data.peq_model.layout().freq_idx;
+            let log10_250 = 250.0_f64.log10();
+
+            for sign in [-1.0_f64, 1.0_f64] {
+                let delta = (sign * SQRT_3_5 * eps).clamp(-0.25, 0.25);
+                let shift_log10 = -(1.0 + delta).log10();
+                warped_parameters.clear();
+                warped_parameters.extend_from_slice(x);
+                for chunk in warped_parameters.chunks_exact_mut(width) {
+                    if chunk[freq_idx] <= log10_250 {
+                        chunk[freq_idx] += shift_log10;
+                    }
+                }
+                x2spl_into_precomputed(
+                    data.prepared().freq_grid(),
+                    warped_parameters,
+                    data.srate,
+                    data.peq_model,
+                    peq,
+                    response,
+                );
+                record_response_computation();
+                for ((value, &correction), &deviation) in error
+                    .iter_mut()
+                    .zip(response.iter())
+                    .zip(data.deviation.iter())
+                {
+                    *value = correction - deviation;
+                }
+                warped_quad_loss += W_SIDE * evaluate_prepared_flat_response(response, error, data);
+            }
+            // Force recomputation of nominal δ = 0 response below.
+            response_parameters.clear();
+            true
+        } else {
+            false
+        };
+
         let response_is_cached = response_parameters.as_slice() == x
             && response_freqs
                 .as_ref()
@@ -302,8 +356,19 @@ fn compute_prepared_flat_fitness(x: &[f64], data: &ObjectiveData) -> f64 {
         {
             *value = correction - deviation;
         }
-        evaluate_prepared_flat_response(response, error, data)
+        let nominal_loss = evaluate_prepared_flat_response(response, error, data);
+        if has_quad {
+            warped_quad_loss + (8.0 / 18.0) * nominal_loss
+        } else {
+            nominal_loss
+        }
     })
+}
+
+fn is_peq_warpable(peq_model: PeqModel, x: &[f64]) -> bool {
+    use autoeq_core::param_utils::PeqLayout;
+    let width = peq_model.params_per_filter();
+    width > 0 && !x.is_empty() && x.len().is_multiple_of(width)
 }
 
 /// Evaluate a PEQ ceiling constraint using the response left by the objective
@@ -463,7 +528,8 @@ fn compute_detailed_single_unguarded(
     let (base_total, physical) = if matches!(
         data.loss_type,
         LossType::SpeakerFlat | LossType::HeadphoneFlat | LossType::SpeakerFlatAsymmetric
-    ) || (data.loss_type == LossType::Epa && data.objective.is_none())
+    ) || (data.loss_type == LossType::Epa
+        && data.objective.is_none())
     {
         let mut parameters = Vec::new();
         let clamped = clamp_envelopes_into(
@@ -485,11 +551,59 @@ fn compute_detailed_single_unguarded(
         let summands =
             data.prepared()
                 .evaluate_flat_response_detailed(&response, &mut error, data.loss_type);
-        components.base_loss = summands.base;
-        components.epa_regression = summands.epa_regression;
-        components.null_boost_penalty = summands.null_boost_penalty;
-        components.smoothness_penalty = summands.smoothness_penalty;
-        (summands.total(), physical)
+        if let Some(eps) = data.temperature_warp_epsilon
+            && eps.is_finite()
+            && eps > 0.0
+            && is_peq_warpable(data.peq_model, clamped)
+        {
+            use autoeq_core::PeqLayout;
+            const SQRT_3_5: f64 = 0.774_596_669_241_483_4;
+            const W_SIDE: f64 = 5.0 / 18.0;
+            const W_MID: f64 = 8.0 / 18.0;
+            let width = data.peq_model.params_per_filter();
+            let freq_idx = data.peq_model.layout().freq_idx;
+            let log10_250 = 250.0_f64.log10();
+
+            let mut base_acc = W_MID * summands.base;
+            let mut epa_acc = W_MID * summands.epa_regression;
+            let mut null_acc = W_MID * summands.null_boost_penalty;
+            let mut smooth_acc = W_MID * summands.smoothness_penalty;
+            let mut warped = Vec::with_capacity(clamped.len());
+            for sign in [-1.0_f64, 1.0_f64] {
+                let delta = (sign * SQRT_3_5 * eps).clamp(-0.25, 0.25);
+                let shift_log10 = -(1.0 + delta).log10();
+                warped.clear();
+                warped.extend_from_slice(clamped);
+                for chunk in warped.chunks_exact_mut(width) {
+                    if chunk[freq_idx] <= log10_250 {
+                        chunk[freq_idx] += shift_log10;
+                    }
+                }
+                let w_resp =
+                    super::super::x2peq::x2spl(&data.freqs, &warped, data.srate, data.peq_model);
+                let mut w_err = &w_resp - &*data.deviation;
+                let w_sum = data.prepared().evaluate_flat_response_detailed(
+                    &w_resp,
+                    &mut w_err,
+                    data.loss_type,
+                );
+                base_acc += W_SIDE * w_sum.base;
+                epa_acc += W_SIDE * w_sum.epa_regression;
+                null_acc += W_SIDE * w_sum.null_boost_penalty;
+                smooth_acc += W_SIDE * w_sum.smoothness_penalty;
+            }
+            components.base_loss = base_acc;
+            components.epa_regression = epa_acc;
+            components.null_boost_penalty = null_acc;
+            components.smoothness_penalty = smooth_acc;
+            (base_acc + epa_acc + null_acc + smooth_acc, physical)
+        } else {
+            components.base_loss = summands.base;
+            components.epa_regression = summands.epa_regression;
+            components.null_boost_penalty = summands.null_boost_penalty;
+            components.smoothness_penalty = summands.smoothness_penalty;
+            (summands.total(), physical)
+        }
     } else if matches!(
         data.loss_type,
         LossType::DriversFlat | LossType::MultiSubFlat

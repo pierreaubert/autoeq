@@ -113,6 +113,25 @@ impl SpinoramaBundleBuilder {
             take_or_lookup(self.early_reflections, "Early Reflections", &mut curves)?;
         let sound_power = take_or_lookup(self.sound_power, "Sound Power", &mut curves)?;
 
+        let n = listening_window.freq.len();
+        for (name, curve) in [
+            ("On Axis", &on_axis),
+            ("Listening Window", &listening_window),
+            ("Early Reflections", &early_reflections),
+            ("Sound Power", &sound_power),
+        ] {
+            if curve.freq.len() != n || curve.spl.len() != n {
+                return Err(AutoeqError::InvalidConfiguration {
+                    message: format!(
+                        "CEA2034 curve '{}' length {} does not match listening window length {}",
+                        name,
+                        curve.spl.len(),
+                        n
+                    ),
+                });
+            }
+        }
+
         let estimated_in_room = match self.estimated_in_room {
             Some(c) => c,
             None => {
@@ -135,34 +154,17 @@ impl SpinoramaBundleBuilder {
             }
         };
 
-        let n = listening_window.freq.len();
-        for (name, curve) in [
-            ("On Axis", &on_axis),
-            ("Listening Window", &listening_window),
-            ("Early Reflections", &early_reflections),
-            ("Sound Power", &sound_power),
-        ] {
-            if curve.freq.len() != n || curve.spl.len() != n {
-                return Err(AutoeqError::InvalidConfiguration {
-                    message: format!(
-                        "CEA2034 curve '{}' length {} does not match listening window length {}",
-                        name,
-                        curve.spl.len(),
-                        n
-                    ),
-                });
-            }
-        }
-
+        // ANSI/CTA-2034-A Section 5.4: Directivity Indices are defined relative
+        // to the Listening Window (LW - ER and LW - SP), not On-Axis.
         let er_di = Curve {
-            freq: on_axis.freq.clone(),
-            spl: &on_axis.spl - &early_reflections.spl,
+            freq: listening_window.freq.clone(),
+            spl: &listening_window.spl - &early_reflections.spl,
             phase: None,
             ..Default::default()
         };
         let sp_di = Curve {
-            freq: on_axis.freq.clone(),
-            spl: &on_axis.spl - &sound_power.spl,
+            freq: listening_window.freq.clone(),
+            spl: &listening_window.spl - &sound_power.spl,
             phase: None,
             ..Default::default()
         };

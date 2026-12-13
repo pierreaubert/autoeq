@@ -1,4 +1,3 @@
-
 use super::helpers::grids_match;
 use super::types::SeatProvenance;
 use crate::Curve;

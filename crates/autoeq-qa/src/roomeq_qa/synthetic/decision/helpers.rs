@@ -1,4 +1,3 @@
-
 use super::super::consts::SAMPLE_RATE;
 use super::super::helpers::make_multiseat_qa_curve;
 use super::super::types::TestResult;

@@ -1,6 +1,5 @@
 //! Shared assembled report content and the projection to the browser format.
 
-
 use crate::capture_quality::{
     CaptureQualityReport, CaptureQualityReportError, capture_quality_section,
 };
@@ -18,12 +17,12 @@ mod diagnostic_section;
 mod epa_delta;
 #[path = "report_document/filter_section.rs"]
 mod filter_section;
+#[path = "report_document/helpers.rs"]
+mod helpers;
 #[path = "report_document/metric_cell.rs"]
 mod metric_cell;
 #[path = "report_document/metric_tone.rs"]
 mod metric_tone;
-#[path = "report_document/helpers.rs"]
-mod helpers;
 #[path = "report_document/playback.rs"]
 mod playback;
 #[path = "report_document/project.rs"]
@@ -52,9 +51,9 @@ pub(crate) use diagnostic::*;
 pub use diagnostic_section::*;
 pub use epa_delta::*;
 pub use filter_section::*;
+pub use helpers::*;
 pub use metric_cell::*;
 pub use metric_tone::*;
-pub use helpers::*;
 pub(crate) use playback::*;
 pub(crate) use project::*;
 pub(crate) use render::*;

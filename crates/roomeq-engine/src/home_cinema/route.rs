@@ -12,7 +12,7 @@ pub(super) fn route_effective_gain_linear(route: &BassManagementRoute) -> f64 {
     }
 }
 
-pub(super) fn route_crossover_response(
+pub fn route_crossover_response(
     route: &BassManagementRoute,
     freq: f64,
     sample_rate: f64,

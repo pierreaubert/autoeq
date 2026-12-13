@@ -10,7 +10,6 @@
 //!   cargo run --bin roomeq-qa-synthetic --no-default-features --release -- --difficulty easy
 //!   cargo run --bin roomeq-qa-synthetic --no-default-features --release -- --multiseat-guards-only
 
-
 mod build;
 mod channel_layout;
 mod consts;

@@ -1,7 +1,7 @@
 //! Parser-independent configuration values shared by library clients.
 
-use crate::optim_types::LossType;
 use crate::PeqModel;
+use crate::optim_types::LossType;
 use std::path::PathBuf;
 
 /// Configuration values for loading measurements and running AutoEQ.

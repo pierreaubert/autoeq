@@ -26,8 +26,19 @@ pub fn varpro_optimal_gains(
     min_db: f64,
     max_db: f64,
 ) -> Vec<f64> {
-    let grid = PrecomputedFreqGrid::new(&freqs[..freqs.len().min(target_db.len()).min(weights.len())], sample_rate);
-    varpro_optimal_gains_precomputed(&grid, target_db, weights, poles, sample_rate, min_db, max_db)
+    let grid = PrecomputedFreqGrid::new(
+        &freqs[..freqs.len().min(target_db.len()).min(weights.len())],
+        sample_rate,
+    );
+    varpro_optimal_gains_precomputed(
+        &grid,
+        target_db,
+        weights,
+        poles,
+        sample_rate,
+        min_db,
+        max_db,
+    )
 }
 
 pub(crate) fn varpro_optimal_gains_precomputed(

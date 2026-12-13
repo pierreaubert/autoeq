@@ -1,4 +1,3 @@
-
 use super::super::metrics::weighted_mean;
 use super::helpers::center;
 use super::helpers::curve_max_freq;

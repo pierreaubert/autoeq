@@ -20,8 +20,8 @@ mod compute;
 mod decomposed_correction_config;
 mod detect;
 mod estimate;
-mod inventory;
 mod helpers;
+mod inventory;
 mod mode_decay;
 mod null_detection_config;
 #[cfg(test)]

@@ -707,10 +707,34 @@ mod tests {
         x2spl_into_precomputed(&grid, &[], srate, PeqModel::Pk, &mut peq, &mut fast);
         assert!(fast.iter().all(|&v| v == 0.0));
 
-        // NaN parameters must propagate NaN rather than being masked by clamp.
-        let nan_x = [2.0, f64::NAN, 3.0];
-        x2spl_into_precomputed(&grid, &nan_x, srate, PeqModel::Pk, &mut peq, &mut fast);
-        assert!(fast.iter().all(|v| v.is_nan()));
+        // Biquad::new sanitizes non-finite Q to 0.01; fast path must match x2spl.
+        let nan_q_x = [2.0, f64::NAN, 3.0];
+        let reference_nan_q = x2spl(&freqs, &nan_q_x, srate, PeqModel::Pk);
+        x2spl_into_precomputed(&grid, &nan_q_x, srate, PeqModel::Pk, &mut peq, &mut fast);
+        let max_nan_q_diff = reference_nan_q
+            .iter()
+            .zip(fast.iter())
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0_f64, f64::max);
+        assert!(fast.iter().all(|v| v.is_finite()));
+        assert!(max_nan_q_diff < 1e-10);
+
+        // NaN frequency bins must propagate NaN rather than being masked by ratio floor clamps.
+        let nan_freqs = Array1::from_vec(vec![100.0, f64::NAN, 1_000.0]);
+        let nan_grid = PrecomputedFreqGrid::new(nan_freqs.as_slice().unwrap(), srate);
+        let mut nan_fast = Array1::zeros(nan_freqs.len());
+        let valid_x = [2.0, 1.5, -4.0];
+        x2spl_into_precomputed(
+            &nan_grid,
+            &valid_x,
+            srate,
+            PeqModel::Pk,
+            &mut peq,
+            &mut nan_fast,
+        );
+        assert!(nan_fast[0].is_finite());
+        assert!(nan_fast[1].is_nan());
+        assert!(nan_fast[2].is_finite());
     }
 
     #[test]

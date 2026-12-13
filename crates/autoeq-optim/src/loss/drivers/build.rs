@@ -80,5 +80,15 @@ pub(super) fn build_fir_crossover_coefficients_for_driver(
         );
         filters.push(crossover.lowpass_coefficients().to_vec());
     }
+    // For 3+-way linear-phase crossovers, interior drivers cascade two odd-length FIRs
+    // (total group delay 2*D, where D = (N - 1) / 2), whereas outer drivers (woofer and
+    // tweeter) receive only one FIR (delay D). Prepend D zero samples to outer bands so
+    // every driver shares identical 2*D latency and sums coherently across crossover bands.
+    if n_drivers >= 3 && filters.len() == 1 {
+        let half_delay = (math_audio_iir_fir::DEFAULT_FIR_CROSSOVER_TAPS - 1) / 2;
+        let mut aligned = vec![0.0; half_delay + filters[0].len()];
+        aligned[half_delay..].copy_from_slice(&filters[0]);
+        filters[0] = aligned;
+    }
     filters
 }

@@ -1,4 +1,3 @@
-
 use autoeq_core::MeasurementProvenance;
 use autoeq_core::ProvenanceCaptureKind;
 use autoeq_measurements::MatrixKey;

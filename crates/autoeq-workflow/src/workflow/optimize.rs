@@ -1,4 +1,3 @@
-
 use super::build::build_target_curve;
 use super::helpers::interpolate_cea2034_data;
 use super::types::DriverOptimizationResult;
@@ -803,7 +802,12 @@ fn normalize_spin_curves(
 ) -> HashMap<String, Curve> {
     let mut interpolated: HashMap<String, Curve> = curves
         .iter()
-        .map(|(name, curve)| (name.clone(), read::interpolate_response(standard_freq, curve)))
+        .map(|(name, curve)| {
+            (
+                name.clone(),
+                read::interpolate_response(standard_freq, curve),
+            )
+        })
         .collect();
     let offset = interpolated
         .get("Listening Window")

@@ -166,6 +166,9 @@ pub struct ObjectiveData {
     /// Optional per-seat minimax regression hinge penalizing any seat whose
     /// loss rises above `baseline + tolerance` during multi-seat optimization.
     pub seat_regression_hinge: Option<SeatRegressionHinge>,
+    /// Optional relative sound-speed perturbation `ε = Δc / c` for 3-point
+    /// Gauss-Legendre frequency-warped modal quadrature below 250 Hz (§5.6).
+    pub temperature_warp_epsilon: Option<f64>,
 }
 
 /// Smooth minimax seat-regression guard evaluated inside multi-seat scalarisation.
@@ -211,6 +214,9 @@ pub struct PeakResolutionGuard {
     /// Optional sign-asymmetric maximum Q cap applied exclusively to positive-gain
     /// boosting peaks (`None` uses `maximum_q` symmetrically for cuts and boosts).
     pub boost_max_q: Option<f64>,
+    /// Optional low-frequency temperature-robust Q ceiling `(cutoff_hz, q_robust)`
+    /// enforced when `frequency <= cutoff_hz` (§5.6).
+    pub low_freq_max_q: Option<(f64, f64)>,
 }
 
 impl ObjectiveData {
@@ -228,6 +234,7 @@ impl ObjectiveData {
             audibility_deadband: self.audibility_deadband.as_ref(),
             smoothness_penalty: self.smoothness_penalty.as_ref(),
             epa_config: self.epa_config.as_ref(),
+            temporal_masking_modes: &self.temporal_masking_modes,
             epa_flatness_regression_weight: self.epa_flatness_regression_weight,
         }
     }
@@ -352,6 +359,7 @@ impl ObjectiveData {
             }
             LossType::Epa => Arc::new(EpaStrategy {
                 config: self.epa_config.clone().unwrap_or_default(),
+                asymmetric_config: self.asymmetric_loss_config,
                 temporal_masking_modes: self.temporal_masking_modes.clone(),
             }),
         }
@@ -433,6 +441,7 @@ impl std::fmt::Debug for ObjectiveData {
             )
             .field("audibility_deadband", &self.audibility_deadband)
             .field("seat_regression_hinge", &self.seat_regression_hinge)
+            .field("temperature_warp_epsilon", &self.temperature_warp_epsilon)
             .finish()
     }
 }

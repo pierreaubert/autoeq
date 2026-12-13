@@ -1,4 +1,3 @@
-
 use super::helpers::ambiguous_headerless_error;
 use super::helpers::coherence_sidecar_path;
 use super::helpers::interpolate_coherence;
@@ -65,7 +64,9 @@ pub fn load_frequency_response(
                 let header_cols = split_header_columns(line);
                 for (idx, col_name) in header_cols.iter().enumerate() {
                     let lower = col_name.trim_start_matches('\u{feff}').to_lowercase();
-                    if lower.contains("noise_floor") || lower == "coherence" || lower.contains("phase")
+                    if lower.contains("noise_floor")
+                        || lower == "coherence"
+                        || lower.contains("phase")
                     {
                         continue;
                     }
@@ -215,6 +216,22 @@ pub fn load_driver_measurement(
     ),
     Box<dyn std::error::Error>,
 > {
+    let curve = load_driver_measurement_curve(path)?;
+    Ok((
+        curve.freq,
+        curve.spl,
+        curve.phase,
+        curve.coherence,
+        curve.noise_floor_db,
+    ))
+}
+
+/// Load a driver measurement CSV directly into a [`crate::Curve`], including
+/// optional `thd_db` (or `thd_percent` converted to dB) and `compression_db`
+/// columns alongside `phase`, `coherence`, and `noise_floor_db`.
+pub fn load_driver_measurement_curve(
+    path: &PathBuf,
+) -> Result<crate::Curve, Box<dyn std::error::Error>> {
     let file = File::open(path)
         .map_err(|error| format!("failed to open '{}': {error}", path.display()))?;
     let reader = BufReader::new(file);
@@ -224,6 +241,9 @@ pub fn load_driver_measurement(
     let mut phase_values = Vec::new();
     let mut coherence_values = Vec::new();
     let mut noise_floor_values = Vec::new();
+    let mut thd_db_values = Vec::new();
+    let mut thd_percent_values = Vec::new();
+    let mut compression_db_values = Vec::new();
 
     // Column indices (default to first 2-3 columns)
     let mut freq_col: Option<usize> = None;
@@ -232,6 +252,9 @@ pub fn load_driver_measurement(
     let mut phase_in_radians = false;
     let mut coherence_col: Option<usize> = None;
     let mut noise_floor_col: Option<usize> = None;
+    let mut thd_db_col: Option<usize> = None;
+    let mut thd_percent_col: Option<usize> = None;
+    let mut compression_db_col: Option<usize> = None;
     let mut header_parsed = false;
 
     for line in reader.lines() {
@@ -260,6 +283,23 @@ pub fn load_driver_measurement(
                     // generic check.
                     if noise_floor_col.is_none() && lower.contains("noise_floor") {
                         noise_floor_col = Some(idx);
+                    } else if thd_db_col.is_none() && lower == "thd_db" {
+                        thd_db_col = Some(idx);
+                    } else if thd_percent_col.is_none()
+                        && (lower == "thd_percent" || lower == "thd_pct")
+                    {
+                        thd_percent_col = Some(idx);
+                    } else if compression_db_col.is_none()
+                        && (lower == "compression_db" || lower.contains("compression"))
+                    {
+                        compression_db_col = Some(idx);
+                    } else if lower.starts_with("rt60")
+                        || lower.starts_with("c50")
+                        || lower.starts_with("c80")
+                        || lower.contains("group_delay")
+                    {
+                        // Ignore auxiliary acoustic CSV columns so trailing `_db`
+                        // names like `c50_db` or `c80_db` never hijack `spl_col`.
                     } else if coherence_col.is_none() && lower == "coherence" {
                         coherence_col = Some(idx);
                     } else if freq_col.is_none()
@@ -375,6 +415,29 @@ pub fn load_driver_measurement(
                 }
                 noise_floor_values.push(nf);
             }
+            if let Some(thd_idx) = thd_db_col
+                && parts.len() > thd_idx
+                && let Ok(val) = parts[thd_idx].parse::<f64>()
+                && val.is_finite()
+            {
+                thd_db_values.push(val);
+            }
+            if let Some(pct_idx) = thd_percent_col
+                && parts.len() > pct_idx
+                && let Ok(pct) = parts[pct_idx].parse::<f64>()
+                && pct.is_finite()
+                && pct >= 0.0
+            {
+                let ratio = (pct / 100.0).max(1e-6);
+                thd_percent_values.push(20.0 * ratio.log10());
+            }
+            if let Some(comp_idx) = compression_db_col
+                && parts.len() > comp_idx
+                && let Ok(comp) = parts[comp_idx].parse::<f64>()
+                && comp.is_finite()
+            {
+                compression_db_values.push(comp);
+            }
         }
     }
 
@@ -398,6 +461,19 @@ pub fn load_driver_measurement(
         } else {
             None
         };
+    let thd_db = if !thd_db_values.is_empty() && thd_db_values.len() == frequencies.len() {
+        Some(Array1::from_vec(thd_db_values))
+    } else if !thd_percent_values.is_empty() && thd_percent_values.len() == frequencies.len() {
+        Some(Array1::from_vec(thd_percent_values))
+    } else {
+        None
+    };
+    let compression_db =
+        if !compression_db_values.is_empty() && compression_db_values.len() == frequencies.len() {
+            Some(Array1::from_vec(compression_db_values))
+        } else {
+            None
+        };
 
     let mut curve = crate::Curve {
         freq: Array1::from_vec(frequencies),
@@ -405,15 +481,11 @@ pub fn load_driver_measurement(
         phase,
         coherence,
         noise_floor_db,
+        thd_db,
+        compression_db,
         ..Default::default()
     };
     sort_curve_by_frequency(&mut curve)?;
     curve.validate("driver measurement")?;
-    Ok((
-        curve.freq,
-        curve.spl,
-        curve.phase,
-        curve.coherence,
-        curve.noise_floor_db,
-    ))
+    Ok(curve)
 }

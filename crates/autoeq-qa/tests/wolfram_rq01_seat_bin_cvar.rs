@@ -15,7 +15,9 @@
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use num_complex::Complex64;
-use roomeq_model::quality::{AggregationOrder, aggregate_seat_bin, group_delay_ms, worst_tail_mean};
+use roomeq_model::quality::{
+    AggregationOrder, aggregate_seat_bin, group_delay_ms, worst_tail_mean,
+};
 use std::f64::consts::PI;
 
 const CASE: &str = "rq01_seat_bin_cvar";

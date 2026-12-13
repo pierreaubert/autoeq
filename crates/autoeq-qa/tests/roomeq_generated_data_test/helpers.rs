@@ -205,11 +205,11 @@ mod curve_diff_tests {
 fn test_mixedphase_with_phase_data() {
     use math_audio_iir_fir::{Biquad, BiquadFilterType};
     use roomeq_model::config::FirConfig;
+    use roomeq_model::synthetic::{generate_channel_curve, generate_flat_curve};
     use roomeq_model::{
         MeasurementSource, MixedPhaseSerdeConfig, OptimizerConfig, SpeakerConfig, SystemConfig,
         SystemModel,
     };
-    use roomeq_model::synthetic::{generate_channel_curve, generate_flat_curve};
     use std::collections::HashMap;
 
     let sample_rate = 48000.0;

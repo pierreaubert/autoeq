@@ -50,7 +50,9 @@ pub fn constraint_spacing(
         return 0.0;
     }
     let min_dist = compute_min_octave_spacing(x, data.peq_model, 1e-6);
-    if min_dist.is_finite() {
+    if min_dist.is_nan() {
+        f64::INFINITY
+    } else if min_dist.is_finite() {
         data.min_spacing_oct - min_dist
     } else {
         0.0
@@ -74,7 +76,9 @@ pub fn viol_spacing_from_xs(xs: &[f64], peq_model: PeqModel, min_spacing_oct: f6
         return 0.0;
     }
     let min_dist = compute_min_octave_spacing(xs, peq_model, 1e-6);
-    if min_dist.is_finite() {
+    if min_dist.is_nan() {
+        f64::INFINITY
+    } else if min_dist.is_finite() {
         (min_spacing_oct - min_dist).max(0.0)
     } else {
         0.0

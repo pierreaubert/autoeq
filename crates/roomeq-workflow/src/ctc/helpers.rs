@@ -286,9 +286,7 @@ pub(crate) fn register_trial_fir(
         .expect("trial FIR store lock poisoned");
     loop {
         let seq = NEXT_TRIAL_FIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let filename = format!(
-            "fir_{sanitized}_strength_{strength:.5}_{sample_rate}hz_t{seq}.wav"
-        );
+        let filename = format!("fir_{sanitized}_strength_{strength:.5}_{sample_rate}hz_t{seq}.wav");
         let full = dir.join(&filename);
         if !map.contains_key(&full) && !full.exists() {
             map.insert(full, (0, sample_rate, quantized));

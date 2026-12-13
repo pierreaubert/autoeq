@@ -1,4 +1,3 @@
-
 use super::super::types::TestResult;
 use super::helpers::check_realization;
 use crate::roomeq_qa::registry::{DecisionCaseKind, DecisionCaseSpec, QaGatePurpose};

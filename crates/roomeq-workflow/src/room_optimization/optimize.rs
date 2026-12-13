@@ -1,4 +1,3 @@
-
 use super::assemble::assemble_generic_result_with_frequency_samples;
 use super::assemble::assemble_workflow_result_with_frequency_samples;
 use super::execute::execute_generic_channels_with_recovery_and_frequency_samples;
@@ -235,6 +234,17 @@ pub(super) fn optimize_room_candidate(
             frequency_samples,
             recovery,
         },
+    )?;
+    if result.metadata.subwoofer_controllability.is_none() {
+        result.metadata.subwoofer_controllability =
+            compute_subwoofer_controllability_for_room(&local_config, frequency_samples);
+    }
+    maybe_apply_mimo_active_damping(
+        &mut result,
+        &local_config,
+        request.sample_rate,
+        context.output_dir,
+        context.artifact_store,
     )?;
     // F4 graph boundary: compile relative advances to causal delays before
     // downstream replay, selection, and save. Amendment 4 enforces the
@@ -600,4 +610,229 @@ pub fn optimize_speaker(
         veto_adjudication,
         measurement_conditioning,
     })
+}
+
+fn compute_subwoofer_controllability_for_room(
+    config: &RoomConfig,
+    frequency_samples: usize,
+) -> Option<roomeq_model::SubControllabilityReport> {
+    use roomeq_engine::multisub::controllability::{
+        DEFAULT_COLLINEAR_CONDITION_RATIO_THRESHOLD, DEFAULT_CONTROLLABILITY_BAND_HZ,
+        analyze_subwoofer_controllability,
+    };
+
+    // 1. Explicit `SpeakerConfig::MultiSub` group in `config.speakers`
+    let mut candidate_group: Option<roomeq_model::MultiSubGroup> =
+        config.speakers.values().find_map(|speaker| match speaker {
+            SpeakerConfig::MultiSub(group) if group.subwoofers.len() >= 2 => Some(group.clone()),
+            _ => None,
+        });
+
+    // 2. System v3 `system.subwoofers` with >= 2 physical subwoofer outputs
+    if candidate_group.is_none()
+        && let Some(sub_sys) = config
+            .system
+            .as_ref()
+            .and_then(|sys| sys.subwoofers.as_ref())
+        && sub_sys.outputs.len() >= 2
+    {
+        let sources: Vec<roomeq_model::MeasurementSource> = sub_sys
+            .outputs
+            .iter()
+            .filter_map(|out| match config.speakers.get(&out.speaker)? {
+                SpeakerConfig::Single(src) => Some(src.clone()),
+                _ => None,
+            })
+            .collect();
+        if sources.len() >= 2 {
+            candidate_group = Some(roomeq_model::MultiSubGroup {
+                name: "subwoofers".to_string(),
+                speaker_name: None,
+                subwoofers: sources,
+                allpass_optimization: false,
+                joint_optimization: false,
+            });
+        }
+    }
+
+    let group = candidate_group?;
+    let seats = crate::group_measurements::load_multisub_seat_measurements_with_frequency_samples(
+        &group,
+        frequency_samples,
+    )
+    .ok()??;
+    if seats.len() < 2 || seats.first()?.len() < 2 {
+        return None;
+    }
+
+    // Align onto shared grid if individual sub sweeps used slightly different grids.
+    let ref_freq = seats[0][0].freq.clone();
+    let aligned: Vec<Vec<roomeq_model::Curve>> = seats
+        .into_iter()
+        .map(|sub_seats| {
+            sub_seats
+                .into_iter()
+                .map(|curve| {
+                    if roomeq_engine::analysis::frequency_grid::same_frequency_grid(
+                        &ref_freq,
+                        &curve.freq,
+                    ) {
+                        curve
+                    } else {
+                        autoeq_measurements::read::interpolate_log_space(&ref_freq, &curve)
+                    }
+                })
+                .collect()
+        })
+        .collect();
+
+    analyze_subwoofer_controllability(
+        &aligned,
+        DEFAULT_CONTROLLABILITY_BAND_HZ,
+        DEFAULT_COLLINEAR_CONDITION_RATIO_THRESHOLD,
+    )
+}
+
+fn maybe_apply_mimo_active_damping(
+    result: &mut RoomOptimizationResult,
+    config: &roomeq_model::RoomConfig,
+    sample_rate: f64,
+    output_dir: Option<&Path>,
+    artifact_store: &dyn crate::artifacts::ArtifactStore,
+) -> Result<()> {
+    let Some(mimo_cfg) = config
+        .optimizer
+        .mimo_active_damping
+        .as_ref()
+        .filter(|cfg| cfg.enabled)
+    else {
+        return Ok(());
+    };
+
+    // Collect channels carrying native measured room impulse responses and shared clock identity.
+    let mut channel_names: Vec<String> = result.channels.keys().cloned().collect();
+    channel_names.sort();
+
+    let mut sources = Vec::new();
+    let mut seat0_rirs = Vec::new();
+    for ch_name in &channel_names {
+        let chain = &result.channels[ch_name];
+        let Some(ref pre_ir) = chain.pre_ir else {
+            continue;
+        };
+        if pre_ir.amplitude.is_empty() {
+            continue;
+        }
+        let timing_ref = config
+            .speakers
+            .get(ch_name)
+            .and_then(|spk| match spk {
+                roomeq_model::SpeakerConfig::Single(src) => {
+                    src.provenance().timing_reference_id.clone()
+                }
+                _ => None,
+            })
+            .or_else(|| {
+                chain
+                    .drivers
+                    .as_ref()
+                    .and_then(|d| d.first())
+                    .and_then(|d| d.measured_acoustics.as_ref())
+                    .and_then(|m| m.timing_reference_id.clone())
+            });
+        let lower = ch_name.to_ascii_lowercase();
+        let is_sub = lower.starts_with("sub") || lower == "lfe";
+        sources.push(roomeq_engine::mimo_damping::MimoSourceSpec {
+            name: ch_name.clone(),
+            is_primary_input: !is_sub,
+            f3_hz: Some(if is_sub { 20.0 } else { 35.0 }),
+            thd_db: None,
+            timing_reference_id: timing_ref,
+        });
+        seat0_rirs.push(
+            pre_ir
+                .amplitude
+                .iter()
+                .map(|&v| f64::from(v))
+                .collect::<Vec<f64>>(),
+        );
+    }
+
+    if sources.len() < 2 {
+        result.metadata.stage_outcomes.push(StageOutcome {
+            stage: "mimo_active_damping".to_string(),
+            status: StageStatus::Skipped,
+            advisories: vec![
+                "MIMO active room damping requires >= 2 channels with measured room impulse responses".to_string(),
+            ],
+            checks: Vec::new(),
+        });
+        return Ok(());
+    }
+
+    let matrix = roomeq_engine::mimo_damping::MimoSeatRirMatrix {
+        sample_rate_hz: sample_rate,
+        sources,
+        training_rirs: vec![seat0_rirs],
+        validation_rirs: Vec::new(),
+    };
+    let synthesis =
+        match roomeq_engine::mimo_damping::synthesize_mimo_active_damping(&matrix, mimo_cfg) {
+            Ok(s) => s,
+            Err(err) => {
+                result.metadata.stage_outcomes.push(StageOutcome {
+                    stage: "mimo_active_damping".to_string(),
+                    status: StageStatus::Skipped,
+                    advisories: vec![err.to_string()],
+                    checks: Vec::new(),
+                });
+                return Ok(());
+            }
+        };
+
+    let base_dir = output_dir.unwrap_or_else(|| Path::new("."));
+    artifact_store.create_dir_all(base_dir)?;
+    for route in &synthesis.report.routes {
+        if let Some(ref wav_name) = route.fir_wav_path {
+            let wav_bytes = encode_mono_f32_wav_bytes(&route.fir_taps, sample_rate.round() as u32);
+            artifact_store.write(&base_dir.join(wav_name), &wav_bytes)?;
+        }
+    }
+
+    let mut check = StageCheck::pass(
+        "mimo_active_damping:pre_ringing",
+        StageCheckKind::Structural,
+    );
+    check.observed = Some(synthesis.report.variance_reduction_ratio);
+    result.metadata.mimo_active_damping = Some(synthesis.report);
+    result.metadata.stage_outcomes.push(StageOutcome {
+        stage: "mimo_active_damping".to_string(),
+        status: StageStatus::Applied,
+        advisories: Vec::new(),
+        checks: vec![check],
+    });
+    Ok(())
+}
+
+fn encode_mono_f32_wav_bytes(taps: &[f64], sample_rate: u32) -> Vec<u8> {
+    let data_bytes = (taps.len() * 4) as u32;
+    let riff_size = 36_u32.saturating_add(data_bytes);
+    let mut buf = Vec::with_capacity(44 + taps.len() * 4);
+    buf.extend_from_slice(b"RIFF");
+    buf.extend_from_slice(&riff_size.to_le_bytes());
+    buf.extend_from_slice(b"WAVE");
+    buf.extend_from_slice(b"fmt ");
+    buf.extend_from_slice(&16_u32.to_le_bytes());
+    buf.extend_from_slice(&3_u16.to_le_bytes()); // IEEE float32
+    buf.extend_from_slice(&1_u16.to_le_bytes()); // mono
+    buf.extend_from_slice(&sample_rate.to_le_bytes());
+    buf.extend_from_slice(&(sample_rate.saturating_mul(4)).to_le_bytes());
+    buf.extend_from_slice(&4_u16.to_le_bytes());
+    buf.extend_from_slice(&32_u16.to_le_bytes());
+    buf.extend_from_slice(b"data");
+    buf.extend_from_slice(&data_bytes.to_le_bytes());
+    for &tap in taps {
+        buf.extend_from_slice(&(tap as f32).to_le_bytes());
+    }
+    buf
 }

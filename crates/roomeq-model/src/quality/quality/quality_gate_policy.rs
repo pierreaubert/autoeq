@@ -1,4 +1,3 @@
-
 use super::helpers::default_output_budget_db;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

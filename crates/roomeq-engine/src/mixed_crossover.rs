@@ -1,11 +1,11 @@
 //! Path-free frequency-split FIR/IIR processing for one prepared channel.
 
+use crate::analysis::crossover_utils::split_curve_at_frequency;
 use autoeq_core::{AutoeqError, Curve, Result, response};
 use autoeq_optim::optim::OptimProgressCallback;
 use log::info;
 use math_audio_iir_fir::Biquad;
 use num_complex::Complex64;
-use crate::analysis::crossover_utils::split_curve_at_frequency;
 use roomeq_model::{CurveData, MixedModeConfig, OptimizerConfig};
 
 use crate::channel_result::subtract_target_tilt;
@@ -414,7 +414,7 @@ fn apply_crossover_response(
     )
 }
 
-fn fir_bulk_delay_ms(coefficients: &[f64], sample_rate: f64, frequency_hz: f64) -> f64 {
+pub fn fir_bulk_delay_ms(coefficients: &[f64], sample_rate: f64, frequency_hz: f64) -> f64 {
     if coefficients.is_empty()
         || !sample_rate.is_finite()
         || sample_rate <= 0.0
@@ -425,25 +425,26 @@ fn fir_bulk_delay_ms(coefficients: &[f64], sample_rate: f64, frequency_hz: f64) 
         return 0.0;
     }
 
+    // Exact analytical FIR group delay:
+    //   tau_g(omega) = Re[ (sum_n n * h[n] * e^{-j omega n}) / (sum_n h[n] * e^{-j omega n}) ]
+    // Avoids 2*pi phase-wrapping aliasing on long FIRs.
     let omega = 2.0 * std::f64::consts::PI * frequency_hz / sample_rate;
-    let delta = (omega * 1e-3).clamp(1e-6, 1e-3);
-    let omega_low = (omega - delta).max(0.0);
-    let omega_high = (omega + delta).min(std::f64::consts::PI);
-    let response_at = |evaluation_omega: f64| {
-        coefficients
-            .iter()
-            .enumerate()
-            .map(|(index, coefficient)| {
-                Complex64::from_polar(*coefficient, -evaluation_omega * index as f64)
-            })
-            .sum::<Complex64>()
-    };
-    let low = response_at(omega_low);
-    let high = response_at(omega_high);
-    let phase_delta = (high * low.conj()).arg();
-    let delay_samples = -phase_delta / (omega_high - omega_low);
-    if delay_samples.is_finite() && delay_samples >= 0.0 {
-        return delay_samples * 1000.0 / sample_rate;
+    let mut denom = Complex64::new(0.0, 0.0);
+    let mut numer = Complex64::new(0.0, 0.0);
+    for (index, &coefficient) in coefficients.iter().enumerate() {
+        if coefficient == 0.0 {
+            continue;
+        }
+        let n = index as f64;
+        let term = Complex64::from_polar(coefficient, -omega * n);
+        denom += term;
+        numer += term * n;
+    }
+    if denom.norm() > 1e-12 {
+        let delay_samples = (numer / denom).re;
+        if delay_samples.is_finite() && delay_samples >= 0.0 {
+            return delay_samples * 1000.0 / sample_rate;
+        }
     }
 
     // Near a response null the phase derivative is ill-conditioned. The

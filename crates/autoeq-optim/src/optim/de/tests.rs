@@ -394,7 +394,10 @@ fn with_completion_seeds_exact_optimum_without_starving_smart_init() {
         &params,
     );
     let (_, loss1) = res1.expect("with_completion should succeed");
-    assert!(loss1 < 1e-10, "exact optimum must seed x0/population, got {loss1}");
+    assert!(
+        loss1 < 1e-10,
+        "exact optimum must seed x0/population, got {loss1}"
+    );
     let comp1 = comp1.expect("completion summary");
     assert!(
         comp1.initial_seed_count >= 1,
@@ -421,7 +424,10 @@ fn with_completion_seeds_exact_optimum_without_starving_smart_init() {
         }),
     );
     let (_, loss2) = res2.expect("with_callback_and_completion should succeed");
-    assert!(loss2 < 1e-10, "callback path must seed exact optimum, got {loss2}");
+    assert!(
+        loss2 < 1e-10,
+        "callback path must seed exact optimum, got {loss2}"
+    );
     let first_fun = seen_initial_best.lock().unwrap().expect("callback invoked");
     assert!(
         first_fun < 1e-10,
@@ -462,7 +468,14 @@ fn with_completion_falls_back_cleanly_on_composite_envelope_violation() {
     params.quiet = true;
     params.no_parallel = true;
     let lower = [20.0_f64.log10(), 0.5, -6.0, 20.0_f64.log10(), 0.5, -6.0];
-    let upper = [20_000.0_f64.log10(), 10.0, 6.0, 20_000.0_f64.log10(), 10.0, 6.0];
+    let upper = [
+        20_000.0_f64.log10(),
+        10.0,
+        6.0,
+        20_000.0_f64.log10(),
+        10.0,
+        6.0,
+    ];
 
     // Two stacked +5 dB filters are each inside [-6, 6] bounds, but their
     // +10 dB composite sum violates the +6 dB composite boost envelope.
@@ -519,7 +532,10 @@ fn with_completion_falls_back_cleanly_on_nan_and_out_of_bounds_x() {
             "autoeq:de",
             &params,
         );
-        assert!(res1.is_ok(), "bad x {bad_x:?} must fall back cleanly: {res1:?}");
+        assert!(
+            res1.is_ok(),
+            "bad x {bad_x:?} must fall back cleanly: {res1:?}"
+        );
 
         let mut x2 = bad_x;
         let (res2, _) = super::optimize::optimize_filters_autoeq_with_callback_and_completion(
@@ -571,7 +587,10 @@ fn with_completion_rejects_empty_or_mismatched_dimensions_without_panicking() {
             &params,
         );
         let err1 = res1.expect_err("mismatched/empty dimensions must return Err");
-        assert!(err1.1.is_infinite(), "expected +inf error value, got {err1:?}");
+        assert!(
+            err1.1.is_infinite(),
+            "expected +inf error value, got {err1:?}"
+        );
         assert!(comp1.is_none());
 
         let mut x2 = init_x;
@@ -585,7 +604,10 @@ fn with_completion_rejects_empty_or_mismatched_dimensions_without_panicking() {
             Box::new(|_| crate::de::CallbackAction::Continue),
         );
         let err2 = res2.expect_err("callback path mismatched/empty dimensions must return Err");
-        assert!(err2.1.is_infinite(), "expected +inf error value, got {err2:?}");
+        assert!(
+            err2.1.is_infinite(),
+            "expected +inf error value, got {err2:?}"
+        );
         assert!(comp2.is_none());
     }
 }

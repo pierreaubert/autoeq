@@ -2837,10 +2837,33 @@
     "ChannelReflectionEvent": {
       "description": "One detected early reflection from a measured room IR.\n\nGains are dBFS relative to the 1–8 kHz filtered direct peak; times are\npost-direct milliseconds. The viewer cross-checks distance against\n34.3 cm/ms and the first dip against 500/time_ms, and requires gains in\n`[-15, 0]` dBFS within 15 ms.",
       "properties": {
+        "azimuth_deg": {
+          "description": "Optional estimated horizontal azimuth in degrees (-180..=180, 0 = front, + = left; §5.4).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "coaching": {
+          "description": "Optional direction-aware acoustic coaching badge (§5.4).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "distance_cm": {
           "description": "Path difference in centimeters.",
           "format": "double",
           "type": "number"
+        },
+        "elevation_deg": {
+          "description": "Optional estimated elevation in degrees (-90..=90, 0 = ear plane, + = up; §5.4).",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "first_dip_hz": {
           "description": "First comb dip in Hz.",
@@ -7905,6 +7928,158 @@
       ],
       "description": "Source of measurements (single file, multiple files for averaging, or in-memory curve)"
     },
+    "MimoActiveDampingConfig": {
+      "description": "Configuration for 20–150 Hz coherent MIMO Active Room Damping (\"Open-Source\nActive Room Treatment\", Brännmark & Ahlén 2009).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Enable coherent MIMO active room damping across bass-capable speakers/subs.",
+          "type": "boolean"
+        },
+        "max_freq_hz": {
+          "default": 150.0,
+          "description": "Upper support bandwidth cap in Hz (default `150.0` Hz; zero cross-feed above this).",
+          "format": "double",
+          "type": "number"
+        },
+        "max_support_level_db": {
+          "default": -6.0,
+          "description": "Haas localization guard: maximum support speaker RMS level relative to\nprimary source in dB (default `-6.0` dB, i.e. `<= 0.50` linear norm).",
+          "format": "double",
+          "type": "number"
+        },
+        "support_channels": {
+          "description": "Explicit physical support channels participating in MIMO cancellation\n(empty uses all bass-capable physical outputs).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "tap_length": {
+          "default": 512,
+          "description": "FIR support filter tap length per physical source (default `512`).",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "MimoActiveDampingReport": {
+      "description": "Summary report for 20–150 Hz Coherent MIMO Active Room Damping (§5.1).",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_freq_hz": {
+          "format": "double",
+          "type": "number"
+        },
+        "max_support_level_db": {
+          "format": "double",
+          "type": "number"
+        },
+        "post_modal_t30_s": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "post_spatial_variance_db2": {
+          "format": "double",
+          "type": "number"
+        },
+        "pre_modal_t30_s": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "pre_ringing_compliant": {
+          "type": "boolean"
+        },
+        "pre_spatial_variance_db2": {
+          "format": "double",
+          "type": "number"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/MimoRoutingEntry"
+          },
+          "type": "array"
+        },
+        "tap_length": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "variance_reduction_ratio": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "enabled",
+        "max_freq_hz",
+        "max_support_level_db",
+        "tap_length",
+        "pre_spatial_variance_db2",
+        "post_spatial_variance_db2",
+        "variance_reduction_ratio",
+        "pre_ringing_compliant"
+      ],
+      "type": "object"
+    },
+    "MimoRoutingEntry": {
+      "description": "Single cross-routing / primary FIR entry in a coherent MIMO active room damping matrix (§5.1).",
+      "properties": {
+        "fir_taps": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "fir_wav_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_channel": {
+          "type": "string"
+        },
+        "is_primary": {
+          "type": "boolean"
+        },
+        "max_freq_hz": {
+          "format": "double",
+          "type": "number"
+        },
+        "onset_delay_ms": {
+          "format": "double",
+          "type": "number"
+        },
+        "output_channel": {
+          "type": "string"
+        },
+        "rms_level_db": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "input_channel",
+        "output_channel",
+        "is_primary",
+        "max_freq_hz",
+        "rms_level_db",
+        "onset_delay_ms"
+      ],
+      "type": "object"
+    },
     "MixedModeConfig": {
       "description": "Configuration for frequency-based mixed mode crossover",
       "properties": {
@@ -8024,6 +8199,38 @@
           "type": "number"
         }
       },
+      "type": "object"
+    },
+    "ModalControllabilityPoint": {
+      "description": "SVD controllability diagnostic at a single modal frequency (§5.3).",
+      "properties": {
+        "collinear_warning": {
+          "type": "boolean"
+        },
+        "condition_ratio": {
+          "format": "double",
+          "type": "number"
+        },
+        "freq_hz": {
+          "format": "double",
+          "type": "number"
+        },
+        "max_singular_value": {
+          "format": "double",
+          "type": "number"
+        },
+        "min_singular_value": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "freq_hz",
+        "max_singular_value",
+        "min_singular_value",
+        "condition_ratio",
+        "collinear_warning"
+      ],
       "type": "object"
     },
     "MultiInputNormalizationEvidence": {
@@ -8872,6 +9079,17 @@
             "null"
           ]
         },
+        "mimo_active_damping": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MimoActiveDampingReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Coherent 20–150 Hz MIMO active room damping report (§5.1)."
+        },
         "mixed_phase_per_channel": {
           "additionalProperties": {
             "$ref": "#/$defs/MixedPhaseCorrectionReport"
@@ -8979,12 +9197,33 @@
           ],
           "description": "Full QA seed population; the selected median is not a reliability rate."
         },
+        "spinorama_priors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SpinoramaPriorMetadata"
+          },
+          "description": "Spinorama anechoic prior metadata keyed by channel (§5.2).",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "stage_outcomes": {
           "description": "Structured outcomes for optional/degradable processing stages.",
           "items": {
             "$ref": "#/$defs/StageOutcome"
           },
           "type": "array"
+        },
+        "subwoofer_controllability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubControllabilityReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "SVD subwoofer modal controllability report (§5.3)."
         },
         "supporting_source": {
           "additionalProperties": {
@@ -9404,6 +9643,17 @@
           "format": "double",
           "type": "number"
         },
+        "mimo_active_damping": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MimoActiveDampingConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Coherent 20–150 Hz MIMO active room damping configuration (§5.1)."
+        },
         "min_cut_envelope": {
           "description": "Optional frequency-dependent minimum-cut safety envelope.\nEach entry is (frequency_hz, max_cut_db), where max_cut_db is negative.\nDefault: None (use the existing flat `min_db` limit).",
           "items": {
@@ -9675,6 +9925,19 @@
             }
           ],
           "description": "Unified target response configuration (shape + preference shelves + broadband pre-correction)"
+        },
+        "temperature_margin_c": {
+          "default": 3.0,
+          "description": "Expected room temperature swing `±ΔT` in °C used to bound static modal\nnotch Q below Schroeder (`Q_robust(ΔT) = c / (2 Δc)`). Defaults to\n`Some(3.0)` (`Q_robust ≈ 9.4`); set to `None` or `Some(0.0)` to disable.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "temperature_quadrature": {
+          "description": "Evaluate low-frequency (`< 250 Hz`) modal loss expectation over 3-point\nGauss-Legendre sound-speed frequency-warped perturbations `f * (1 + δ_j)`.",
+          "type": "boolean"
         },
         "tilt_stage": {
           "anyOf": [
@@ -12249,6 +12512,7 @@
             "refine": true,
             "smooth_n": 2,
             "strategy": "lshade",
+            "temperature_margin_c": 3.0,
             "tolerance": 1e-05
           },
           "description": "Optimizer configuration"
@@ -12872,6 +13136,48 @@
       ],
       "type": "object"
     },
+    "SpinoramaPriorMetadata": {
+      "description": "Spinorama anechoic prior metadata persisted into `dsp.json` for report transparency (§5.2).",
+      "properties": {
+        "brand": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mean_directivity_coherence": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "pass1_filter_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pir_slope_db_oct": {
+          "format": "double",
+          "type": "number"
+        },
+        "speaker_name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "speaker_name",
+        "pir_slope_db_oct",
+        "pass1_filter_count"
+      ],
+      "type": "object"
+    },
     "SplCalibration": {
       "description": "SPL calibration anchor captured from a pre-sweep reference tone.\n\nMaps the peak sample value observed on the recording ADC during a\nreference tone to a dBSPL reading taken by the user at the listening\nposition with an external meter. Once captured, the sweep playback\nlevel is chosen so the in-band energy at the listening position hits\n[`RecordingConfiguration::sweep_level_db_spl`](RecordingConfiguration::sweep_level_db_spl)\ndeterministically — avoiding the subwoofer driver over-excursion\nthat would otherwise contaminate bass phase with harmonic distortion.",
       "properties": {
@@ -13120,6 +13426,52 @@
         "dual_mono"
       ],
       "type": "string"
+    },
+    "SubControllabilityReport": {
+      "description": "SVD subwoofer modal controllability advisor report persisted into `dsp.json` (§5.3).",
+      "properties": {
+        "advisory": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "collinear_excitation_detected": {
+          "type": "boolean"
+        },
+        "min_condition_ratio": {
+          "format": "double",
+          "type": "number"
+        },
+        "modal_points": {
+          "items": {
+            "$ref": "#/$defs/ModalControllabilityPoint"
+          },
+          "type": "array"
+        },
+        "num_seats": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "num_subs": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "worst_modal_freq_hz": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "num_seats",
+        "num_subs",
+        "min_condition_ratio",
+        "worst_modal_freq_hz",
+        "collinear_excitation_detected"
+      ],
+      "type": "object"
     },
     "SubOptimizerConfig": {
       "description": "Subwoofer-specific optimizer overrides",

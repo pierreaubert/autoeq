@@ -365,8 +365,8 @@ impl<'a> GenericAssemblyState<'a> {
                         score_max,
                     );
 
-                    let gain_ok =
-                        result.flat_gain_db.abs() >= roomeq_engine::spectral_align::MIN_CORRECTION_DB;
+                    let gain_ok = result.flat_gain_db.abs()
+                        >= roomeq_engine::spectral_align::MIN_CORRECTION_DB;
                     (shelves_ok, gain_ok)
                 } else {
                     (false, false)
@@ -378,7 +378,10 @@ impl<'a> GenericAssemblyState<'a> {
 
                 if let Some(chain) = channel_chains.get_mut(channel_name) {
                     let (eq_plugin, gain_plugin) =
-                        roomeq_engine::spectral_align::create_alignment_plugins(result, sample_rate);
+                        roomeq_engine::spectral_align::create_alignment_plugins(
+                            result,
+                            sample_rate,
+                        );
                     if apply_shelves && let Some(eq) = eq_plugin {
                         chain.plugins.push(eq);
                     }
@@ -645,7 +648,9 @@ impl<'a> GenericAssemblyState<'a> {
                     max_iterations: 0,
                     loss: 0.0,
                     overall_progress: 0.935,
-                    message: Some("Aligning overhead channels to role-aware references...".to_string()),
+                    message: Some(
+                        "Aligning overhead channels to role-aware references...".to_string(),
+                    ),
                     epa_preference: None,
                     step_id: None,
                     step_status: None,
@@ -923,7 +928,11 @@ impl<'a> GenericAssemblyState<'a> {
                                     if phase_alignment_results
                                         .insert(
                                             main_name.clone(),
-                                            (result.delay_ms, result.invert_polarity, sub_name.clone()),
+                                            (
+                                                result.delay_ms,
+                                                result.invert_polarity,
+                                                sub_name.clone(),
+                                            ),
                                         )
                                         .is_some()
                                     {
@@ -991,7 +1000,10 @@ impl<'a> GenericAssemblyState<'a> {
             *curves = collect_current_final_curves(channel_results);
             emit_pipeline_event(
                 observer_shared,
-                PipelineEvent::completed(PipelineStepId::PhaseAlignment, "Phase alignment complete"),
+                PipelineEvent::completed(
+                    PipelineStepId::PhaseAlignment,
+                    "Phase alignment complete",
+                ),
             )?;
         } else {
             emit_pipeline_event(
@@ -1083,7 +1095,10 @@ impl<'a> GenericAssemblyState<'a> {
             }
             emit_pipeline_event(
                 observer_shared,
-                PipelineEvent::completed(PipelineStepId::PhaseCorrection, "Phase correction complete"),
+                PipelineEvent::completed(
+                    PipelineStepId::PhaseCorrection,
+                    "Phase correction complete",
+                ),
             )?;
         } else {
             emit_pipeline_event(
@@ -1131,7 +1146,8 @@ impl<'a> GenericAssemblyState<'a> {
                 },
             ),
         )?;
-        let group_delay_summary = if config.optimizer.processing_mode == ProcessingMode::PhaseLinear {
+        let group_delay_summary = if config.optimizer.processing_mode == ProcessingMode::PhaseLinear
+        {
             try_run_phase_linear_fir_gd(
                 config,
                 channel_results,
@@ -1275,7 +1291,8 @@ impl<'a> GenericAssemblyState<'a> {
         }
 
         let epa_cfg = config.optimizer.epa_config.clone().unwrap_or_default();
-        let epa_per_channel = roomeq_engine::output::compute_epa_per_channel(&channel_chains, &epa_cfg);
+        let epa_per_channel =
+            roomeq_engine::output::compute_epa_per_channel(&channel_chains, &epa_cfg);
         let epa_multichannel =
             roomeq_engine::output::compute_epa_multichannel(&channel_chains, &epa_cfg);
         let mixed_phase_per_channel =
@@ -1299,7 +1316,11 @@ impl<'a> GenericAssemblyState<'a> {
             multi_seat_coverage: None,
             multi_seat_correction: None,
             bass_management: None,
-            timing_diagnostics: build_timing_diagnostics(config, &channel_arrivals, &channel_chains),
+            timing_diagnostics: build_timing_diagnostics(
+                config,
+                &channel_arrivals,
+                &channel_chains,
+            ),
             ctc: None,
             perceptual_policy: None,
             bootstrap_uncertainty: None,
@@ -1318,6 +1339,7 @@ impl<'a> GenericAssemblyState<'a> {
             provisional_decisions: phase_refusals,
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         };
 
         let mut result = RoomOptimizationResult {
@@ -1354,7 +1376,10 @@ impl<'a> GenericAssemblyState<'a> {
             compute_and_correct_icd(&mut result, config, sample_rate);
             emit_pipeline_event(
                 observer_shared,
-                PipelineEvent::completed(PipelineStepId::ChannelMatching, "Channel matching complete"),
+                PipelineEvent::completed(
+                    PipelineStepId::ChannelMatching,
+                    "Channel matching complete",
+                ),
             )?;
         } else {
             emit_pipeline_event(
@@ -1392,7 +1417,12 @@ impl<'a> GenericAssemblyState<'a> {
         )?;
         refresh_final_reports(&mut result, config, sample_rate, sidecar_dir);
         apply_ctc_if_enabled(&mut result, config, sample_rate, output_dir)?;
-        crate::export::bind_final_convolution_artifacts(&mut result, sidecar_dir, store, sample_rate)?;
+        crate::export::bind_final_convolution_artifacts(
+            &mut result,
+            sidecar_dir,
+            store,
+            sample_rate,
+        )?;
         emit_pipeline_event(
             observer_shared,
             PipelineEvent::completed(PipelineStepId::MetadataRefresh, "Reports refreshed"),

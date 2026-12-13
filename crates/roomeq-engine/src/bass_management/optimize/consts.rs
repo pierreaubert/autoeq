@@ -1,4 +1,3 @@
-
 use super::helpers::cancellation_penalty_excess;
 use crate::topology::correctable_dip_depth_db;
 

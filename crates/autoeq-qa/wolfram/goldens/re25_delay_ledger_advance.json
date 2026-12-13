@@ -1,0 +1,1 @@
+{"schema_version":1,"wolfram_engine":"15.0.0","case":"autoeq-qa.re25-delay-ledger-advance.v1","family":"RE11","sample_rate_hz":4.8e4,"units":"seconds","init_delays_s":[0.0,1.0e-3,2.0e-3],"advance_sub_s":5.0e-3,"expected_delays_s":[3.0e-3,4.0e-3,0.0],"expected_common_latency_s":3.0e-3,"expected_added_common_s":3.0e-3,"conservation_errors_s":[0.0,0.0,0.0]}

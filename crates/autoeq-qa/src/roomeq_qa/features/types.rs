@@ -11,7 +11,8 @@ pub(super) struct FeatureStep {
 }
 
 pub(super) fn feature_steps() -> Vec<FeatureStep> {
-    let registry = crate::roomeq_qa::registry::load_registry().expect("RoomEQ QA registry must be valid");
+    let registry =
+        crate::roomeq_qa::registry::load_registry().expect("RoomEQ QA registry must be valid");
     let suite = registry
         .suite_for_runner("features")
         .expect("RoomEQ QA registry must define features suite");

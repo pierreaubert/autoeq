@@ -10,13 +10,19 @@ pub fn epa_channel_energy_weight(role: EpaChannelRole) -> f64 {
     }
 }
 
-/// EPA optimizer loss.
-///
-/// Transfer magnitude alone cannot support programme loudness, roughness, or
-/// measured-decay claims. Those EPA descriptors remain available in reports,
-/// while filter optimization uses only the configured spectral flatness term.
-pub fn epa_loss(_freqs: &[f64], _spl_db: &[f64], _config: &EpaConfig, flatness_loss: f64) -> f64 {
-    flatness_loss
+/// EPA optimizer loss combining ERB/band spectral flatness with Zwicker
+/// programme-loudness preference deficit and excess roughness penalties.
+pub fn epa_loss(freqs: &[f64], spl_db: &[f64], config: &EpaConfig, flatness_loss: f64) -> f64 {
+    let n = freqs.len().min(spl_db.len());
+    if n == 0 || !flatness_loss.is_finite() {
+        return flatness_loss;
+    }
+    let score = super::compute::compute_epa(&freqs[..n], &spl_db[..n], config);
+    let neutral_spl = vec![config.listening_level_phon; n];
+    let neutral_score = super::compute::compute_epa(&freqs[..n], &neutral_spl, config);
+    let pref_deficit = (neutral_score.preference - score.preference).max(0.0);
+    let rough_excess = (score.roughness - config.max_roughness).max(0.0);
+    flatness_loss + 0.35 * pref_deficit + 0.5 * config.activity_weight.max(0.0) * rough_excess
 }
 
 /// Level-relative counterpart of [`epa_loss`].
@@ -26,7 +32,8 @@ pub fn epa_loss_normalized(
     config: &EpaConfig,
     flatness_loss: f64,
 ) -> f64 {
-    epa_loss(freqs, spl_rel, config, flatness_loss)
+    let spl_abs = super::helpers::denormalize_spl(spl_rel, config.listening_level_phon);
+    epa_loss(freqs, &spl_abs, config, flatness_loss)
 }
 
 /// Compute the configured EPA spectral-flatness component.

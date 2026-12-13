@@ -5,7 +5,6 @@
 //! the caller's durability acknowledgement; the optimizer itself does not
 //! provide an `fsync` guarantee.
 
-
 #[path = "room_recovery/add.rs"]
 mod add;
 #[path = "room_recovery/allows.rs"]
@@ -14,10 +13,10 @@ mod allows;
 mod bounded_writer;
 #[path = "room_recovery/consts.rs"]
 mod consts;
-#[path = "room_recovery/is.rs"]
-mod is;
 #[path = "room_recovery/helpers.rs"]
 mod helpers;
+#[path = "room_recovery/is.rs"]
+mod is;
 #[path = "room_recovery/room_recovery_session.rs"]
 mod room_recovery_session;
 #[path = "room_recovery/sha256.rs"]

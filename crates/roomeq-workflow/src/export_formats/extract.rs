@@ -134,6 +134,18 @@ pub fn convolution_resource_references(graph: &DspGraph) -> Vec<String> {
             }
         }
     }
+    if let Some(mimo) = graph
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.mimo_active_damping.as_ref())
+        .filter(|mimo| mimo.enabled)
+    {
+        for route in &mimo.routes {
+            if let Some(ref wav_path) = route.fir_wav_path {
+                references.insert(wav_path.clone());
+            }
+        }
+    }
     references.into_iter().collect()
 }
 
@@ -167,6 +179,25 @@ pub fn checked_convolution_resource_references(graph: &DspGraph) -> anyhow::Resu
                 &driver.plugins,
                 &format!("channel '{name}' driver '{}'", driver.name),
             )?;
+        }
+    }
+    if let Some(mimo) = graph
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.mimo_active_damping.as_ref())
+        .filter(|mimo| mimo.enabled)
+    {
+        for (index, route) in mimo.routes.iter().enumerate() {
+            let reference = route.fir_wav_path.as_deref().with_context(|| {
+                format!(
+                    "MIMO active damping route #{index} ({} -> {}) requires 'fir_wav_path'",
+                    route.input_channel, route.output_channel
+                )
+            })?;
+            anyhow::ensure!(
+                !reference.trim().is_empty() && !reference.contains('\0'),
+                "MIMO active damping route #{index} requires a nonblank, NUL-free 'fir_wav_path'"
+            );
         }
     }
     Ok(convolution_resource_references(graph))

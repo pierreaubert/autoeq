@@ -1,4 +1,3 @@
-
 use super::helpers::phase_on_grid;
 use super::helpers::read_bounded;
 use super::helpers::regular_local_file;
@@ -89,7 +88,10 @@ pub(super) fn extract_take_phase(
 ) -> Option<Vec<f64>> {
     let recording = verified_audio_samples(root, handoff, processed_audio_file)?;
     let (rec_slice, stim_slice) = match sweep_window {
-        Some(window) => (recording.get(window.clone())?, stimulus.get(window.clone())?),
+        Some(window) => (
+            recording.get(window.clone())?,
+            stimulus.get(window.clone())?,
+        ),
         None => (recording.as_slice(), stimulus),
     };
     let spectrum =
@@ -215,8 +217,7 @@ pub fn freeze_capture_responses(
                         MAX_RESPONSE_BYTES,
                     )?;
                     if coherence_bytes.len() as u64 != coherence_asset.bytes
-                        || crate::artifacts::sha256_hex(&coherence_bytes)
-                            != coherence_asset.sha256
+                        || crate::artifacts::sha256_hex(&coherence_bytes) != coherence_asset.sha256
                     {
                         bail!(
                             "capture coherence sidecar changed before parsing: {}",

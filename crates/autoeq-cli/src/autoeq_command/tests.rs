@@ -1,7 +1,6 @@
-
 use super::{
-    cli::cli_product_identity, max::max_finite_filter_transfer_delta_db,
-    max::max_finite_response_delta_db, helpers::product_renderer_capabilities_json,
+    cli::cli_product_identity, helpers::product_renderer_capabilities_json,
+    max::max_finite_filter_transfer_delta_db, max::max_finite_response_delta_db,
     validate::validate_checkpoint_mode, validate::validate_product_config_dispatch,
 };
 use crate::cli::Args;

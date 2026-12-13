@@ -8,8 +8,8 @@ use super::apply::calibrate_post_dsp_input_levels;
 use super::consts::{BASS_MANAGEMENT_LOG_TARGET, crossover_timing_refused};
 use super::helpers::{embedded_convolution_irs, per_driver_low_pass_plan};
 use super::reconstruct::{
-    reconstruct_deployed_source_curves_unenforced, reconstruct_deployed_source_curves_with_evidence,
-    replay_until_splice_safe,
+    reconstruct_deployed_source_curves_unenforced,
+    reconstruct_deployed_source_curves_with_evidence, replay_until_splice_safe,
 };
 use super::role_splice_outcome::{collect_routed_splice_outcomes, format_splice_margin};
 use log::info;
@@ -17,9 +17,7 @@ use math_audio_iir_fir::Biquad;
 use roomeq_engine::channel_measurements::MeasurementConditioningReceipt;
 use roomeq_engine::error::{AutoeqError, Result};
 use roomeq_engine::room_result::{ChannelOptimizationResult, RoomOptimizationResult};
-use roomeq_engine::topology::{
-    compute_flat_loss, mark_plugin_stage, mark_route_owned_plugin,
-};
+use roomeq_engine::topology::{compute_flat_loss, mark_plugin_stage, mark_route_owned_plugin};
 use roomeq_engine::{
     Curve, OptimizerRunEvidence, PipelineStepId, PipelineStepStatus,
     home_cinema as engine_home_cinema, output, response,
@@ -960,6 +958,7 @@ pub(super) fn assemble_home_cinema_result(
             provisional_decisions: crossover_provisional,
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         },
     })
 }

@@ -15,6 +15,7 @@ pub mod quasi_anechoic;
 
 pub mod evidence;
 pub mod frequency_grid;
+pub mod helmholtz_field;
 pub mod impulse_analysis;
 pub mod ir_waveform;
 pub mod listening_area;
@@ -26,6 +27,7 @@ pub mod rir_prototype;
 pub mod slope;
 pub mod spatial_robustness;
 pub mod temporal_targets;
+pub mod virtual_binaural;
 pub use roomeq_model::IrWaveform;
 
 pub mod time_align {

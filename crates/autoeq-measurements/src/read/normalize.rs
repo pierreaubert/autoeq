@@ -4,9 +4,9 @@ use ndarray::Array1;
 use serde_json::json;
 use std::collections::BTreeMap;
 
+use super::interpolate::*;
 #[cfg(test)]
 use autoeq_core::mean_over_log_frequency;
-use super::interpolate::*;
 
 /// Low frequency bound for normalization (1000 Hz).
 ///
@@ -244,7 +244,10 @@ mod tests {
             };
             let normalized = normalize_and_interpolate_response(&grid, &curve);
             for &v in normalized.spl.iter() {
-                assert!(v.abs() < 1e-9, "expected ~0 dB after normalization, got {v}");
+                assert!(
+                    v.abs() < 1e-9,
+                    "expected ~0 dB after normalization, got {v}"
+                );
             }
         }
     }

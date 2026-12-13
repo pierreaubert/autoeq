@@ -65,6 +65,15 @@ pub struct ChannelReflectionEvent {
     pub first_dip_hz: f64,
     /// Comb ripple in dB; null when the gain equals direct (unbounded).
     pub ripple_db: Option<f64>,
+    /// Optional estimated horizontal azimuth in degrees (-180..=180, 0 = front, + = left; §5.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub azimuth_deg: Option<f64>,
+    /// Optional estimated elevation in degrees (-90..=90, 0 = ear plane, + = up; §5.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elevation_deg: Option<f64>,
+    /// Optional direction-aware acoustic coaching badge (§5.4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coaching: Option<String>,
 }
 
 /// Band-limited early-reflection table for one channel's measured room IR.
@@ -701,8 +710,80 @@ pub struct QaSeedDistribution {
     pub outcomes: Vec<QaSeedOutcome>,
 }
 
+/// Spinorama anechoic prior metadata persisted into `dsp.json` for report transparency (§5.2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SpinoramaPriorMetadata {
+    pub speaker_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brand: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    pub pir_slope_db_oct: f64,
+    pub pass1_filter_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_directivity_coherence: Option<f64>,
+}
+
+/// SVD controllability diagnostic at a single modal frequency (§5.3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ModalControllabilityPoint {
+    pub freq_hz: f64,
+    pub max_singular_value: f64,
+    pub min_singular_value: f64,
+    pub condition_ratio: f64,
+    pub collinear_warning: bool,
+}
+
+/// SVD subwoofer modal controllability advisor report persisted into `dsp.json` (§5.3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SubControllabilityReport {
+    pub num_seats: usize,
+    pub num_subs: usize,
+    pub min_condition_ratio: f64,
+    pub worst_modal_freq_hz: f64,
+    pub collinear_excitation_detected: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modal_points: Vec<ModalControllabilityPoint>,
+}
+
+/// Single cross-routing / primary FIR entry in a coherent MIMO active room damping matrix (§5.1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MimoRoutingEntry {
+    pub input_channel: String,
+    pub output_channel: String,
+    pub is_primary: bool,
+    pub max_freq_hz: f64,
+    pub rms_level_db: f64,
+    pub onset_delay_ms: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fir_wav_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fir_taps: Vec<f64>,
+}
+
+/// Summary report for 20–150 Hz Coherent MIMO Active Room Damping (§5.1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MimoActiveDampingReport {
+    pub enabled: bool,
+    pub max_freq_hz: f64,
+    pub max_support_level_db: f64,
+    pub tap_length: usize,
+    pub pre_spatial_variance_db2: f64,
+    pub post_spatial_variance_db2: f64,
+    pub variance_reduction_ratio: f64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pre_modal_t30_s: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub post_modal_t30_s: Vec<f64>,
+    pub pre_ringing_compliant: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<MimoRoutingEntry>,
+}
+
 /// Optimization metadata
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct OptimizationMetadata {
     /// Raw-measurement score before optimization, evaluated over the same
     /// role/crossover-aware band as `post_score`.
@@ -841,4 +922,13 @@ pub struct OptimizationMetadata {
     /// acceptance math.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub t60_flatness_tolerance_s: Option<f64>,
+    /// Spinorama anechoic prior metadata keyed by channel (§5.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spinorama_priors: Option<HashMap<String, SpinoramaPriorMetadata>>,
+    /// SVD subwoofer modal controllability report (§5.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subwoofer_controllability: Option<SubControllabilityReport>,
+    /// Coherent 20–150 Hz MIMO active room damping report (§5.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mimo_active_damping: Option<MimoActiveDampingReport>,
 }

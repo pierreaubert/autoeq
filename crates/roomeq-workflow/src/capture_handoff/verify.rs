@@ -1,4 +1,3 @@
-
 use super::consts::MAX_ARTIFACT_BYTES;
 use super::consts::MAX_METADATA_BYTES;
 use super::helpers::read_bounded;

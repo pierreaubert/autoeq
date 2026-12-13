@@ -29,33 +29,33 @@ rbjPeak[fc_, q_, gdb_] := Module[{a, w0, sn, cw, al},
   sn = Sin[w0]; cw = Cos[w0]; al = sn/(2 q);
   {1 + al*a, -2*cw, 1 - al*a, 1 + al/a, -2*cw, 1 - al/a}
 ];
-rbjLowshelf[fc_, gdb_] := Module[{a, w0, sn, cw, be},
+rbjLowshelf[fc_, q_, gdb_] := Module[{a, w0, sn, cw, al, sh},
   a = N[10^(gdb/40), 16];
   w0 = N[2 Pi fc/sr, 16];
-  sn = Sin[w0]; cw = Cos[w0]; be = Sqrt[2 a];
-  {a*((a + 1) - (a - 1)*cw + be*sn),
+  sn = Sin[w0]; cw = Cos[w0]; al = sn/(2 q); sh = 2*Sqrt[a]*al;
+  {a*((a + 1) - (a - 1)*cw + sh),
    2*a*((a - 1) - (a + 1)*cw),
-   a*((a + 1) - (a - 1)*cw - be*sn),
-   (a + 1) + (a - 1)*cw + be*sn,
+   a*((a + 1) - (a - 1)*cw - sh),
+   (a + 1) + (a - 1)*cw + sh,
    -2*((a - 1) + (a + 1)*cw),
-   (a + 1) + (a - 1)*cw - be*sn}
+   (a + 1) + (a - 1)*cw - sh}
 ];
-rbjHighshelf[fc_, gdb_] := Module[{a, w0, sn, cw, be},
+rbjHighshelf[fc_, q_, gdb_] := Module[{a, w0, sn, cw, al, sh},
   a = N[10^(gdb/40), 16];
   w0 = N[2 Pi fc/sr, 16];
-  sn = Sin[w0]; cw = Cos[w0]; be = Sqrt[2 a];
-  {a*((a + 1) + (a - 1)*cw + be*sn),
+  sn = Sin[w0]; cw = Cos[w0]; al = sn/(2 q); sh = 2*Sqrt[a]*al;
+  {a*((a + 1) + (a - 1)*cw + sh),
    -2*a*((a - 1) + (a + 1)*cw),
-   a*((a + 1) + (a - 1)*cw - be*sn),
-   (a + 1) - (a - 1)*cw + be*sn,
+   a*((a + 1) + (a - 1)*cw - sh),
+   (a + 1) - (a - 1)*cw + sh,
    2*((a - 1) - (a + 1)*cw),
-   (a + 1) - (a - 1)*cw - be*sn}
+   (a + 1) - (a - 1)*cw - sh}
 ];
 
 design[f_] := Switch[f[["type"]],
   "peak", rbjPeak[f[["freq_hz"]], f[["q"]], f[["gain_db"]]],
-  "lowshelf", rbjLowshelf[f[["freq_hz"]], f[["gain_db"]]],
-  "highshelf", rbjHighshelf[f[["freq_hz"]], f[["gain_db"]]]
+  "lowshelf", rbjLowshelf[f[["freq_hz"]], f[["q"]], f[["gain_db"]]],
+  "highshelf", rbjHighshelf[f[["freq_hz"]], f[["q"]], f[["gain_db"]]]
 ];
 coeffs = design /@ filts;
 stage[{b0_, b1_, b2_, a0_, a1_, a2_}, f_] := Module[{z = Exp[-I N[2 Pi f/sr, 16]]},

@@ -8,11 +8,11 @@
 //! The required CamillaDSP contract replays the hybrid package alongside the
 //! matching serial reference and compares both channels sample by sample.
 
+use roomeq_model::DspGraph;
 use roomeq_workflow::export_formats::{
     ConvolutionResource, ExportFormat, build_export_package, canonical_dsp_identity,
     package_fingerprint, render_dsp_graph,
 };
-use roomeq_model::DspGraph;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -218,10 +218,13 @@ fn emit_easyeffects_playback_presets() {
         ),
     ] {
         assert!(
-            roomeq_workflow::export_formats::external_export_supported(&graph, ExportFormat::EasyEffects)
-                .unwrap_err()
-                .to_string()
-                .contains(reason)
+            roomeq_workflow::export_formats::external_export_supported(
+                &graph,
+                ExportFormat::EasyEffects
+            )
+            .unwrap_err()
+            .to_string()
+            .contains(reason)
         );
         let refusal = render_dsp_graph(&graph, ExportFormat::EasyEffects, rate)
             .unwrap_err()

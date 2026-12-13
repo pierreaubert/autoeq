@@ -1,4 +1,3 @@
-
 use super::collect::collect_bundle_files;
 use super::consts::ARTIFACT_BUNDLE_MANIFEST_FILENAME;
 use super::consts::BUNDLE_MANIFEST_SCHEMA_VERSION;

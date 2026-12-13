@@ -201,6 +201,8 @@ fn magnitude_smoothing_preserves_measured_metadata_and_invalidates_derived_phase
         phase: Some(Array1::from_vec(vec![10.0, 20.0, 30.0])),
         coherence: Some(Array1::from_vec(vec![0.8, 0.9, 0.95])),
         noise_floor_db: Some(Array1::from_vec(vec![-50.0, -55.0, -60.0])),
+        thd_db: Some(Array1::from_vec(vec![-25.0, -30.0, -35.0])),
+        compression_db: Some(Array1::from_vec(vec![-1.0, -0.5, 0.0])),
         min_phase: Some(Array1::from_vec(vec![1.0, 2.0, 3.0])),
         excess_phase: Some(Array1::from_vec(vec![9.0, 18.0, 27.0])),
         excess_delay_ms: Some(1.5),

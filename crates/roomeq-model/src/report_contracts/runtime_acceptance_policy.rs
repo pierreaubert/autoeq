@@ -1,4 +1,3 @@
-
 use super::helpers::RUNTIME_ACCEPTANCE_POLICY_VERSION;
 use super::types::RuntimeOutputClass;
 use schemars::JsonSchema;

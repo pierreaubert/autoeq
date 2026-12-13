@@ -36,7 +36,8 @@ fn routed_export_identifies_each_input_missing_one_sample_of_shared_sub_delay() 
         selected_low_pass_hz: None,
     }];
     for format in [ExportFormat::CamillaDsp, ExportFormat::PipeWire] {
-        let valid = crate::export_formats::query_export_capability_at_sample_rate(&healthy, format, rate);
+        let valid =
+            crate::export_formats::query_export_capability_at_sample_rate(&healthy, format, rate);
         assert!(
             valid.ready_to_export,
             "{format:?} control: {:?}",
@@ -72,7 +73,8 @@ fn routed_export_identifies_each_input_missing_one_sample_of_shared_sub_delay() 
                 message.contains("1.979167 ms") && message.contains("2.000000 ms"),
                 "{message}"
             );
-            let capability = crate::export_formats::query_export_capability_at_sample_rate(&graph, format, rate);
+            let capability =
+                crate::export_formats::query_export_capability_at_sample_rate(&graph, format, rate);
             assert!(!capability.supported && !capability.ready_to_export);
             assert!(capability.reasons.iter().any(|reason| reason.code
                 == crate::export_formats::ExportCapabilityCode::BackendValidation
@@ -443,7 +445,8 @@ fn tool_contract_camilladsp_fixed_seed_routed_variations() {
                     .reverse();
             }
             let config = render_dsp_chain(&fixture, ExportFormat::CamillaDsp, rate).unwrap();
-            let identity = crate::export_formats::canonical_dsp_identity(&fixture, rate, &[]).unwrap();
+            let identity =
+                crate::export_formats::canonical_dsp_identity(&fixture, rate, &[]).unwrap();
             std::fs::write(
                 case_dir.join(format!("{name}-identity.txt")),
                 identity.dsp_identity,

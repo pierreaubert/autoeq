@@ -1,6 +1,5 @@
 //! Raw, position-identified evidence survives optimization until final replay.
 
-
 #[cfg(test)]
 use band::band_concealment_findings;
 #[cfg(test)]

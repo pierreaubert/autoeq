@@ -1,4 +1,3 @@
-
 use super::super::backend::FilterOptimizerOutput;
 use super::helpers::finalize_dispatch_winner;
 use super::helpers::project_scalar_ceiling;
@@ -26,7 +25,9 @@ pub(super) mod evidence_validation_tests {
                 validated_parameters: parameters.clone(),
                 validated_objectives: vec![1.0],
                 rank: Some(0),
-                crowding_distance: Some(autoeq_core::optim_types::ParetoCrowdingDistance::Unbounded),
+                crowding_distance: Some(
+                    autoeq_core::optim_types::ParetoCrowdingDistance::Unbounded,
+                ),
                 scalar_loss: Some(1.0),
             }],
             selection: autoeq_core::optim_types::ParetoSelectionEvidence {
@@ -534,6 +535,7 @@ pub(super) mod staged_run_control_tests {
             minimum_q: 0.1,
             maximum_q: 6.0,
             boost_max_q: None,
+            low_freq_max_q: None,
             smoothing_octaves: 0.5,
         });
         let lower = vec![20.0_f64.log10(), 0.1, -12.0, 20.0_f64.log10(), 0.1, -12.0];

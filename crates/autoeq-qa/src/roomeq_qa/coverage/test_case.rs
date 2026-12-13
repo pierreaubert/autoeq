@@ -1,6 +1,6 @@
 use super::consts::OPTIM_CONFIG_DIR;
-use super::home_cinema::HomeCinemaExpectations;
 use super::helpers::project_root;
+use super::home_cinema::HomeCinemaExpectations;
 use super::processing_method::ProcessingMethod;
 use super::solver::Solver;
 use crate::roomeq_qa::registry::{ScenarioExpect, verify_config_claims};

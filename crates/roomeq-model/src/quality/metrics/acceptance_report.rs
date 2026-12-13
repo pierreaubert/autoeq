@@ -1,4 +1,3 @@
-
 use super::super::types::{AcousticOracle, CandidateTransfer, ProhibitedBehavior};
 use super::acceptance_thresholds::AcceptanceThresholds;
 use super::acoustic_metrics::AcousticMetrics;

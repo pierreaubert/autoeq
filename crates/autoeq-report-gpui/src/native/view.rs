@@ -1,16 +1,15 @@
 //! Native GPUI view of an assembled AutoEQ report.
 
-
 #[path = "view/chart.rs"]
 mod chart;
 #[path = "view/chart_key.rs"]
 mod chart_key;
 #[path = "view/chart_view.rs"]
 mod chart_view;
-#[path = "view/metric_tooltip.rs"]
-mod metric_tooltip;
 #[path = "view/helpers.rs"]
 mod helpers;
+#[path = "view/metric_tooltip.rs"]
+mod metric_tooltip;
 #[path = "view/native_report.rs"]
 mod native_report;
 #[path = "view/report_view.rs"]

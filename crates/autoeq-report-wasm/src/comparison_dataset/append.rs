@@ -1,4 +1,3 @@
-
 use super::consts::BASS_MAX_HZ;
 use super::consts::BASS_MIN_HZ;
 use super::consts::DEFAULT_SMOOTHING_OCTAVES;

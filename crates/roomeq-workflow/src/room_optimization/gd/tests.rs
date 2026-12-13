@@ -1,4 +1,3 @@
-
 use super::effective_optimize_polarity;
 use super::helpers::{
     coherence_average_gd_realisations, corrected_realisation_to_gd_input,

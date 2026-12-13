@@ -1,4 +1,3 @@
-
 #[cfg(test)]
 thread_local! {
     pub(super) static RESPONSE_COMPUTATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -270,7 +269,10 @@ pub(super) mod multi_objective_and_base_fitness_tests {
             Array1::from_elem(second.freqs.len(), -0.1),
         ];
         let loss_ok = super::super::compute_response_fitness(&responses_ok, &data).unwrap();
-        assert!((loss_ok - 3.55).abs() < 1e-10, "expected 3.55, got {loss_ok}");
+        assert!(
+            (loss_ok - 3.55).abs() < 1e-10,
+            "expected 3.55, got {loss_ok}"
+        );
 
         // Seat 1 regresses by 0.65 dB (excess 0.50 above 0.15 tolerance) -> +25 * 0.25 = +6.25.
         let responses_regressed = [
@@ -796,9 +798,20 @@ pub(super) mod multi_objective_and_base_fitness_tests {
         );
 
         // 3. HF flat penalty taper above 6-8 kHz reduces penalty for high-frequency coupler resonances.
-        let low_band_error = f.mapv(|freq| if (1_000.0..=3_000.0).contains(&freq) { 4.0 } else { 0.0 });
-        let high_band_error =
-            f.mapv(|freq| if (10_000.0..=15_000.0).contains(&freq) { 4.0 } else { 0.0 });
+        let low_band_error = f.mapv(|freq| {
+            if (1_000.0..=3_000.0).contains(&freq) {
+                4.0
+            } else {
+                0.0
+            }
+        });
+        let high_band_error = f.mapv(|freq| {
+            if (10_000.0..=15_000.0).contains(&freq) {
+                4.0
+            } else {
+                0.0
+            }
+        });
         let untapered_flat = crate::loss::PreparedFlatLoss::new(&f, 20.0, 20_000.0);
         let tapered_flat =
             crate::loss::PreparedFlatLoss::new_with_hf_taper(&f, 20.0, 20_000.0, 6_000.0, 16_000.0);

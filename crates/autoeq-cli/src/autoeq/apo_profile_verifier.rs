@@ -1,6 +1,5 @@
 //! Strictly verifies the supported Equalizer APO text emitted for product profiles.
 
-
 #[path = "apo_profile_verifier/helpers.rs"]
 mod helpers;
 #[path = "apo_profile_verifier/parse.rs"]

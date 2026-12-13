@@ -14,6 +14,10 @@ pub(crate) fn subtract_target_tilt(curve: &Curve, target: &TargetContext) -> Cur
             freq: curve.freq.clone(),
             spl: &curve.spl - &autoeq_core::interpolate_log_space(&curve.freq, tilt_curve).spl,
             phase: curve.phase.clone(),
+            coherence: curve.coherence.clone(),
+            noise_floor_db: curve.noise_floor_db.clone(),
+            thd_db: curve.thd_db.clone(),
+            compression_db: curve.compression_db.clone(),
             resolution: Some(curve.retained_resolution()),
             ..Curve::default()
         }

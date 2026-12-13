@@ -1,4 +1,3 @@
-
 use super::super::helpers::make_multiseat_qa_curve;
 use crate::roomeq_qa::registry::{DecisionCaseKind, DecisionCaseSpec};
 use roomeq_engine::multiseat::MsoSearchBudget;

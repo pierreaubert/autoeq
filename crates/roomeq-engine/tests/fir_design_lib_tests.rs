@@ -2,8 +2,8 @@
 //! source file stays the design code, not its test module.
 
 use autoeq_core::Curve;
-use roomeq_engine::fir_design::*;
 use ndarray::Array1;
+use roomeq_engine::fir_design::*;
 use tempfile::TempDir;
 
 /// Helper to create a test curve with given frequencies and SPL values

@@ -643,49 +643,56 @@ fn optimize_filters_autoeq_with_callback_and_initial_and_exact(
         .build()
         .map_err(|e| (format!("DE config build failed: {:?}", e), f64::INFINITY))?;
 
-    // Register nonlinear constraints using helper. Route ceiling through the
-    // TLS-cached precomputed evaluator so DE reuses the objective's response
-    // buffer with zero heap allocations.
-    if setup.penalty_data.max_db > 0.0 {
-        fn constraint_ceiling_cached(
-            x: &[f64],
-            _grad: Option<&mut [f64]>,
-            data: &CeilingConstraintData,
-        ) -> f64 {
-            compute_ceiling_violation_into(&data.freqs, x, data.srate, data.peq_model, data.max_db)
+    // Register nonlinear PEQ constraints only for PEQ-parameterized losses;
+    // DriversFlat and MultiSubFlat encode gains/delays/crossovers, not (freq, Q, gain) triplets.
+    if crate::loss::is_peq_layout_loss(setup.penalty_data.loss_type) {
+        if setup.penalty_data.max_db > 0.0 {
+            fn constraint_ceiling_cached(
+                x: &[f64],
+                _grad: Option<&mut [f64]>,
+                data: &CeilingConstraintData,
+            ) -> f64 {
+                compute_ceiling_violation_into(
+                    &data.freqs,
+                    x,
+                    data.srate,
+                    data.peq_model,
+                    data.max_db,
+                )
+            }
+            register_de_constraint(
+                &mut config,
+                constraint_ceiling_cached,
+                CeilingConstraintData {
+                    freqs: setup.penalty_data.freqs.clone(),
+                    srate: setup.penalty_data.srate,
+                    max_db: setup.penalty_data.max_db,
+                    peq_model: setup.penalty_data.peq_model,
+                },
+            );
         }
-        register_de_constraint(
-            &mut config,
-            constraint_ceiling_cached,
-            CeilingConstraintData {
-                freqs: setup.penalty_data.freqs.clone(),
-                srate: setup.penalty_data.srate,
-                max_db: setup.penalty_data.max_db,
-                peq_model: setup.penalty_data.peq_model,
-            },
-        );
-    }
 
-    if setup.penalty_data.min_db > 0.0 {
-        register_de_constraint(
-            &mut config,
-            constraint_min_gain,
-            MinGainConstraintData {
-                min_db: setup.penalty_data.min_db,
-                peq_model: setup.penalty_data.peq_model,
-            },
-        );
-    }
+        if setup.penalty_data.min_db > 0.0 {
+            register_de_constraint(
+                &mut config,
+                constraint_min_gain,
+                MinGainConstraintData {
+                    min_db: setup.penalty_data.min_db,
+                    peq_model: setup.penalty_data.peq_model,
+                },
+            );
+        }
 
-    if setup.penalty_data.min_spacing_oct > 0.0 {
-        register_de_constraint(
-            &mut config,
-            constraint_spacing,
-            SpacingConstraintData {
-                min_spacing_oct: setup.penalty_data.min_spacing_oct,
-                peq_model: setup.penalty_data.peq_model,
-            },
-        );
+        if setup.penalty_data.min_spacing_oct > 0.0 {
+            register_de_constraint(
+                &mut config,
+                constraint_spacing,
+                SpacingConstraintData {
+                    min_spacing_oct: setup.penalty_data.min_spacing_oct,
+                    peq_model: setup.penalty_data.peq_model,
+                },
+            );
+        }
     }
 
     if exact.is_some() && explicit_initial_candidate.is_some() {

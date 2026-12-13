@@ -120,8 +120,8 @@ pub fn compute_channel_ir_waveforms_with_transfer(
         })
         .collect();
 
-    // Force DC and Nyquist to be real
-    pre_spectrum[0] = Complex64::new(pre_spectrum[0].re.abs(), 0.0);
+    // Force DC and Nyquist to be real while preserving DC polarity.
+    pre_spectrum[0] = Complex64::new(pre_spectrum[0].re, 0.0);
     pre_spectrum[n_bins - 1] = Complex64::new(pre_spectrum[n_bins - 1].re, 0.0);
     if pre_spectrum
         .iter()

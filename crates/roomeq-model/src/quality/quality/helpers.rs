@@ -137,25 +137,51 @@ pub(super) fn group_delay_ripple_rms_ms(
     frequencies: &[f64],
     bulk_latency_ms: f64,
 ) -> Option<f64> {
-    let mut phase: Vec<f64> = frequencies
+    if curve.freq.is_empty() || phase_deg.len() != curve.freq.len() || frequencies.len() < 2 {
+        return None;
+    }
+    // Remove known bulk latency and unwrap on `curve`'s own native grid first so
+    // branch-cut crossings and linear-in-frequency phase slopes are never distorted
+    // by log-frequency interpolation before unwrapping.
+    let mut native_residual: Vec<f64> = curve
+        .freq
         .iter()
-        .map(|frequency| {
-            let phase = sample_log(curve, *frequency, phase_deg).to_radians();
-            // Remove known FIR latency before unwrapping. On a sparse
-            // logarithmic grid, a long linear-phase FIR can rotate through
-            // several cycles between adjacent bins; ordinary +/-pi
-            // unwrapping cannot recover that bulk delay without this prior.
-            phase + 2.0 * std::f64::consts::PI * frequency * bulk_latency_ms / 1000.0
+        .zip(phase_deg.iter())
+        .map(|(&f, &deg)| {
+            deg.to_radians() + 2.0 * std::f64::consts::PI * f * bulk_latency_ms / 1000.0
         })
         .collect();
-    for index in 1..phase.len() {
-        while phase[index] - phase[index - 1] > std::f64::consts::PI {
-            phase[index] -= 2.0 * std::f64::consts::PI;
-        }
-        while phase[index] - phase[index - 1] < -std::f64::consts::PI {
-            phase[index] += 2.0 * std::f64::consts::PI;
+    for index in 1..native_residual.len() {
+        let delta = native_residual[index] - native_residual[index - 1];
+        let wraps = (delta / std::f64::consts::TAU).round();
+        if wraps != 0.0 {
+            native_residual[index] -= wraps * std::f64::consts::TAU;
         }
     }
+    // Interpolate unwrapped residual phase linearly in frequency `f` (preserving
+    // any residual pure delay with zero curvature / zero fabricated ripple).
+    let sample_linear_f = |frequency: f64| -> f64 {
+        let mut low = 0usize;
+        let mut high = curve.freq.len();
+        while low < high {
+            let middle = low + (high - low) / 2;
+            match curve.freq[middle].total_cmp(&frequency) {
+                std::cmp::Ordering::Less => low = middle + 1,
+                std::cmp::Ordering::Greater => high = middle,
+                std::cmp::Ordering::Equal => return native_residual[middle],
+            }
+        }
+        let upper = low.min(curve.freq.len() - 1);
+        let lower = upper.saturating_sub(1);
+        if lower == upper {
+            return native_residual[lower];
+        }
+        let f0 = curve.freq[lower];
+        let f1 = curve.freq[upper];
+        let t = (frequency - f0) / (f1 - f0);
+        native_residual[lower] + t * (native_residual[upper] - native_residual[lower])
+    };
+    let phase: Vec<f64> = frequencies.iter().map(|&f| sample_linear_f(f)).collect();
     let delay_ms: Vec<f64> = frequencies
         .windows(2)
         .zip(phase.windows(2))

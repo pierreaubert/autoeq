@@ -75,7 +75,11 @@ struct FrequencyProblem {
 }
 
 /// Estimate the local half-prominence octave width around an extremum `idx` in `smoothed`.
-fn estimate_extremum_width_octaves(smoothed: &Array1<f64>, freq_grid: &Array1<f64>, idx: usize) -> f64 {
+fn estimate_extremum_width_octaves(
+    smoothed: &Array1<f64>,
+    freq_grid: &Array1<f64>,
+    idx: usize,
+) -> f64 {
     let n = smoothed.len().min(freq_grid.len());
     if idx >= n || n < 3 {
         return 0.5;
@@ -189,11 +193,7 @@ fn find_peaks_in_band(
         .collect();
 
     // Strongest extrema first (deterministic tie-break by lower index).
-    candidates.sort_by(|&a, &b| {
-        data[b]
-            .total_cmp(&data[a])
-            .then_with(|| a.cmp(&b))
-    });
+    candidates.sort_by(|&a, &b| data[b].total_cmp(&data[a]).then_with(|| a.cmp(&b)));
 
     let mut selected: Vec<usize> = Vec::new();
     for idx in candidates {
@@ -239,7 +239,8 @@ pub fn create_smart_initial_guesses(
     if config.num_guesses == 0 {
         return Vec::new();
     }
-    if num_filters == 0 || params_per_filter == 0 || bounds.len() < num_filters * params_per_filter {
+    if num_filters == 0 || params_per_filter == 0 || bounds.len() < num_filters * params_per_filter
+    {
         return vec![Vec::new(); config.num_guesses];
     }
     let freq_offset = if params_per_filter == 4 { 1 } else { 0 };
@@ -798,20 +799,18 @@ mod tests {
             seed: Some(42),
             ..SmartInitConfig::default()
         };
-        let guesses = create_smart_initial_guesses(
-            &deviation,
-            &freq_grid,
-            1,
-            &bounds,
-            &config,
-            PeqModel::Pk,
-        );
+        let guesses =
+            create_smart_initial_guesses(&deviation, &freq_grid, 1, &bounds, &config, PeqModel::Pk);
         let picked_hz = 10.0_f64.powf(guesses[0][0]);
         assert!(
             (picked_hz - 58.0).abs() < 10.0,
             "expected 58 Hz room-mode peak cut to outrank 95 Hz cancellation null, got {picked_hz:.1} Hz"
         );
-        assert!(guesses[0][2] < 0.0, "expected negative cut gain, got {}", guesses[0][2]);
+        assert!(
+            guesses[0][2] < 0.0,
+            "expected negative cut gain, got {}",
+            guesses[0][2]
+        );
 
         // Degenerate / empty grid must never panic.
         let empty_guesses = create_smart_initial_guesses(

@@ -9,8 +9,8 @@ mod db;
 mod default;
 mod epa;
 mod epa_config;
-mod level_matching;
 mod helpers;
+mod level_matching;
 mod temporal;
 mod temporal_masking_config;
 #[cfg(test)]

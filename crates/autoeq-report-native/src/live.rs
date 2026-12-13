@@ -126,23 +126,27 @@ pub(super) fn report_provenance(result: &Value) -> Value {
 /// Compute the deterministic SHA-256 digest of a live `DspGraph` JSON payload
 /// (excluding `correction_decisions`, matching `finalize.rs`).
 fn slim_graph_sha256(result: &Value) -> Option<String> {
-    let binding: autoeq_core::payload_binding::PayloadBinding =
-        serde_json::from_value(result.get("correction_decisions")?.get("payload_binding")?.clone())
-            .ok()?;
+    let binding: autoeq_core::payload_binding::PayloadBinding = serde_json::from_value(
+        result
+            .get("correction_decisions")?
+            .get("payload_binding")?
+            .clone(),
+    )
+    .ok()?;
     let mut stripped = result.clone();
     if let Some(obj) = stripped.as_object_mut() {
         obj.remove("correction_decisions");
     }
-    Some(autoeq_core::payload_binding::PayloadBinding::new(&stripped, &binding.graph_identity).sha256)
+    Some(
+        autoeq_core::payload_binding::PayloadBinding::new(&stripped, &binding.graph_identity)
+            .sha256,
+    )
 }
 
 /// Verify the embedded `correction_decisions.payload_binding` of a live
 /// `DspGraph` JSON payload and produce the `ReportDatasetOptions::payload_binding`
 /// object expected by `autoeq-report-wasm`.
-pub fn verify_live_payload_binding(
-    result: &Value,
-    prepared: &PreparedReportData,
-) -> Option<Value> {
+pub fn verify_live_payload_binding(result: &Value, prepared: &PreparedReportData) -> Option<Value> {
     let raw_binding = result.get("correction_decisions")?.get("payload_binding")?;
     if raw_binding.is_null() {
         return None;

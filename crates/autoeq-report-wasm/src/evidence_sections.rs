@@ -4,7 +4,6 @@
 //! payload verification. Playback status requires the caller's binding result
 //! from the authoritative bundle verifier.
 
-
 #[path = "evidence_sections/acceptance.rs"]
 mod acceptance;
 #[path = "evidence_sections/capture.rs"]
@@ -19,10 +18,10 @@ mod epa;
 mod evidence;
 #[path = "evidence_sections/global.rs"]
 mod global;
-#[path = "evidence_sections/k4.rs"]
-mod k4;
 #[path = "evidence_sections/helpers.rs"]
 mod helpers;
+#[path = "evidence_sections/k4.rs"]
+mod k4;
 #[path = "evidence_sections/mixed.rs"]
 mod mixed;
 #[path = "evidence_sections/playback.rs"]

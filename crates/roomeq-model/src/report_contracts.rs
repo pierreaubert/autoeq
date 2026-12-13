@@ -1,6 +1,5 @@
 //! Neutral serialized result and diagnostic contracts.
 
-
 pub use crate::config::UpperBandAcousticBound;
 pub use crate::output::assess_realized_processing;
 pub use autoeq_core::optim_types::{

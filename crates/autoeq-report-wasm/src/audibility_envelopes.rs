@@ -193,7 +193,9 @@ pub fn early_reflection_etc_bands() -> Vec<BandSeries> {
 /// 5. Temporal Backward & Forward Masking Envelope on Log-dB FIR IR
 /// (`-25 ms to +80 ms`, Fastl & Zwicker 2007 Ch. 4).
 pub fn temporal_masking_ir_band() -> BandSeries {
-    let x = vec![-25.0, -20.0, -15.0, -10.0, -5.0, -1.0, 0.0, 5.0, 20.0, 50.0, 80.0];
+    let x = vec![
+        -25.0, -20.0, -15.0, -10.0, -5.0, -1.0, 0.0, 5.0, 20.0, 50.0, 80.0,
+    ];
     let y_high = vec![
         Some(-65.0),
         Some(-60.0),

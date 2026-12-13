@@ -774,8 +774,9 @@ mod tests {
             .iter()
             .find(|topology| topology.name == "mso_2sub")
             .unwrap();
-        let base =
-            roomeq_model::synthetic::generate_speaker_rolloff_curve(20.0, 20_000.0, 200, 80.0, -6.0);
+        let base = roomeq_model::synthetic::generate_speaker_rolloff_curve(
+            20.0, 20_000.0, 200, 80.0, -6.0,
+        );
         let result = super::run_multichannel_test(
             layout,
             Some(topology),

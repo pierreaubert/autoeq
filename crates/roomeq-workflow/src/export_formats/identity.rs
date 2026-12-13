@@ -377,9 +377,12 @@ mod tests {
 
     #[test]
     fn package_fingerprint_ignores_member_order() {
-        let first = crate::export_formats::ExportPackageMember::new("a.txt", Vec::from(b"a")).unwrap();
-        let second = crate::export_formats::ExportPackageMember::new("b.txt", Vec::from(b"b")).unwrap();
-        let forward = crate::export_formats::ExportPackage::new(vec![first.clone(), second.clone()]).unwrap();
+        let first =
+            crate::export_formats::ExportPackageMember::new("a.txt", Vec::from(b"a")).unwrap();
+        let second =
+            crate::export_formats::ExportPackageMember::new("b.txt", Vec::from(b"b")).unwrap();
+        let forward =
+            crate::export_formats::ExportPackage::new(vec![first.clone(), second.clone()]).unwrap();
         let mut reversed = crate::export_formats::ExportPackage::new(vec![second, first]).unwrap();
         reversed.members.reverse();
         assert_eq!(
@@ -387,7 +390,8 @@ mod tests {
             package_fingerprint(&reversed)
         );
         let altered = crate::export_formats::ExportPackage::new(vec![
-            crate::export_formats::ExportPackageMember::new("a.txt", Vec::from(b"altered")).unwrap(),
+            crate::export_formats::ExportPackageMember::new("a.txt", Vec::from(b"altered"))
+                .unwrap(),
         ])
         .unwrap();
         assert_ne!(package_fingerprint(&forward), package_fingerprint(&altered));

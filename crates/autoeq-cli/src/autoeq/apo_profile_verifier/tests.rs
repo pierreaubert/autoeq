@@ -1,4 +1,3 @@
-
 use super::helpers::core_coefficients;
 use super::helpers::source_shelf_coefficients;
 use super::types::VerifiedApoText;
@@ -155,7 +154,13 @@ fn source_formula_coefficients_match_independent_official_reference_vectors() {
         ),
     ];
     for (filter_type, gain, frequency, sample_rate, reference) in cases {
-        let actual = Biquad::new(filter_type, frequency, sample_rate, 1.37, gain);
+        let actual = Biquad::new(
+            filter_type,
+            frequency,
+            sample_rate,
+            DEFAULT_Q_HIGH_LOW_PASS,
+            gain,
+        );
         let actual = core_coefficients(&actual);
         let scale = reference
             .iter()
@@ -171,7 +176,13 @@ fn source_formula_coefficients_match_independent_official_reference_vectors() {
         }
     }
 
-    let low: Biquad<f64> = Biquad::new(BiquadFilterType::Lowshelf, 1_000.0, 48_000.0, 1.0, 6.0);
+    let low: Biquad<f64> = Biquad::new(
+        BiquadFilterType::Lowshelf,
+        1_000.0,
+        48_000.0,
+        DEFAULT_Q_HIGH_LOW_PASS,
+        6.0,
+    );
     let low_reference = [
         1.0325624832475901,
         -1.8388568718996405,
@@ -179,7 +190,13 @@ fn source_formula_coefficients_match_independent_official_reference_vectors() {
         -1.8444568671609198,
         0.855_710_172_298_780_8,
     ];
-    let high: Biquad<f64> = Biquad::new(BiquadFilterType::Highshelf, 10_000.0, 44_100.0, 1.0, -6.0);
+    let high: Biquad<f64> = Biquad::new(
+        BiquadFilterType::Highshelf,
+        10_000.0,
+        44_100.0,
+        DEFAULT_Q_HIGH_LOW_PASS,
+        -6.0,
+    );
     let high_reference = [
         0.687_392_156_331_420_6,
         0.021_044_882_595_103_83,
@@ -217,7 +234,13 @@ fn source_shelf_check_covers_rates_gain_and_frequency_limits() {
                     ("LSC", BiquadFilterType::Lowshelf),
                     ("HSC", BiquadFilterType::Highshelf),
                 ] {
-                    let filter = Biquad::new(filter_type, frequency, sample_rate, 0.73, gain);
+                    let filter = Biquad::new(
+                        filter_type,
+                        frequency,
+                        sample_rate,
+                        DEFAULT_Q_HIGH_LOW_PASS,
+                        gain,
+                    );
                     let line = format!(
                         "Preamp: 0.0 dB\nFilter 1: ON {kind} 12 dB Fc {frequency:.0} Hz Gain {gain:+.2} dB\n"
                     );
@@ -249,7 +272,13 @@ fn source_shelf_check_covers_rates_gain_and_frequency_limits() {
 
 #[test]
 fn low_frequency_center_remains_within_the_declared_source_bounds() {
-    let filter = Biquad::new(BiquadFilterType::Lowshelf, 1.0, 44_100.0, 0.73, 24.0);
+    let filter = Biquad::new(
+        BiquadFilterType::Lowshelf,
+        1.0,
+        44_100.0,
+        DEFAULT_Q_HIGH_LOW_PASS,
+        24.0,
+    );
     let text = b"Preamp: 0.0 dB\nFilter 1: ON LSC 12 dB Fc 1 Hz Gain +24.00 dB\n";
     let verified = verify_emitted_apo_text(text, 44_100.0, &[filter], 0.0, &[0.5, 1.0, 20.0])
         .expect("low-frequency shelf should pass when it satisfies both numeric bounds");
@@ -260,7 +289,13 @@ fn low_frequency_center_remains_within_the_declared_source_bounds() {
 
 #[test]
 fn ill_conditioned_near_nyquist_roundtrip_is_refused_without_relaxing_bounds() {
-    let filter = Biquad::new(BiquadFilterType::Highshelf, 22_049.0, 44_100.0, 0.73, -6.0);
+    let filter = Biquad::new(
+        BiquadFilterType::Highshelf,
+        22_049.0,
+        44_100.0,
+        DEFAULT_Q_HIGH_LOW_PASS,
+        -6.0,
+    );
     let text = b"Preamp: 0.0 dB\nFilter 1: ON HSC 12 dB Fc 22049 Hz Gain -6.00 dB\n";
     let error = verify_emitted_apo_text(text, 44_100.0, &[filter], 0.0, &[1.0, 20.0, 22_049.0])
         .expect_err("non-finite or out-of-bound responses must fail closed");
@@ -273,10 +308,24 @@ fn ill_conditioned_near_nyquist_roundtrip_is_refused_without_relaxing_bounds() {
 #[test]
 fn non_representable_shelf_source_equations_fail_closed() {
     assert!(source_shelf_coefficients("LSC", 100.0, 100_000.0, 48_000.0).is_err());
-    let invalid = Biquad::new(BiquadFilterType::Lowshelf, 100.0, 48_000.0, 1.0, 100_000.0);
+    let invalid = Biquad::new(
+        BiquadFilterType::Lowshelf,
+        100.0,
+        48_000.0,
+        DEFAULT_Q_HIGH_LOW_PASS,
+        100_000.0,
+    );
     let text = b"Preamp: 0.0 dB\nFilter 1: ON LSC 12 dB Fc 100 Hz Gain +100000.00 dB\n";
     assert!(
         verify_emitted_apo_text(text, 48_000.0, &[invalid], 0.0, &[50.0, 100.0, 1_000.0]).is_err()
+    );
+
+    // Non-S=1 approved shelf Q must also fail closed when text omits Q and specifies 12 dB/oct.
+    let non_s1 = Biquad::new(BiquadFilterType::Lowshelf, 100.0, 48_000.0, 1.37, 3.0);
+    let s1_text = b"Preamp: 0.0 dB\nFilter 1: ON LSC 12 dB Fc 100 Hz Gain +3.00 dB\n";
+    assert!(
+        verify_emitted_apo_text(s1_text, 48_000.0, &[non_s1], 0.0, &[50.0, 100.0, 1_000.0])
+            .is_err()
     );
 }
 

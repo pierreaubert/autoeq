@@ -1,4 +1,3 @@
-
 use super::super::QaTier;
 use super::corpus_provenance::CorpusProvenance;
 use super::held_out_evidence_status::HeldOutEvidenceStatus;

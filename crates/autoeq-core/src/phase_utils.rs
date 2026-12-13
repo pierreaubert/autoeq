@@ -410,14 +410,26 @@ pub fn excess_group_delay_boost_mask(
         return Array1::ones(n);
     }
 
+    let mut p_min = f64::INFINITY;
+    let mut p_max = f64::NEG_INFINITY;
+    for &p in phase_deg {
+        p_min = p_min.min(p);
+        p_max = p_max.max(p);
+    }
+    let was_wrapped = (p_min >= -180.5 && p_max <= 180.5)
+        || (p_min >= -0.5 && p_max <= 360.5 && (p_max - p_min) <= 361.0);
+
     let unwrapped = ensure_unwrapped_phase_degrees(phase_deg);
     let min_phase = reconstruct_minimum_phase(freq, spl);
     let excess = compute_excess_phase(&unwrapped, &min_phase);
-    let (_delay_ms, residual) = estimate_delay_from_excess_phase(freq, &excess);
 
-    // Local excess group delay tau_ex(f) = -(1/360) * d(phi_res)/df (seconds).
+    // Local excess group delay tau_ex(f) = -(1/360) * d(phi_ex)/df (seconds).
+    // Differentiating `excess` directly and centering by `median_tau` removes
+    // constant bulk propagation delay without letting high-frequency wrap
+    // aliasing skew a global OLS delay fit.
     let mut tau_ex = vec![0.0_f64; n];
-    for (i, tau) in tau_ex.iter_mut().enumerate() {
+    let mut local_aliased = vec![false; n];
+    for i in 0..n {
         let (i0, i1) = if i == 0 {
             (0, 1)
         } else if i + 1 == n {
@@ -427,19 +439,58 @@ pub fn excess_group_delay_boost_mask(
         };
         let df = freq[i1] - freq[i0];
         if df > 1e-9 {
-            *tau = -(residual[i1] - residual[i0]) / (360.0 * df);
+            tau_ex[i] = -(excess[i1] - excess[i0]) / (360.0 * df);
+        }
+        if was_wrapped {
+            let w_lo = i.saturating_sub(2);
+            let w_hi = (i + 2).min(n - 1);
+            for k in w_lo..w_hi {
+                let step = (phase_deg[k + 1] - phase_deg[k] + 180.0).rem_euclid(360.0) - 180.0;
+                if step.abs() > 135.0 {
+                    local_aliased[i] = true;
+                    break;
+                }
+            }
         }
     }
 
-    // Remove median residual group delay (robust against localized non-MP dips
-    // skewing the OLS bulk-delay slope).
-    let mut sorted = tau_ex.clone();
-    sorted.sort_by(|a, b| a.total_cmp(b));
-    let median_tau = sorted[n / 2];
+    // Remove median excess group delay over unaliased bins (robust against
+    // localized non-minimum-phase dips).
+    let mut sorted_tau: Vec<f64> = tau_ex
+        .iter()
+        .zip(local_aliased.iter())
+        .filter_map(|(&t, &aliased)| (!aliased && t.is_finite()).then_some(t))
+        .collect();
+    if sorted_tau.len() < n / 4 {
+        return Array1::ones(n);
+    }
+    sorted_tau.sort_by(|a, b| a.total_cmp(b));
+    let median_tau = sorted_tau[sorted_tau.len() / 2];
+
+    let mut unaliased_cycles: Vec<f64> = (0..n)
+        .filter(|&i| !local_aliased[i])
+        .map(|i| ((tau_ex[i] - median_tau).abs() * freq[i]).max(0.0))
+        .filter(|c| c.is_finite())
+        .collect();
+    if unaliased_cycles.is_empty() {
+        return Array1::ones(n);
+    }
+    unaliased_cycles.sort_by(|a, b| a.total_cmp(b));
+    let median_cycles = unaliased_cycles[unaliased_cycles.len() / 2];
+    // On an unaliased transfer function, >50% of bins track minimum-phase plus
+    // bulk propagation delay (`median_cycles` << 0.15). When `median_cycles > 0.20`
+    // (e.g. wrapped phase with large recording latency resampled across wrap
+    // boundaries), group-delay estimates are aliased and must fail-safe to 1.0.
+    if median_cycles > 0.20 {
+        return Array1::ones(n);
+    }
 
     const CYCLE_THRESHOLD: f64 = 0.35;
     let mut mask = Array1::ones(n);
     for i in 0..n {
+        if local_aliased[i] {
+            continue;
+        }
         let cycles = ((tau_ex[i] - median_tau).abs() * freq[i]).max(0.0);
         if cycles.is_finite() {
             let ratio = cycles / CYCLE_THRESHOLD;
@@ -912,7 +963,9 @@ mod tests {
         let log_max = 10_000.0_f64.log10();
         let freq = Array1::from_vec(
             (0..n)
-                .map(|i| 10.0_f64.powf(log_min + (log_max - log_min) * (i as f64) / ((n - 1) as f64)))
+                .map(|i| {
+                    10.0_f64.powf(log_min + (log_max - log_min) * (i as f64) / ((n - 1) as f64))
+                })
                 .collect(),
         );
         // Minimum-phase 1st-order lowpass at 500 Hz + 5 ms bulk propagation delay.
@@ -1021,5 +1074,39 @@ mod tests {
         for &r in residual.iter() {
             assert!(r.abs() < 1e-9, "non-zero residual {r}");
         }
+    }
+
+    #[test]
+    fn excess_group_delay_boost_mask_fails_safe_on_aliased_wrapped_phase() {
+        // 830 ms un-windowed sweep latency wrapped on a 200-point log grid
+        // (>180 deg/bin starting at 20 Hz), both raw and resampled onto a
+        // 500-point grid, is Nyquist-aliased and must fail safe to 1.0.
+        let coarse_freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
+        let coarse_spl = Array1::zeros(200);
+        let coarse_wrapped =
+            coarse_freq.mapv(|f: f64| (-360.0 * f * 0.83 + 180.0).rem_euclid(360.0) - 180.0);
+        let raw_mask = excess_group_delay_boost_mask(&coarse_freq, &coarse_spl, &coarse_wrapped);
+        assert!(
+            raw_mask.iter().all(|&m| (m - 1.0).abs() < 1e-12),
+            "raw aliased wrapped phase must fail safe to 1.0"
+        );
+
+        let curve = crate::Curve {
+            freq: coarse_freq,
+            spl: coarse_spl,
+            phase: Some(coarse_wrapped),
+            ..Default::default()
+        };
+        let dense_freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 500);
+        let resampled = crate::interpolate_log_space(&dense_freq, &curve);
+        let resampled_mask = excess_group_delay_boost_mask(
+            &resampled.freq,
+            &resampled.spl,
+            resampled.phase.as_ref().unwrap(),
+        );
+        assert!(
+            resampled_mask.iter().all(|&m| (m - 1.0).abs() < 1e-12),
+            "resampled aliased wrapped phase must fail safe to 1.0"
+        );
     }
 }

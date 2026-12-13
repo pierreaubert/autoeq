@@ -1,6 +1,5 @@
 //! Declarative RoomEQ QA scenario inventory.
 
-
 #[path = "registry/decision_case_kind.rs"]
 mod decision_case_kind;
 #[path = "registry/default.rs"]

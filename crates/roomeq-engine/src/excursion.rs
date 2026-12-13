@@ -337,6 +337,152 @@ pub fn excursion_result_to_plugin_params(result: &ExcursionProtectionResult) -> 
     })
 }
 
+/// Frequency-dependent perceptual harmonic distortion ceiling $L_{\text{THD,limit}}(f)$
+/// in dB relative to fundamental (§5.5, Geddes / Voishvillo bass masking):
+/// `-20.0 dB` (`10%`) at `<= 30 Hz`, log-linearly tapering to `-30.0 dB`
+/// (`~3%`) at `>= 200 Hz`.
+#[must_use]
+pub fn perceptual_thd_limit_db(freq_hz: f64) -> f64 {
+    if freq_hz <= 30.0 {
+        -20.0
+    } else if freq_hz >= 200.0 {
+        -30.0
+    } else {
+        let t = (freq_hz.ln() - 30.0_f64.ln()) / (200.0_f64.ln() - 30.0_f64.ln());
+        -20.0 - 10.0 * t
+    }
+}
+
+/// Evaluate a `(frequency_hz, max_boost_db)` log-linear envelope at `freq_hz`.
+fn eval_boost_envelope(envelope: &[(f64, f64)], freq_hz: f64) -> f64 {
+    if envelope.is_empty() {
+        return f64::INFINITY;
+    }
+    if freq_hz <= envelope[0].0 {
+        return envelope[0].1;
+    }
+    let last = envelope[envelope.len() - 1];
+    if freq_hz >= last.0 {
+        return last.1;
+    }
+    for pair in envelope.windows(2) {
+        let (f0, g0) = pair[0];
+        let (f1, g1) = pair[1];
+        if freq_hz >= f0 && freq_hz <= f1 {
+            let denom = f1.ln() - f0.ln();
+            if denom.abs() <= 1e-12 {
+                return g0.min(g1);
+            }
+            let t = (freq_hz.ln() - f0.ln()) / denom;
+            return g0 + t * (g1 - g0);
+        }
+    }
+    last.1
+}
+
+/// Compute physics-based per-frequency maximum boost envelope `(freq_hz, max_boost_db)`
+/// from measured large-signal harmonic distortion (`curve.thd_db`) and optional
+/// two-level compression (`curve.compression_db`, §5.5):
+///
+/// $$G_{\max}^+(f) = \min\!\Bigl(G_{\max,\text{user}},\; \max\bigl(0,\; L_{\text{THD,limit}}(f) - L_{\text{THD,meas}}(f)\bigr),\; \max\bigl(0,\; 6.0 + 3.0\,\Delta_{\text{comp}}(f)\bigr)\Bigr)$$
+#[must_use]
+pub fn compute_thd_boost_envelope(curve: &Curve, user_max_boost_db: f64) -> Vec<(f64, f64)> {
+    let user_cap = user_max_boost_db.max(0.0);
+    let n = curve.freq.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let thd_arr = curve.thd_db.as_ref().filter(|arr| arr.len() == n);
+    let comp_arr = curve.compression_db.as_ref().filter(|arr| arr.len() == n);
+
+    let mut knots: Vec<(f64, f64)> = Vec::with_capacity(n);
+    for i in 0..n {
+        let f = curve.freq[i];
+        if !f.is_finite() || f <= 0.0 {
+            continue;
+        }
+        let mut cap = user_cap;
+        if let Some(thd) = thd_arr {
+            let thd_meas = thd[i];
+            if thd_meas.is_finite() {
+                let thd_headroom = (perceptual_thd_limit_db(f) - thd_meas).max(0.0);
+                cap = cap.min(thd_headroom);
+            }
+        }
+        if let Some(comp) = comp_arr {
+            let delta_comp = comp[i].min(0.0);
+            if delta_comp.is_finite() {
+                let comp_headroom = (6.0 + 3.0 * delta_comp).max(0.0);
+                cap = cap.min(comp_headroom);
+            }
+        }
+        if let Some(prev) = knots.last_mut()
+            && f <= prev.0
+        {
+            prev.1 = prev.1.min(cap);
+            continue;
+        }
+        knots.push((f, cap));
+    }
+    knots
+}
+
+/// Merge user `config.max_boost_envelope` with measured THD/compression boost
+/// ceilings and $F_3$ sub-rolloff protection whenever nonlinear evidence is
+/// present on `curve`. Returns `config.max_boost_envelope.clone()` unchanged
+/// when `curve` carries neither `thd_db` nor `compression_db`.
+#[must_use]
+pub fn effective_max_boost_envelope(
+    curve: &Curve,
+    config: &roomeq_model::OptimizerConfig,
+) -> Option<Vec<(f64, f64)>> {
+    if curve.thd_db.is_none() && curve.compression_db.is_none() {
+        return config.max_boost_envelope.clone();
+    }
+    let mut knots = compute_thd_boost_envelope(curve, config.max_db);
+    if knots.len() < 2 {
+        return config.max_boost_envelope.clone();
+    }
+
+    // Merge with F3 rolloff protection when excursion protection is configured
+    // or F3 rolloff is detectable on the curve.
+    let detected_f3 = if let Some(ref exc_cfg) = config.excursion_protection
+        && exc_cfg.enabled
+    {
+        if exc_cfg.auto_detect_f3 {
+            detect_f3_with_config(curve, None, Some(exc_cfg))
+                .ok()
+                .map(|r| r.f3_hz)
+        } else {
+            exc_cfg.manual_f3_hz
+        }
+    } else {
+        None
+    };
+
+    for (f, cap) in &mut knots {
+        if let Some(ref existing) = config.max_boost_envelope {
+            *cap = (*cap).min(eval_boost_envelope(existing, *f));
+        }
+        if let Some(f3) = detected_f3
+            && f3.is_finite()
+            && f3 > 0.0
+            && *f < f3
+        {
+            // Linearly taper boost from 100% at F3 down to 0 dB half an octave below F3.
+            let f_zero = f3 * 2.0_f64.powf(-0.5);
+            let scale = if *f <= f_zero {
+                0.0
+            } else {
+                ((*f).ln() - f_zero.ln()) / (f3.ln() - f_zero.ln())
+            };
+            *cap *= scale.clamp(0.0, 1.0);
+        }
+    }
+
+    Some(knots)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -628,5 +774,49 @@ mod tests {
             "SBIR dip near 82 Hz was mistaken for F3: got {:.1} Hz",
             result.f3_hz
         );
+    }
+
+    #[test]
+    fn thd_boost_envelope_caps_high_distortion_bass_and_allows_clean_upper_band() {
+        // §5.5.4 verification gate:
+        // Synthetic driver with 12% THD below 45 Hz and 0.5% THD above 100 Hz.
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 500.0_f64.log10(), 120);
+        let spl = Array1::from_elem(120, 80.0);
+        let thd_db = freq.mapv(|f| {
+            let pct: f64 = if f < 45.0 {
+                12.0
+            } else if f > 100.0 {
+                0.5
+            } else {
+                let t = (f.ln() - 45.0_f64.ln()) / (100.0_f64.ln() - 45.0_f64.ln());
+                12.0 + t * (0.5 - 12.0)
+            };
+            20.0 * (pct / 100.0).log10()
+        });
+        let curve = Curve {
+            freq,
+            spl,
+            thd_db: Some(thd_db),
+            ..Default::default()
+        };
+
+        let user_max_boost_db = 6.0;
+        let env = compute_thd_boost_envelope(&curve, user_max_boost_db);
+        assert_eq!(env.len(), 120);
+        assert!(env.windows(2).all(|w| w[0].0 < w[1].0));
+
+        for &(f, boost_cap) in &env {
+            if f < 45.0 {
+                assert_eq!(
+                    boost_cap, 0.0,
+                    "expected 0.0 dB boost cap below 45 Hz (12% THD), got {boost_cap} at {f:.1} Hz"
+                );
+            } else if f > 100.0 {
+                assert!(
+                    (boost_cap - user_max_boost_db).abs() < 1e-9,
+                    "expected full {user_max_boost_db} dB cap above 100 Hz (0.5% THD), got {boost_cap} at {f:.1} Hz"
+                );
+            }
+        }
     }
 }

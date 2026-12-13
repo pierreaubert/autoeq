@@ -25,12 +25,14 @@ use super::default::default_psychoacoustic;
 use super::default::default_refine;
 use super::default::default_smooth_n;
 use super::default::default_strategy;
+use super::default::default_temperature_margin_c;
 use super::default::default_tolerance;
 use super::early_late_correction_config::EarlyLateCorrectionConfig;
 use super::excursion_protection_config::ExcursionProtectionConfig;
 use super::filter_audibility_config::FilterAudibilityConfig;
 use super::group_delay_optimization_config::GroupDelayOptimizationConfig;
 use super::high_frequency_correction_config::HighFrequencyCorrectionConfig;
+use super::mimo_active_damping_config::MimoActiveDampingConfig;
 use super::mixed_mode_config::MixedModeConfig;
 use super::multi_measurement_config::MultiMeasurementConfig;
 use super::multi_seat_config::MultiSeatConfig;
@@ -365,6 +367,21 @@ pub struct OptimizerConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_cut_envelope: Option<Vec<(f64, f64)>>,
 
+    /// Expected room temperature swing `±ΔT` in °C used to bound static modal
+    /// notch Q below Schroeder (`Q_robust(ΔT) = c / (2 Δc)`). Defaults to
+    /// `Some(3.0)` (`Q_robust ≈ 9.4`); set to `None` or `Some(0.0)` to disable.
+    #[serde(default = "default_temperature_margin_c")]
+    pub temperature_margin_c: Option<f64>,
+
+    /// Evaluate low-frequency (`< 250 Hz`) modal loss expectation over 3-point
+    /// Gauss-Legendre sound-speed frequency-warped perturbations `f * (1 + δ_j)`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub temperature_quadrature: bool,
+
+    /// Coherent 20–150 Hz MIMO active room damping configuration (§5.1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mimo_active_damping: Option<MimoActiveDampingConfig>,
+
     /// Runtime-only: system-wide slope (dB/octave) resolved once for
     /// `TargetShape::FromMeasurement`. When `Some`, every channel reuses
     /// this slope instead of re-running the regression on its own curve.
@@ -451,6 +468,9 @@ impl Default for OptimizerConfig {
             ssir_wav_path: None,
             max_boost_envelope: None,
             min_cut_envelope: None,
+            temperature_margin_c: default_temperature_margin_c(),
+            temperature_quadrature: false,
+            mimo_active_damping: None,
             epa_config: None,
             from_measurement_slope_override: None,
         }

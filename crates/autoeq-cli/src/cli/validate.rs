@@ -1,6 +1,6 @@
 use super::args::Args;
-use autoeq_optim::de::Strategy;
 use autoeq_core::optim_types::LossType;
+use autoeq_optim::de::Strategy;
 use std::process;
 
 /// Validate CLI arguments and exit with error message if validation fails

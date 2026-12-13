@@ -10,15 +10,42 @@ use roomeq_model::{
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
+/// Estimate a curve's baseline reference level in dB over 1–2 kHz (falling back
+/// to the full measured log-frequency span for band-limited curves such as LFE/subs),
+/// invariant to interior log-linear grid subdivision.
+fn baseline_curve_anchor_db(freqs: &[f64], spl: &[f64]) -> f64 {
+    if freqs.len() < 2 || freqs.len() != spl.len() {
+        return spl
+            .first()
+            .copied()
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0);
+    }
+    let f_arr = ndarray::Array1::from_vec(freqs.to_vec());
+    let s_arr = ndarray::Array1::from_vec(spl.to_vec());
+    let lo = freqs[0];
+    let hi = freqs[freqs.len() - 1];
+    if lo <= 1_000.0
+        && hi >= 2_000.0
+        && let Some(mean) =
+            autoeq_core::curve_transforms::mean_over_log_frequency(&f_arr, &s_arr, 1_000.0, 2_000.0)
+                .filter(|m| m.is_finite())
+    {
+        return mean;
+    }
+    autoeq_core::curve_transforms::mean_over_log_frequency(&f_arr, &s_arr, lo, hi)
+        .filter(|m| m.is_finite())
+        .unwrap_or(0.0)
+}
+
 /// Compute per-channel EPA metrics (pre-EQ and post-EQ) from each
 /// channel's `initial_curve` and `final_curve`.
 ///
-/// `CurveData.spl` is mean-subtracted around 1–2 kHz (level-relative),
-/// so we call [`compute_epa_normalized`] which denormalizes the curve
-/// against `config.listening_level_phon` before running the
-/// psychoacoustic model. Without that calibration step the loudness
-/// and loudness-balance components would be dominated by the absolute
-/// threshold of hearing.
+/// `CurveData.spl` may carry raw calibrated SPL (~75–85 dB), dBFS (~-45 dB),
+/// or 0 dB-normalized levels. We anchor both `initial` and `final_` to a single
+/// shared pre-EQ baseline reference offset before calling [`compute_epa_normalized`],
+/// preventing raw SPL from being double-lifted while preserving broadband insertion
+/// gain differences between pre and post.
 ///
 /// Returns `None` if no channel has both curves populated.
 pub fn compute_epa_per_channel(
@@ -31,14 +58,17 @@ pub fn compute_epa_per_channel(
         let (Some(initial), Some(final_)) = (&chain.initial_curve, &chain.final_curve) else {
             continue;
         };
+        let anchor_db = baseline_curve_anchor_db(&initial.freq, &initial.spl);
+        let pre_rel: Vec<f64> = initial.spl.iter().map(|&s| s - anchor_db).collect();
+        let post_rel: Vec<f64> = final_.spl.iter().map(|&s| s - anchor_db).collect();
         let pre = crate::report_adapter::to_epa_score(compute_epa_normalized(
             &initial.freq,
-            &initial.spl,
+            &pre_rel,
             &config,
         ));
         let post = crate::report_adapter::to_epa_score(compute_epa_normalized(
             &final_.freq,
-            &final_.spl,
+            &post_rel,
             &config,
         ));
         let level_matched = level_matched_epa(&[(initial, final_, EpaChannelRole::Main)], &config);
@@ -102,29 +132,59 @@ pub fn compute_epa_multichannel(
     };
     let freqs = aligned.as_ref().map_or(freqs, |(grid, _)| grid.as_slice());
 
-    let pre_channels: Vec<_> = entries
+    // Anchor all pre and post channels by one shared weighted pre-EQ baseline
+    // offset so raw ~80 dB SPL or negative dBFS display curves are not double-lifted
+    // by `+listening_level_phon` inside `compute_epa_multichannel_normalized`, while
+    // preserving inter-channel balance and pre->post insertion gain.
+    let mut weighted_anchor_sum = 0.0_f64;
+    let mut weight_total = 0.0_f64;
+    for (i, (_, initial, _, role)) in entries.iter().enumerate() {
+        let w = epa_channel_energy_weight(*role);
+        if w <= 0.0 {
+            continue;
+        }
+        let pre_slice = aligned
+            .as_ref()
+            .map_or(initial.spl.as_slice(), |(_, spl)| spl[2 * i].as_slice());
+        weighted_anchor_sum += w * baseline_curve_anchor_db(freqs, pre_slice);
+        weight_total += w;
+    }
+    let shared_anchor_db = if weight_total > 0.0 {
+        weighted_anchor_sum / weight_total
+    } else {
+        0.0
+    };
+
+    let pre_rel_vecs: Vec<Vec<f64>> = entries
         .iter()
         .enumerate()
-        .map(|(i, (_, initial, _, role))| {
-            (
-                aligned
-                    .as_ref()
-                    .map_or(initial.spl.as_slice(), |(_, spl)| spl[2 * i].as_slice()),
-                *role,
-            )
+        .map(|(i, (_, initial, _, _))| {
+            let slice = aligned
+                .as_ref()
+                .map_or(initial.spl.as_slice(), |(_, spl)| spl[2 * i].as_slice());
+            slice.iter().map(|&s| s - shared_anchor_db).collect()
         })
         .collect();
-    let post_channels: Vec<_> = entries
+    let post_rel_vecs: Vec<Vec<f64>> = entries
         .iter()
         .enumerate()
-        .map(|(i, (_, _, final_, role))| {
-            (
-                aligned
-                    .as_ref()
-                    .map_or(final_.spl.as_slice(), |(_, spl)| spl[2 * i + 1].as_slice()),
-                *role,
-            )
+        .map(|(i, (_, _, final_, _))| {
+            let slice = aligned
+                .as_ref()
+                .map_or(final_.spl.as_slice(), |(_, spl)| spl[2 * i + 1].as_slice());
+            slice.iter().map(|&s| s - shared_anchor_db).collect()
         })
+        .collect();
+
+    let pre_channels: Vec<_> = pre_rel_vecs
+        .iter()
+        .zip(entries.iter())
+        .map(|(v, (_, _, _, role))| (v.as_slice(), *role))
+        .collect();
+    let post_channels: Vec<_> = post_rel_vecs
+        .iter()
+        .zip(entries.iter())
+        .map(|(v, (_, _, _, role))| (v.as_slice(), *role))
         .collect();
 
     let pre = crate::report_adapter::to_epa_score(compute_epa_multichannel_normalized(

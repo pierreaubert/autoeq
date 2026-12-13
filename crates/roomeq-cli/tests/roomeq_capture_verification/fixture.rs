@@ -1,4 +1,3 @@
-
 use super::helpers::read_json;
 use super::write::write_impulse;
 use super::write::write_json;

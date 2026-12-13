@@ -238,14 +238,13 @@ pub fn lfx_smooth(freq: &Array1<f64>, lw: &Array1<f64>, sp: &Array1<f64>) -> f64
         .unwrap_or(0.0)
         - 6.0;
 
-    // Collect in-band points in [20 Hz, 300 Hz].
+    // Retain all finite positive points so interpolation spans [20 Hz, 300 Hz]
+    // accurately even when a grid (such as standard ISO 1/3-octave: 250 -> 315 Hz)
+    // has no bin at exactly 300 Hz.
     let pts: Vec<(f64, f64)> = freq
         .iter()
         .zip(sp.iter())
-        .filter_map(|(&f, &s)| {
-            (f.is_finite() && s.is_finite() && (20.0..=300.0).contains(&f))
-                .then_some((f.log10(), s))
-        })
+        .filter_map(|(&f, &s)| (f.is_finite() && f > 0.0 && s.is_finite()).then_some((f.log10(), s)))
         .collect();
     if pts.len() < 2 {
         return 300.0_f64.log10();
@@ -258,7 +257,7 @@ pub fn lfx_smooth(freq: &Array1<f64>, lw: &Array1<f64>, sp: &Array1<f64>) -> f64
     const SCALE_DB: f64 = 0.75;
     const DECAY_RATE_PER_DECADE: f64 = 48.0;
 
-    let x_lo = pts.first().unwrap().0;
+    let x_lo = pts.first().unwrap().0.max(20.0_f64.log10());
     let x_hi = pts.last().unwrap().0.min(300.0_f64.log10());
     if x_hi <= x_lo {
         return 300.0_f64.log10();

@@ -1,10 +1,10 @@
 use super::helpers::find_bracket_indices;
 use super::multi_seat_measurements::MultiSeatMeasurements;
 use crate::Curve;
+use crate::analysis::listening_area::InterpolatedResponse;
 use crate::error::{AutoeqError, Result};
 use ndarray::Array1;
 use num_complex::Complex64;
-use crate::analysis::listening_area::InterpolatedResponse;
 
 /// Convert evidence-interpolated curves to complex pressure on `freqs`.
 ///

@@ -320,5 +320,8 @@ fn interpolate_hold_edges_holds_unwrapped_phase_across_wrap_and_zeroes_oob_coher
     let disjoint_phase = disjoint.phase.expect("phase preserved when disjoint");
     assert!((disjoint_phase[0] - 160.0).abs() < 1e-9);
     assert!((disjoint_phase[1] - 190.0).abs() < 1e-9);
-    assert_eq!(disjoint.coherence.expect("coherence").to_vec(), vec![0.0, 0.0]);
+    assert_eq!(
+        disjoint.coherence.expect("coherence").to_vec(),
+        vec![0.0, 0.0]
+    );
 }

@@ -3,7 +3,6 @@
 //! Every trial starts from the same serialized graph. Electrical attenuation
 //! participates in acoustic replay; it is never normalized into the baseline.
 
-
 #[cfg(test)]
 use super::room_optimization_result::configured_acceptance_graph;
 use super::*;
@@ -14,12 +13,12 @@ pub(super) use correction_safety_gate_context::run_full_strength_output_attenuat
 #[cfg(test)]
 pub(super) use failed::initialize_pending_native_acceptance;
 #[cfg(test)]
-use install::install_output_attenuation_requirements;
-#[cfg(test)]
 pub(super) use helpers::assess_delivered_epa;
 pub(super) use helpers::same_correction_kernels;
 #[cfg(test)]
 use helpers::{dedup_trial_parameters, is_identity_correction, training_seats_show_benefit};
+#[cfg(test)]
+use install::install_output_attenuation_requirements;
 pub(super) use publish::publish_baseline;
 use roomeq_model::PluginConfigWrapper;
 
@@ -50,10 +49,10 @@ mod evaluate;
 mod failed;
 #[path = "finalization/finalization_diagnostic_capture.rs"]
 mod finalization_diagnostic_capture;
-#[path = "finalization/install.rs"]
-mod install;
 #[path = "finalization/helpers.rs"]
 mod helpers;
+#[path = "finalization/install.rs"]
+mod install;
 #[path = "finalization/output_mod.rs"]
 mod output_mod;
 #[path = "finalization/publish.rs"]

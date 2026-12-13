@@ -18,8 +18,15 @@ impl DriverPlotter for Plotter {
         sample_rate: f64,
         output: &Path,
     ) -> anyhow::Result<()> {
-        autoeq_workflow::plot::plot_drivers_results(data, gains, crossover_freqs, None, sample_rate, output)
-            .map_err(|error| anyhow::anyhow!(error.to_string()))
+        autoeq_workflow::plot::plot_drivers_results(
+            data,
+            gains,
+            crossover_freqs,
+            None,
+            sample_rate,
+            output,
+        )
+        .map_err(|error| anyhow::anyhow!(error.to_string()))
     }
 }
 

@@ -1,4 +1,3 @@
-
 use super::super::super::run_control::{
     EqBudgetRefusal, EqRunControl, EqSpacingRefusal, no_search_remaining, run_optimizer,
 };
@@ -267,10 +266,12 @@ pub(in super::super::super) fn run_optimization_pass_with_context_and_exact_chec
         && !has_exact_checkpoint
         && config.refine
         && backend.supports_controlled_runs()
-        && global_profile
-            .as_ref()
-            .is_some_and(|profile| matches!(profile.backend.as_str(), "autoeq:cmaes" | "autoeq:de" | "autoeq:hybrid-lm"))
-    {
+        && global_profile.as_ref().is_some_and(|profile| {
+            matches!(
+                profile.backend.as_str(),
+                "autoeq:cmaes" | "autoeq:de" | "autoeq:hybrid-lm"
+            )
+        }) {
         std::num::NonZeroUsize::new(pass_budget)
             .map(autoeq_optim::optim::run_control::OptimizerRunControl::new)
     } else {

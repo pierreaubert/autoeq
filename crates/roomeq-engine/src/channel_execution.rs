@@ -1,6 +1,5 @@
 //! Preparation and path-free execution for one RoomEQ channel.
 
-
 #[path = "channel_execution/execute.rs"]
 mod execute;
 #[path = "channel_execution/helpers.rs"]

@@ -10,12 +10,12 @@ use super::types::ChannelMatchingResult;
 use crate::Curve;
 use std::collections::HashMap;
 
-mod make;
 mod helpers;
+mod make;
 
+use helpers::SAMPLE_RATE;
 use make::make_curve;
 use make::make_narrow_curve;
-use helpers::SAMPLE_RATE;
 
 #[test]
 fn target_reference_does_not_require_full_band_subwoofer_measurement() {

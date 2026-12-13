@@ -148,9 +148,9 @@
   "numerical_qa": {
     "package": "autoeq-qa",
     "manifest": "crates/autoeq-qa/validation-manifest.toml",
-    "expected_case_count": 119,
+    "expected_case_count": 131,
     "expected_runner_counts": {
-      "rust": 113,
+      "rust": 125,
       "python": 6
     },
     "expected_rust_test_target_count": 12,

@@ -1,4 +1,3 @@
-
 use super::consts::ARTIFACT_BUNDLE_MANIFEST_FILENAME;
 use super::consts::BUNDLE_MANIFEST_SCHEMA_VERSION;
 use super::consts::clear_previous_measurement_overlay;

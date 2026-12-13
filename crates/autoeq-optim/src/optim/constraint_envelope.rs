@@ -15,7 +15,6 @@
 //! no-op (bit-identical parameters, no diagnostics) when no envelope is
 //! configured.
 
-
 /// Whether a loss uses the PEQ parameter layout.
 ///
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than
@@ -39,10 +38,10 @@ mod enforce;
 mod error;
 #[path = "constraint_envelope/gain_adjustment.rs"]
 mod gain_adjustment;
-#[path = "constraint_envelope/judge.rs"]
-mod judge;
 #[path = "constraint_envelope/helpers.rs"]
 mod helpers;
+#[path = "constraint_envelope/judge.rs"]
+mod judge;
 #[path = "constraint_envelope/owned_constraint_spec.rs"]
 mod owned_constraint_spec;
 #[cfg(test)]
@@ -59,7 +58,7 @@ pub use constraint_spec::*;
 pub use enforce::*;
 pub use error::*;
 pub use gain_adjustment::*;
-pub use judge::*;
 pub use helpers::*;
+pub use judge::*;
 pub use owned_constraint_spec::*;
 pub use types::*;

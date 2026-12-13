@@ -1,4 +1,3 @@
-
 use super::super::*;
 use super::configured::configured_baseline_below_improvement_floors;
 use super::configured::configured_reference_changed;

@@ -1,4 +1,3 @@
-
 use super::super::*;
 use super::failed::failed;
 use super::helpers::sampled_physical_output_check;

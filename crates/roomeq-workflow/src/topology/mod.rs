@@ -30,6 +30,7 @@ pub(crate) use roomeq_engine::topology::*;
 pub use home_cinema::{
     reconstruct_deployed_source_curves_with_ir_provider,
     reconstruct_deployed_source_curves_with_ir_provider_and_evidence,
+    routed_sub_training_gain_adjust_db,
 };
 pub use optimize::*;
 pub use stereo::{

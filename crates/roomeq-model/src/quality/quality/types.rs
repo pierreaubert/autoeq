@@ -1,9 +1,8 @@
-
 use super::helpers::NO_FIR_PRE_RINGING_FLOOR_DB;
 use super::quality_regression_policy::QualityRegressionPolicy;
-use autoeq_core::Curve;
 #[doc(inline)]
 pub use crate::{AcousticQualityScorecard, CoherentTimingEvidence, TemporalQualityEvidence};
+use autoeq_core::Curve;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

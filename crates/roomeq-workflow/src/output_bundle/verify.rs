@@ -1,8 +1,7 @@
-
 use super::capture::capture_bundle_content_identity_locked;
 use super::collect::collect_bundle_files;
-use super::load::load_manifest;
 use super::helpers::io_invalid;
+use super::load::load_manifest;
 use super::types::BundleDestinationExpectation;
 use super::types::BundleManifest;
 use std::collections::BTreeMap;

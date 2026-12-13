@@ -64,6 +64,17 @@ fn flat_and_asymmetric_candidates_allocate_nothing_after_warmup() {
         LossType::Epa,
     ] {
         let mut objective = objective(loss_type);
+        if loss_type == LossType::Epa {
+            objective.temporal_masking_modes =
+                vec![autoeq_optim::loss::epa::score::TemporalMaskingMode {
+                    frequency: 80.0,
+                    q: 10.0,
+                    prominence_db: 8.0,
+                    temporal_severity_db: 6.0,
+                }];
+            objective.prepared = Default::default();
+            objective.objective = None;
+        }
         objective.penalty_w_ceiling = 1.0;
         assert!(compute_fitness_penalties_ref(&parameters, &objective).is_finite());
 

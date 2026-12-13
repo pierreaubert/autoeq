@@ -48,7 +48,10 @@ pub(super) fn create_cea2034_series(
 /// The response arrives on the input measurement grid; panels may use
 /// different grids, so it is aligned by log-frequency interpolation
 /// (edge-held outside its support) instead of zipped by index.
-pub(super) fn eq_response_on_grid(eq_response: &crate::plot::Curve, freq: &Array1<f64>) -> Array1<f64> {
+pub(super) fn eq_response_on_grid(
+    eq_response: &crate::plot::Curve,
+    freq: &Array1<f64>,
+) -> Array1<f64> {
     if eq_response.freq.len() == freq.len()
         && eq_response
             .freq

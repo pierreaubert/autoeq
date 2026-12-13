@@ -1,4 +1,3 @@
-
 use super::helpers::median_accepted_seed;
 use super::helpers::seed_distribution;
 use super::helpers::total_optimizer_evaluations;

@@ -91,12 +91,13 @@ proptest = { version = "1.9", default-features = false, features = ["std"] }
 serial_test = "4.0.1"
 
 # The player, engine, and capture client exchange these DSP types with AutoEQ.
-math-iir-fir = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
-math-dsp = { version = "0.5", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
-math-rir = { version = "0.5.12", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
-# Differential evolution uses seed_candidates and plateau_generation from 0.5.16.
-math-optimisation = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
-math-autodiff = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "99312dd7baf398b2641184c1e55e818e28b78c01" }
+math-iir-fir = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "41585b72ec4d9d81e5937c91480f3022e8e47b52" }
+math-dsp = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "41585b72ec4d9d81e5937c91480f3022e8e47b52" }
+math-rir = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "41585b72ec4d9d81e5937c91480f3022e8e47b52" }
+math-optimisation = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "41585b72ec4d9d81e5937c91480f3022e8e47b52" }
+math-autodiff = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "41585b72ec4d9d81e5937c91480f3022e8e47b52" }
+math-convex-hull = { version = "0.6", git = "https://github.com/pierreaubert/math-audio", rev = "41585b72ec4d9d81e5937c91480f3022e8e47b52" }
+math-delaunay = "0.5"
 sofa-reader = { version = "0.2", git = "https://github.com/pierreaubert/sofa-reader", rev = "8e6926b1bd90fcdd88c172cf30fda09588c8b4f7" }
 
 # Core numerical computing

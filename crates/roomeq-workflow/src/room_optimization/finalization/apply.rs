@@ -1,11 +1,10 @@
-
 use super::super::*;
 use super::failed::failed;
 use super::failed::refresh_responses;
+use super::helpers::finalizer_signal_path_projection;
 use super::install::install_attenuation;
 use super::install::install_output_attenuation_requirements;
 use super::install::install_spectral_attenuation;
-use super::helpers::finalizer_signal_path_projection;
 use super::types::CorrectionSafetyGateContext;
 
 /// Apply the correction safety gate and refresh derived Home Cinema gains if

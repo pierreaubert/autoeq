@@ -1,8 +1,7 @@
-
-use super::interpolate::interpolate_log_space;
 use super::helpers::NORMALIZE_HIGH_FREQ;
 use super::helpers::NORMALIZE_LOW_FREQ;
 use super::helpers::mean_over_log_frequency;
+use super::interpolate::interpolate_log_space;
 use crate::Curve;
 use ndarray::Array1;
 

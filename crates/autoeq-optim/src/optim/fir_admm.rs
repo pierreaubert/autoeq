@@ -93,31 +93,31 @@ pub fn solve_fir_admm(
     let fft_fwd = planner.plan_fft_forward(n_fft);
     let fft_inv = planner.plan_fft_inverse(n_fft);
 
-    // ADMM variables:
-    // - h: time-domain taps (projected onto support [0..num_taps] & pre-ringing envelope)
-    // - z_hat: frequency-domain spectrum (projected onto |z_hat[k]| <= max_mag[k])
-    // - u: scaled dual variable in time domain
-    let mut h = vec![0.0_f64; config.num_taps];
-    if config.main_tap_index < config.num_taps {
+    // ADMM variables across the full `n_fft` support so the zero-padding
+    // constraint `z[num_taps..n_fft] = 0` retains its dual variable `u[num_taps..n_fft]`,
+    // guaranteeing convergence to the rho-independent KKT optimum.
+    let mut h = vec![0.0_f64; n_fft];
+    if config.main_tap_index < config.num_taps && config.main_tap_index < n_fft {
         h[config.main_tap_index] = 1.0;
     }
-    let mut z = vec![0.0_f64; config.num_taps];
-    let mut u = vec![0.0_f64; config.num_taps];
+    let mut z = vec![0.0_f64; n_fft];
+    let mut u = vec![0.0_f64; n_fft];
     let mut buf = vec![Complex64::default(); n_fft];
+    // Parseval's identity for the unnormalized DFT: ||h||_2^2 = (1 / n_fft) * sum_k |H_k|^2.
+    let energy_reg_freq = config.energy_reg * inv_n;
 
     for _ in 0..config.max_iter.max(1) {
         // 1. Frequency-domain update (exact closed-form per bin + boost-cone projection):
-        //    minimize sum_k w_k |H_k - d_k|^2 + (rho/2) ||H - FFT(z - u)||^2
-        buf.fill(Complex64::default());
-        for n in 0..config.num_taps {
-            buf[n].re = z[n] - u[n];
+        //    minimize sum_k w_k |H_k - d_k|^2 + (energy_reg / n_fft) ||H||^2 + (rho/2) ||H - FFT(z - u)||^2
+        for n in 0..n_fft {
+            buf[n] = Complex64::new(z[n] - u[n], 0.0);
         }
         fft_fwd.process(&mut buf);
 
         for k in 0..half_plus_one {
             let w = bin_weights.get(k).copied().unwrap_or(1.0).max(0.0);
             let d = target_spectrum[k];
-            let denom = 2.0 * w + rho + 2.0 * config.energy_reg;
+            let denom = 2.0 * w + rho + 2.0 * energy_reg_freq;
             let mut val = (d * (2.0 * w) + buf[k] * rho) / denom;
             let cap = max_mag.get(k).copied().unwrap_or(f64::INFINITY);
             let norm = val.norm();
@@ -132,14 +132,15 @@ pub fn solve_fir_admm(
         buf[0].im = 0.0;
         buf[n_fft / 2].im = 0.0;
 
-        // Back to time domain: h_k = IFFT(buf) truncated to [0..num_taps].
+        // Back to time domain across the full `n_fft` buffer.
         fft_inv.process(&mut buf);
-        for n in 0..config.num_taps {
+        for n in 0..n_fft {
             h[n] = buf[n].re * inv_n;
         }
 
-        // 2. Time-domain projection onto Fastl-Zwicker backward-masking pre-ringing envelope.
-        for n in 0..config.num_taps {
+        // 2. Time-domain projection onto support [0..num_taps] & Fastl-Zwicker pre-ringing envelope.
+        let active_taps = config.num_taps.min(n_fft);
+        for n in 0..active_taps {
             let v = h[n] + u[n];
             let bound = time_bound[n];
             z[n] = if bound.is_finite() {
@@ -147,12 +148,20 @@ pub fn solve_fir_admm(
             } else {
                 v
             };
-            // 3. Dual update.
+            // 3. Dual update on active support.
             u[n] += h[n] - z[n];
+        }
+        for n in active_taps..n_fft {
+            z[n] = 0.0;
+            // 3. Dual update enforcing zero support on [num_taps..n_fft].
+            u[n] += h[n];
         }
     }
 
-    z
+    let mut out = vec![0.0_f64; config.num_taps];
+    let copy_len = config.num_taps.min(n_fft);
+    out[..copy_len].copy_from_slice(&z[..copy_len]);
+    out
 }
 
 #[cfg(test)]

@@ -1,4 +1,3 @@
-
 use super::capture::capture_legacy_indexed_measurement_sidecars;
 use super::capture::capture_manifested_bundle_files;
 use super::consts::ARTIFACT_BUNDLE_MANIFEST_FILENAME;
@@ -13,15 +12,15 @@ use super::consts::MEASUREMENTS_INDEX_FILENAME;
 use super::frozen::frozen_convolution_resources;
 use super::frozen::frozen_output_bundle;
 use super::frozen_output_bundle::FrozenOutputBundle;
-use super::indexed::indexed_measurement_sidecars;
-use super::indexed::indexed_member_is_available;
-use super::indexed::indexed_member_path;
 use super::helpers::assets_dir_for;
 use super::helpers::checked_bundle_member;
 use super::helpers::io_invalid;
 use super::helpers::is_sha256_hex;
 use super::helpers::optional_sidecar;
 use super::helpers::slim_graph_identity_and_validate_ledger;
+use super::indexed::indexed_measurement_sidecars;
+use super::indexed::indexed_member_is_available;
+use super::indexed::indexed_member_path;
 use super::output_bundle_locks::lock_output_bundle_paths;
 use super::read::read_bounded_file;
 use super::read::read_bundle_member_bytes;

@@ -1,4 +1,3 @@
-
 use super::grid::grid_shape_ok;
 use super::helpers::is_sub_channel;
 use math_audio_dsp::rir_waterfall::{WaterfallConfig, detect_resonances, waterfall_grid};
@@ -119,6 +118,9 @@ pub(super) fn reflection_report(
             distance_cm,
             first_dip_hz: reflection.first_dip_hz,
             ripple_db: Some(reflection.comb_ripple_db),
+            azimuth_deg: None,
+            elevation_deg: None,
+            coaching: None,
         });
     }
     Some(ChannelEarlyReflections {

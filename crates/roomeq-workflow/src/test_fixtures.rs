@@ -47,6 +47,7 @@ pub fn empty_metadata() -> OptimizationMetadata {
         provisional_decisions: Vec::new(),
         epa_provenance: None,
         playback_summary: None,
+        ..Default::default()
     }
 }
 

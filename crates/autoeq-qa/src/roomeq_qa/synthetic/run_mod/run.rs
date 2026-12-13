@@ -1,4 +1,3 @@
-
 use super::super::build;
 use super::super::consts;
 use super::super::consts::ALL_DIFFICULTIES;
@@ -44,11 +43,11 @@ use crate::roomeq_qa::parameter_matrix::generate_pr_matrix;
 use crate::roomeq_qa::quality::helpers::default_parallel_jobs;
 use anyhow::Result;
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
-use roomeq_model::{Curve, ProcessingMode};
 use roomeq_model::synthetic::{
     generate_flat_curve, generate_harman_tilt_curve, generate_multisub_scenario, generate_scenario,
     generate_speaker_rolloff_curve,
 };
+use roomeq_model::{Curve, ProcessingMode};
 use std::fmt::Write as _;
 use std::sync::{
     Arc,

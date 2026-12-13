@@ -1,4 +1,3 @@
-
 mod delivered_safety;
 
 #[path = "home_cinema/build.rs"]

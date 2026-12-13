@@ -18,62 +18,65 @@ use crate::loss::epa::bark::{BARK_BAND_EDGES, BARK_CENTER_FREQUENCIES};
 use autoeq_core::iso226::iso226_hearing_threshold_db;
 
 /// Upper edge of Bark band 23 extended from 15.5 kHz to 20 kHz (ISO 532-1 wideband).
-const EXTENDED_TOP_BAND_HZ: f64 = 20_000.0;
+pub(crate) const EXTENDED_TOP_BAND_HZ: f64 = 20_000.0;
 
 /// Calibration constant so the defining 1 kHz / 40 phon tone integrates to
 /// exactly `1.0` sone while preserving spectral shape, sharpness, and +10 phon
 /// loudness doubling.
 const ZWICKER_ISO532_CALIBRATION: f64 = 1.456_471_771_383_146;
 
-/// Compute quadrature-weighted average power in each of the 24 Bark bands (dB SPL).
-fn bark_band_levels_db(freqs: &[f64], spl_db: &[f64], offset_db: f64) -> [f64; 24] {
-    let n = freqs.len().min(spl_db.len());
-    let mut band_power = [0.0_f64; 24];
-    let mut band_weight = [0.0_f64; 24];
+/// IEC 60268-1 / EIA-426B average music programme spectral density weight (dB)
+/// relative to 1 kHz, shifted by `-12 dB` per-critical-band distribution density
+/// so a flat broadband loudspeaker calibrated at `listening_level_phon` integrates
+/// to realistic programme loudness (~50 sones at 75 phon) and natural DIN 45692
+/// sharpness (~1.25 acum, aligned with `EpaConfig::default().target_sharpness`).
+#[inline]
+pub(crate) fn programme_spectral_weight_db(freq_hz: f64) -> f64 {
+    if !freq_hz.is_finite() || freq_hz <= 0.0 {
+        return -12.0;
+    }
+    let oct_1k = (freq_hz.max(20.0) / 1_000.0).log2();
+    let tilt = if oct_1k < 0.0 {
+        (-1.5 * oct_1k).min(4.5) - (-oct_1k - 4.3).max(0.0) * 2.5
+    } else {
+        -6.8 * oct_1k
+    };
+    tilt - 12.0
+}
 
-    for i in 0..n {
-        let f = freqs[i];
-        let s = spl_db[i];
-        if !f.is_finite() || f <= 0.0 || !s.is_finite() {
-            continue;
-        }
-        // Quadrature weight df_i for non-uniform frequency grids.
-        let df = if n == 1 {
-            1.0
-        } else if i == 0 {
-            (freqs[1] - freqs[0]).max(1e-6)
-        } else if i + 1 == n {
-            (freqs[n - 1] - freqs[n - 2]).max(1e-6)
+/// Map a frequency in Hz to its Bark band index `0..24`, or `None` if outside `[20, 20000]` Hz.
+#[inline]
+pub(crate) fn bark_band_index(freq_hz: f64) -> Option<usize> {
+    if !freq_hz.is_finite() || !(BARK_BAND_EDGES[0]..=EXTENDED_TOP_BAND_HZ).contains(&freq_hz) {
+        return None;
+    }
+    for b in 0..24 {
+        let f_lo = BARK_BAND_EDGES[b];
+        let f_hi = if b == 23 {
+            EXTENDED_TOP_BAND_HZ
         } else {
-            (0.5 * (freqs[i + 1] - freqs[i - 1])).max(1e-6)
+            BARK_BAND_EDGES[b + 1]
         };
-
-        // Locate Bark band (extending band 23 up to 20 kHz).
-        for b in 0..24 {
-            let f_lo = BARK_BAND_EDGES[b];
-            let f_hi = if b == 23 {
-                EXTENDED_TOP_BAND_HZ
-            } else {
-                BARK_BAND_EDGES[b + 1]
-            };
-            if f >= f_lo && (f < f_hi || (b == 23 && f <= f_hi)) {
-                let p = 10.0_f64.powf((s + offset_db) / 10.0);
-                band_power[b] += p * df;
-                band_weight[b] += df;
-                break;
-            }
+        if freq_hz >= f_lo && (freq_hz < f_hi || (b == 23 && freq_hz <= f_hi)) {
+            return Some(b);
         }
     }
+    None
+}
 
+/// Convert accumulated per-Bark linear power and quadrature weight arrays into
+/// dB SPL Bark band levels, interpolating interior empty bands in log-frequency.
+#[inline]
+pub(crate) fn bark_levels_from_power_and_weight(
+    band_power: &[f64; 24],
+    band_weight: &[f64; 24],
+) -> [f64; 24] {
     let mut levels = [-120.0_f64; 24];
     for b in 0..24 {
         if band_weight[b] > 0.0 && band_power[b] > 0.0 {
             levels[b] = 10.0 * (band_power[b] / band_weight[b]).log10();
         }
     }
-    // Fill interior unpopulated Bark bands (e.g. sparse 1/3-octave grids where
-    // 100 Hz Bark bands below 500 Hz fall between adjacent ISO centers) by
-    // log-frequency interpolation between surrounding populated Bark bands.
     for b in 1..23 {
         if band_weight[b] == 0.0 {
             let lo = (0..b).rev().find(|&k| band_weight[k] > 0.0);
@@ -88,6 +91,52 @@ fn bark_band_levels_db(freqs: &[f64], spl_db: &[f64], offset_db: f64) -> [f64; 2
         }
     }
     levels
+}
+
+/// Compute quadrature-weighted average power in each of the 24 Bark bands (dB SPL).
+fn bark_band_levels_db(freqs: &[f64], spl_db: &[f64], offset_db: f64) -> [f64; 24] {
+    bark_band_levels_with_programme_flag(freqs, spl_db, offset_db, false)
+}
+
+pub(crate) fn bark_band_levels_with_programme_flag(
+    freqs: &[f64],
+    spl_db: &[f64],
+    offset_db: f64,
+    apply_programme_envelope: bool,
+) -> [f64; 24] {
+    let n = freqs.len().min(spl_db.len());
+    let mut band_power = [0.0_f64; 24];
+    let mut band_weight = [0.0_f64; 24];
+
+    for i in 0..n {
+        let f = freqs[i];
+        let s = spl_db[i];
+        if !f.is_finite() || f <= 0.0 || !s.is_finite() {
+            continue;
+        }
+        let df = if n == 1 {
+            1.0
+        } else if i == 0 {
+            (freqs[1] - freqs[0]).max(1e-6)
+        } else if i + 1 == n {
+            (freqs[n - 1] - freqs[n - 2]).max(1e-6)
+        } else {
+            (0.5 * (freqs[i + 1] - freqs[i - 1])).max(1e-6)
+        };
+
+        if let Some(b) = bark_band_index(f) {
+            let prog = if apply_programme_envelope {
+                programme_spectral_weight_db(f)
+            } else {
+                0.0
+            };
+            let p = 10.0_f64.powf((s + offset_db + prog) / 10.0);
+            band_power[b] += p * df;
+            band_weight[b] += df;
+        }
+    }
+
+    bark_levels_from_power_and_weight(&band_power, &band_weight)
 }
 
 /// Level-anchor `spl_db` to `listening_level_phon`.
@@ -184,18 +233,9 @@ pub(crate) fn calibration_offset_db(
     listening_level_phon - reference
 }
 
-/// Compute ISO 532-1 / Zwicker specific loudness (sone/Bark) across 24 Bark bands.
-///
-/// `freqs` and `spl_db` define the frequency response, calibrated to
-/// `listening_level_phon`.
-pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f64) -> [f64; 24] {
-    if freqs.is_empty() || spl_db.is_empty() {
-        return [0.0; 24];
-    }
-
-    let offset_db = calibration_offset_db(freqs, spl_db, listening_level_phon);
-    let band_levels = bark_band_levels_db(freqs, spl_db, offset_db);
-
+/// Zero-allocation stack-only ISO 532-1 / Zwicker specific loudness kernel
+/// from 24 Bark band SPL levels (dB).
+pub(crate) fn specific_loudness_from_bark_levels(band_levels: &[f64; 24]) -> [f64; 24] {
     // Apply ISO 532-1 outer/middle-ear transfer function a_0(f) before spreading:
     // below 1 kHz, a_0(f) = 0 dB (low-frequency roll-off is modeled in the
     // internal cochlear threshold L_TQ); at and above 1 kHz, a_0(f) = T_f(1 kHz) - T_f(f),
@@ -225,11 +265,7 @@ pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f6
         let s_up = (24.0 + 230.0 / fc - 0.2 * l_src).clamp(5.0, 30.0);
         for (dst, slot) in excitation_lin.iter_mut().enumerate() {
             let dz = dst as f64 - src as f64;
-            let atten = if dz < 0.0 {
-                -dz * s_down
-            } else {
-                dz * s_up
-            };
+            let atten = if dz < 0.0 { -dz * s_down } else { dz * s_up };
             let contrib_db = l_src - atten;
             if contrib_db > -100.0 {
                 *slot += 10.0_f64.powf(contrib_db / 10.0);
@@ -239,8 +275,6 @@ pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f6
 
     // Exact Zwicker / ISO 532-1 specific loudness with restored (E_TQ / E_0)^0.23 prefactor:
     // N'(z) = 0.08 * (E_TQ / E_0)^0.23 * [ (0.5 + 0.5 * E / E_TQ)^0.23 - 1 ]
-    // Internal threshold L_TQ(z) follows ISO 226 below 1 kHz and stays at T_1KHZ_DB
-    // above 1 kHz (where outer/middle-ear sensitivity is already applied via a_0).
     let mut specific = [0.0_f64; 24];
     for b in 0..24 {
         let e = excitation_lin[b];
@@ -264,6 +298,66 @@ pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f6
         }
     }
     specific
+}
+
+/// Compute ISO 532-1 / Zwicker specific loudness (sone/Bark) across 24 Bark bands.
+///
+/// `freqs` and `spl_db` define the frequency response, calibrated to
+/// `listening_level_phon`.
+pub fn specific_loudness(freqs: &[f64], spl_db: &[f64], listening_level_phon: f64) -> [f64; 24] {
+    if freqs.is_empty() || spl_db.is_empty() {
+        return [0.0; 24];
+    }
+
+    let offset_db = calibration_offset_db(freqs, spl_db, listening_level_phon);
+    let band_levels = bark_band_levels_db(freqs, spl_db, offset_db);
+    specific_loudness_from_bark_levels(&band_levels)
+}
+
+/// Compute programme-weighted specific loudness (sone/Bark) across 24 Bark bands
+/// for an electroacoustic transfer response anchored to `listening_level_phon`.
+pub(crate) fn programme_specific_loudness(
+    freqs: &[f64],
+    spl_db: &[f64],
+    listening_level_phon: f64,
+    offset_db: f64,
+) -> [f64; 24] {
+    if freqs.is_empty() || spl_db.is_empty() || !listening_level_phon.is_finite() {
+        return [0.0; 24];
+    }
+    let band_levels = bark_band_levels_with_programme_flag(freqs, spl_db, offset_db, true);
+    specific_loudness_from_bark_levels(&band_levels)
+}
+
+/// Zero-allocation grid-invariant reference specific loudness (sone/Bark) of a
+/// flat neutral transfer response excited by the IEC music programme spectrum
+/// at `listening_level_phon`.
+pub(crate) fn reference_programme_specific_loudness(listening_level_phon: f64) -> [f64; 24] {
+    if !listening_level_phon.is_finite() {
+        return [0.0; 24];
+    }
+    // 4-point midpoint quadrature per Bark critical band.
+    let mut levels = [-120.0_f64; 24];
+    for (b, slot) in levels.iter_mut().enumerate() {
+        let f_lo = BARK_BAND_EDGES[b];
+        let f_hi = if b == 23 {
+            EXTENDED_TOP_BAND_HZ
+        } else {
+            BARK_BAND_EDGES[b + 1]
+        };
+        let step = (f_hi - f_lo) * 0.25;
+        let mut p_sum = 0.0_f64;
+        for q in 0..4 {
+            let f = f_lo + (q as f64 + 0.5) * step;
+            let l_db = listening_level_phon + programme_spectral_weight_db(f);
+            p_sum += 10.0_f64.powf(l_db / 10.0);
+        }
+        let mean_p = p_sum * 0.25;
+        if mean_p > 0.0 {
+            *slot = 10.0 * mean_p.log10();
+        }
+    }
+    specific_loudness_from_bark_levels(&levels)
 }
 
 /// Total loudness in sone: integral of specific loudness across all Bark bands.

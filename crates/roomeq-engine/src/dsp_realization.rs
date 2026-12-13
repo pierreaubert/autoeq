@@ -13,9 +13,9 @@ use roomeq_model::ChannelDspChain;
 pub mod driver;
 mod fft_grid;
 
+use autoeq_core::serialized_chain::{CompiledPluginChain, checked_sample_rate};
 #[doc(inline)]
 pub use autoeq_core::serialized_chain::{ConvolutionIrProvider, NoConvolutionIr};
-use autoeq_core::serialized_chain::{CompiledPluginChain, checked_sample_rate};
 
 struct CompiledChannelChain {
     drivers: Vec<CompiledPluginChain>,
@@ -50,7 +50,10 @@ impl CompiledChannelChain {
             }
             sum
         };
-        Ok(branch_response * self.plugins.response_at(frequency_hz, sample_rate, convolution)?)
+        Ok(branch_response
+            * self
+                .plugins
+                .response_at(frequency_hz, sample_rate, convolution)?)
     }
 }
 

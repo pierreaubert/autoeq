@@ -1,6 +1,6 @@
-
 use super::coherent_average_contract::CoherentAverageContract;
 use super::coherent_average_contract::coherent_average_measurement;
+use super::helpers::average_curves_power_domain;
 use super::load_measurement;
 use super::load_measurement_strict;
 use super::load_source;
@@ -9,7 +9,6 @@ use super::load_source_individual;
 use super::load_source_individual_with_support;
 use super::load_source_unaligned;
 use super::load_source_with_individual;
-use super::helpers::average_curves_power_domain;
 use super::snapshot_source;
 use super::types::CurveSupport;
 use super::types::SeatProvenance;

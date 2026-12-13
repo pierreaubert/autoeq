@@ -1,4 +1,3 @@
-
 use super::helpers::collect_sources;
 use super::helpers::is_valid_speaker_name;
 use super::helpers::source_is_cea2034_shaped;
@@ -13,10 +12,10 @@ use crate::config::{
 use std::collections::HashMap;
 use std::path::Path;
 
-#[path = "validate/measurement.rs"]
-mod measurement;
 #[path = "validate/helpers.rs"]
 mod helpers;
+#[path = "validate/measurement.rs"]
+mod measurement;
 #[path = "validate/room_validation_context.rs"]
 mod room_validation_context;
 #[cfg(test)]
@@ -25,9 +24,9 @@ mod tests;
 
 pub use room_validation_context::*;
 
+use helpers::subwoofer_count;
 use measurement::acoustic_inputs_require_loading;
 use measurement::measurement_paths;
-use helpers::subwoofer_count;
 
 /// Compatibility adapter for callers that only need configuration semantics.
 /// Use [`validate_room_config_staged`] whenever production readiness matters.

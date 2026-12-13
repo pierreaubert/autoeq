@@ -1,6 +1,5 @@
-
-use super::log_frequency_integral::LogFrequencyIntegral;
 use super::helpers::mean_over_log_frequency;
+use super::log_frequency_integral::LogFrequencyIntegral;
 use super::psychoacoustic_smoothing_config::PsychoacousticSmoothingConfig;
 use super::psychoacoustic_smoothing_config::calculate_variable_n;
 use super::resolution_magnitude_basis::ResolutionMagnitudeBasis;
@@ -29,6 +28,8 @@ pub fn smooth_psychoacoustic(curve: &Curve, config: &PsychoacousticSmoothingConf
         phase: curve.phase.clone(),
         coherence: curve.coherence.clone(),
         noise_floor_db: curve.noise_floor_db.clone(),
+        thd_db: curve.thd_db.clone(),
+        compression_db: curve.compression_db.clone(),
         resolution: Some(
             curve
                 .retained_resolution()
@@ -71,6 +72,8 @@ pub fn smooth_one_over_n_octave(curve: &Curve, bands_per_octave: usize) -> Curve
         phase: curve.phase.clone(),
         coherence: curve.coherence.clone(),
         noise_floor_db: curve.noise_floor_db.clone(),
+        thd_db: curve.thd_db.clone(),
+        compression_db: curve.compression_db.clone(),
         resolution: Some(
             curve
                 .retained_resolution()

@@ -1,4 +1,3 @@
-
 use super::super::super::consts::decide_schroeder_override;
 use super::super::super::helpers::{apply_q_rail_penalty, build_optim_params};
 use super::super::super::representative::measure_bass_rt60;
@@ -6,12 +5,12 @@ use super::super::super::resources::{self, EqResources};
 use super::super::super::types::PreparedSingleChannelEq;
 use crate::Curve;
 use crate::PeqModel;
-use autoeq_optim::loss::LossType;
-use autoeq_optim::optim::setup::setup_objective_data;
 use crate::analysis::frequency_grid::{
     DEFAULT_ROOM_EQ_FREQUENCY_SAMPLES, clipped_room_eq_frequency_grid, same_frequency_grid,
 };
 use crate::analysis::impulse_analysis;
+use autoeq_optim::loss::LossType;
+use autoeq_optim::optim::setup::setup_objective_data;
 use roomeq_model::OptimizerConfig;
 use std::collections::HashMap;
 use std::error::Error;
@@ -226,6 +225,8 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         freq: curve.freq.clone(),
         spl: &curve.spl - mean_spl,
         phase: curve.phase.clone(),
+        thd_db: curve.thd_db.clone(),
+        compression_db: curve.compression_db.clone(),
         resolution: Some(curve.retained_resolution()),
         ..Default::default()
     };
@@ -446,8 +447,10 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     // Low-Q dips are left at full weight and stay legitimate correction
     // targets. The mask is built for RoomEQ flat/asymmetric objectives;
     // other loss types retain the evidence but safely ignore it.
-    let null_suppression_mask =
-        if config.asymmetric_loss || config.loss_type == "flat" || config.loss_type == "epa" {
+    let null_suppression_mask = if config.asymmetric_loss
+        || config.loss_type == "flat"
+        || config.loss_type == "epa"
+    {
         let null_config = impulse_analysis::NullDetectionConfig::default();
         let nulls = impulse_analysis::detect_narrow_nulls(
             &normalized_curve_unsmoothed.freq,
@@ -470,7 +473,8 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
             &normalized_curve_unsmoothed.freq,
             &nulls,
         );
-        if let Some(phase) = normalized_curve_unsmoothed.phase.as_ref()
+        if config.asymmetric_loss
+            && let Some(phase) = normalized_curve_unsmoothed.phase.as_ref()
             && phase.len() == normalized_curve_unsmoothed.freq.len()
             && phase.iter().all(|v| v.is_finite())
         {
@@ -496,10 +500,7 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
                     .filter(|v| v.is_finite())
                     .collect();
                 sorted_spl.sort_by(|a, b| a.total_cmp(b));
-                let median_spl = sorted_spl
-                    .get(sorted_spl.len() / 2)
-                    .copied()
-                    .unwrap_or(0.0);
+                let median_spl = sorted_spl.get(sorted_spl.len() / 2).copied().unwrap_or(0.0);
                 for i in 0..mask.len() {
                     if normalized_curve_unsmoothed.spl[i] < median_spl - 3.0 {
                         // Keep excess-GD floor at 0.55 outside explicit narrow-null
@@ -571,10 +572,7 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
             erb_smoothed.spl -= diff_val_sum / diff_w_sum;
         }
         let mut blended = modal_smoothed.clone();
-        blended.resolution = autoeq_core::resolution::MeasurementResolution::combine([
-            modal_smoothed.retained_resolution(),
-            erb_smoothed.retained_resolution(),
-        ]);
+        let mut blended_widths = Vec::with_capacity(blended.freq.len());
         for i in 0..blended.freq.len() {
             let f = blended.freq[i];
             let alpha = if f <= 300.0 {
@@ -585,7 +583,23 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
                 (f.ln() - 300.0_f64.ln()) / (800.0_f64.ln() - 300.0_f64.ln())
             };
             blended.spl[i] = (1.0 - alpha) * modal_smoothed.spl[i] + alpha * erb_smoothed.spl[i];
+            if f.is_finite() && f > 0.0 {
+                let modal_w =
+                    1.0 / autoeq_core::curve_transforms::calculate_variable_n(f, &smoothing_config);
+                let erb_w = autoeq_core::erb_roex::erb_width_octaves(f);
+                blended_widths.push((f, (1.0 - alpha) * modal_w + alpha * erb_w));
+            }
         }
+        blended.resolution = Some(
+            normalized_curve
+                .retained_resolution()
+                .with_smoothing(blended_widths)
+                .unwrap_or_else(|| {
+                    std::sync::Arc::new(
+                        autoeq_core::resolution::MeasurementResolution::unsupported(),
+                    )
+                }),
+        );
         normalized_curve = blended;
     }
 
@@ -700,7 +714,8 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     );
 
     // Propagate frequency-dependent boost/cut envelopes for per-filter gain clamping
-    objective_data.max_boost_envelope = config.max_boost_envelope.clone();
+    objective_data.max_boost_envelope =
+        crate::excursion::effective_max_boost_envelope(&normalized_curve, config);
     objective_data.min_cut_envelope = config.min_cut_envelope.clone();
     // Propagate EPA config so compute_base_fitness uses user-provided
     // weights when loss_type == LossType::Epa.
@@ -709,7 +724,11 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         .as_ref()
         .map(crate::config_adapter::to_optimizer_epa);
     objective_data.asymmetric_loss_config =
-        crate::config_adapter::to_optimizer_asymmetric_loss(config.asymmetric_loss_config());
+        if config.asymmetric_loss || config.asymmetric_loss_config.is_some() {
+            crate::config_adapter::to_optimizer_asymmetric_loss(config.asymmetric_loss_config())
+        } else {
+            autoeq_optim::loss::AsymmetricLossConfig::symmetric()
+        };
     objective_data.temporal_masking_modes = temporal_masking_modes;
     // Hand the SSIR / decomposed-correction mode list over to the DE
     // optimizer's smart initial-guess generator so filters actually
@@ -734,7 +753,62 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
         .unwrap_or_default();
     // Hand decomposed correction weights as per-bin loss weights (never
     // scaling the dB target deviation) and pass the narrow-null suppression mask.
-    objective_data.per_bin_weights = decomposed_weights.map(std::sync::Arc::new);
+    let combined_weights = match (
+        decomposed_weights,
+        resources.and_then(|r| r.external_per_bin_weights.as_ref()),
+    ) {
+        (Some(mut dec), Some((ext_freq, ext_w))) => {
+            let ext_curve = Curve {
+                freq: ext_freq.clone(),
+                spl: ext_w.clone(),
+                ..Default::default()
+            };
+            let interp = autoeq_core::interpolate_log_space(&normalized_curve.freq, &ext_curve).spl;
+            for (d, &e) in dec.iter_mut().zip(interp.iter()) {
+                *d *= e.max(0.0);
+            }
+            Some(dec)
+        }
+        (Some(dec), None) => Some(dec),
+        (None, Some((ext_freq, ext_w))) => {
+            let ext_curve = Curve {
+                freq: ext_freq.clone(),
+                spl: ext_w.clone(),
+                ..Default::default()
+            };
+            Some(
+                autoeq_core::interpolate_log_space(&normalized_curve.freq, &ext_curve)
+                    .spl
+                    .mapv(|v| v.max(0.0)),
+            )
+        }
+        (None, None) => None,
+    };
+    // Couple low external prior precision weights (e.g. Spinorama directivity
+    // mismatch where rho_dir -> 0) into `null_suppression` so `NullBoostPenalty`
+    // actively prevents spare filters from boosting directivity-mismatch dips.
+    let null_suppression_mask = match (
+        null_suppression_mask,
+        resources.and_then(|r| r.external_per_bin_weights.as_ref()),
+    ) {
+        (mask_opt, Some((ext_freq, ext_w))) => {
+            let ext_curve = Curve {
+                freq: ext_freq.clone(),
+                spl: ext_w.clone(),
+                ..Default::default()
+            };
+            let interp = autoeq_core::interpolate_log_space(&normalized_curve.freq, &ext_curve).spl;
+            let mut mask =
+                mask_opt.unwrap_or_else(|| ndarray::Array1::ones(normalized_curve.freq.len()));
+            for (m, &w) in mask.iter_mut().zip(interp.iter()) {
+                let guard = (w.max(0.0) / 0.25).clamp(0.0, 1.0);
+                *m *= guard;
+            }
+            Some(mask)
+        }
+        (mask_opt, None) => mask_opt,
+    };
+    objective_data.per_bin_weights = combined_weights.map(std::sync::Arc::new);
     objective_data.null_suppression = null_suppression_mask.map(std::sync::Arc::new);
 
     // A measured decomposition may refine consumers whose contract calls for

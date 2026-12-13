@@ -45,7 +45,7 @@ pub(super) fn make_test_output() -> DspGraph {
                         "filters": [
                             {"filter_type": "peak", "freq": 100.0, "q": 2.0, "db_gain": -5.0},
                             {"filter_type": "peak", "freq": 1000.0, "q": 1.5, "db_gain": 3.0},
-                            {"filter_type": "highshelf", "freq": 8000.0, "q": 0.7, "db_gain": -2.0},
+                            {"filter_type": "highshelf", "freq": 8000.0, "q": std::f64::consts::FRAC_1_SQRT_2, "db_gain": -2.0},
                         ]
                     }),
                 },
@@ -86,7 +86,7 @@ pub(super) fn make_test_output() -> DspGraph {
                     parameters: json!({
                         "filters": [
                             {"filter_type": "peak", "freq": 200.0, "q": 1.0, "db_gain": -3.0},
-                            {"filter_type": "lowshelf", "freq": 80.0, "q": 0.71, "db_gain": 4.0},
+                            {"filter_type": "lowshelf", "freq": 80.0, "q": std::f64::consts::FRAC_1_SQRT_2, "db_gain": 4.0},
                         ]
                     }),
                 },
@@ -154,6 +154,7 @@ pub(super) fn make_test_output() -> DspGraph {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         }),
         correction_decisions: None,
     }
@@ -460,6 +461,7 @@ pub(super) fn make_routed_bass_output() -> DspGraph {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         }),
         correction_decisions: None,
     }

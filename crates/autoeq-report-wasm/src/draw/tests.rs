@@ -1,4 +1,3 @@
-
 use super::ctx::Ctx;
 use super::draw_bar;
 use super::draw_figure;
@@ -6,10 +5,10 @@ use super::draw_sankey;
 use super::fmt::fmt_freq;
 use super::fmt::fmt_log_grid;
 use super::fmt::fmt_num;
-use super::log::log_domain;
-use super::log::log_grid_ticks;
 use super::helpers::decimate;
 use super::helpers::spl_db_ticks;
+use super::log::log_domain;
+use super::log::log_grid_ticks;
 use super::types::TextAlign;
 
 use super::*;

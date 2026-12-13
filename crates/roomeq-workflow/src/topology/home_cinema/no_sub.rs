@@ -163,6 +163,7 @@ pub(super) fn optimize_home_cinema_no_sub(
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         },
     })
 }

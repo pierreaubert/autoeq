@@ -1,4 +1,3 @@
-
 use super::helpers::io_invalid;
 use super::helpers::source_convolution_path;
 use crate::artifacts::{safe_artifact_path, sha256_hex, write_file_atomically};
@@ -42,6 +41,23 @@ pub(super) fn rewrite_convolution_resource_references(
         if let Some(drivers) = chain.drivers.as_mut() {
             for driver in drivers {
                 rewrite_convolution_plugin_resources(&mut driver.plugins, rewritten)?;
+            }
+        }
+    }
+    if let Some(mimo) = output
+        .metadata
+        .as_mut()
+        .and_then(|metadata| metadata.mimo_active_damping.as_mut())
+        .filter(|mimo| mimo.enabled)
+    {
+        for route in &mut mimo.routes {
+            if let Some(ref value) = route.fir_wav_path {
+                let replacement = rewritten.get(value).ok_or_else(|| {
+                    io_invalid(format!(
+                        "convolution resource was not staged for MIMO reference '{value}'"
+                    ))
+                })?;
+                route.fir_wav_path = Some(replacement.clone());
             }
         }
     }

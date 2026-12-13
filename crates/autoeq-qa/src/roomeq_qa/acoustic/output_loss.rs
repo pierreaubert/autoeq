@@ -4,8 +4,10 @@
 
 use super::sha256_hex;
 use anyhow::{Context, Result};
+use roomeq_model::quality::{
+    FrozenOutputLoss, QualityEvaluationConfig, evaluate_frozen_output_loss,
+};
 use roomeq_model::{BassManagementRoutingGraph, ChannelDspChain, Curve};
-use roomeq_model::quality::{FrozenOutputLoss, QualityEvaluationConfig, evaluate_frozen_output_loss};
 use roomeq_workflow::room_optimization::seat_replay::FinalPhysicalSeatPlayback;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};

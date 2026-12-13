@@ -1,4 +1,3 @@
-
 use super::helpers::decay_modes;
 use super::helpers::finite;
 use crate::report_document::{

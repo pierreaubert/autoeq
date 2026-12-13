@@ -1,4 +1,3 @@
-
 use super::super::ObjectiveData;
 use super::misc_mod::pareto_weights;
 use super::objective::objective_vectors_are_finite;

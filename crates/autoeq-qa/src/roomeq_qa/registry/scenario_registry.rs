@@ -1,4 +1,3 @@
-
 use super::decision_case_kind::DecisionCaseKind;
 use super::helpers::valid_sha256;
 use super::qa_tier::QaTier;

@@ -112,7 +112,11 @@ pub fn plot_driver_figures(
                         .map(|z| 20.0 * z.norm().max(1e-12).log10()),
                     )
                 } else {
-                    crate::plot::iir::compute_peq_response(driver_freq_grid, &hp_filter, sample_rate)
+                    crate::plot::iir::compute_peq_response(
+                        driver_freq_grid,
+                        &hp_filter,
+                        sample_rate,
+                    )
                 };
                 response = response + hp_response;
             }
@@ -158,7 +162,11 @@ pub fn plot_driver_figures(
                         .map(|z| 20.0 * z.norm().max(1e-12).log10()),
                     )
                 } else {
-                    crate::plot::iir::compute_peq_response(driver_freq_grid, &lp_filter, sample_rate)
+                    crate::plot::iir::compute_peq_response(
+                        driver_freq_grid,
+                        &lp_filter,
+                        sample_rate,
+                    )
                 };
                 response = response + lp_response;
             }

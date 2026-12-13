@@ -1,4 +1,3 @@
-
 use super::super::ObjectiveData;
 use super::super::types::ParetoFilter;
 use super::composite_breach::CompositeBreach;

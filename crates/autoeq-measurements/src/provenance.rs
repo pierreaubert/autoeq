@@ -3,7 +3,6 @@
 //! Numerical DSP continues to operate on [`Curve`].  These wrappers carry the
 //! evidence required to trace a curve across ingestion and workflow boundaries.
 
-
 /// How the underlying acoustic data was captured.
 ///
 /// Reuses core contract K1 [`autoeq_core::evidence::CaptureKind`] verbatim:
@@ -18,6 +17,8 @@ pub use autoeq_core::evidence::CaptureKind;
 mod consts;
 #[path = "provenance/error.rs"]
 mod error;
+#[path = "provenance/helpers.rs"]
+mod helpers;
 #[path = "provenance/measurement_evidence.rs"]
 mod measurement_evidence;
 #[path = "provenance/measurement_provenance.rs"]
@@ -28,8 +29,6 @@ mod measurement_record;
 mod measurement_rig_identity;
 #[path = "provenance/measurement_set.rs"]
 mod measurement_set;
-#[path = "provenance/helpers.rs"]
-mod helpers;
 #[path = "provenance/read.rs"]
 mod read;
 #[path = "provenance/schema.rs"]
@@ -44,12 +43,12 @@ mod validation_report;
 
 pub use consts::*;
 pub use error::*;
+pub use helpers::*;
 pub use measurement_evidence::*;
 pub use measurement_provenance::*;
 pub use measurement_record::*;
 pub use measurement_rig_identity::*;
 pub use measurement_set::*;
-pub use helpers::*;
 pub use read::*;
 pub use types::*;
 pub use validation_report::*;

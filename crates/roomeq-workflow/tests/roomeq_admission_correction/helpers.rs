@@ -733,7 +733,8 @@ fn roadmap_correction_admission_phase_application_survives_finalization() {
         } else {
             Vec::new()
         };
-        let curve = roomeq_model::synthetic::generate_channel_curve(&base, &modes, 0.2, 0.0, 7, 48_000.0);
+        let curve =
+            roomeq_model::synthetic::generate_channel_curve(&base, &modes, 0.2, 0.0, 7, 48_000.0);
         let mut csv = String::from("frequency_hz,spl,phase_deg,noise_floor_db\n");
         for index in 0..curve.freq.len() {
             writeln!(

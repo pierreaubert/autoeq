@@ -5,8 +5,8 @@
 use super::{
     QualityEvaluationConfig, aligned_samples, curve_max_freq, frozen_samples_sha256, sample_log,
 };
-use autoeq_core::Curve;
 use crate::FrozenGridResidualEvidence;
+use autoeq_core::Curve;
 
 /// Target errors sharing a recorded baseline grid and level reference.
 #[derive(Debug, Clone, PartialEq)]

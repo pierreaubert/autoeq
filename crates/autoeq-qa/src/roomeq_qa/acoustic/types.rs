@@ -1,4 +1,3 @@
-
 use super::baseline::write_recalibrated_baseline;
 use super::candidate::candidate_deltas;
 use super::candidate::candidate_numeric_preference;
@@ -8,25 +7,25 @@ use super::corpus_report::append_history;
 use super::corpus_report::print_terminal_summary;
 use super::corpus_report::render_markdown;
 use super::evaluate::evaluate_variant;
-use super::identities;
-use super::input::input_identities;
-use super::input::input_inventory_sha256;
 use super::helpers::default_baseline_path_for;
 use super::helpers::path_label;
 use super::helpers::peak_rss_kib;
 use super::helpers::record_variant_failure;
 use super::helpers::write_report;
+use super::identities;
+use super::input::input_identities;
+use super::input::input_inventory_sha256;
 use super::output_loss::OutputLossReport;
 use super::preset_comparison::PresetComparison;
 use anyhow::{Context, Result, anyhow};
 use clap::{Parser, ValueEnum};
-use roomeq_model::{Curve, DspIdentityVersion};
 use roomeq_model::quality::{
     AcousticBaselinePlatform, AcousticCorpusBaseline, AcousticCorpusManifest,
     AcousticCorpusScenario, AcousticQualityScorecard, CandidateRecommendationStatus,
     HeldOutEvidenceStatus, QaTier, QualityBaselineComparison, QualityGateMode, QualityGatePolicy,
     QualityGateReport, QualityRegressionPolicy, compare_quality_to_baseline, evaluate_quality_gate,
 };
+use roomeq_model::{Curve, DspIdentityVersion};
 use roomeq_workflow::load_merged_config_strict;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

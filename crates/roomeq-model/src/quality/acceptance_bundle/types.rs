@@ -1,4 +1,3 @@
-
 use super::derive_::derive_headroom_verdict;
 use super::helpers::check_view;
 use super::helpers::default_digital_ceiling;

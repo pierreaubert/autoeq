@@ -9,8 +9,8 @@
 //! values (Q); missing keys read back as absent (X). No signal
 //! transform is asserted: transport identity only.
 
-use roomeq_workflow::artifacts::{ArtifactStore, FsArtifactStore, MemoryArtifactStore};
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance, require_reference};
+use roomeq_workflow::artifacts::{ArtifactStore, FsArtifactStore, MemoryArtifactStore};
 use std::path::PathBuf;
 
 const CASE: &str = "ar01_impulse_store";

@@ -1,4 +1,3 @@
-
 use super::helpers::number;
 use super::helpers::populated;
 use crate::report_helpers::{escape_html, format_ms, python_string};

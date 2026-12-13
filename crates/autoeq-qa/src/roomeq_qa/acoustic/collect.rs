@@ -1,4 +1,3 @@
-
 use super::helpers::add_config_path;
 use super::helpers::capture_artifact_role_name;
 use anyhow::{Context, Result};

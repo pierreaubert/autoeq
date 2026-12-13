@@ -27,7 +27,6 @@
 //! stays authoritative: rejected or unchanged outputs cannot advertise
 //! attempted EQ.
 
-
 use roomeq_model::decision_ledger::{
     DECISION_LEDGER_VERSION, DecisionAction, DecisionRecord, DecisionStage, DecisionStatus,
 };

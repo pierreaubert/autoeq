@@ -1,12 +1,11 @@
-
 use super::captured_branch_latency::capture_branch_latency;
 use super::captured_branch_latency::reinstall_orphaned_latency_alignment;
-use super::is::is_runtime_quality_violation;
-use super::is::release_masking_without_fir_bulk;
 use super::helpers::excursion_aware_band;
 use super::helpers::reconcile_group_delay_summary;
 use super::helpers::supporting_source_output_names;
 use super::helpers::sync_chain_reported_curve;
+use super::is::is_runtime_quality_violation;
+use super::is::release_masking_without_fir_bulk;
 use super::refresh::limit_runtime_combined_boost;
 use super::refresh::refresh_combined_scores;
 use super::refresh::refresh_optimizer_evidence;
@@ -285,6 +284,39 @@ pub(in super::super) fn apply_final_correction_safety_gate(
                                 topology_band.0,
                                 topology_band.1,
                             ),
+                        );
+                    }
+                    if let Some(target) = result
+                        .channels
+                        .get(name)
+                        .filter(|_| target_metadata_valid)
+                        .and_then(|chain| {
+                            chain
+                                .physical_correction_target
+                                .as_ref()
+                                .map(|target| &target.curve)
+                                .or(chain.target_curve.as_ref())
+                        })
+                    {
+                        let target: roomeq_model::Curve = target.clone().into();
+                        let target_relative_flat_loss = |curve: &roomeq_model::Curve| {
+                            let aligned_target =
+                                autoeq_core::interpolate_log_space(&curve.freq, &target);
+                            let neutral = roomeq_model::Curve {
+                                freq: curve.freq.clone(),
+                                spl: &curve.spl - &aligned_target.spl,
+                                phase: curve.phase.clone(),
+                                ..Default::default()
+                            };
+                            roomeq_engine::topology::compute_flat_loss(
+                                &neutral,
+                                topology_band.0,
+                                topology_band.1,
+                            )
+                        };
+                        return (
+                            target_relative_flat_loss(&curves[0]),
+                            target_relative_flat_loss(&curves[1]),
                         );
                     }
                     (

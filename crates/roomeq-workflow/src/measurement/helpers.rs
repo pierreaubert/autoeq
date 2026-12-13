@@ -98,10 +98,8 @@ pub(super) fn reconstruct_resampled_phase(original: &Curve, resampled: &mut Curv
                 .iter()
                 .map(|&index| original_min_phase[index]),
         );
-        let low_excess_phase = compute_excess_phase(
-            &ensure_unwrapped_phase_degrees(&low_phase),
-            &low_min_phase,
-        );
+        let low_excess_phase =
+            compute_excess_phase(&ensure_unwrapped_phase_degrees(&low_phase), &low_min_phase);
         estimate_delay_from_excess_phase(&low_freq, &low_excess_phase)
     } else {
         let unwrapped_phase = ensure_unwrapped_phase_degrees(measured_phase);

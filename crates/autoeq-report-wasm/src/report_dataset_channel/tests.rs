@@ -1,4 +1,3 @@
-
 use super::{build::build_dataset_channel_blocks, helpers::is_curve};
 use crate::report_dataset::ReportDatasetOptions;
 use crate::{PreparedReplay, PreparedReportData};

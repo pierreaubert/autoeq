@@ -101,6 +101,28 @@ pub fn rule_finite_policy_fields(ctx: &mut ValidationContext<'_>) {
         "bo_posterior_std_threshold",
         opt.bo_posterior_std_threshold,
     );
+    finite_opt_nonneg(ctx, "temperature_margin_c", opt.temperature_margin_c);
+    if let Some(ref mimo) = opt.mimo_active_damping {
+        finite_in(
+            ctx,
+            "mimo_active_damping.max_freq_hz",
+            mimo.max_freq_hz,
+            20.0,
+            500.0,
+        );
+        if !mimo.max_support_level_db.is_finite() || mimo.max_support_level_db > 0.0 {
+            ctx.add_error(format!(
+                "mimo_active_damping.max_support_level_db must be finite and <= 0.0, got {}",
+                mimo.max_support_level_db
+            ));
+        }
+        if mimo.tap_length < 16 {
+            ctx.add_error(format!(
+                "mimo_active_damping.tap_length must be >= 16, got {}",
+                mimo.tap_length
+            ));
+        }
+    }
     finite_opt(
         ctx,
         "from_measurement_slope_override",
@@ -431,11 +453,7 @@ pub fn rule_finite_policy_fields(ctx: &mut ValidationContext<'_>) {
             );
         }
         if let Some(v) = &mm.rir_prototype {
-            for component in v
-                .reference_position
-                .into_iter()
-                .chain(v.source_position)
-            {
+            for component in v.reference_position.into_iter().chain(v.source_position) {
                 finite(ctx, "multi_measurement.rir_prototype positions", component);
             }
             for component in v.microphone_positions.iter().flatten() {
@@ -650,7 +668,11 @@ pub fn rule_filter_audibility(ctx: &mut ValidationContext<'_>) {
                 veto.hf_guard_start_hz
             ));
         }
-        all_positive_prefixed(ctx, "filter_audibility", &[("hf_guard_max_q", veto.hf_guard_max_q)]);
+        all_positive_prefixed(
+            ctx,
+            "filter_audibility",
+            &[("hf_guard_max_q", veto.hf_guard_max_q)],
+        );
     }
     if !veto.report_only && !veto.enforcement_authorized() {
         ctx.add_warning(
@@ -933,7 +955,13 @@ pub fn rule_decomposed_correction(ctx: &mut ValidationContext<'_>) {
         ("early_reflection_weight", config.early_reflection_weight),
         ("steady_state_weight", config.steady_state_weight),
     ] {
-        finite_in(ctx, &format!("decomposed_correction.{name}"), value, 0.0, 1.0);
+        finite_in(
+            ctx,
+            &format!("decomposed_correction.{name}"),
+            value,
+            0.0,
+            1.0,
+        );
     }
     if !config.fdw_min_window_ms.is_finite()
         || !config.fdw_max_window_ms.is_finite()

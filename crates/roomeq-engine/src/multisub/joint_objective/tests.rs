@@ -1,4 +1,3 @@
-
 use crate::Curve;
 use autoeq_optim::loss::joint_multisub_loss;
 use ndarray::Array1;

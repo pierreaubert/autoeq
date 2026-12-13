@@ -8,7 +8,6 @@
 //! pending — never a fabricated curve. Runs without declarations behave
 //! exactly as before.
 
-
 #[path = "measured_ir/attach.rs"]
 mod attach;
 #[path = "measured_ir/capture.rs"]

@@ -1,7 +1,7 @@
 use super::helpers::solve_3x3_wls;
 use super::types::SpectralAlignmentResult;
 use log::info;
-use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_SHELF};
+use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_PASS};
 use math_audio_optimisation::{LMConfigBuilder, levenberg_marquardt};
 use ndarray::Array1;
 use std::collections::HashMap;
@@ -32,7 +32,7 @@ pub(super) fn build_basis_vectors(
         BiquadFilterType::Lowshelf,
         LOWSHELF_FREQ,
         sample_rate,
-        DEFAULT_Q_HIGH_LOW_SHELF,
+        DEFAULT_Q_HIGH_LOW_PASS,
         1.0, // 1 dB basis
     );
 
@@ -40,7 +40,7 @@ pub(super) fn build_basis_vectors(
         BiquadFilterType::Highshelf,
         HIGHSHELF_FREQ,
         sample_rate,
-        DEFAULT_Q_HIGH_LOW_SHELF,
+        DEFAULT_Q_HIGH_LOW_PASS,
         1.0, // 1 dB basis
     );
 
@@ -63,7 +63,7 @@ pub(super) fn evaluate_shelf_response(
             BiquadFilterType::Lowshelf,
             LOWSHELF_FREQ,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             ls_gain,
         );
         response += &ls.np_log_result(freq);
@@ -74,7 +74,7 @@ pub(super) fn evaluate_shelf_response(
             BiquadFilterType::Highshelf,
             HIGHSHELF_FREQ,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             hs_gain,
         );
         response += &hs.np_log_result(freq);

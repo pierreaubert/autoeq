@@ -13,12 +13,12 @@ use ndarray::Array1;
 use roomeq_model::{MixedModeConfig, ProcessingMode};
 use std::f64::consts::PI;
 
-mod make;
 mod helpers;
+mod make;
 
+use helpers::log_freq_grid;
 use make::make_delayed_channel;
 use make::make_delayed_channel_with_allpass;
-use helpers::log_freq_grid;
 
 #[test]
 fn test_derive_band() {

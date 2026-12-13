@@ -12,8 +12,8 @@ pub mod resume;
 
 mod build;
 mod config;
-mod load;
 mod helpers;
+mod load;
 mod optimize;
 #[cfg(test)]
 mod tests;

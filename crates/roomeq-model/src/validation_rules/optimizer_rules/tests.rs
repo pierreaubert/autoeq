@@ -768,14 +768,13 @@ fn qa_roomeq_pruning_conditions_validation_rejects_an_omitted_seat() {
 #[test]
 fn rule_high_frequency_correction_errors() {
     let mut config = default_config();
-    config.high_frequency_correction =
-        Some(crate::roomeq::types::HighFrequencyCorrectionConfig {
-            enabled: true,
-            start_hz: 0.0,
-            extra_deadband_db: -1.0,
-            smoothing_n: 0,
-            max_q: 0.0,
-        });
+    config.high_frequency_correction = Some(crate::roomeq::types::HighFrequencyCorrectionConfig {
+        enabled: true,
+        start_hz: 0.0,
+        extra_deadband_db: -1.0,
+        smoothing_n: 0,
+        max_q: 0.0,
+    });
     let result = run_rule(rule_high_frequency_correction, &config);
     assert!(
         result
@@ -911,8 +910,7 @@ fn rule_auto_optimizer_errors_and_warnings() {
         result
             .errors
             .iter()
-            .any(|e| e
-                .contains("max_filters must be at least 2 when schroeder_split is enabled"))
+            .any(|e| e.contains("max_filters must be at least 2 when schroeder_split is enabled"))
     );
 
     // min_filters > max_filters

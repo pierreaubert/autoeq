@@ -332,7 +332,8 @@ pub(super) fn stop_units_for(
             "adaptivebin" | "adaptiveexp" | "adaptive_bin" | "adaptive_exp"
         ) || params.strategy.to_ascii_lowercase().contains("adaptive");
         let high_precision = params.search_budget.as_ref().is_some_and(|resolved| {
-            resolved.policy.precision == autoeq_core::optim_types::SearchPrecision::HighPrecisionReference
+            resolved.policy.precision
+                == autoeq_core::optim_types::SearchPrecision::HighPrecisionReference
         });
         Some(autoeq_core::optim_types::StopUnits::PopulationSpread {
             adaptive_relaxed: adaptive && !high_precision,

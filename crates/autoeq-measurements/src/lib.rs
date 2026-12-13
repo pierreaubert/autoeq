@@ -18,9 +18,11 @@ pub mod read;
 pub mod timing;
 
 pub use cea2034::{
-    DirectivityCurve, DirectivityData, ScoreMetrics, SpinoramaBundle, SpinoramaBundleBuilder,
-    cea2034, compute_cea2034_metrics, compute_pir_from_lw_er_sp, lfx, nbd, octave,
-    octave_intervals, score, score_peq, score_peq_approx, sm,
+    DEFAULT_DIRECTIVITY_SIGMA_DB, DirectivityCurve, DirectivityData, ScoreMetrics, SpinoramaBundle,
+    SpinoramaBundleBuilder, SpinoramaData, bayesian_room_residual, cea2034,
+    compute_cea2034_metrics, compute_directivity_coherence,
+    compute_directivity_coherence_with_sigma, compute_pir_from_lw_er_sp, lfx, nbd, octave,
+    octave_intervals, post_eq_pir_target, score, score_peq, score_peq_approx, sm,
 };
 pub use direct_sound::{
     AngularCoverage, AveragingMethod, DirectSoundCaptureFacts, SPEED_OF_SOUND_M_S,

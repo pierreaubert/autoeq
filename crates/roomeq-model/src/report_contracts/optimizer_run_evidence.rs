@@ -1,4 +1,3 @@
-
 use super::helpers::default_true;
 use super::types::OptimizerConfidence;
 use super::types::OptimizerRestartEvidence;

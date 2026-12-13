@@ -1,7 +1,7 @@
 use super::consts::SFM_EPS;
 use super::consts::spl_from_complex_responses;
-use super::interpolate::interpolate_all_measurements;
 use super::helpers::allpass_complex_response;
+use super::interpolate::interpolate_all_measurements;
 use super::multi_seat_measurements::MultiSeatMeasurements;
 use super::multi_seat_measurements::create_eval_frequency_grid;
 use super::types::MultiSeatOptimizationResult;
@@ -176,10 +176,8 @@ pub(super) fn compute_combined_complex_responses(
         for (sub_idx, sub_data) in interpolated.iter().enumerate() {
             let seat_curve = &sub_data[seat_idx];
             let row = &sub_transfers[sub_idx * n_band..(sub_idx + 1) * n_band];
-            for ((dst, &(freq_idx, _)), &transfer) in combined_response
-                .iter_mut()
-                .zip(&in_band)
-                .zip(row.iter())
+            for ((dst, &(freq_idx, _)), &transfer) in
+                combined_response.iter_mut().zip(&in_band).zip(row.iter())
             {
                 *dst += seat_curve[freq_idx] * transfer;
             }

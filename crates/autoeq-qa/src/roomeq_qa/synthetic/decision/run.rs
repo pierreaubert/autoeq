@@ -1,4 +1,3 @@
-
 use super::super::consts::SAMPLE_RATE;
 use super::super::types::TestResult;
 use super::candidate::nsga_decision;

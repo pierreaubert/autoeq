@@ -1,6 +1,5 @@
 //! Binary-level controls for declared IR comparison, not real acoustic evidence.
 
-
 #[path = "roomeq_capture_verification/fixture.rs"]
 mod fixture;
 #[path = "roomeq_capture_verification/helpers.rs"]

@@ -1,4 +1,3 @@
-
 use super::assess::assess_output_headroom;
 use super::helpers::HEADROOM_EPSILON_DB;
 use super::types::DspDispositionView;
@@ -35,8 +34,7 @@ pub fn derive_dsp_dispositions(
     if let Some(object) = cleared.as_object_mut() {
         object.remove("correction_decisions");
     }
-    let graph_identity =
-        crate::decision_ledger::canonical_value_identity(&cleared).fingerprint;
+    let graph_identity = crate::decision_ledger::canonical_value_identity(&cleared).fingerprint;
     let mut channels: Vec<String> = graph.channels.keys().cloned().collect();
     channels.sort();
     let mut dispositions = Vec::with_capacity(channels.len());

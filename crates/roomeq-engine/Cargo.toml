@@ -1,6 +1,6 @@
 [package]
 name = "roomeq-engine"
-version = "0.5.88"
+version = "0.5.89"
 edition = "2024"
 description = "RoomEQ analysis, optimization, and pipeline execution"
 license = "GPL-3.0-or-later"
@@ -15,7 +15,11 @@ autoeq-measurements = { workspace = true }
 autoeq-core = { workspace = true }
 autoeq-optim = { workspace = true }
 hound = { workspace = true }
+libm = { workspace = true }
 log = { workspace = true }
+math-autodiff = { workspace = true }
+math-convex-hull = { workspace = true }
+math-delaunay = { workspace = true }
 math-dsp = { workspace = true }
 math-iir-fir = { workspace = true }
 math-rir = { workspace = true }
@@ -33,6 +37,7 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+sofa-reader = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

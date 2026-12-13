@@ -1,4 +1,3 @@
-
 #[path = "metrics/acceptance_report.rs"]
 mod acceptance_report;
 #[path = "metrics/acceptance_thresholds.rs"]

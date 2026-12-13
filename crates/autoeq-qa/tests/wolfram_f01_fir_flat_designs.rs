@@ -13,14 +13,14 @@
 
 use autoeq_core::Curve;
 use autoeq_core::response::compute_fir_complex_response;
-use roomeq_engine::fir_design::{
-    FirPhase, generate_fir_from_response_checked, generate_kirkeby_correction_checked,
-};
 use autoeq_qa::{
     QaResult, assert_case_id, complex_rel_error, emit_result, provenance, require_reference,
 };
 use ndarray::Array1;
 use num_complex::Complex64;
+use roomeq_engine::fir_design::{
+    FirPhase, generate_fir_from_response_checked, generate_kirkeby_correction_checked,
+};
 
 const CASE: &str = "f01_fir_flat_designs";
 const CASE_ID: &str = "autoeq-qa.f01-fir-flat-designs.v1";

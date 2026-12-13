@@ -3,7 +3,6 @@
 //! A matching inventory detects changed or mixed-session artifacts. Calibration
 //! and timing remain declarations; independent device validation is separate.
 
-
 #[path = "capture_handoff/consts.rs"]
 mod consts;
 #[path = "capture_handoff/helpers.rs"]

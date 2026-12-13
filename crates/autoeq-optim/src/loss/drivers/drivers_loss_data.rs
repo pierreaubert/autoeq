@@ -149,7 +149,10 @@ impl DriversLossData {
         }
     }
 
-    pub(crate) fn compute_fingerprint(drivers: &[DriverMeasurement], freq_grid: &Array1<f64>) -> u64 {
+    pub(crate) fn compute_fingerprint(
+        drivers: &[DriverMeasurement],
+        freq_grid: &Array1<f64>,
+    ) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         freq_grid.len().hash(&mut hasher);

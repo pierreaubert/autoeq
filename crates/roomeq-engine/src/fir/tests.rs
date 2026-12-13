@@ -1,6 +1,5 @@
 #![allow(clippy::field_reassign_with_default)]
 
-
 use crate::Curve;
 use crate::eq::{EqResources, PreparedEqTarget};
 use crate::gd_opt::GdAlignmentTarget;

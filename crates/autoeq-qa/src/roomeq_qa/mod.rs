@@ -1,6 +1,5 @@
 //! Reusable RoomEQ QA scenario matrices, runners, and reports.
 
-
 #[cfg(test)]
 use qa::finish_selected_seed;
 #[cfg(test)]
@@ -12,6 +11,7 @@ pub mod analytic;
 pub mod corpus;
 pub mod coverage;
 pub mod features;
+pub mod field;
 pub mod fuzzer;
 pub mod matrix;
 pub mod parameter_matrix;

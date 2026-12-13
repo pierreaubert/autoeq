@@ -1,7 +1,7 @@
 use super::biquad::biquad_to_json;
 use super::biquad::biquad_to_warped_json;
-use math_audio_iir_fir::Biquad;
 use crate::{ChannelDspChain, DspChainOutput, OptimizationMetadata, PluginConfigWrapper};
+use math_audio_iir_fir::Biquad;
 use serde_json::json;
 use std::collections::HashMap;
 
@@ -211,6 +211,38 @@ pub fn create_dsp_chain_output(
         })
         .into_iter()
         .collect();
+    if let Some(mimo) = metadata
+        .as_ref()
+        .and_then(|metadata| metadata.mimo_active_damping.as_ref())
+        .filter(|mimo| mimo.enabled && !mimo.routes.is_empty())
+    {
+        let mut sorted_names: Vec<String> = channels.keys().cloned().collect();
+        sorted_names.sort();
+        let n_ch = sorted_names.len();
+        let channel_map: Vec<usize> = (0..n_ch).collect();
+        let mut matrix = vec![0.0_f32; n_ch * n_ch];
+        for route in &mimo.routes {
+            if let (Some(in_idx), Some(out_idx)) = (
+                sorted_names.iter().position(|c| c == &route.input_channel),
+                sorted_names.iter().position(|c| c == &route.output_channel),
+            ) {
+                matrix[out_idx * n_ch + in_idx] = 10.0_f32.powf(route.rms_level_db as f32 / 20.0);
+            }
+        }
+        global_plugins.push(create_sparse_matrix_plugin(
+            channel_map.clone(),
+            channel_map,
+            matrix,
+            "mimo_active_damping",
+            json!({
+                "purpose": "mimo_active_damping",
+                "max_freq_hz": mimo.max_freq_hz,
+                "max_support_level_db": mimo.max_support_level_db,
+                "tap_length": mimo.tap_length,
+                "route_count": mimo.routes.len(),
+            }),
+        ));
+    }
     if let Some(ctc) = metadata.as_ref().and_then(|metadata| metadata.ctc.as_ref()) {
         global_plugins.push(PluginConfigWrapper {
             plugin_type: "xtc".to_string(),

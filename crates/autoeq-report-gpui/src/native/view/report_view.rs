@@ -1,13 +1,12 @@
-
 use super::super::paint_chart;
 use super::chart::chart_button;
 use super::chart::chart_menu_button;
 use super::chart_key::ChartKey;
 use super::chart_view::ChartView;
-use super::metric_tooltip::results_table;
 use super::helpers::SURFACE_COLORMAPS;
 use super::helpers::evidence_list;
 use super::helpers::legend_at;
+use super::metric_tooltip::results_table;
 use super::native_report::NativeReport;
 use super::table::epa_table;
 use super::table::resonance_table;

@@ -6,9 +6,9 @@
 //! - [`crate::quality::acceptance::evaluate_correction_acceptance`] (raw evidence
 //!   retains output loss that display normalization hides).
 
+use crate::CorrectionAcceptancePolicy;
 use autoeq_core::Curve;
 use ndarray::Array1;
-use crate::CorrectionAcceptancePolicy;
 
 use crate::quality::acceptance::{evaluate_correction_acceptance, evaluate_multi_seat_acceptance};
 

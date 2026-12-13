@@ -2,8 +2,8 @@ use super::consts::MSO_EXTENSION_DEFICIT_ALLOWANCE_DB;
 use super::consts::MSO_EXTENSION_DEFICIT_WEIGHT;
 use super::consts::MSO_EXTENSION_MAX_HZ;
 use super::consts::MSO_EXTENSION_OCTAVES;
-use super::mean::mean_response_curve;
 use super::helpers::violation_rms_db;
+use super::mean::mean_response_curve;
 use ndarray::Array1;
 
 pub(super) fn extension_indices(num_freqs: usize, freqs: Option<&Array1<f64>>) -> Vec<usize> {

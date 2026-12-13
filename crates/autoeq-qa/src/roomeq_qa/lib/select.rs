@@ -1,4 +1,3 @@
-
 use super::append::append_seed_record_at_rate;
 use super::helpers::QA_SEED_OFFSETS;
 use super::helpers::median_accepted_seed;

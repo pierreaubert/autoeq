@@ -9,7 +9,6 @@
 //! `correction_decisions` empty; only reconciliation at emission attaches
 //! the finalized, graph-bound ledger.
 
-
 #[path = "roomeq_admission_correction/assert.rs"]
 mod assert;
 #[path = "roomeq_admission_correction/declared.rs"]

@@ -1,4 +1,3 @@
-
 use super::super::search_checkpoint::SearchCheckpoint;
 use super::helpers::SCALED_MICRO_GAIN_DB;
 use math_audio_iir_fir::Biquad;

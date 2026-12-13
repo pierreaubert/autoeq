@@ -6,9 +6,9 @@
 //! partition violations are exact errors.
 
 use autoeq_qa::require_reference;
+use autoeq_qa::roomeq_qa::corpus::{CorpusCapture, CorpusProvenance, validate_held_out_separation};
 use autoeq_qa::{QaResult, assert_case_id, emit_result, provenance};
 use num_complex::Complex64;
-use autoeq_qa::roomeq_qa::corpus::{CorpusCapture, CorpusProvenance, validate_held_out_separation};
 use roomeq_model::quality::{MeasurementNoise, perturb_transfer, worst_tail_mean};
 
 const CASE: &str = "qa02_heldout_perturb";

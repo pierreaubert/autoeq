@@ -105,6 +105,9 @@ fn validated_early_reflections(channel: &Value) -> Option<&Value> {
                 || (distance - 34.3 * time).abs() > 0.1_f64.max(0.02 * 34.3 * time)
                 || (dip - 500.0 / time).abs() > 0.5_f64.max(0.02 * 500.0 / time)
                 || !valid_optional_nonnegative_number(event.get("ripple_db"))
+                || !valid_optional_angle(event.get("azimuth_deg"), -180.0, 180.0)
+                || !valid_optional_angle(event.get("elevation_deg"), -90.0, 90.0)
+                || !valid_optional_coaching(event.get("coaching"))
             {
                 return None;
             }
@@ -164,21 +167,79 @@ fn reflection_block(report: Option<&Value>, label: &str) -> DiagnosticBlock {
         } else {
             String::new()
         };
-        let rows = events.into_iter().enumerate().map(|(index, event)| {
-            let ripple = number(event.get("ripple_db"))
-                .map(|value| format!("{value:.2}"))
-                .unwrap_or_else(|| "unbounded".into());
-            let gain = number(event.get("gain_dbfs")).unwrap_or(0.0);
-            let time = number(event.get("time_ms")).unwrap_or(0.0);
-            let distance = number(event.get("distance_cm")).unwrap_or(0.0);
-            let dip = number(event.get("first_dip_hz")).unwrap_or(0.0);
-            vec![(index + 1).to_string(), format!("{gain:.2}"), format!("{time:.2}"),
-                format!("{distance:.1}"), format!("{dip:.1}"), ripple]
-        }).collect();
+        let has_directional = events.iter().any(|event| {
+            event.get("azimuth_deg").is_some_and(|v| !v.is_null())
+                || event.get("elevation_deg").is_some_and(|v| !v.is_null())
+                || event.get("coaching").is_some_and(|v| !v.is_null())
+        });
+        let rows = events
+            .into_iter()
+            .enumerate()
+            .map(|(index, event)| {
+                let ripple = number(event.get("ripple_db"))
+                    .map(|value| format!("{value:.2}"))
+                    .unwrap_or_else(|| "unbounded".into());
+                let gain = number(event.get("gain_dbfs")).unwrap_or(0.0);
+                let time = number(event.get("time_ms")).unwrap_or(0.0);
+                let distance = number(event.get("distance_cm")).unwrap_or(0.0);
+                let dip = number(event.get("first_dip_hz")).unwrap_or(0.0);
+                let mut row = vec![
+                    (index + 1).to_string(),
+                    format!("{gain:.2}"),
+                    format!("{time:.2}"),
+                    format!("{distance:.1}"),
+                    format!("{dip:.1}"),
+                    ripple,
+                ];
+                if has_directional {
+                    let dir_str = match (
+                        number(event.get("azimuth_deg")),
+                        number(event.get("elevation_deg")),
+                    ) {
+                        (Some(az), Some(el)) => format!("{az:+.0}° az / {el:+.0}° el"),
+                        (Some(az), None) => format!("{az:+.0}° az"),
+                        _ => "—".into(),
+                    };
+                    let badge = event
+                        .get("coaching")
+                        .and_then(Value::as_str)
+                        .unwrap_or("—")
+                        .to_owned();
+                    row.push(dir_str);
+                    row.push(badge);
+                }
+                row
+            })
+            .collect();
+        let columns = if has_directional {
+            [
+                "Reflection",
+                "Gain (dB re direct)",
+                "Time (ms)",
+                "Extra path (cm)",
+                "First dip (Hz)",
+                "Comb ripple (dB p-p)",
+                "Direction (az / el)",
+                "Coaching",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        } else {
+            [
+                "Reflection",
+                "Gain (dB re direct)",
+                "Time (ms)",
+                "Extra path (cm)",
+                "First dip (Hz)",
+                "Comb ripple (dB p-p)",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        };
         ReportTable {
             title,
             note,
-            columns: ["Reflection", "Gain (dB re direct)", "Time (ms)", "Extra path (cm)", "First dip (Hz)", "Comb ripple (dB p-p)"].map(str::to_owned).to_vec(),
+            columns,
             rows,
         }
     }).collect();
@@ -329,7 +390,31 @@ fn reflection_figures(
             let gain = number(event.get("gain_dbfs")).unwrap_or(0.0);
             xs.extend([time, time, time]);
             ys.extend([Some(-40.0), Some(gain), None]);
-            annotations.push(json!({"x": time, "y": gain + 1.0, "text": (index + 1).to_string()}));
+            let az = number(event.get("azimuth_deg"));
+            let el = number(event.get("elevation_deg"));
+            let coaching = event.get("coaching").and_then(Value::as_str);
+            let annotation = if az.is_some() || el.is_some() || coaching.is_some() {
+                let mut label_parts = vec![format!("#{}", index + 1)];
+                if let (Some(az_v), Some(el_v)) = (az, el) {
+                    label_parts.push(format!("({az_v:+.0}° az, {el_v:+.0}° el)"));
+                } else if let Some(az_v) = az {
+                    label_parts.push(format!("({az_v:+.0}° az)"));
+                }
+                if let Some(badge) = coaching {
+                    label_parts.push(format!("[{badge}]"));
+                }
+                json!({
+                    "x": time,
+                    "y": gain + 1.0,
+                    "text": label_parts.join(" "),
+                    "badge": coaching,
+                    "azimuth_deg": az,
+                    "elevation_deg": el,
+                })
+            } else {
+                json!({"x": time, "y": gain + 1.0, "text": (index + 1).to_string()})
+            };
+            annotations.push(annotation);
         }
         let mut figure_series = Vec::new();
         if let Some(envelope) = etc_series(channel, waveform_key) {
@@ -591,6 +676,27 @@ fn number(value: Option<&Value>) -> Option<f64> {
     number.is_finite().then_some(number)
 }
 
+fn valid_optional_angle(value: Option<&Value>, min_deg: f64, max_deg: f64) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(v) => number(Some(v)).is_some_and(|deg| (min_deg..=max_deg).contains(&deg)),
+    }
+}
+
+fn valid_optional_coaching(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(v) => v.as_str().is_some_and(|s| {
+            matches!(
+                s,
+                "Keep (Lateral Spaciousness)"
+                    | "Treat (Median-Plane Coloration)"
+                    | "Neutral (Early Reflection)"
+            )
+        }),
+    }
+}
+
 fn finite_values(value: Option<&Value>) -> Option<Vec<f64>> {
     let values = value?.as_array()?;
     values.iter().map(|value| number(Some(value))).collect()
@@ -777,5 +883,37 @@ mod tests {
         );
         let invalid_curve = json!({"freq": [1000.0, 500.0], "spl": [80.0, 81.0]});
         assert!(valid_curve(Some(&invalid_curve)).is_none());
+    }
+
+    #[test]
+    fn directional_reflection_badges_annotate_table_and_etc_stems() {
+        let mut rep = report();
+        rep["pre"][0]["azimuth_deg"] = json!(0.0);
+        rep["pre"][0]["elevation_deg"] = json!(-35.0);
+        rep["pre"][0]["coaching"] = json!("Treat (Median-Plane Coloration)");
+        rep["post"][0]["azimuth_deg"] = json!(55.0);
+        rep["post"][0]["elevation_deg"] = json!(0.0);
+        rep["post"][0]["coaching"] = json!("Keep (Lateral Spaciousness)");
+
+        let channel = json!({ "early_reflections": rep });
+        let output = reflection_report(&channel, "Left", None);
+        let html = output["html"].as_str().unwrap();
+        assert!(html.contains("Keep (Lateral Spaciousness)"));
+        assert!(html.contains("Treat (Median-Plane Coloration)"));
+        assert!(html.contains("+55° az / +0° el"));
+
+        let post_ann = &output["figures"][1]["figure"]["annotations"][0];
+        assert!(
+            post_ann["text"]
+                .as_str()
+                .unwrap()
+                .contains("Keep (Lateral Spaciousness)")
+        );
+        assert_eq!(post_ann["azimuth_deg"], json!(55.0));
+
+        // Reject unapproved coaching strings
+        let mut bad = channel.clone();
+        bad["early_reflections"]["post"][0]["coaching"] = json!("Arbitrary Unvalidated Badge");
+        assert!(reflection_report(&bad, "Left", None)["validated_report"].is_null());
     }
 }

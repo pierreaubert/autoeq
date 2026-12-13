@@ -110,6 +110,10 @@ pub(super) fn align_source_curves(
             noise_floor_db: merge_optional(outer.noise_floor_db.as_ref(), |curve| {
                 curve.noise_floor_db.as_ref()
             })?,
+            thd_db: merge_optional(outer.thd_db.as_ref(), |curve| curve.thd_db.as_ref())?,
+            compression_db: merge_optional(outer.compression_db.as_ref(), |curve| {
+                curve.compression_db.as_ref()
+            })?,
             ..Default::default()
         };
         outer.validate("usable-band aligned measurement")?;

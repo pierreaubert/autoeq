@@ -1,4 +1,3 @@
-
 use super::helpers::finalize_bound;
 use super::helpers::test_temp_root;
 use roomeq_model::{RoomConfig, SpeakerConfig};

@@ -1,4 +1,3 @@
-
 pub use super::backend::OptimizerBackendCompletion;
 use super::de::run_autoeq_de_with_epa_callback;
 use super::objective_data::ObjectiveData;

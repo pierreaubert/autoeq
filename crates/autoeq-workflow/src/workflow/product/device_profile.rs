@@ -1,4 +1,3 @@
-
 use super::device_range::DeviceRange;
 use super::helpers::is_supported_profiled_apo_filter_kind;
 use super::product_renderer::ProductRenderer;
@@ -193,6 +192,15 @@ impl DeviceProfile {
         sample_rate_hz: f64,
         filters: &[crate::iir::Biquad],
     ) -> Result<(), String> {
+        self.validate_filters_with_mode(sample_rate_hz, filters, false)
+    }
+
+    fn validate_filters_with_mode(
+        &self,
+        sample_rate_hz: f64,
+        filters: &[crate::iir::Biquad],
+        allow_apo_s1_shelf_q: bool,
+    ) -> Result<(), String> {
         if !self.sample_rate_hz.is_finite()
             || self.sample_rate_hz <= 0.0
             || !sample_rate_hz.is_finite()
@@ -234,10 +242,17 @@ impl DeviceProfile {
                     minimum: filter.freq,
                     maximum: filter.freq,
                 })
-                || !self.q.contains(DeviceRange {
+                || !(self.q.contains(DeviceRange {
                     minimum: q,
                     maximum: q,
-                })
+                }) || (allow_apo_s1_shelf_q
+                    && self.renderer == ProductRenderer::EqualizerApo
+                    && matches!(
+                        filter.filter_type,
+                        crate::iir::BiquadFilterType::Lowshelf
+                            | crate::iir::BiquadFilterType::Highshelf
+                    )
+                    && (q - crate::iir::DEFAULT_Q_HIGH_LOW_PASS).abs() <= f64::EPSILON))
                 || !self.gain_db.contains(DeviceRange {
                     minimum: gain,
                     maximum: gain,
@@ -282,7 +297,9 @@ impl DeviceProfile {
                 "serialized filter validation is only implemented for Equalizer APO".into(),
             );
         }
-        self.validate_filters(sample_rate_hz, filters)?;
+        // Accept either pre-serialization optimizer shelves (whose Q lies in
+        // `self.q`) or already-serialized APO S=1 shelves (`Q = 1/sqrt(2)`).
+        self.validate_filters_with_mode(sample_rate_hz, filters, true)?;
         let mut serialized = Vec::with_capacity(filters.len());
         for filter in filters {
             if !filter.freq.is_finite()
@@ -294,12 +311,21 @@ impl DeviceProfile {
                 );
             }
             // APO rounds center frequency to integer Hz and formats Q/gain
-            // with two decimals. Rebuild coefficients from those realized
-            // values so callers never evaluate stale coefficients.
+            // with two decimals. Profiled Equalizer APO emits `LSC 12 dB` and
+            // `HSC 12 dB` without a Q token, realizing S = 1 (`Q = 1/sqrt(2)`).
+            // Rebuild coefficients from those realized values so callers never
+            // evaluate stale coefficients.
             let freq = filter.freq.round();
-            let q: f64 = format!("{:.2}", filter.q)
-                .parse()
-                .map_err(|_| "APO Q serialization was not numeric")?;
+            let q: f64 = if matches!(
+                filter.filter_type,
+                crate::iir::BiquadFilterType::Lowshelf | crate::iir::BiquadFilterType::Highshelf
+            ) {
+                crate::iir::DEFAULT_Q_HIGH_LOW_PASS
+            } else {
+                format!("{:.2}", filter.q)
+                    .parse()
+                    .map_err(|_| "APO Q serialization was not numeric")?
+            };
             let gain: f64 = format!("{:+.2}", filter.db_gain)
                 .parse()
                 .map_err(|_| "APO gain serialization was not numeric")?;
@@ -311,7 +337,7 @@ impl DeviceProfile {
                 gain,
             ));
         }
-        self.validate_filters(sample_rate_hz, &serialized)?;
+        self.validate_filters_with_mode(sample_rate_hz, &serialized, true)?;
         Ok(serialized)
     }
 

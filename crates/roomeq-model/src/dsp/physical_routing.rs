@@ -90,8 +90,7 @@ pub fn resolve_physical_routing(
         .map(|name| {
             let chain = channels.get(name);
             if chain.is_none()
-                && crate::home_cinema::role_for_channel(name)
-                    != crate::HomeCinemaRole::Lfe
+                && crate::home_cinema::role_for_channel(name) != crate::HomeCinemaRole::Lfe
                 && (graph
                     .routes
                     .iter()

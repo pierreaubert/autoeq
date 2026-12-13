@@ -17,6 +17,7 @@ pub fn prepare_eq_resources(
         target,
         impulse_response,
         capture: None,
+        external_per_bin_weights: None,
     })
 }
 

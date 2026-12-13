@@ -1,9 +1,8 @@
-
 use super::helpers::optimizer_config;
+use autoeq_qa::roomeq_qa::registry::PublicWorkflowCaseSpec;
 use roomeq_model::{
     CtcConfig, CtcMeasurementConfig, CtcMeasurementFileConfig, CtcRegularizationConfig,
 };
-use autoeq_qa::roomeq_qa::registry::PublicWorkflowCaseSpec;
 use std::collections::HashMap;
 use std::path::PathBuf;
 

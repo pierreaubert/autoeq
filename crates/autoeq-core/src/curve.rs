@@ -41,6 +41,15 @@ pub struct Curve {
     /// pre-silence window. Persisted to CSV as `noise_floor_db`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noise_floor_db: Option<Array1<f64>>,
+    /// Per-bin total harmonic distortion in dB relative to the fundamental
+    /// (`10 * log10((|H2|^2 + |H3|^2) / |H1|^2)`), extracted from a
+    /// Novak `SynchronizedSweep` or Farina harmonic IR separation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thd_db: Option<Array1<f64>>,
+    /// Optional two-level sweep compression probe delta in dB
+    /// (`(L_high(f) - L_low(f)) - nominal_step_db <= 0`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compression_db: Option<Array1<f64>>,
     /// Minimum-phase component in degrees. Recomputed at load time
     /// via Hilbert-on-log-magnitude; never persisted.
     #[serde(default, skip_serializing)]
@@ -69,6 +78,8 @@ impl Default for Curve {
             phase: None,
             coherence: None,
             noise_floor_db: None,
+            thd_db: None,
+            compression_db: None,
             min_phase: None,
             excess_phase: None,
             excess_delay_ms: None,
@@ -134,6 +145,8 @@ impl Curve {
             phase: self.phase.as_ref().map(select),
             coherence: self.coherence.as_ref().map(select),
             noise_floor_db: self.noise_floor_db.as_ref().map(select),
+            thd_db: self.thd_db.as_ref().map(select),
+            compression_db: self.compression_db.as_ref().map(select),
             min_phase: None,
             excess_phase: None,
             excess_delay_ms: None,
@@ -200,6 +213,8 @@ impl Curve {
             phase: self.phase.as_ref().map(select),
             coherence: self.coherence.as_ref().map(select),
             noise_floor_db: self.noise_floor_db.as_ref().map(select),
+            thd_db: self.thd_db.as_ref().map(select),
+            compression_db: self.compression_db.as_ref().map(select),
             min_phase: None,
             excess_phase: None,
             excess_delay_ms: None,
@@ -219,6 +234,10 @@ impl Curve {
         append_optional_array(&mut bytes, b"phase", self.phase.as_ref());
         append_optional_array(&mut bytes, b"coherence", self.coherence.as_ref());
         append_optional_array(&mut bytes, b"noise_floor_db", self.noise_floor_db.as_ref());
+        if self.thd_db.is_some() || self.compression_db.is_some() {
+            append_optional_array(&mut bytes, b"thd_db", self.thd_db.as_ref());
+            append_optional_array(&mut bytes, b"compression_db", self.compression_db.as_ref());
+        }
         Ok(bytes)
     }
 
@@ -296,6 +315,8 @@ impl Curve {
             ("phase", self.phase.as_ref()),
             ("coherence", self.coherence.as_ref()),
             ("noise_floor_db", self.noise_floor_db.as_ref()),
+            ("thd_db", self.thd_db.as_ref()),
+            ("compression_db", self.compression_db.as_ref()),
             ("min_phase", self.min_phase.as_ref()),
             ("excess_phase", self.excess_phase.as_ref()),
         ] {

@@ -189,10 +189,7 @@ pub fn assess_multiple_measurement_quality(curves: &[Curve]) -> MeasurementQuali
             .collect();
         (0..first.spl.len())
             .map(|index| {
-                let mean = smoothed_curves
-                    .iter()
-                    .map(|c| c.spl[index])
-                    .sum::<f64>()
+                let mean = smoothed_curves.iter().map(|c| c.spl[index]).sum::<f64>()
                     / smoothed_curves.len() as f64;
                 (smoothed_curves
                     .iter()
@@ -212,12 +209,11 @@ pub fn assess_multiple_measurement_quality(curves: &[Curve]) -> MeasurementQuali
         // themselves carry low confidence or broadband seat level spread > 6 dB:
         // with high-confidence data or narrowband acoustic nulls on unannotated
         // CSVs, the multi-measurement objective already prices spatial variance in.
-        if report.quality == MeasurementQuality::Good
-            || (all_metadata_missing && broadband_max_variance <= 6.0)
-        {
+        let was_good = report.quality == MeasurementQuality::Good;
+        if was_good || (all_metadata_missing && broadband_max_variance <= 6.0) {
             report.quality = report.quality.max(MeasurementQuality::Degraded);
             report.correction_depth_scale = report.correction_depth_scale.min(0.75);
-            report.advisories.push(if report.quality == MeasurementQuality::Good {
+            report.advisories.push(if was_good {
                 "high_spatial_variance_high_confidence".to_string()
             } else {
                 "high_spatial_variance_narrowband_nulls".to_string()

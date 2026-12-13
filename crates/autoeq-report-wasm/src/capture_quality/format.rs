@@ -1,4 +1,3 @@
-
 use super::helpers::display_cell;
 use super::types::CaptureQualityBand;
 use super::types::CaptureQualityFinding;

@@ -1,4 +1,3 @@
-
 pub(super) fn candidate_within_bounds(candidate: &[f64], lower: &[f64], upper: &[f64]) -> bool {
     !candidate.is_empty()
         && candidate.len() == lower.len()
@@ -136,7 +135,8 @@ pub(super) mod driver_smoothness_tests {
         );
         assert!(evidence.best_effort);
         // Finite improved objective: parameters usable, convergence false.
-        let (converged, usable) = super::super::helpers::classify_driver_outcome(&evidence, 1.0, 2.0);
+        let (converged, usable) =
+            super::super::helpers::classify_driver_outcome(&evidence, 1.0, 2.0);
         assert!(!converged);
         assert!(usable);
     }
@@ -156,7 +156,8 @@ pub(super) mod driver_smoothness_tests {
             Some(7),
         );
         // Regressed objective mirrors the nonregression guard: roll back.
-        let (converged, usable) = super::super::helpers::classify_driver_outcome(&evidence, 3.0, 2.0);
+        let (converged, usable) =
+            super::super::helpers::classify_driver_outcome(&evidence, 3.0, 2.0);
         assert!(!converged);
         assert!(!usable);
         // Non-finite post objective is never usable either.

@@ -1,4 +1,3 @@
-
 use super::super::metrics::{percentile, rms, weighted_mean, weighted_rms};
 use super::frozen_output_loss::{bass_bins, loss_rms, output_losses, target_shortfall_rms};
 use super::helpers::band_rms;
@@ -16,11 +15,9 @@ use super::quality_evaluation_config::induced_group_delay_rms_ms;
 use super::quality_evaluation_config::normalized_seat_spread;
 use super::quality_gate_policy::QualityGatePolicy;
 use super::types::QualityGateReport;
-use autoeq_core::Curve;
 #[doc(inline)]
-pub use crate::{
-    AcousticQualityScorecard, QualityPartitionMetrics, TemporalQualityEvidence,
-};
+pub use crate::{AcousticQualityScorecard, QualityPartitionMetrics, TemporalQualityEvidence};
+use autoeq_core::Curve;
 
 /// Score per-seat pre/post residuals against an optional target.
 ///

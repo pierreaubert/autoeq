@@ -56,3 +56,9 @@ mod wolfram_o13_backend_objectives;
 
 #[path = "wolfram_o14_rerank_ordering.rs"]
 mod wolfram_o14_rerank_ordering;
+
+#[path = "wolfram_o15_fir_admm_kkt.rs"]
+mod wolfram_o15_fir_admm_kkt;
+
+#[path = "wolfram_o16_multidriver_fir_constraints.rs"]
+mod wolfram_o16_multidriver_fir_constraints;

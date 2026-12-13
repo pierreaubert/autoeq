@@ -1,7 +1,6 @@
-
+use super::helpers::ensure_curve_covers_band;
 use super::load::load_product_source;
 use super::load::load_product_target;
-use super::helpers::ensure_curve_covers_band;
 use super::target_profile::TargetProfile;
 use super::types::ProductCurves;
 use super::types::ProductMode;

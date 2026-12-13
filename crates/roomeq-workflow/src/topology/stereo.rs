@@ -167,6 +167,7 @@ impl WorkflowExecutor for Stereo20Executor {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         };
 
         // 5. Process supporting-source channels.
@@ -269,12 +270,11 @@ pub fn optimize_binaural_coherent_stereo_peq(
             max_freq: active_max,
             ..optimizer.clone()
         };
-        let shared =
-            roomeq_engine::eq::optimize_channel_eq(&avg, &shared_cfg, None, sample_rate)
-                .map_err(|e| roomeq_engine::error::AutoeqError::OptimizationFailed {
-                    message: format!("Shared binaural stereo EQ failed: {e}"),
-                })?
-                .0;
+        let shared = roomeq_engine::eq::optimize_channel_eq(&avg, &shared_cfg, None, sample_rate)
+            .map_err(|e| roomeq_engine::error::AutoeqError::OptimizationFailed {
+                message: format!("Shared binaural stereo EQ failed: {e}"),
+            })?
+            .0;
         return Ok((shared.clone(), shared));
     }
 
@@ -325,16 +325,10 @@ pub fn optimize_binaural_coherent_stereo_peq(
         })?
         .0;
 
-    let left_resp = autoeq_core::response::compute_peq_complex_response(
-        &left_eq,
-        &left.freq,
-        sample_rate,
-    );
-    let right_resp = autoeq_core::response::compute_peq_complex_response(
-        &right_eq,
-        &right.freq,
-        sample_rate,
-    );
+    let left_resp =
+        autoeq_core::response::compute_peq_complex_response(&left_eq, &left.freq, sample_rate);
+    let right_resp =
+        autoeq_core::response::compute_peq_complex_response(&right_eq, &right.freq, sample_rate);
     let left_after_low = autoeq_core::response::apply_complex_response(left, &left_resp);
     let right_after_low = autoeq_core::response::apply_complex_response(right, &right_resp);
 
@@ -417,7 +411,8 @@ mod binaural_tests {
         let h_r = autoeq_core::response::compute_peq_complex_response(&right_eq, &freq, 48_000.0);
         for i in 0..freq.len() {
             if freq[i] > DEFAULT_BINAURAL_SPLIT_HZ {
-                let mag_diff_db = (20.0 * h_l[i].norm().log10() - 20.0 * h_r[i].norm().log10()).abs();
+                let mag_diff_db =
+                    (20.0 * h_l[i].norm().log10() - 20.0 * h_r[i].norm().log10()).abs();
                 let phase_diff_deg = (h_l[i].arg() - h_r[i].arg()).to_degrees().abs();
                 assert!(
                     mag_diff_db < 1e-12,

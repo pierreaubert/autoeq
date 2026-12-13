@@ -38,7 +38,10 @@ fn parse_riff_wave<'a>(path: &Path, bytes: &'a [u8]) -> Result<Option<RiffWaveHe
             u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().unwrap()) as usize;
         let payload_start = offset + 8;
         let Some(payload_end) = payload_start.checked_add(chunk_size) else {
-            return Err(format!("WAV '{}' has a malformed chunk size", path.display()));
+            return Err(format!(
+                "WAV '{}' has a malformed chunk size",
+                path.display()
+            ));
         };
         if payload_end > bytes.len() {
             return Err(format!("WAV '{}' has a truncated chunk", path.display()));

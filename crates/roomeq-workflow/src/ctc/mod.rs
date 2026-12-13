@@ -2,8 +2,8 @@
 
 mod dsp_response_cache;
 mod fft;
-mod load;
 mod helpers;
+mod load;
 #[cfg(test)]
 mod tests;
 mod types;

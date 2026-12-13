@@ -25,6 +25,9 @@ pub struct EqResources {
     pub impulse_response: Option<PreparedImpulseResponse>,
     /// Path-free capture evidence for measured RIR-prototype direction weights.
     pub capture: Option<autoeq_core::capture_provenance::CaptureProvenance>,
+    /// Optional prior precision weights `(freq_hz, per_bin_weights)` such as
+    /// Spinorama directional coherence $\rho_{\text{dir}}(f)$ (§5.2).
+    pub external_per_bin_weights: Option<(ndarray::Array1<f64>, ndarray::Array1<f64>)>,
 }
 
 pub(crate) fn target_curve(normalized_curve: &Curve, resources: Option<&EqResources>) -> Curve {

@@ -679,7 +679,8 @@ mod tests {
             "routes": [],
             "advisories": []
         });
-        let graph: super::BassManagementRoutingGraph = serde_json::from_value(wire.clone()).unwrap();
+        let graph: super::BassManagementRoutingGraph =
+            serde_json::from_value(wire.clone()).unwrap();
         assert_eq!(graph.physical_sub_output, "Sub2");
         let saved = serde_json::to_value(&graph).unwrap();
         assert!(saved.get("physical_sub_output").is_none());

@@ -1,6 +1,5 @@
-
-use super::super::metric_scorecard::compare_scorecards;
 use super::super::helpers::level_matched_rms_curve_difference_db;
+use super::super::metric_scorecard::compare_scorecards;
 use super::super::run::{compare_cross_mode_band, expected_parity_main_channels};
 use super::super::types::MetricScorecard;
 use roomeq_model::{ChannelDspChain, Curve, RoomConfig};

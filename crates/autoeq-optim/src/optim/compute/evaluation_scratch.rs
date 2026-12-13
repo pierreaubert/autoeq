@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 pub(super) struct EvaluationScratch {
     pub(super) parameters: Vec<f64>,
+    pub(super) warped_parameters: Vec<f64>,
     pub(super) response_parameters: Vec<f64>,
     pub(super) response_freqs: Option<Arc<Array1<f64>>>,
     pub(super) response_srate: f64,
@@ -25,6 +26,7 @@ impl EvaluationScratch {
     pub(super) fn new() -> Self {
         Self {
             parameters: Vec::new(),
+            warped_parameters: Vec::new(),
             response_parameters: Vec::new(),
             response_freqs: None,
             response_srate: f64::NAN,

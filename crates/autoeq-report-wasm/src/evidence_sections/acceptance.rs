@@ -1,4 +1,3 @@
-
 use super::helpers::labelled_heading;
 use crate::report_document::{
     DiagnosticBlock, DiagnosticIntroduction, DiagnosticSectionStyle, diagnostic_section,

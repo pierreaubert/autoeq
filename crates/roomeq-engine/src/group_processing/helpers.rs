@@ -1,4 +1,3 @@
-
 /// Expand one optimization band per acoustic band to the physical drivers
 /// that comprise each band. Parallel drivers share the same linearization
 /// limits; physical driver count is not the crossover-band count.

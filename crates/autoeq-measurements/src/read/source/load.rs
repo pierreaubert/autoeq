@@ -1,4 +1,3 @@
-
 use super::{MeasurementRef, MeasurementSource};
 use crate::Curve;
 use crate::read::{interpolate_log_space, read_curve_from_csv};

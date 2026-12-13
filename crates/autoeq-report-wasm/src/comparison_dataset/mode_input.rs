@@ -1,4 +1,3 @@
-
 use super::append::append_comparison_channel;
 use super::append::append_mode_evidence;
 use super::append::append_summary;

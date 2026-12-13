@@ -1,4 +1,3 @@
-
 use super::super::helpers::build_optim_params;
 use super::super::resources::{self, EqResources};
 use super::apply::apply_noise_aware_filter_threshold;
@@ -10,11 +9,11 @@ use super::helpers::power_average_loss_noise_floor;
 use super::helpers::uncertainty_scaled_optimizer_config;
 use crate::Curve;
 use crate::PeqModel;
+use crate::analysis::rir_prototype::build_weighted_prototype_with_capture;
+use crate::analysis::spatial_robustness::{self, SpatialRobustnessConfig};
 use autoeq_optim::loss::LossType;
 use autoeq_optim::optim::MultiObjectiveData;
 use autoeq_optim::optim::setup::setup_objective_data;
-use crate::analysis::rir_prototype::build_weighted_prototype_with_capture;
-use crate::analysis::spatial_robustness::{self, SpatialRobustnessConfig};
 use roomeq_model::{MultiMeasurementConfig, MultiMeasurementStrategy, OptimizerConfig};
 use std::error::Error;
 use std::sync::Arc;
@@ -374,7 +373,8 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
                 &normalized_curve.freq,
                 &nulls,
             );
-            if let Some(phase) = normalized_curve.phase.as_ref()
+            if config.asymmetric_loss
+                && let Some(phase) = normalized_curve.phase.as_ref()
                 && phase.len() == normalized_curve.freq.len()
                 && phase.iter().all(|v| v.is_finite())
             {
@@ -396,10 +396,7 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
                         .filter(|v| v.is_finite())
                         .collect();
                     sorted_spl.sort_by(|a, b| a.total_cmp(b));
-                    let median_spl = sorted_spl
-                        .get(sorted_spl.len() / 2)
-                        .copied()
-                        .unwrap_or(0.0);
+                    let median_spl = sorted_spl.get(sorted_spl.len() / 2).copied().unwrap_or(0.0);
                     for idx in 0..mask.len() {
                         if normalized_curve.spl[idx] < median_spl - 3.0 {
                             let soft_gd = 0.55 + 0.45 * gd_mask[idx].clamp(0.0, 1.0);
@@ -468,10 +465,7 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
                 erb_smoothed.spl -= diff_val_sum / diff_w_sum;
             }
             let mut blended = modal_smoothed.clone();
-            blended.resolution = autoeq_core::resolution::MeasurementResolution::combine([
-                modal_smoothed.retained_resolution(),
-                erb_smoothed.retained_resolution(),
-            ]);
+            let mut blended_widths = Vec::with_capacity(blended.freq.len());
             for bin in 0..blended.freq.len() {
                 let f = blended.freq[bin];
                 let alpha = if f <= 300.0 {
@@ -483,7 +477,21 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
                 };
                 blended.spl[bin] =
                     (1.0 - alpha) * modal_smoothed.spl[bin] + alpha * erb_smoothed.spl[bin];
+                if f.is_finite() && f > 0.0 {
+                    let modal_w = 1.0
+                        / autoeq_core::curve_transforms::calculate_variable_n(f, &smoothing_config);
+                    let erb_w = autoeq_core::erb_roex::erb_width_octaves(f);
+                    blended_widths.push((f, (1.0 - alpha) * modal_w + alpha * erb_w));
+                }
             }
+            blended.resolution = Some(
+                normalized_curve
+                    .retained_resolution()
+                    .with_smoothing(blended_widths)
+                    .unwrap_or_else(|| {
+                        Arc::new(autoeq_core::resolution::MeasurementResolution::unsupported())
+                    }),
+            );
             normalized_curve = blended;
         }
 
@@ -514,7 +522,11 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
         )?;
 
         super::super::helpers::apply_q_rail_penalty(&mut objective_data, config);
-        super::super::helpers::apply_resolution_guard(&mut objective_data, &normalized_curve, config);
+        super::super::helpers::apply_resolution_guard(
+            &mut objective_data,
+            &normalized_curve,
+            config,
+        );
         if multi_config.rir_prototype.is_some() {
             objective_data.captured_loss_perturbation_bound = prototype_noise_bound;
         } else if matches!(
@@ -536,16 +548,50 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
             .as_ref()
             .map(crate::config_adapter::to_optimizer_epa);
         objective_data.asymmetric_loss_config =
-            crate::config_adapter::to_optimizer_asymmetric_loss(config.asymmetric_loss_config());
+            if config.asymmetric_loss || config.asymmetric_loss_config.is_some() {
+                crate::config_adapter::to_optimizer_asymmetric_loss(config.asymmetric_loss_config())
+            } else {
+                autoeq_optim::loss::AsymmetricLossConfig::symmetric()
+            };
         objective_data.smoothness_penalty = optim_params_multi.smoothness_penalty.clone();
-        objective_data.max_boost_envelope = config.max_boost_envelope.clone();
+        objective_data.max_boost_envelope =
+            crate::excursion::effective_max_boost_envelope(curve, config);
         objective_data.min_cut_envelope = config.min_cut_envelope.clone();
-        objective_data.mode_proximity_evidence = mode_proximity_evidence_for_curve(
+        if let Some((ext_freq, ext_w)) = resources.and_then(|r| r.external_per_bin_weights.as_ref())
+        {
+            let ext_curve = Curve {
+                freq: ext_freq.clone(),
+                spl: ext_w.clone(),
+                ..Default::default()
+            };
+            let interp = autoeq_core::interpolate_log_space(&objective_data.freqs, &ext_curve)
+                .spl
+                .mapv(|v| v.max(0.0));
+            objective_data.per_bin_weights = Some(match objective_data.per_bin_weights.take() {
+                Some(existing) => Arc::new(existing.as_ref() * &interp),
+                None => Arc::new(interp),
+            });
+        }
+        let seat_proximity = mode_proximity_evidence_for_curve(
             curve,
             config,
             effective_min_freq,
             effective_max_freq,
         );
+        objective_data.temporal_masking_modes = seat_proximity
+            .iter()
+            .filter_map(|m| {
+                m.temporal_severity_db.filter(|&sev| sev > 0.0).map(|sev| {
+                    autoeq_optim::loss::epa::score::TemporalMaskingMode {
+                        frequency: m.frequency_hz,
+                        q: m.q,
+                        prominence_db: m.prominence_db,
+                        temporal_severity_db: sev,
+                    }
+                })
+            })
+            .collect();
+        objective_data.mode_proximity_evidence = seat_proximity;
         objective_data.null_suppression = seat_null_suppression;
         if let Some(depth) = spatial_correction_depth.as_ref() {
             if depth.len() != objective_data.deviation.len() {

@@ -1,4 +1,3 @@
-
 use super::types::compute_visualization_curves;
 use crate::Curve;
 use crate::OptimizationConfig as Args;

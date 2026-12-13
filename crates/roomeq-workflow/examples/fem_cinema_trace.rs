@@ -90,9 +90,8 @@ fn main() -> Result<()> {
     .with_finalization_diagnostic_sink(FinalizationDiagnosticTrial::FullStrengthOutput, &trace)
     .run(None)?;
     let graph = result.to_dsp_chain_output();
-    let identity =
-        roomeq_workflow::export_formats::canonical_dsp_identity(&graph, 48_000.0, &[])?
-            .dsp_identity;
+    let identity = roomeq_workflow::export_formats::canonical_dsp_identity(&graph, 48_000.0, &[])?
+        .dsp_identity;
     fs::write(output.join("delivered.json"), serde_json::to_vec(&graph)?)?;
     fs::write(
         output.join("receipt.json"),

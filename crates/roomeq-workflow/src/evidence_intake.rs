@@ -29,7 +29,6 @@
 //! `roomeq_engine::analysis` before workflow can call it per take. Until
 //! then this module is the boundary owner and mirrors its verdict semantics.
 
-
 pub(crate) use conditioning_report::{
     attach_measurement_conditioning, attach_optimizer_conditioning,
 };

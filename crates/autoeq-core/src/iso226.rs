@@ -25,8 +25,8 @@ const ISO226_ALPHA_F: [f64; 29] = [
 /// (ISO 226:2023 Table 1). Positive values (e.g. +2.3 dB at 3.15 kHz) denote
 /// higher ear-canal transfer gain relative to 1 kHz; negative values denote attenuation.
 const ISO226_L_U_DB: [f64; 29] = [
-    -31.5, -27.2, -23.1, -19.3, -16.1, -13.1, -10.4, -8.2, -6.3, -4.6, -3.2, -2.1, -1.2, -0.5,
-    0.0, 0.4, 0.5, 0.0, -2.7, -4.2, -1.2, 1.4, 2.3, 1.0, -2.3, -7.2, -11.2, -10.9, -3.5,
+    -31.5, -27.2, -23.1, -19.3, -16.1, -13.1, -10.4, -8.2, -6.3, -4.6, -3.2, -2.1, -1.2, -0.5, 0.0,
+    0.4, 0.5, 0.0, -2.7, -4.2, -1.2, 1.4, 2.3, 1.0, -2.3, -7.2, -11.2, -10.9, -3.5,
 ];
 
 /// Threshold of hearing in quiet $T_f$ (dB SPL, free field, ISO 226:2023 Table 1).
@@ -172,10 +172,8 @@ mod tests {
 
     #[test]
     fn quiet_listening_contour_requires_more_bass_than_loud_listening() {
-        let bass_excess_40 =
-            iso226_spl_for_phon(40.0, 40.0) - iso226_spl_for_phon(1_000.0, 40.0);
-        let bass_excess_80 =
-            iso226_spl_for_phon(40.0, 80.0) - iso226_spl_for_phon(1_000.0, 80.0);
+        let bass_excess_40 = iso226_spl_for_phon(40.0, 40.0) - iso226_spl_for_phon(1_000.0, 40.0);
+        let bass_excess_80 = iso226_spl_for_phon(40.0, 80.0) - iso226_spl_for_phon(1_000.0, 80.0);
         let diff = bass_excess_40 - bass_excess_80;
         assert!(
             diff > 8.0 && diff < 25.0,

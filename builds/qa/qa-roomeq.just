@@ -434,6 +434,11 @@ qa-audibility-pr:
 qa-roomeq-acoustic-pr:
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier pr --output target/qa/roomeq-acoustic-pr.json --graph-dir target/qa/roomeq-acoustic-graphs
 
+# Closed-loop 5-room physical field recapture & blind A/B/X preference gate (§5.7).
+[group('qa-roomeq')]
+qa-roomeq-field:
+	{{cargo}} run -p autoeq-qa --bin roomeq-qa-field --release -- --output target/qa/roomeq-field.json
+
 [group('qa-roomeq')]
 qa-roomeq-acoustic-nightly:
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly --output target/qa/roomeq-acoustic-nightly.json --graph-dir target/qa/roomeq-acoustic-graphs

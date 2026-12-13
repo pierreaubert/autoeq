@@ -248,6 +248,7 @@ mod tests {
             excess_phase: Some(ndarray::Array1::zeros(5)),
             excess_delay_ms: Some(2.0),
             resolution: None,
+            ..Default::default()
         };
         let input = PreparedChannelInput::from_measurements(PreparedChannelMeasurements::new(
             curve.clone(),

@@ -1,4 +1,3 @@
-
 use super::helpers::sha256_hex;
 use super::types::InputFileIdentity;
 use super::types::InputSnapshot;

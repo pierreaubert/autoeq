@@ -43,6 +43,12 @@ pub mod topology;
 pub mod verification;
 mod wav;
 
+pub use crate::export_formats::{
+    ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportConfigAdvice,
+    ExportConfigAdviceCode, ExportFormat, query_config_export_advice, query_export_capabilities,
+    query_export_capabilities_at_sample_rate, query_export_capability,
+    query_export_capability_at_sample_rate,
+};
 pub use arrival::{prepare_channel_arrival_time, prepare_channel_input};
 pub use channel::{ChannelWorkflowResult, process_single_channel};
 pub use channel_measurements::prepare_channel_measurements;
@@ -89,12 +95,6 @@ pub use room_optimization::{
     optimize_speaker,
 };
 pub use room_recovery::{RoomRecoveryOpen, RoomRecoverySession, RoomRecoveryStatus};
-pub use crate::export_formats::{
-    ExportCapability, ExportCapabilityCode, ExportCapabilityReason, ExportConfigAdvice,
-    ExportConfigAdviceCode, ExportFormat, query_config_export_advice, query_export_capabilities,
-    query_export_capabilities_at_sample_rate, query_export_capability,
-    query_export_capability_at_sample_rate,
-};
 pub use sidecar::{
     ReservedConvolutionSidecar, persist_convolution_sidecar, reserve_channel_convolution_sidecar,
     reserve_mixed_crossover_sidecar,

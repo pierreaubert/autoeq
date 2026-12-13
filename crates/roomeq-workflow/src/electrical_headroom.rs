@@ -4,7 +4,6 @@
 //! gain/crossover/delay owned exactly once. This module never derives electrical
 //! gain from a microphone response or guesses an unexpanded driver mapping.
 
-
 #[path = "electrical_headroom/assess.rs"]
 mod assess;
 #[path = "electrical_headroom/expand.rs"]

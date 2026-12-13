@@ -6,7 +6,6 @@
 //! the MLP and every other seat. Per-seat rows are never merged, and the
 //! reconciliation binds K4 [`DecisionRecord`] rows to the delivered graph.
 
-
 #[path = "crossover_summation/consts.rs"]
 mod consts;
 #[path = "crossover_summation/crossover_channel_state.rs"]

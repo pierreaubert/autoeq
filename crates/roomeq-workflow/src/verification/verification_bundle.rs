@@ -1,4 +1,3 @@
-
 use super::helpers::VERIFICATION_BUNDLE_VERSION;
 use super::helpers::channel_delay_ms;
 use super::trial_level::TrialLevel;

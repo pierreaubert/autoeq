@@ -34,9 +34,30 @@ pub(super) fn routed_bass_management_declared(output: &DspGraph) -> bool {
             plugin.plugin_type == "matrix"
                 && plugin
                     .parameters
+                    .get("label")
+                    .and_then(|label| label.as_str())
+                    == Some("home_cinema_bass_management")
+                && plugin
+                    .parameters
                     .get("metadata")
                     .and_then(|metadata| metadata.get("routes"))
                     .and_then(|routes| routes.as_array())
                     .is_some_and(|routes| !routes.is_empty())
+        })
+}
+
+pub(in super::super) fn mimo_active_damping_declared(output: &DspGraph) -> bool {
+    output
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.mimo_active_damping.as_ref())
+        .is_some_and(|mimo| mimo.enabled && !mimo.routes.is_empty())
+        || output.global_plugins.iter().any(|plugin| {
+            plugin.plugin_type == "matrix"
+                && plugin
+                    .parameters
+                    .get("label")
+                    .and_then(|label| label.as_str())
+                    == Some("mimo_active_damping")
         })
 }

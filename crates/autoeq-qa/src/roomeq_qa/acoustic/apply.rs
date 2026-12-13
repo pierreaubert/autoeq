@@ -1,4 +1,3 @@
-
 use super::helpers::level_error_sign;
 use roomeq_model::Curve;
 use roomeq_model::quality::HeadPositionPerturbationConfig;

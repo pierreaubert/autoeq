@@ -15,17 +15,16 @@
 //! You should have received a copy of the GNU General Public License
 //! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-
 #[path = "roomeq/channel.rs"]
 mod channel;
 #[path = "roomeq/consts.rs"]
 mod consts;
 #[path = "roomeq/execute.rs"]
 mod execute;
-#[path = "roomeq/intersect.rs"]
-mod intersect;
 #[path = "roomeq/helpers.rs"]
 mod helpers;
+#[path = "roomeq/intersect.rs"]
+mod intersect;
 #[path = "roomeq/multisub.rs"]
 mod multisub;
 #[path = "roomeq/read.rs"]

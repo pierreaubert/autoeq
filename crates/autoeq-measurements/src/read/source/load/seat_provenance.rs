@@ -1,4 +1,3 @@
-
 use super::super::{MeasurementRef, MeasurementSource};
 use super::helpers::phase_confidence_of;
 use super::types::SeatProvenance;

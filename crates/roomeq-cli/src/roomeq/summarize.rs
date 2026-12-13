@@ -1,4 +1,3 @@
-
 use super::channel::channel_evidence_algorithm;
 use super::channel::channel_evidence_confidence;
 use super::channel::channel_evidence_converged;

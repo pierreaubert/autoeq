@@ -1,4 +1,3 @@
-
 use super::consts::CTC_POSITIVE_OUTCOME;
 use super::consts::CTC_REFUSAL_OUTCOME;
 use super::consts::DBA_POSITIVE_OUTCOME;
@@ -25,13 +24,15 @@ use super::types::ObservedOutcome;
 use super::types::WorkflowCaseReport;
 use super::types::record_outcome;
 use super::write::write_fixture_files;
+use autoeq_qa::roomeq_qa::registry::{
+    PublicWorkflowCaseSpec, PublicWorkflowKind, WorkflowEvidenceClass,
+};
 use roomeq_engine::dsp_realization::{NoConvolutionIr, RealizedDsp};
 use roomeq_model::{
     CrossoverConfig, DBAConfig, DriverCrossoverBand, MeasurementSource, OptimizerConfig,
     RoomConfig, SpeakerConfig, SpeakerDriver, SpeakerDriverRole, SpeakerTopology,
     SupportingSourceConfig, SupportingSourceDecorrelation, SystemConfig, SystemModel,
 };
-use autoeq_qa::roomeq_qa::registry::{PublicWorkflowCaseSpec, PublicWorkflowKind, WorkflowEvidenceClass};
 use roomeq_workflow::{dba, optimize_room};
 use serde_json::{Value, json};
 use std::collections::HashMap;

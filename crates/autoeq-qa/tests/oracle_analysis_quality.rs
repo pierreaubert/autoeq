@@ -80,3 +80,6 @@ mod wolfram_rq05_capture_alignment;
 
 #[path = "wolfram_rq08_delay_oracle.rs"]
 mod wolfram_rq08_delay_oracle;
+
+#[path = "wolfram_rq09_group_delay_ripple.rs"]
+mod wolfram_rq09_group_delay_ripple;

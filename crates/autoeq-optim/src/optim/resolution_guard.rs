@@ -14,7 +14,10 @@ fn guards_equivalent(a: &PeakResolutionGuard, b: &PeakResolutionGuard) -> bool {
         && a.boost_max_q.map(f64::to_bits) == b.boost_max_q.map(f64::to_bits)
 }
 
-fn child_guard_redundant(child: &ObjectiveData, seen: Option<(&PeakResolutionGuard, f64, crate::PeqModel)>) -> bool {
+fn child_guard_redundant(
+    child: &ObjectiveData,
+    seen: Option<(&PeakResolutionGuard, f64, crate::PeqModel)>,
+) -> bool {
     if child.multi_objective.is_some() {
         return false;
     }
@@ -69,15 +72,27 @@ fn local_cap(
             guard.minimum_q.max(0.1)
         };
         let mut effective_max_q = guard.maximum_q;
-        if is_boost
-            && let Some(boost_max_q) = guard.boost_max_q
-        {
+        if is_boost && let Some(boost_max_q) = guard.boost_max_q {
             if !boost_max_q.is_finite() || boost_max_q <= 0.0 {
                 return Err(String::from(
                     "measurement resolution needs a finite positive boost Q ceiling",
                 ));
             }
             effective_max_q = effective_max_q.min(boost_max_q.max(minimum));
+        }
+        if let Some((cutoff_hz, q_robust)) = guard.low_freq_max_q
+            && frequency <= cutoff_hz
+        {
+            if !cutoff_hz.is_finite()
+                || cutoff_hz <= 0.0
+                || !q_robust.is_finite()
+                || q_robust <= 0.0
+            {
+                return Err(String::from(
+                    "measurement resolution needs a finite positive low-frequency robust Q ceiling",
+                ));
+            }
+            effective_max_q = effective_max_q.min(q_robust.max(minimum));
         }
         result = Some((cap.min(effective_max_q), minimum));
         last_seen = Some((guard, data.srate, data.peq_model));
@@ -124,13 +139,23 @@ fn matched_requirements(
         }
         let minimum = guard.minimum_q.max(0.1);
         let mut maximum = guard.maximum_q;
-        if is_boost
-            && let Some(boost_max_q) = guard.boost_max_q
-        {
+        if is_boost && let Some(boost_max_q) = guard.boost_max_q {
             if !boost_max_q.is_finite() || boost_max_q <= 0.0 {
                 return None;
             }
             maximum = maximum.min(boost_max_q.max(minimum));
+        }
+        if let Some((cutoff_hz, q_robust)) = guard.low_freq_max_q
+            && frequency <= cutoff_hz
+        {
+            if !cutoff_hz.is_finite()
+                || cutoff_hz <= 0.0
+                || !q_robust.is_finite()
+                || q_robust <= 0.0
+            {
+                return None;
+            }
+            maximum = maximum.min(q_robust.max(minimum));
         }
         let width = guard
             .support
@@ -241,17 +266,28 @@ pub fn guarded_parameters<'a>(
         }
         // Standard RBJ pole damping uses alpha=sin(omega)/(2Q) for every
         // listed topology. Gain is unused by pass/notch/all-pass filters, so
-        // zero gain does not make them neutral. Fixed-slope shelves ignore Q.
-        if !matches!(
+        // zero gain does not make them neutral. Fixed-order Orfanidis shelves
+        // ignore Q, and pinned-shelf layouts (LsPk/LsPkHs/PkLsHs) lock Q in
+        // setup_bounds, whereas free-topology RBJ shelves optimize Q freely.
+        let free_rbj_shelf = matches!(
+            data.peq_model,
+            crate::PeqModel::Free | crate::PeqModel::FreePkFree
+        ) && matches!(
             kind,
-            BiquadFilterType::Peak
-                | BiquadFilterType::Lowpass
-                | BiquadFilterType::Highpass
-                | BiquadFilterType::HighpassVariableQ
-                | BiquadFilterType::Bandpass
-                | BiquadFilterType::Notch
-                | BiquadFilterType::AllPass
-        ) {
+            BiquadFilterType::Lowshelf | BiquadFilterType::Highshelf
+        );
+        if !free_rbj_shelf
+            && !matches!(
+                kind,
+                BiquadFilterType::Peak
+                    | BiquadFilterType::Lowpass
+                    | BiquadFilterType::Highpass
+                    | BiquadFilterType::HighpassVariableQ
+                    | BiquadFilterType::Bandpass
+                    | BiquadFilterType::Notch
+                    | BiquadFilterType::AllPass
+            )
+        {
             continue;
         }
         if filter.q <= 0.0 {
@@ -259,11 +295,11 @@ pub fn guarded_parameters<'a>(
                 "measurement resolution received nonpositive filter Q",
             ));
         }
-        if kind == BiquadFilterType::Peak && filter.gain == 0.0 {
+        if (kind == BiquadFilterType::Peak || free_rbj_shelf) && filter.gain == 0.0 {
             continue;
         }
         let frequency = 10.0_f64.powf(filter.freq);
-        let is_boost = kind == BiquadFilterType::Peak && filter.gain > 0.0;
+        let is_boost = (kind == BiquadFilterType::Peak || free_rbj_shelf) && filter.gain > 0.0;
         let Some((cap, minimum)) = local_cap(data, frequency, kind, is_boost)? else {
             continue;
         };
@@ -300,8 +336,12 @@ pub fn guard_identities(data: &ObjectiveData) -> Vec<String> {
             .boost_max_q
             .map(|bq| format!(":boost_max_q={bq}"))
             .unwrap_or_default();
+        let lf_suffix = guard
+            .low_freq_max_q
+            .map(|(cutoff, q)| format!(":low_freq_max_q={q}@{cutoff}"))
+            .unwrap_or_default();
         identities.push(format!(
-            "measurement_biquad_bandwidth_v3:min_q={}:max_q={}:smoothing_octaves={}:sample_rate={}:support_sha256={digest}:families=rbj_q_controlled+matched_actual_half_gain:matched_nominal_tolerance_db=0.00001{boost_suffix}",
+            "measurement_biquad_bandwidth_v3:min_q={}:max_q={}:smoothing_octaves={}:sample_rate={}:support_sha256={digest}:families=rbj_q_controlled+matched_actual_half_gain:matched_nominal_tolerance_db=0.00001{boost_suffix}{lf_suffix}",
             guard.minimum_q, guard.maximum_q, guard.smoothing_octaves, data.srate,
         ));
     }
@@ -342,6 +382,7 @@ mod tests {
             minimum_q: 0.1,
             maximum_q: 6.0,
             boost_max_q: None,
+            low_freq_max_q: None,
             smoothing_octaves: 0.0,
         });
         data
@@ -426,8 +467,6 @@ mod tests {
         let mut data = objective();
         data.peq_model = PeqModel::Free;
         for kind in [
-            BiquadFilterType::Lowshelf,
-            BiquadFilterType::Highshelf,
             BiquadFilterType::LowshelfOrf,
             BiquadFilterType::HighshelfOrf,
         ] {
@@ -450,6 +489,29 @@ mod tests {
                 );
             }
         }
+
+        // Q-parameterized RBJ shelves in Free topologies honor Q and are
+        // projected to the measurement-supported bandwidth cap when active.
+        for kind in [BiquadFilterType::Lowshelf, BiquadFilterType::Highshelf] {
+            let x = [
+                crate::param_utils::encode_filter_type(kind),
+                60.0_f64.log10(),
+                6.0,
+                -3.0,
+            ];
+            let widened = guarded_parameters(&x, &data, |_| {}).unwrap();
+            assert!(widened[2] < 6.0);
+            let neutral = [
+                crate::param_utils::encode_filter_type(kind),
+                60.0_f64.log10(),
+                6.0,
+                0.0,
+            ];
+            assert!(matches!(
+                guarded_parameters(&neutral, &data, |_| {}).unwrap(),
+                Cow::Borrowed(_)
+            ));
+        }
     }
 
     #[test]
@@ -463,6 +525,7 @@ mod tests {
             minimum_q: 0.1,
             maximum_q: 8.0,
             boost_max_q: Some(1.8),
+            low_freq_max_q: None,
             smoothing_octaves: 0.0,
         });
 

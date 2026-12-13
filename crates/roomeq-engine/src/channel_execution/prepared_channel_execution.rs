@@ -1,4 +1,3 @@
-
 use super::helpers::build_clamped_optimizer;
 use super::helpers::slope_reference_curve;
 use super::helpers::warn_if_optimizer_bounds_exceed_data;
@@ -145,6 +144,17 @@ pub(super) fn process_iir(
     callback: Option<OptimProgressCallback>,
     exact: Option<crate::eq::exact_recovery::ExactDERecoveryOptions>,
 ) -> Result<ChannelProcessingResult> {
+    let mut merged_resources;
+    let effective_resources = if let Some(ref weights) =
+        execution.preprocessed.bayesian_room_weights
+        && eq_resources.external_per_bin_weights.is_none()
+    {
+        merged_resources = eq_resources.clone();
+        merged_resources.external_per_bin_weights = Some(weights.clone());
+        &merged_resources
+    } else {
+        eq_resources
+    };
     let request = IirChannelRequest {
         mode,
         channel_name,
@@ -154,7 +164,7 @@ pub(super) fn process_iir(
         target: &execution.target,
         preprocessed: &execution.preprocessed,
         optimizer: &execution.optimizer,
-        eq_resources,
+        eq_resources: effective_resources,
         callback,
     };
     match exact {

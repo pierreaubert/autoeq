@@ -1,16 +1,15 @@
-
 use super::constraint_diagnostic::ConstraintDiagnostic;
 use super::helpers::envelope_bound_at;
 use super::types::ConstraintKind;
 use crate::LossType;
 use crate::PeqModel;
-use crate::param_utils;
-use crate::param_utils::PeqLayout;
 /// Whether a loss uses the PEQ parameter layout.
 ///
 /// Driver and multi-sub layouts carry gains/delays/crossovers rather than
 /// frequency/Q/gain triplets, so per-filter and composite PEQ envelope rules
 pub use crate::loss::is_peq_layout_loss;
+use crate::param_utils;
+use crate::param_utils::PeqLayout;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

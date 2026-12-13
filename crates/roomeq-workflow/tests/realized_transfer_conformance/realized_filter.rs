@@ -1,4 +1,3 @@
-
 use super::helpers::fir_response;
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
 use num_complex::Complex64;

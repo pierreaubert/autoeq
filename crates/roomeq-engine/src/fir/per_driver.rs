@@ -4,13 +4,12 @@
 //! Room-null masks constrain electrical boost, not the acoustic benefit of
 //! changing relative branch phase. All branches receive identical causal support.
 
-
 #[path = "per_driver/error.rs"]
 mod error;
-#[path = "per_driver/magnitude_basis.rs"]
-mod magnitude_basis;
 #[path = "per_driver/helpers.rs"]
 mod helpers;
+#[path = "per_driver/magnitude_basis.rs"]
+mod magnitude_basis;
 #[cfg(test)]
 #[path = "per_driver/tests.rs"]
 mod tests;
@@ -18,6 +17,6 @@ mod tests;
 mod types;
 
 pub use error::*;
-pub use magnitude_basis::*;
 pub use helpers::*;
+pub use magnitude_basis::*;
 pub use types::*;

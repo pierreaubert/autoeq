@@ -1,8 +1,7 @@
-
 use super::ListeningArea;
-use super::listening_area_interpolator_config::ListeningAreaInterpolatorConfig;
 use super::helpers::PHASE_AMBIGUITY_THRESHOLD;
 use super::helpers::contains_2d_calibration_hull;
+use super::listening_area_interpolator_config::ListeningAreaInterpolatorConfig;
 
 use super::*;
 

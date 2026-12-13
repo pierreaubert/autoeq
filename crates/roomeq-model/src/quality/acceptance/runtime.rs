@@ -1,4 +1,3 @@
-
 use super::consts::BOOST_HEADROOM_TOLERANCE_DB;
 use super::helpers::finite_gate_extreme;
 pub use crate::CorrectionAcceptanceReport;

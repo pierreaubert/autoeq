@@ -81,9 +81,8 @@ fn create_group_delay_figure(request: &Value) -> Value {
             .iter()
             .filter_map(Value::as_f64)
             .collect();
-        let gd = crate::ir_group_delay::compute_group_delay_from_ir(
-            &times, &amps, 20.0, 20_000.0, 240,
-        );
+        let gd =
+            crate::ir_group_delay::compute_group_delay_from_ir(&times, &amps, 20.0, 20_000.0, 240);
         (!gd.frequency_hz.is_empty()).then_some(gd)
     };
     let mut traces = Vec::new();
@@ -132,7 +131,12 @@ fn create_group_delay_figure(request: &Value) -> Value {
     let mut fig = figure(
         format!("Group Delay & Audibility Envelope: {channel_name}"),
         axis("Frequency (Hz)", "log", json!(20.0), json!(20_000.0)),
-        axis("Relative Group Delay (ms)", "linear", Value::Null, Value::Null),
+        axis(
+            "Relative Group Delay (ms)",
+            "linear",
+            Value::Null,
+            Value::Null,
+        ),
         traces,
         vec![],
         None,

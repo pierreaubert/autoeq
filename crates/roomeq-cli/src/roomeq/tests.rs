@@ -1,4 +1,3 @@
-
 use clap::{CommandFactory, Parser};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -142,17 +141,18 @@ fn roadmap_correction_cli_override_preserves_final_ledger_binding() {
 }
 
 use super::{
-    consts::export_preflight_warnings, intersect::intersect_spans, helpers::acceptance_status_label,
+    consts::export_preflight_warnings, helpers::acceptance_status_label,
     helpers::enabled_phase_controls, helpers::final_reason_or_unavailable,
     helpers::format_nominal_level_display, helpers::is_known_algorithm, helpers::manifest_path_for,
     helpers::partial_export_diagnostic, helpers::publish_attempt_output_bundle,
-    helpers::strict_input_schema, multisub::multisub_seat_order_mismatch,
-    require::exit_code_for_outcome, require::playback_approved,
-    resolve::resolve_optimization_destinations, resolve::resolve_seat_sources, run::run_dry_run,
-    run_manifest::relocate_published_run_manifest, run_manifest::write_run_manifest,
-    summarize::summarize_final_decision, types::Args, types::FallbackAttemptOutcome as Outcome,
-    types::RunManifest, types::duplicate_seats, types::probe_span, types::select_fallback_winner,
-    validate::validate_config_file_with_context, validate::validate_optimizer_resources,
+    helpers::strict_input_schema, intersect::intersect_spans,
+    multisub::multisub_seat_order_mismatch, require::exit_code_for_outcome,
+    require::playback_approved, resolve::resolve_optimization_destinations,
+    resolve::resolve_seat_sources, run::run_dry_run, run_manifest::relocate_published_run_manifest,
+    run_manifest::write_run_manifest, summarize::summarize_final_decision, types::Args,
+    types::FallbackAttemptOutcome as Outcome, types::RunManifest, types::duplicate_seats,
+    types::probe_span, types::select_fallback_winner, validate::validate_config_file_with_context,
+    validate::validate_optimizer_resources,
 };
 
 /// Verification flags are registered on the binary: generation and

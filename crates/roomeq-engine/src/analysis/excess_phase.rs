@@ -623,7 +623,8 @@ pub fn propose_correction(
     // pushes the measured peak past it, redesign once with the design delay
     // reduced by the overshoot. Moving the design (rather than shearing the
     // taps) keeps the realized phase faithful to the target.
-    let mut delay = max_delay.min(m.saturating_sub(taps / 2).max(1));
+    let max_design_delay = taps.saturating_sub(taps / 2).max(1).min(taps.saturating_sub(1));
+    let mut delay = max_delay.min(max_design_delay);
     let mut taps_out = realize(delay);
     let mut peak = argmax(&taps_out);
     if peak > max_delay {

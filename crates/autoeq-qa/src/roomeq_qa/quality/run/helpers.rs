@@ -1,4 +1,3 @@
-
 use super::super::consts::CORRECTION_OUT_OF_BAND_SPREAD_DB;
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_model::{Curve, ProcessingMode, RoomConfig};

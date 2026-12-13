@@ -1,4 +1,3 @@
-
 use super::consts::GD_QA_RMS_EPSILON_MS;
 use super::consts::OPTION_SCORE_ABSOLUTE_SLACK;
 use super::consts::OPTION_SCORE_TOLERANCE;

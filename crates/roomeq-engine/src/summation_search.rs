@@ -368,22 +368,28 @@ impl DelayLedger {
         if !advance_s.is_finite() || advance_s < 0.0 {
             return Err(String::from("advance must be finite and nonnegative"));
         }
-        let entry = self
+        let target_idx = self
             .entries
-            .iter_mut()
-            .find(|entry| entry.label == channel_label)
+            .iter()
+            .position(|entry| entry.label == channel_label)
             .ok_or_else(|| format!("unknown delay channel '{channel_label}'"))?;
-        if entry.delay_s >= advance_s {
-            let from_s = entry.delay_s;
-            entry.delay_s -= advance_s;
+        if self.entries[target_idx].delay_s >= advance_s {
+            let from_s = self.entries[target_idx].delay_s;
+            self.entries[target_idx].delay_s -= advance_s;
             Ok(AdvanceOutcome::ReducedExistingDelay {
                 label: channel_label.to_string(),
                 from_s,
-                to_s: entry.delay_s,
+                to_s: self.entries[target_idx].delay_s,
             })
         } else {
-            let added_common_s = advance_s - entry.delay_s;
-            entry.delay_s = 0.0;
+            let added_common_s = advance_s - self.entries[target_idx].delay_s;
+            for (idx, entry) in self.entries.iter_mut().enumerate() {
+                if idx == target_idx {
+                    entry.delay_s = 0.0;
+                } else {
+                    entry.delay_s += added_common_s;
+                }
+            }
             self.common_latency_s += added_common_s;
             Ok(AdvanceOutcome::AddedCommonLatency {
                 label: channel_label.to_string(),

@@ -2,7 +2,7 @@ use super::consts::HIGHSHELF_FREQ;
 use super::consts::LOWSHELF_FREQ;
 use super::consts::MIN_CORRECTION_DB;
 use super::types::SpectralAlignmentResult;
-use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_SHELF};
+use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_PASS};
 use roomeq_model::PluginConfigWrapper;
 
 /// Create the biquad shelf filters represented by a spectral alignment result.
@@ -14,7 +14,7 @@ pub fn create_alignment_filters(result: &SpectralAlignmentResult, sample_rate: f
             BiquadFilterType::Lowshelf,
             LOWSHELF_FREQ,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             result.lowshelf_gain_db,
         ));
     }
@@ -24,7 +24,7 @@ pub fn create_alignment_filters(result: &SpectralAlignmentResult, sample_rate: f
             BiquadFilterType::Highshelf,
             HIGHSHELF_FREQ,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             result.highshelf_gain_db,
         ));
     }

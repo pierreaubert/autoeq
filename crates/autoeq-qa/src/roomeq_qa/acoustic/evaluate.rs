@@ -1,4 +1,3 @@
-
 use super::apply::apply_deterministic_measurement_noise;
 use super::apply::apply_head_position_perturbation;
 use super::frozen_graph_receipt::freeze_graph;
@@ -34,8 +33,9 @@ pub(super) fn evaluate_variant(
             .map_err(|error| anyhow!(error.to_string()))?;
     // Seed selection and finalization must finish before any reserved response is scored.
     let scratch = tempfile::tempdir()?;
-    let mut result = crate::roomeq_qa::optimize_room(&room_config, scenario.sample_rate, Some(scratch.path()))
-        .with_context(|| {
+    let mut result =
+        crate::roomeq_qa::optimize_room(&room_config, scenario.sample_rate, Some(scratch.path()))
+            .with_context(|| {
             format!(
                 "{variant} optimization failed for scenario '{}'",
                 scenario.id

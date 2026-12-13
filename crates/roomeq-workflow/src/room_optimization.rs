@@ -2,11 +2,10 @@
 //!
 //! This module provides the primary public API for room optimization.
 
-
 use crate::fir;
+use helpers::is_subwoofer_channel;
 use log::{debug, info, warn};
 use math_audio_iir_fir::Biquad;
-use helpers::is_subwoofer_channel;
 #[cfg(test)]
 pub(crate) use misc_mod::publish_structural_baseline_for_test;
 #[cfg(test)]
@@ -46,9 +45,9 @@ use assemble::assemble_generic_result_with_frequency_samples;
 #[cfg(test)]
 use prepare::prepare_room_optimization_with_frequency_samples;
 
+mod helpers;
 mod hybrid_parts;
 pub(crate) mod input_snapshot;
-mod helpers;
 mod parallel_timing;
 mod per_driver_fir;
 mod phase;

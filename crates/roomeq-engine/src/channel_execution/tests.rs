@@ -1,4 +1,3 @@
-
 use crate::channel_result::ConvolutionSidecarReference;
 use crate::eq::EqResources;
 use crate::{Curve, PreparedChannelInput};

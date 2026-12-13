@@ -1,4 +1,3 @@
-
 use super::capture_manifest::load_and_validate_manifest;
 use super::capture_manifest::request_trial_label;
 use super::helpers::refuse_raw_take_overwrite;

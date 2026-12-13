@@ -1,8 +1,6 @@
 //! Sampled steady-sine drive assessment against explicit physical declarations.
 
-use crate::physical_drive::{
-    PhysicalDriveEnvelope, PhysicalDrivePolicy, PhysicalDriveQuantity,
-};
+use crate::physical_drive::{PhysicalDriveEnvelope, PhysicalDrivePolicy, PhysicalDriveQuantity};
 use serde::Serialize;
 use std::collections::BTreeMap;
 

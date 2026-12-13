@@ -3,13 +3,18 @@
 use std::collections::HashMap;
 
 use autoeq_core::{
-    AutoeqError, Curve, Result, SpinoramaBundle, interpolate_log_space,
+    AutoeqError, Curve, Result, SpinoramaBundle, interpolate_log_space, mean_over_log_frequency,
     normalize_and_interpolate_response, response,
 };
+use autoeq_measurements::{
+    bayesian_room_residual, compute_directivity_coherence, post_eq_pir_target,
+};
 use log::{debug, info};
-use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_SHELF};
+use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_PASS};
+use ndarray::Array1;
 use roomeq_model::{
-    Cea2034CorrectionConfig, Cea2034CorrectionMode, OptimizerConfig, UserPreference,
+    Cea2034CorrectionConfig, Cea2034CorrectionMode, OptimizerConfig, SpinoramaPriorMetadata,
+    UserPreference,
 };
 
 /// Speed of sound in m/s at approximately 20 °C.
@@ -19,6 +24,77 @@ pub struct SpeakerCorrectionResult {
     pub filters: Vec<Biquad>,
     pub corrected_curve: Curve,
     pub optimizer_evidence: Vec<autoeq_optim::optim::OptimizerRunEvidence>,
+    /// Post-Pass-1 intrinsic in-room steady-state target $T_{\text{room}}(f) = \text{PIR}(f) + C_1(f)$.
+    pub post_eq_pir_target: Curve,
+    /// Estimated slope (dB/octave) of [`Self::post_eq_pir_target`] above Schroeder.
+    pub pir_slope_db_oct: f64,
+    /// Directional coherence $\rho_{\text{dir}}(f) \in [0, 1]$ interpolated onto `room_curve.freq`.
+    pub directivity_coherence: Array1<f64>,
+    /// Bayesian Pass-2 per-bin room EQ precision weights on `room_curve.freq`.
+    pub bayesian_room_weights: Array1<f64>,
+}
+
+/// Build [`SpinoramaPriorMetadata`] for `dsp.json` persistence (§5.2).
+#[must_use]
+pub fn build_spinorama_prior_metadata(
+    speaker_name: &str,
+    version: Option<&str>,
+    result: &SpeakerCorrectionResult,
+) -> SpinoramaPriorMetadata {
+    let trimmed = speaker_name.trim();
+    let brand = trimmed
+        .split_whitespace()
+        .next()
+        .filter(|first| *first != trimmed && !first.is_empty())
+        .map(ToOwned::to_owned);
+    let mean_coh = if result.directivity_coherence.is_empty() {
+        None
+    } else {
+        Some(
+            result.directivity_coherence.iter().copied().sum::<f64>()
+                / result.directivity_coherence.len() as f64,
+        )
+    };
+    SpinoramaPriorMetadata {
+        speaker_name: trimmed.to_owned(),
+        brand,
+        version: version.filter(|v| !v.is_empty()).map(ToOwned::to_owned),
+        pir_slope_db_oct: result.pir_slope_db_oct,
+        pass1_filter_count: result.filters.len(),
+        mean_directivity_coherence: mean_coh,
+    }
+}
+
+/// Build a zero-referenced Pass-2 target tilt curve anchored to flat (`0 dB`)
+/// below `schroeder_freq` and smoothly following `post_eq_pir` above `schroeder_freq`.
+#[must_use]
+pub fn build_pass2_pir_tilt_curve(
+    grid: &Array1<f64>,
+    post_eq_pir: &Curve,
+    schroeder_freq: f64,
+) -> Curve {
+    let pir_interp = interpolate_log_space(grid, post_eq_pir);
+    let fs = schroeder_freq.max(60.0);
+    let anchor = mean_over_log_frequency(grid, &pir_interp.spl, fs * 0.85, fs * 1.25)
+        .or_else(|| mean_over_log_frequency(grid, &pir_interp.spl, 200.0, 1_000.0))
+        .unwrap_or(0.0);
+    let mut spl = Array1::zeros(grid.len());
+    for (i, &f) in grid.iter().enumerate() {
+        let pir_rel = pir_interp.spl[i] - anchor;
+        if f <= fs * 0.75 {
+            spl[i] = 0.0;
+        } else if f < fs * 1.25 {
+            let alpha = ((f - fs * 0.75) / (fs * 0.50)).clamp(0.0, 1.0);
+            spl[i] = alpha * pir_rel;
+        } else {
+            spl[i] = pir_rel;
+        }
+    }
+    Curve {
+        freq: grid.clone(),
+        spl,
+        ..Default::default()
+    }
 }
 
 pub fn compute_speaker_correction(
@@ -80,8 +156,71 @@ fn compute_flat_lw_correction(
         });
     }
 
-    let listening_window =
-        normalize_and_interpolate_response(&room_curve.freq, &cea2034_data.listening_window);
+    let coh_native = compute_directivity_coherence(cea2034_data);
+    let coh_curve = Curve {
+        freq: cea2034_data.on_axis.freq.clone(),
+        spl: coh_native,
+        ..Default::default()
+    };
+    let directivity_coherence = interpolate_log_space(&room_curve.freq, &coh_curve)
+        .spl
+        .mapv(|v| v.clamp(0.0, 1.0));
+    let pass1_weights = directivity_coherence.mapv(|rho| (rho * rho * rho).max(1e-4));
+
+    // Anchor Listening Window 0 dB reference using a log-frequency-weighted
+    // median over coherent bins (`rho_dir >= 0.5`) above Schroeder so neither
+    // the 4-Hz dense bass portion of RoomEQ's hybrid grid nor localized
+    // directivity dips shift the transducer baseline.
+    let mut listening_window =
+        interpolate_log_space(&room_curve.freq, &cea2034_data.listening_window);
+    let ref_level = {
+        let mut weighted_samples: Vec<(f64, f64)> = Vec::new();
+        for i in 0..listening_window.freq.len() {
+            let f = listening_window.freq[i];
+            let s = listening_window.spl[i];
+            let rho = directivity_coherence[i];
+            if f >= schroeder_freq.max(100.0) && f <= 16_000.0 && s.is_finite() && rho >= 0.5 {
+                let f_lo = if i > 0 {
+                    (listening_window.freq[i - 1] * f).sqrt()
+                } else {
+                    f
+                };
+                let f_hi = if i + 1 < listening_window.freq.len() {
+                    (f * listening_window.freq[i + 1]).sqrt()
+                } else {
+                    f
+                };
+                let d_log_f = (f_hi / f_lo.max(1e-9)).ln().max(1e-6) * rho;
+                weighted_samples.push((s, d_log_f));
+            }
+        }
+        if weighted_samples.is_empty() {
+            let fallback = normalize_and_interpolate_response(
+                &room_curve.freq,
+                &cea2034_data.listening_window,
+            );
+            listening_window.spl[0] - fallback.spl[0]
+        } else {
+            weighted_samples.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let half: f64 = 0.5 * weighted_samples.iter().map(|(_, w)| *w).sum::<f64>();
+            let mut acc = 0.0;
+            let mut med = weighted_samples[weighted_samples.len() / 2].0;
+            for (val, w) in &weighted_samples {
+                acc += *w;
+                if acc >= half {
+                    med = *val;
+                    break;
+                }
+            }
+            med
+        }
+    };
+    listening_window.spl -= ref_level;
+
+    let pass1_resources = crate::eq::EqResources {
+        external_per_bin_weights: Some((room_curve.freq.clone(), pass1_weights)),
+        ..Default::default()
+    };
     info!(
         "  Flat LW correction: {} filters, {:.0}-{:.0} Hz, max_db={:.1}, min_db={:.1}",
         config.num_filters,
@@ -102,14 +241,23 @@ fn compute_flat_lw_correction(
         loss_type: "flat".to_string(),
         asymmetric_loss: false,
         psychoacoustic: false,
+        smooth_n: 12,
+        audibility_deadband: Some(roomeq_model::AudibilityDeadbandConfig {
+            enabled: false,
+            ..Default::default()
+        }),
+        smoothness_penalty: None,
+        min_filter_improvement: 0.0,
+        elimination_threshold: 0.0,
         refine: true,
         ..OptimizerConfig::default()
     };
-    let result = crate::eq::optimize_channel_eq_detailed(
+    let result = crate::eq::optimize_channel_eq_detailed_with_normalization_mean(
         &listening_window,
         &optimizer_config,
-        None,
+        Some(&pass1_resources),
         sample_rate,
+        0.0,
     )
     .map_err(|error| AutoeqError::OptimizationFailed {
         message: format!("CEA2034 flat LW correction failed: {error}"),
@@ -127,10 +275,25 @@ fn compute_flat_lw_correction(
         );
     }
 
+    let corrected_curve = simulate_correction(&result.filters, room_curve, sample_rate);
+    let post_eq_pir = post_eq_pir_target(cea2034_data, &result.filters);
+    let pir_slope_db_oct = crate::analysis::slope::estimate_slope_db_per_octave(
+        &post_eq_pir,
+        crate::analysis::slope::DEFAULT_SLOPE_MIN_FREQ,
+        crate::analysis::slope::DEFAULT_SLOPE_MAX_FREQ,
+    )
+    .unwrap_or(-0.8);
+    let (_residual, bayesian_room_weights) =
+        bayesian_room_residual(&corrected_curve, &post_eq_pir, cea2034_data, schroeder_freq);
+
     Ok(SpeakerCorrectionResult {
-        corrected_curve: simulate_correction(&result.filters, room_curve, sample_rate),
+        corrected_curve,
         filters: result.filters,
         optimizer_evidence: result.optimizer_evidence,
+        post_eq_pir_target: post_eq_pir,
+        pir_slope_db_oct,
+        directivity_coherence,
+        bayesian_room_weights,
     })
 }
 
@@ -232,10 +395,34 @@ fn compute_score_correction(
         );
     }
 
+    let corrected_curve = simulate_correction(&result.filters, room_curve, sample_rate);
+    let coh_native = compute_directivity_coherence(cea2034_data);
+    let coh_curve = Curve {
+        freq: cea2034_data.on_axis.freq.clone(),
+        spl: coh_native,
+        ..Default::default()
+    };
+    let directivity_coherence = interpolate_log_space(&room_curve.freq, &coh_curve)
+        .spl
+        .mapv(|v| v.clamp(0.0, 1.0));
+    let post_eq_pir = post_eq_pir_target(cea2034_data, &result.filters);
+    let pir_slope_db_oct = crate::analysis::slope::estimate_slope_db_per_octave(
+        &post_eq_pir,
+        crate::analysis::slope::DEFAULT_SLOPE_MIN_FREQ,
+        crate::analysis::slope::DEFAULT_SLOPE_MAX_FREQ,
+    )
+    .unwrap_or(-0.8);
+    let (_residual, bayesian_room_weights) =
+        bayesian_room_residual(&corrected_curve, &post_eq_pir, cea2034_data, schroeder_freq);
+
     Ok(SpeakerCorrectionResult {
-        corrected_curve: simulate_correction(&result.filters, room_curve, sample_rate),
+        corrected_curve,
         filters: result.filters,
         optimizer_evidence: result.optimizer_evidence,
+        post_eq_pir_target: post_eq_pir,
+        pir_slope_db_oct,
+        directivity_coherence,
+        bayesian_room_weights,
     })
 }
 
@@ -293,7 +480,7 @@ pub fn generate_preference_filters(preference: &UserPreference, sample_rate: f64
             BiquadFilterType::Lowshelf,
             preference.bass_shelf_freq,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             preference.bass_shelf_db,
         ));
         info!(
@@ -306,7 +493,7 @@ pub fn generate_preference_filters(preference: &UserPreference, sample_rate: f64
             BiquadFilterType::Highshelf,
             preference.treble_shelf_freq,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             preference.treble_shelf_db,
         ));
         info!(
@@ -465,5 +652,122 @@ mod tests {
 
         let curve = flat_curve(32);
         assert_eq!(simulate_correction(&[], &curve, 48_000.0).spl, curve.spl);
+    }
+
+    #[test]
+    fn bayesian_spinorama_split_fixes_transducer_error_without_boosting_directivity_mismatch() {
+        let sr = 48_000.0;
+        let n = 160;
+        let freq = Array1::logspace(10.0, 25.0_f64.log10(), 16_000.0_f64.log10(), n);
+
+        let transducer_peak =
+            Biquad::new(BiquadFilterType::Peak, 850.0, sr, 2.2, 3.5).np_log_result(&freq);
+        let dir_dip_front =
+            Biquad::new(BiquadFilterType::Peak, 2_400.0, sr, 2.5, -3.5).np_log_result(&freq);
+        let dir_flare_sp =
+            Biquad::new(BiquadFilterType::Peak, 2_400.0, sr, 2.5, 4.0).np_log_result(&freq);
+        let room_mode_80 =
+            Biquad::new(BiquadFilterType::Peak, 80.0, sr, 4.0, 5.0).np_log_result(&freq);
+
+        let smooth_di = freq.mapv(|f| -1.0 * (f / 250.0).max(1.0).log2());
+        let mk = |spl: Array1<f64>| Curve {
+            freq: freq.clone(),
+            spl,
+            ..Default::default()
+        };
+
+        let on = mk(Array1::from_elem(n, 85.0) + &transducer_peak + &dir_dip_front);
+        let lw = mk(Array1::from_elem(n, 85.0) + &transducer_peak + &dir_dip_front);
+        let er = mk(Array1::from_elem(n, 83.5)
+            + &(&smooth_di * 0.5)
+            + &transducer_peak
+            + &(&dir_flare_sp * 0.25));
+        let sp = mk(Array1::from_elem(n, 82.0) + &smooth_di + &transducer_peak + &dir_flare_sp);
+
+        let spin = autoeq_measurements::SpinoramaBundleBuilder::new()
+            .on_axis(on)
+            .listening_window(lw)
+            .early_reflections(er)
+            .sound_power(sp)
+            .build()
+            .unwrap();
+
+        let in_room = mk(&spin.estimated_in_room.spl + &room_mode_80 + &(&dir_dip_front * 0.5));
+
+        let cea_cfg = Cea2034CorrectionConfig {
+            enabled: true,
+            correction_mode: Cea2034CorrectionMode::Flat,
+            num_filters: 3,
+            max_q: 4.0,
+            max_db: 4.0,
+            min_db: -8.0,
+            ..Default::default()
+        };
+        let pass1 = compute_speaker_correction_detailed(&spin, &cea_cfg, &in_room, 300.0, None, sr)
+            .expect("Pass-1 speaker correction");
+
+        let idx_850 = freq
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (*a.1 - 850.0).abs().total_cmp(&(*b.1 - 850.0).abs()))
+            .unwrap()
+            .0;
+        let idx_2400 = freq
+            .iter()
+            .enumerate()
+            .min_by(|a, b| (*a.1 - 2_400.0).abs().total_cmp(&(*b.1 - 2_400.0).abs()))
+            .unwrap()
+            .0;
+
+        let mut pass1_eq_db = Array1::<f64>::zeros(n);
+        for f in &pass1.filters {
+            pass1_eq_db += &f.np_log_result(&freq);
+        }
+        let residual_transducer_err_850 = (transducer_peak[idx_850] + pass1_eq_db[idx_850]).abs();
+        assert!(
+            residual_transducer_err_850 <= 0.5,
+            "Pass-1 must correct 850 Hz transducer error within ±0.5 dB, got residual {:.3} dB (eq={:+.2} dB)",
+            residual_transducer_err_850,
+            pass1_eq_db[idx_850]
+        );
+
+        let tilt = build_pass2_pir_tilt_curve(&freq, &pass1.post_eq_pir_target, 300.0);
+        let pass2_input = Curve {
+            freq: freq.clone(),
+            spl: &pass1.corrected_curve.spl - &tilt.spl,
+            ..Default::default()
+        };
+        let pass2_resources = crate::eq::EqResources {
+            external_per_bin_weights: Some((freq.clone(), pass1.bayesian_room_weights.clone())),
+            ..Default::default()
+        };
+        let pass2_opt = OptimizerConfig {
+            num_filters: 3,
+            min_freq: 30.0,
+            max_freq: 6_000.0,
+            min_q: 0.5,
+            max_q: 6.0,
+            min_db: -10.0,
+            max_db: 4.0,
+            asymmetric_loss: true,
+            ..Default::default()
+        };
+        let pass2 = crate::eq::optimize_channel_eq_detailed(
+            &pass2_input,
+            &pass2_opt,
+            Some(&pass2_resources),
+            sr,
+        )
+        .expect("Pass-2 room correction");
+
+        let mut pass2_eq_db = Array1::<f64>::zeros(n);
+        for f in &pass2.filters {
+            pass2_eq_db += &f.np_log_result(&freq);
+        }
+        assert!(
+            pass2_eq_db[idx_2400] < 0.3,
+            "Pass-2 must leave 2.4 kHz directivity-mismatch dip unboosted (< 0.3 dB false boost), got {:+.3} dB",
+            pass2_eq_db[idx_2400]
+        );
     }
 }

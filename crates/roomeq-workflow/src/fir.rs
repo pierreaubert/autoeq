@@ -13,6 +13,7 @@ pub(crate) fn resolve_fir_target_curve(
         target: crate::prepare_eq_target(target_config)?,
         impulse_response: None,
         capture: None,
+        external_per_bin_weights: None,
     };
     Ok(roomeq_engine::fir::prepared_fir_target_curve(
         measurement,

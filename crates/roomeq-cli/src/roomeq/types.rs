@@ -1,7 +1,6 @@
-
-use super::intersect::intersect_span_of;
 use super::helpers::manifest_path_for;
 use super::helpers::parse_frequency_samples;
+use super::intersect::intersect_span_of;
 use super::resolve::resolve_reference_path;
 use clap::Parser;
 use log::warn;

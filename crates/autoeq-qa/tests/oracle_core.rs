@@ -36,6 +36,9 @@ mod wolfram_c07_quality_geometry;
 #[path = "wolfram_c08_local_q.rs"]
 mod wolfram_c08_local_q;
 
+#[path = "wolfram_c09_evidence_quality.rs"]
+mod wolfram_c09_evidence_quality;
+
 #[path = "wolfram_erb_quadrature.rs"]
 mod wolfram_erb_quadrature;
 
@@ -62,6 +65,15 @@ mod wolfram_m03_mic_clock;
 
 #[path = "wolfram_m04_ingest_adapters.rs"]
 mod wolfram_m04_ingest_adapters;
+
+#[path = "wolfram_m05_clock_warp_rms.rs"]
+mod wolfram_m05_clock_warp_rms;
+
+#[path = "wolfram_m06_cea2034_di_lfx.rs"]
+mod wolfram_m06_cea2034_di_lfx;
+
+#[path = "wolfram_m07_bayesian_transition.rs"]
+mod wolfram_m07_bayesian_transition;
 
 #[path = "wolfram_peq_response.rs"]
 mod wolfram_peq_response;

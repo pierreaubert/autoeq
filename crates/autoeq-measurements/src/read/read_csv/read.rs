@@ -1,8 +1,6 @@
-
-use super::load::load_coherence_sidecar;
-use super::load::load_driver_measurement;
 use super::helpers::ambiguous_headerless_error;
 use super::helpers::sort_curve_by_frequency;
+use super::load::load_coherence_sidecar;
 use super::parse::parse_stereo_curves;
 use super::stereo_curves::StereoCurves;
 use super::types::CsvSchema;
@@ -69,17 +67,7 @@ pub fn read_curve_from_csv(path: &PathBuf) -> Result<Curve, Box<dyn Error>> {
         CsvSchema::AmbiguousHeaderless(columns) => {
             return Err(ambiguous_headerless_error(columns));
         }
-        CsvSchema::Driver => {
-            let (freq, spl, phase, coherence, noise_floor_db) = load_driver_measurement(path)?;
-            crate::Curve {
-                freq,
-                spl,
-                phase,
-                coherence,
-                noise_floor_db,
-                ..Default::default()
-            }
-        }
+        CsvSchema::Driver => super::load::load_driver_measurement_curve(path)?,
     };
     sort_curve_by_frequency(&mut curve)?;
     // Capture coherence sidecar: join only when no explicit coherence

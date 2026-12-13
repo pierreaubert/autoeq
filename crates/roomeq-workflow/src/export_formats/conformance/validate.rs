@@ -1,4 +1,3 @@
-
 use super::super::helpers::camilladsp_crossover_filter_type;
 use super::super::types::ExportFormat;
 use super::camilladsp::camilladsp_capabilities;
@@ -9,6 +8,7 @@ use super::helpers::normalize_export_identifier;
 use super::helpers::optional_bool;
 use super::required::required_f64;
 use super::required::required_str;
+use super::routed::mimo_active_damping_declared;
 use super::routed::routed_bass_management_declared;
 use super::routed::routed_channel_names;
 use super::types::ExportCapabilities;
@@ -21,17 +21,21 @@ pub fn validate_camilladsp_input(
 ) -> anyhow::Result<()> {
     let graph = super::super::camilladsp_routing_graph(output);
     let routed_expected = routed_bass_management_declared(output);
+    let mimo_expected = mimo_active_damping_declared(output);
     if routed_expected && graph.is_none() {
         anyhow::bail!(
             "CamillaDsp export found routed bass-management metadata but could not decode its graph"
         );
     }
 
-    validate_camilladsp_global_plugins(output, routed_expected)?;
+    validate_camilladsp_global_plugins(output, routed_expected, mimo_expected)?;
     let capabilities = camilladsp_capabilities();
     validate_export_input(output, &capabilities, sample_rate, graph.as_ref())?;
     if let Some(graph) = graph.as_ref().filter(|graph| !graph.routes.is_empty()) {
         validate_camilladsp_routing_graph(output, graph, sample_rate)?;
+    }
+    if mimo_expected {
+        validate_mimo_active_damping_routes(output, ExportFormat::CamillaDsp)?;
     }
     Ok(())
 }
@@ -42,6 +46,7 @@ pub(in super::super) fn validate_pipewire_input(
 ) -> anyhow::Result<()> {
     let graph = super::super::camilladsp_routing_graph(output);
     let routed_expected = routed_bass_management_declared(output);
+    let mimo_expected = mimo_active_damping_declared(output);
     if routed_expected && graph.is_none() {
         anyhow::bail!(
             "PipeWire export found routed bass-management metadata but could not decode its graph"
@@ -77,17 +82,19 @@ pub(in super::super) fn validate_pipewire_input(
         );
     }
 
-    // The bass-management matrix global plugin is a metadata carrier
-    // for the routing graph, not a rendered stage (same rule as the
-    // CamillaDSP routed export).
+    // The bass-management or MIMO active-damping matrix global plugin is a
+    // metadata carrier for the routing graph, not a serial stage.
     for (index, plugin) in output.global_plugins.iter().enumerate() {
+        let label = plugin
+            .parameters
+            .get("label")
+            .and_then(|label| label.as_str());
         let is_bass_management_matrix = plugin.plugin_type == "matrix"
-            && plugin
-                .parameters
-                .get("label")
-                .and_then(|label| label.as_str())
-                == Some("home_cinema_bass_management");
-        if !routed || !is_bass_management_matrix {
+            && label == Some("home_cinema_bass_management")
+            && routed;
+        let is_mimo_matrix =
+            plugin.plugin_type == "matrix" && label == Some("mimo_active_damping") && mimo_expected;
+        if !is_bass_management_matrix && !is_mimo_matrix {
             anyhow::bail!(
                 "PipeWire export does not support global plugin #{index} ('{}')",
                 plugin.plugin_type
@@ -110,6 +117,9 @@ pub(in super::super) fn validate_pipewire_input(
     validate_export_input(output, &capabilities, sample_rate, graph.as_ref())?;
     if let Some(graph) = graph.as_ref().filter(|graph| !graph.routes.is_empty()) {
         validate_pipewire_routing_graph(output, graph, sample_rate)?;
+    }
+    if mimo_expected {
+        validate_mimo_active_damping_routes(output, ExportFormat::PipeWire)?;
     }
     Ok(())
 }
@@ -633,20 +643,72 @@ pub(super) fn validate_export_input(
 pub(super) fn validate_camilladsp_global_plugins(
     output: &DspGraph,
     routed_expected: bool,
+    mimo_expected: bool,
 ) -> anyhow::Result<()> {
     for (index, plugin) in output.global_plugins.iter().enumerate() {
+        let label = plugin
+            .parameters
+            .get("label")
+            .and_then(|label| label.as_str());
         let is_bass_management_matrix = plugin.plugin_type == "matrix"
-            && plugin
-                .parameters
-                .get("label")
-                .and_then(|label| label.as_str())
-                == Some("home_cinema_bass_management");
-        if !routed_expected || !is_bass_management_matrix {
+            && label == Some("home_cinema_bass_management")
+            && routed_expected;
+        let is_mimo_matrix =
+            plugin.plugin_type == "matrix" && label == Some("mimo_active_damping") && mimo_expected;
+        if !is_bass_management_matrix && !is_mimo_matrix {
             anyhow::bail!(
                 "CamillaDsp export does not support global plugin #{index} ('{}')",
                 plugin.plugin_type
             );
         }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_mimo_active_damping_routes(
+    output: &DspGraph,
+    format: ExportFormat,
+) -> anyhow::Result<()> {
+    let mimo = output
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.mimo_active_damping.as_ref())
+        .filter(|mimo| mimo.enabled && !mimo.routes.is_empty())
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "{format:?} export found mimo_active_damping matrix but metadata.mimo_active_damping has no enabled routes"
+            )
+        })?;
+    let mut destinations_covered = BTreeSet::new();
+    for (idx, route) in mimo.routes.iter().enumerate() {
+        let ctx = format!(
+            "MIMO route #{idx} ({} -> {})",
+            route.input_channel, route.output_channel
+        );
+        anyhow::ensure!(
+            output.channels.contains_key(&route.input_channel),
+            "{format:?} export {ctx} references unknown input channel '{}'",
+            route.input_channel
+        );
+        anyhow::ensure!(
+            output.channels.contains_key(&route.output_channel),
+            "{format:?} export {ctx} references unknown output channel '{}'",
+            route.output_channel
+        );
+        anyhow::ensure!(
+            route.max_freq_hz.is_finite()
+                && route.max_freq_hz > 0.0
+                && route.rms_level_db.is_finite()
+                && route.onset_delay_ms.is_finite()
+                && route.onset_delay_ms >= 0.0,
+            "{format:?} export {ctx} has non-finite or invalid route metadata"
+        );
+        let wav = route.fir_wav_path.as_deref().unwrap_or("");
+        anyhow::ensure!(
+            !wav.trim().is_empty() && !wav.contains('\0'),
+            "{format:?} export {ctx} requires a non-empty fir_wav_path"
+        );
+        destinations_covered.insert(route.output_channel.as_str());
     }
     Ok(())
 }

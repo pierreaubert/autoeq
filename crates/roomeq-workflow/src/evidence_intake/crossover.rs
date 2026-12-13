@@ -1,4 +1,3 @@
-
 use super::capture::capture_invalid;
 use super::capture::capture_training;
 use super::helpers::assess_direct_capture;

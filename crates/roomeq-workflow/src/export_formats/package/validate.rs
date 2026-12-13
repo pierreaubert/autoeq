@@ -1,4 +1,3 @@
-
 use super::super::extract::checked_convolution_resource_references;
 use super::super::hash::sha256_hex;
 use super::convolution_resource::ConvolutionResource;

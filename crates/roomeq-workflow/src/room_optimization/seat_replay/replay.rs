@@ -1,4 +1,3 @@
-
 use super::super::RoomOptimizationResult;
 use super::bounded_sum::{Summed, process_branch, sum_branches};
 use super::helpers::MONO_BASS_MAX_HZ;

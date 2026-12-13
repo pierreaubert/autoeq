@@ -1555,3 +1555,159 @@ tolerance_kind = "rel"
 tolerance_value = 1e-09
 tier = "smoke"
 runner = "python"
+
+[[case]]
+id = "autoeq-qa.m05-clock-warp-rms.v1"
+family = "M03"
+owner = "autoeq-measurements"
+script = "m05_clock_warp_rms.wls"
+golden = "m05_clock_warp_rms.json"
+test = "wolfram_m05_clock_warp_rms"
+target = "oracle_core"
+tolerance = "A: absolute error <= 1e-9 (pulled linear samples and degenerate-variance RMS residual)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.m06-cea2034-di-lfx.v1"
+family = "M01"
+owner = "autoeq-measurements"
+script = "m06_cea2034_di_lfx.wls"
+golden = "m06_cea2034_di_lfx.json"
+test = "wolfram_m06_cea2034_di_lfx"
+target = "oracle_core"
+tolerance = "A: absolute error <= 1e-9 (dB ER_DI/SP_DI and log10(Hz) smooth LFX on ISO 1/3-octave grid)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.m07-bayesian-transition.v1"
+family = "M01"
+owner = "autoeq-measurements"
+script = "m07_bayesian_transition.wls"
+golden = "m07_bayesian_transition.json"
+test = "wolfram_m07_bayesian_transition"
+target = "oracle_core"
+tolerance = "A: absolute error <= 1e-9 (continuous Schroeder-boundary Bayesian weights)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.c09-evidence-quality.v1"
+family = "C07"
+owner = "autoeq-core"
+script = "c09_evidence_quality.wls"
+golden = "c09_evidence_quality.json"
+test = "wolfram_c09_evidence_quality"
+target = "oracle_core"
+tolerance = "A: absolute error <= 1e-9 dB (combined repeat uncertainty and spatial std dev advisory)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.o15-fir-admm-kkt.v1"
+family = "O07"
+owner = "autoeq-optim"
+script = "o15_fir_admm_kkt.wls"
+golden = "o15_fir_admm_kkt.json"
+test = "wolfram_o15_fir_admm_kkt"
+target = "oracle_optim"
+tolerance = "A: absolute tap error <= 1e-4 vs exact normal-equation KKT optimum"
+tolerance_kind = "abs"
+tolerance_value = 0.0001
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.o16-multidriver-fir-constraints.v1"
+family = "O07"
+owner = "autoeq-optim"
+script = "o16_multidriver_fir_constraints.wls"
+golden = "o16_multidriver_fir_constraints.json"
+test = "wolfram_o16_multidriver_fir_constraints"
+target = "oracle_optim"
+tolerance = "A: 3-way linear-phase sum <= 1e-2 dB; temperature-warp quadrature <= 1e-9"
+tolerance_kind = "abs"
+tolerance_value = 0.01
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.re25-delay-ledger-advance.v1"
+family = "RE11"
+owner = "roomeq-engine"
+script = "re25_delay_ledger_advance.wls"
+golden = "re25_delay_ledger_advance.json"
+test = "wolfram_re25_delay_ledger_advance"
+target = "oracle_engine"
+tolerance = "A: absolute error <= 1e-12 s (causal multi-channel relative timing conservation)"
+tolerance_kind = "abs"
+tolerance_value = 1e-12
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.re26-fir-group-delay-exact.v1"
+family = "RE06"
+owner = "roomeq-engine"
+script = "re26_fir_group_delay_exact.wls"
+golden = "re26_fir_group_delay_exact.json"
+test = "wolfram_re26_fir_group_delay_exact"
+target = "oracle_engine"
+tolerance = "A: absolute error <= 1e-9 ms (exact analytical FIR group delay)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.re27-excess-phase-window.v1"
+family = "RA05"
+owner = "roomeq-engine"
+script = "re27_excess_phase_window.wls"
+golden = "re27_excess_phase_window.json"
+test = "wolfram_re27_excess_phase_window"
+target = "oracle_engine"
+tolerance = "A: absolute error <= 1e-6 (FIR delay clamp inside taps, unit magnitude)"
+tolerance_kind = "abs"
+tolerance_value = 1e-06
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.re28-hrir-crossover-phase.v1"
+family = "RE01"
+owner = "roomeq-engine"
+script = "re28_hrir_crossover_phase.wls"
+golden = "re28_hrir_crossover_phase.json"
+test = "wolfram_re28_hrir_crossover_phase"
+target = "oracle_engine"
+tolerance = "A: absolute/relative error <= 1e-6 (HRIR gain, linear-phase route, multi-wrap interp, IR DC sign)"
+tolerance_kind = "abs"
+tolerance_value = 1e-06
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.rq09-group-delay-ripple.v1"
+family = "RQ05"
+owner = "roomeq-model"
+script = "rq09_group_delay_ripple.wls"
+golden = "rq09_group_delay_ripple.json"
+test = "wolfram_rq09_group_delay_ripple"
+target = "oracle_analysis_quality"
+tolerance = "A: absolute error <= 1e-9 ms (pure-delay zero ripple and analytical allpass ripple)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"
+
+[[case]]
+id = "autoeq-qa.ex04-mimo-passthrough-and-sub-gain.v1"
+family = "EX02"
+owner = "roomeq-workflow"
+script = "ex04_mimo_passthrough_and_sub_gain.wls"
+golden = "ex04_mimo_passthrough_and_sub_gain.json"
+test = "wolfram_ex04_mimo_passthrough_and_sub_gain"
+target = "oracle_export"
+tolerance = "A: absolute error <= 1e-9 (MIMO non-primary passthrough transfer matrix and routed sub training gain)"
+tolerance_kind = "abs"
+tolerance_value = 1e-09
+tier = "smoke"

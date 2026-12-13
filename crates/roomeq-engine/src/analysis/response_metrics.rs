@@ -331,7 +331,10 @@ mod tests {
         let (fullrange, _) = detect_fullrange_passband_and_mean(&curve);
         let (fr_low, fr_high) = fullrange.expect("fullrange helper preserves midrange");
         assert!(fr_low <= 30.0, "unexpected fullrange low {fr_low}");
-        assert!(fr_high >= 15_000.0, "bass mode truncated fullrange high {fr_high}");
+        assert!(
+            fr_high >= 15_000.0,
+            "bass mode truncated fullrange high {fr_high}"
+        );
     }
 
     #[test]

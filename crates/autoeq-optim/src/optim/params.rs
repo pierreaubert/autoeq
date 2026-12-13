@@ -6,8 +6,8 @@
 
 use crate::loss::LossType;
 use crate::optim::SmoothnessPenaltyConfig;
-use autoeq_core::param_utils::{PeqLayout, freq_to_log10};
 use autoeq_core::optim_types::OptimizationConfig;
+use autoeq_core::param_utils::{PeqLayout, freq_to_log10};
 
 pub use autoeq_core::PeqModel;
 
@@ -322,10 +322,10 @@ pub fn setup_bounds(params: &OptimParams) -> (Vec<f64>, Vec<f64>) {
             // First filter is low shelves - fixed 3-param layout
             lower_bounds[0] = freq_to_log10(20.0_f64.max(params.min_freq));
             upper_bounds[0] = freq_to_log10(120.0_f64.min(params.min_freq + 20.0));
-            // Standard RBJ shelves in the DSP core do not use Q.  Pin the
-            // serialized value so the optimizer does not spend a dead
-            // dimension or imply a slope control that is not implemented.
-            let shelf_q = 1.0_f64.clamp(params.min_q, params.max_q);
+            // Pin fixed-topology shelves to S = 1 (Q = 1/sqrt(2)) so their
+            // monotonic 12 dB/oct transition matches external EQ exporters
+            // without spending a resonant shelf-Q degree of freedom.
+            let shelf_q = crate::iir::DEFAULT_Q_HIGH_LOW_PASS.clamp(params.min_q, params.max_q);
             lower_bounds[1] = shelf_q;
             upper_bounds[1] = shelf_q;
             lower_bounds[2] = -params.max_db;
@@ -355,7 +355,7 @@ pub fn setup_bounds(params: &OptimParams) -> (Vec<f64>, Vec<f64>) {
             if ppf == 3 {
                 lower_bounds[last_idx] = freq_to_log10((params.max_freq - 2000.0).max(5000.0));
                 upper_bounds[last_idx] = freq_to_log10(params.max_freq);
-                let shelf_q = 1.0_f64.clamp(params.min_q, params.max_q);
+                let shelf_q = crate::iir::DEFAULT_Q_HIGH_LOW_PASS.clamp(params.min_q, params.max_q);
                 lower_bounds[last_idx + 1] = shelf_q;
                 upper_bounds[last_idx + 1] = shelf_q;
                 lower_bounds[last_idx + 2] = -params.max_db;
@@ -365,11 +365,11 @@ pub fn setup_bounds(params: &OptimParams) -> (Vec<f64>, Vec<f64>) {
     }
 
     // Trailing tilt pair for PkLsHs: fixed LS/HS triplets with free hinges.
-    // Gains follow the shelf convention (+/-max_db); Q is pinned because the
-    // DSP core's RBJ shelves do not use it. The clamp loop below keeps explicit
-    // hinge bands inside the correction band.
+    // Gains follow the shelf convention (+/-max_db); Q is pinned to S = 1
+    // (1/sqrt(2)) for monotonic broadband tilt without resonant shelf knees.
+    // The clamp loop below keeps explicit hinge bands inside the correction band.
     if n_tilt > 0 {
-        let shelf_q = 1.0_f64.clamp(params.min_q, params.max_q);
+        let shelf_q = crate::iir::DEFAULT_Q_HIGH_LOW_PASS.clamp(params.min_q, params.max_q);
         let (ls_band, hs_band) = tilt_hinge_bands(params);
         // The degenerate single-group layout keeps only the treble shelf.
         if n_tilt == 2 {

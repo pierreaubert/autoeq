@@ -1,4 +1,3 @@
-
 use super::helpers::drag_fraction;
 use super::helpers::figure_legend;
 use super::helpers::point_coordinates;

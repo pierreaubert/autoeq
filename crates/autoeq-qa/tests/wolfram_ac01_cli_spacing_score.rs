@@ -12,9 +12,9 @@
 use autoeq_core::{Curve, PeqModel};
 use autoeq_optim::loss::headphone_loss;
 use autoeq_optim::optim::compute_sorted_freqs_and_adjacent_octave_spacings;
-use autoeq_workflow::plot::x2peq::compute_peq_response_from_x;
 use autoeq_qa::require_reference;
 use autoeq_qa::{QaResult, assert_all_finite, assert_case_id, emit_result, provenance};
+use autoeq_workflow::plot::x2peq::compute_peq_response_from_x;
 use ndarray::Array1;
 
 const CASE: &str = "ac01_cli_spacing_score";

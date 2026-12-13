@@ -1,4 +1,3 @@
-
 pub use crate::config_adapter::sub_optimizer_config;
 pub use crate::multisub::PreparedMultiSubGroup;
 

@@ -1,4 +1,3 @@
-
 use super::helpers::domain;
 
 /// Pad logarithmic domains in log space, keeping automatic bounds positive.

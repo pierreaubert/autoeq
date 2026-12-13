@@ -14,3 +14,6 @@ mod wolfram_ex02_delay_padding_matrix;
 
 #[path = "wolfram_ex03_rendered_convolution_taps.rs"]
 mod wolfram_ex03_rendered_convolution_taps;
+
+#[path = "wolfram_ex04_mimo_passthrough_and_sub_gain.rs"]
+mod wolfram_ex04_mimo_passthrough_and_sub_gain;

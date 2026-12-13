@@ -1,4 +1,3 @@
-
 use super::bass_gain_ledger::BassGainLedger;
 use super::helpers::mean_band_level;
 use crate::Curve;

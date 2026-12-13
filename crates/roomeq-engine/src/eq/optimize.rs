@@ -1,4 +1,3 @@
-
 use super::multi_eq_auto_optimizer_context::MultiEqAutoOptimizerContext;
 use super::multi_eq_auto_optimizer_context::resolve_multi_measurement_auto_optimizer_config;
 use super::prepared_single_channel_eq::prepare_single_channel_eq_with_normalization;
@@ -99,7 +98,7 @@ pub fn optimize_channel_eq_detailed(
     )
 }
 
-pub(super) fn optimize_channel_eq_detailed_with_normalization_mean(
+pub(crate) fn optimize_channel_eq_detailed_with_normalization_mean(
     curve: &Curve,
     config: &OptimizerConfig,
     resources: Option<&EqResources>,
@@ -866,90 +865,91 @@ fn optimize_channel_eq_multi_inner_with_control(
     // small_stereo_2_2_group QA case after the C-FFI nlopt → pure-Rust
     // cobyla swap). Snapshot the global result and roll back if the
     // refine regresses.
-    let _optimizer_loss =
-        if let Some(refine_data) = primary_for_refine.filter(|_| !no_search_remaining(control)) {
-            log::info!(
-                "  Running local refinement ({}) from global loss={:.6}",
-                config.local_algo,
-                global_loss
-            );
-            let x_before_refine = x.to_vec();
-            let refine_snapshot = refine_data.clone();
-            let stage_index = control.map(EqRunControl::stage_count);
-            let local_result = run_optimizer(
-                backend,
-                &mut x,
-                &lower_bounds,
-                &upper_bounds,
-                refine_data,
-                &optim_params,
-                Some(&optim_params.local_algo),
-                None,
-                control,
-            );
-            if let (Some(control), Some(index)) = (control, stage_index)
-                && control.stage_count() > index
-            {
-                control.attach_stage_normalization(index, None, Some(input_normalization.clone()));
-            }
-            let (mut local_evidence, local_refused) = match local_result {
-                Ok(evidence) => (evidence, false),
-                Err(error) if error.is::<EqBudgetRefusal>() => (
-                    error
-                        .downcast::<EqBudgetRefusal>()
-                        .expect("checked refusal type")
-                        .0,
-                    true,
-                ),
-                Err(error) => return Err(error),
-            };
-            if !local_evidence.converged {
-                log::warn!(
-                    "  Multi-measurement local refinement did not fully converge: {}",
-                    local_evidence.status
-                );
-            }
-            if !local_refused
-                && let Err(reason) = crate::evidence_gate::verify_emission_candidate(
-                    "multi-measurement-refine",
-                    &x,
-                    &refine_snapshot,
-                    &optim_params,
-                    &mut local_evidence,
-                )
-            {
-                log::warn!(
-                    "  Multi-measurement local refine refused at emission ({reason}); rolling back to global result"
-                );
-                local_evidence.confidence = autoeq_optim::optim::OptimizerConfidence::Unusable;
-            }
-            let local_loss = local_evidence.objective.unwrap_or(f64::INFINITY);
-            let use_local = local_evidence.confidence
-                != autoeq_optim::optim::OptimizerConfidence::Unusable
-                && local_loss < global_loss;
-            local_evidence.selected_for_output = use_local;
-            optimizer_evidence[0].selected_for_output = !use_local;
-            optimizer_evidence.push(local_evidence);
-            if use_local {
-                log::info!(
-                    "  Local refinement: {:.6} -> {:.6} (improved {:.6})",
-                    global_loss,
-                    local_loss,
-                    global_loss - local_loss
-                );
-                local_loss
-            } else {
-                log::info!(
-                    "  Local refinement did not improve ({:.6} -> {:.6}), keeping global result",
-                    global_loss,
-                    local_loss
-                );
-                x.copy_from_slice(&x_before_refine);
-                global_loss
-            }
-        } else {
+    let _optimizer_loss = if let Some(refine_data) =
+        primary_for_refine.filter(|_| !no_search_remaining(control))
+    {
+        log::info!(
+            "  Running local refinement ({}) from global loss={:.6}",
+            config.local_algo,
             global_loss
+        );
+        let x_before_refine = x.to_vec();
+        let refine_snapshot = refine_data.clone();
+        let stage_index = control.map(EqRunControl::stage_count);
+        let local_result = run_optimizer(
+            backend,
+            &mut x,
+            &lower_bounds,
+            &upper_bounds,
+            refine_data,
+            &optim_params,
+            Some(&optim_params.local_algo),
+            None,
+            control,
+        );
+        if let (Some(control), Some(index)) = (control, stage_index)
+            && control.stage_count() > index
+        {
+            control.attach_stage_normalization(index, None, Some(input_normalization.clone()));
+        }
+        let (mut local_evidence, local_refused) = match local_result {
+            Ok(evidence) => (evidence, false),
+            Err(error) if error.is::<EqBudgetRefusal>() => (
+                error
+                    .downcast::<EqBudgetRefusal>()
+                    .expect("checked refusal type")
+                    .0,
+                true,
+            ),
+            Err(error) => return Err(error),
         };
+        if !local_evidence.converged {
+            log::warn!(
+                "  Multi-measurement local refinement did not fully converge: {}",
+                local_evidence.status
+            );
+        }
+        if !local_refused
+            && let Err(reason) = crate::evidence_gate::verify_emission_candidate(
+                "multi-measurement-refine",
+                &x,
+                &refine_snapshot,
+                &optim_params,
+                &mut local_evidence,
+            )
+        {
+            log::warn!(
+                "  Multi-measurement local refine refused at emission ({reason}); rolling back to global result"
+            );
+            local_evidence.confidence = autoeq_optim::optim::OptimizerConfidence::Unusable;
+        }
+        let local_loss = local_evidence.objective.unwrap_or(f64::INFINITY);
+        let use_local = local_evidence.confidence
+            != autoeq_optim::optim::OptimizerConfidence::Unusable
+            && local_loss < global_loss;
+        local_evidence.selected_for_output = use_local;
+        optimizer_evidence[0].selected_for_output = !use_local;
+        optimizer_evidence.push(local_evidence);
+        if use_local {
+            log::info!(
+                "  Local refinement: {:.6} -> {:.6} (improved {:.6})",
+                global_loss,
+                local_loss,
+                global_loss - local_loss
+            );
+            local_loss
+        } else {
+            log::info!(
+                "  Local refinement did not improve ({:.6} -> {:.6}), keeping global result",
+                global_loss,
+                local_loss
+            );
+            x.copy_from_slice(&x_before_refine);
+            global_loss
+        }
+    } else {
+        global_loss
+    };
 
     let x_after_boost = if let Some(envelope) = &config.max_boost_envelope {
         autoeq_optim::optim::clamp_gains_to_envelope(&x, envelope, optim_params.peq_model)

@@ -1,4 +1,3 @@
-
 use super::adaptive::adaptive_filter_search;
 use super::adaptive::adaptive_variance_noise_floor;
 use super::apply::apply_noise_aware_filter_threshold;
@@ -21,9 +20,9 @@ use super::prepare::prepare_multi_measurement_objective;
 use super::prepare::prepare_multi_measurement_objective_recorded;
 use super::types::AdaptiveSelection;
 use crate::PeqModel;
-use autoeq_optim::loss::LossType;
 use crate::analysis::rir_prototype::build_weighted_prototype_with_capture;
 use crate::analysis::spatial_robustness::{self, SpatialRobustnessConfig};
+use autoeq_optim::loss::LossType;
 
 #[cfg(test)]
 pub(super) mod spacing_feasibility_preflight_tests {
@@ -1231,8 +1230,6 @@ pub(super) mod pruning_workflow_tests {
             ..Default::default()
         }
     }
-
-
 }
 
 #[cfg(test)]
@@ -1437,13 +1434,19 @@ pub(super) mod processing_mode_tests {
     /// Tilt stage fits a treble slope with the trailing high shelf.
     #[test]
     fn tilt_stage_fits_treble_slope_with_trailing_high_shelf() {
-        use math_audio_iir_fir::{Biquad, BiquadFilterType};
+        use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_PASS};
 
         // Flat bass with a +6 dB treble shelf above 2 kHz against a flat target.
         let mut curve = make_simple_room_curve();
         curve.spl.fill(0.0);
-        curve.spl += &Biquad::new(BiquadFilterType::Highshelf, 2000.0, 48000.0, 1.0, 6.0)
-            .np_log_result(&curve.freq);
+        curve.spl += &Biquad::new(
+            BiquadFilterType::Highshelf,
+            2000.0,
+            48000.0,
+            DEFAULT_Q_HIGH_LOW_PASS,
+            6.0,
+        )
+        .np_log_result(&curve.freq);
         let config = OptimizerConfig {
             algorithm: "autoeq:de".to_string(),
             strategy: "lshade".to_string(),
@@ -2006,8 +2009,6 @@ pub(super) mod multi_eq_tests {
         ));
     }
 
-
-
     #[test]
     fn multi_eq_detailed_reports_ok_non_convergence_as_low_confidence() {
         let curve = make_simple_room_curve();
@@ -2456,8 +2457,6 @@ pub(super) mod multi_eq_tests {
         assert!(loss.is_finite());
     }
 
-
-
     #[test]
     fn roadmap_correction_hf_guard_return_preserves_bass_q() {
         use autoeq_optim::OptimParams;
@@ -2579,7 +2578,6 @@ pub(super) mod multi_eq_tests {
             }
         }
     }
-
 
     #[test]
     fn optimize_channel_eq_adaptive_filter_selection() {

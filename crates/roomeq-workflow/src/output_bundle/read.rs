@@ -1,4 +1,3 @@
-
 use super::consts::IR_F64_HEADER_BYTES;
 use super::consts::IR_F64_MAGIC;
 use super::consts::IR_F64_SAMPLE_BYTES;

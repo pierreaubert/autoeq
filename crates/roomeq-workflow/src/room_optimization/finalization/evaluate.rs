@@ -1,4 +1,3 @@
-
 use super::super::apply::apply_final_channel_level_alignment_with_evidence;
 use super::super::misc_mod::group_delay_budget_ms;
 use super::super::misc_mod::retained_fir_coeffs_by_channel;
@@ -159,8 +158,7 @@ pub(super) fn evaluate_trial_schedule(
                 let omit_idx = usize::from(omit);
                 if level >= 2 && joint.is_none() && (main - sub).abs() <= 1e-12 && main > 0.0 {
                     let too_weak = bisect_too_weak[omit_idx].is_some_and(|w| main < w - 1e-9);
-                    let below_passing =
-                        bisect_lo_pass[omit_idx].is_some_and(|lo| main < lo - 1e-9);
+                    let below_passing = bisect_lo_pass[omit_idx].is_some_and(|lo| main < lo - 1e-9);
                     return !(too_weak || below_passing);
                 }
                 true

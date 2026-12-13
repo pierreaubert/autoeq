@@ -1,4 +1,3 @@
-
 use super::helpers::MAX_ELECTRICAL_PATH_SAMPLES;
 use super::types::SerializedElectricalPath;
 use num_complex::Complex64;

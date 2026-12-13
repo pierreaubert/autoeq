@@ -211,8 +211,10 @@ pub fn common_eq_seat_pair(seed: u64) -> Result<CommonEqSeatPair> {
     );
     let seat_a_raw = crate::synthetic::apply_known_eq(&tilt, &modes_a, SPATIAL_SAMPLE_RATE_HZ);
     let seat_b_raw = crate::synthetic::apply_known_eq(&tilt, &modes_b, SPATIAL_SAMPLE_RATE_HZ);
-    let noise_a = super::helpers::gaussian_noise_vec(seat_a_raw.spl.len(), 0.2, seed.wrapping_add(1));
-    let noise_b = super::helpers::gaussian_noise_vec(seat_b_raw.spl.len(), 0.2, seed.wrapping_add(2));
+    let noise_a =
+        super::helpers::gaussian_noise_vec(seat_a_raw.spl.len(), 0.2, seed.wrapping_add(1));
+    let noise_b =
+        super::helpers::gaussian_noise_vec(seat_b_raw.spl.len(), 0.2, seed.wrapping_add(2));
     let seat_a = Curve {
         freq: seat_a_raw.freq.clone(),
         spl: &seat_a_raw.spl + &Array1::from(noise_a),
@@ -468,8 +470,11 @@ pub fn bass_only_candidate_with_upper_fault() -> BassOnlyCandidateFixture {
         0.7,
         5.0,
     );
-    let candidate =
-        crate::synthetic::apply_known_eq(&baseline, &[bass_cut, upper_shelf], SPATIAL_SAMPLE_RATE_HZ);
+    let candidate = crate::synthetic::apply_known_eq(
+        &baseline,
+        &[bass_cut, upper_shelf],
+        SPATIAL_SAMPLE_RATE_HZ,
+    );
     let bass_band_hi_hz = 200.0;
     let fault_band_lo_hz = 2000.0;
     let bass_error_before_db = max_abs_error(&baseline, &target, |f| f <= bass_band_hi_hz);

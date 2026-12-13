@@ -1,4 +1,3 @@
-
 use super::helpers::QA_SEED_OFFSETS;
 use super::helpers::seed_distribution;
 use roomeq_engine::room_result::RoomOptimizationResult;

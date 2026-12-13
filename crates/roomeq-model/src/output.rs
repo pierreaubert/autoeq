@@ -2,7 +2,6 @@
 //!
 //! Types for returning optimization results and DSP chain outputs.
 
-
 pub use crate::Curve;
 pub use crate::IrWaveform;
 pub use crate::contracts::CurveData;

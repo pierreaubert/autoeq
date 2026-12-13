@@ -3,7 +3,7 @@
 use autoeq_core::{Curve, response};
 use autoeq_optim::optim::OptimizerRunEvidence;
 use log::{debug, info, warn};
-use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_SHELF};
+use math_audio_iir_fir::{Biquad, BiquadFilterType, DEFAULT_Q_HIGH_LOW_PASS};
 use ndarray::Array1;
 use roomeq_model::{PluginConfigWrapper, RoomConfig};
 
@@ -26,6 +26,10 @@ pub struct PreprocessedFeatures {
     /// protection HPF frequency when active so the intentional protective
     /// rolloff is not scored as response error.
     pub score_min_freq: f64,
+    /// Optional Spinorama Bayesian room weights `(freq_hz, weights)` for Pass 2 (§5.2).
+    pub bayesian_room_weights: Option<(Array1<f64>, Array1<f64>)>,
+    /// Optional Spinorama anechoic prior metadata persisted into `dsp.json` (§5.2).
+    pub spinorama_prior: Option<roomeq_model::SpinoramaPriorMetadata>,
 }
 
 pub struct BroadbandPreCorrection {
@@ -40,6 +44,9 @@ struct AppliedCea2034Correction {
     filters: Vec<Biquad>,
     plugins: Vec<PluginConfigWrapper>,
     optimizer_evidence: Vec<OptimizerRunEvidence>,
+    post_eq_pir_tilt: Option<Curve>,
+    bayesian_room_weights: Option<(Array1<f64>, Array1<f64>)>,
+    spinorama_prior: Option<roomeq_model::SpinoramaPriorMetadata>,
 }
 
 /// Prepare all deterministic curves, filters, and plugin fragments consumed by
@@ -64,6 +71,22 @@ pub fn preprocess_channel(
         apply_excursion_filters_to_curve(measurement.clone(), &excursion_filters, sample_rate);
     let cea2034 =
         apply_cea2034_speaker_correction(channel_name, prepared, room_config, curve, sample_rate);
+    if let Some(ref pir_tilt) = cea2034.post_eq_pir_tilt {
+        let user_explicit_target = room_config.target_curve.is_some()
+            || room_config
+                .optimizer
+                .target_response
+                .as_ref()
+                .is_some_and(|tr| {
+                    matches!(
+                        tr.shape,
+                        roomeq_model::TargetShape::Custom | roomeq_model::TargetShape::File
+                    )
+                });
+        if !user_explicit_target {
+            target.target_tilt_curve = Some(pir_tilt.clone());
+        }
+    }
     let curve = cea2034.curve;
     let usable_curve = prepared.usable_curve(&curve)?;
     let (mut norm_range, _) =
@@ -190,6 +213,8 @@ pub fn preprocess_channel(
         broadband_enabled,
         norm_range,
         score_min_freq,
+        bayesian_room_weights: cea2034.bayesian_room_weights,
+        spinorama_prior: cea2034.spinorama_prior,
     })
 }
 
@@ -263,12 +288,29 @@ fn apply_cea2034_speaker_correction(
             // outside the per-filter RoomEQ audibility veto; the complete
             // realized chain remains subject to scorecard and safety gates.
             // Keep the exemption explicit in exported graph metadata.
-            let plugin = create_cea2034_plugin(&result.filters);
+            let prior = cea2034::build_spinorama_prior_metadata(
+                name,
+                Some(config.version.as_str()),
+                &result,
+            );
+            let post_eq_pir_tilt = cea2034::build_pass2_pir_tilt_curve(
+                &result.corrected_curve.freq,
+                &result.post_eq_pir_target,
+                schroeder_freq,
+            );
+            let bayesian_room_weights = Some((
+                result.corrected_curve.freq.clone(),
+                result.bayesian_room_weights,
+            ));
+            let plugin = create_cea2034_plugin(&result.filters, Some(&prior));
             AppliedCea2034Correction {
                 curve: result.corrected_curve,
                 filters: result.filters,
                 plugins: vec![plugin],
                 optimizer_evidence: result.optimizer_evidence,
+                post_eq_pir_tilt: Some(post_eq_pir_tilt),
+                bayesian_room_weights,
+                spinorama_prior: Some(prior),
             }
         }
         Err(error) => {
@@ -284,10 +326,18 @@ fn apply_cea2034_speaker_correction(
 /// Build the explicit CEA-2034 source-model prefilter marker. CEA-2034
 /// filters are intentionally outside the room-response per-filter veto, but
 /// the complete realized graph is still evaluated by the acoustic scorecard.
-fn create_cea2034_plugin(filters: &[Biquad]) -> PluginConfigWrapper {
+fn create_cea2034_plugin(
+    filters: &[Biquad],
+    prior: Option<&roomeq_model::SpinoramaPriorMetadata>,
+) -> PluginConfigWrapper {
     let mut plugin = output::create_labeled_eq_plugin(filters, "cea2034_speaker_correction");
     plugin.parameters["room_eq_audibility_scope"] =
         serde_json::json!("source_model_prefilter_exempt");
+    if let Some(prior) = prior
+        && let Ok(value) = serde_json::to_value(prior)
+    {
+        plugin.parameters["spinorama_prior"] = value;
+    }
     plugin
 }
 
@@ -297,6 +347,9 @@ fn unchanged_cea2034(curve: Curve) -> AppliedCea2034Correction {
         filters: Vec::new(),
         plugins: Vec::new(),
         optimizer_evidence: Vec::new(),
+        post_eq_pir_tilt: None,
+        bayesian_room_weights: None,
+        spinorama_prior: None,
     }
 }
 
@@ -406,7 +459,7 @@ fn apply_broadband_precorrection_with_f3_curve(
             BiquadFilterType::Lowshelf,
             spectral_align::LOWSHELF_FREQ,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             alignment.lowshelf_gain_db,
         ));
     }
@@ -415,7 +468,7 @@ fn apply_broadband_precorrection_with_f3_curve(
             BiquadFilterType::Highshelf,
             spectral_align::HIGHSHELF_FREQ,
             sample_rate,
-            DEFAULT_Q_HIGH_LOW_SHELF,
+            DEFAULT_Q_HIGH_LOW_PASS,
             alignment.highshelf_gain_db,
         ));
     }
@@ -652,7 +705,7 @@ mod tests {
 
     #[test]
     fn cea2034_plugin_declares_source_model_prefilter_scope() {
-        let plugin = create_cea2034_plugin(&[]);
+        let plugin = create_cea2034_plugin(&[], None);
         assert_eq!(
             plugin.parameters.get("room_eq_audibility_scope"),
             Some(&serde_json::json!("source_model_prefilter_exempt"))

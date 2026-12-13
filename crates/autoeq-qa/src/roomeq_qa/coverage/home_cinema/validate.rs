@@ -1,4 +1,3 @@
-
 use super::super::processing_method::ProcessingMethod;
 use super::has::has_eq_filter_type;
 use super::has::has_plugin;

@@ -1,4 +1,3 @@
-
 use super::validate::validate_candidate_final_seats_with_diagnostic_trace;
 
 use roomeq_model::FinalSeatEvaluation;

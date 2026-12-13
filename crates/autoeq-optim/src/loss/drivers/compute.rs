@@ -97,7 +97,10 @@ fn accumulate_single_driver_complex_into(
     }
 }
 
-fn build_fallback_driver_complex(data: &DriversLossData, crossover_freqs: &[f64]) -> Vec<Array1<Complex64>> {
+fn build_fallback_driver_complex(
+    data: &DriversLossData,
+    crossover_freqs: &[f64],
+) -> Vec<Array1<Complex64>> {
     prepare_driver_curves(data, crossover_freqs)
         .into_iter()
         .map(|curve| {

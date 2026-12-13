@@ -460,9 +460,13 @@ fn generate_fir_correction_prepared_raw(
         || sample_rate <= 0.0
         || sample_rate > crate::fir_design::MAX_CHECKED_SAMPLE_RATE
     {
-        return Err(crate::fir_design::FirDesignError::InvalidSampleRate { value: sample_rate }.into());
+        return Err(
+            crate::fir_design::FirDesignError::InvalidSampleRate { value: sample_rate }.into(),
+        );
     }
-    if !(crate::fir_design::MIN_CHECKED_TAPS..=crate::fir_design::MAX_CHECKED_TAPS).contains(&n_taps) {
+    if !(crate::fir_design::MIN_CHECKED_TAPS..=crate::fir_design::MAX_CHECKED_TAPS)
+        .contains(&n_taps)
+    {
         return Err(crate::fir_design::FirDesignError::InvalidTapCount { n_taps }.into());
     }
     if measurement.freq.len() < 2 {
@@ -474,12 +478,14 @@ fn generate_fir_correction_prepared_raw(
         || active_max_freq <= active_min_freq
         || active_max_freq > sample_rate / 2.0
     {
-        return Err(crate::fir_design::FirDesignError::UnsupportedFrequencySpan {
-            min_freq: active_min_freq,
-            max_freq: active_max_freq,
-            nyquist: sample_rate / 2.0,
-        }
-        .into());
+        return Err(
+            crate::fir_design::FirDesignError::UnsupportedFrequencySpan {
+                min_freq: active_min_freq,
+                max_freq: active_max_freq,
+                nyquist: sample_rate / 2.0,
+            }
+            .into(),
+        );
     }
     if fir_config
         .max_boost_db

@@ -8,7 +8,8 @@
      [1/10, 10^(15/20)], cosine-free linear edge transition of the
      documented transition width, Hermitian completion, inverse DFT
      with 1/N scaling (FourierParameters -> {1,-1}), causal centering
-     shift, Hann window, truncation to 64 taps.
+     shift, Blackman window (FirDesignConfig::default().window),
+     truncation to 64 taps.
    - Minimum-phase flat 0 dB design: unit spectrum is already
      minimum-phase, so taps are the exact unit impulse.
    - Linear-phase flat 0 dB design: centered impulse scaled by the
@@ -47,13 +48,12 @@ ir = Re[InverseFourier[full, FourierParameters -> {1, -1}]];
 shift = fftLen/2;
 start0 = shift - nTaps/2;
 seg = Take[RotateRight[ir, shift], {start0 + 1, start0 + nTaps}];
-hann = Table[N[0.5*(1 - Cos[2 Pi*(i - 1)/(nTaps - 1)]), 16], {i, 1, nTaps}];
-kirkebyTaps = N[seg*hann, 16];
+black = Table[N[0.42 - 0.5*Cos[2 Pi*(i - 1)/(nTaps - 1)]
+  + 0.08*Cos[4 Pi*(i - 1)/(nTaps - 1)], 16], {i, 1, nTaps}];
+kirkebyTaps = N[seg*black, 16];
 
 (* Analytic minimum/linear-phase flat designs. *)
 minTaps = Table[If[i == 1, N[1., 16], N[0., 16]], {i, 1, nTaps}];
-black = Table[N[0.42 - 0.5*Cos[2 Pi*(i - 1)/(nTaps - 1)]
-  + 0.08*Cos[4 Pi*(i - 1)/(nTaps - 1)], 16], {i, 1, nTaps}];
 center1 = nTaps/2 + 1;
 linTaps = Table[If[i == center1, black[[i]], N[0., 16]], {i, 1, nTaps}];
 

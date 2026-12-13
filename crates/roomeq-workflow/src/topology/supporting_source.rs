@@ -317,6 +317,7 @@ mod tests {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         };
 
         process_supporting_source_channels_with_frequency_samples(
@@ -392,6 +393,7 @@ mod tests {
             provisional_decisions: Vec::new(),
             epa_provenance: None,
             playback_summary: None,
+            ..Default::default()
         };
 
         process_supporting_source_channels_with_frequency_samples(

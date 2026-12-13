@@ -1,4 +1,3 @@
-
 use super::common::binary_runner::run_roomeq;
 #[cfg(unix)]
 use super::consts::ROOM_CANCELLATION_TIMEOUT;

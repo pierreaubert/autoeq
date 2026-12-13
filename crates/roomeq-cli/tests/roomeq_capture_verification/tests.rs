@@ -1,4 +1,3 @@
-
 use super::fixture::Fixture;
 use super::fixture::add_baseline_captures;
 use super::fixture::generate_binary;

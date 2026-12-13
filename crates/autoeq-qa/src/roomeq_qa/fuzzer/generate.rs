@@ -1,4 +1,3 @@
-
 use super::driver_type::DriverType;
 use super::helpers::base_optimizer_config;
 use super::helpers::multi_measurement_config;

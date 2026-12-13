@@ -1,4 +1,3 @@
-
 use super::consts::ROOM_EQ_RESAMPLE_SMOOTHING_BANDS_PER_OCTAVE;
 use super::consts::significant_extrema;
 use super::helpers::clipped_hybrid_frequency_grid;
@@ -239,6 +238,17 @@ pub(super) fn merge_conditioned_segments(
             inners
                 .iter()
                 .map(|curve| curve.noise_floor_db.as_ref())
+                .collect(),
+        )?,
+        thd_db: merge_optional(
+            full.thd_db.as_ref(),
+            inners.iter().map(|curve| curve.thd_db.as_ref()).collect(),
+        )?,
+        compression_db: merge_optional(
+            full.compression_db.as_ref(),
+            inners
+                .iter()
+                .map(|curve| curve.compression_db.as_ref())
                 .collect(),
         )?,
         // No global phase decomposition is valid for this piecewise view.

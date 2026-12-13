@@ -1,14 +1,13 @@
-
 use super::broadband::broadband_matching_within_correction_band;
 use super::broadband::broadband_shelves_supported_by_band;
 use super::broadband::shared_alignment_fit_band;
 use super::consts::FINAL_CHANNEL_LEVEL_MAX_TRIM_DB;
 use super::consts::FINAL_CHANNEL_LEVEL_TOLERANCE_DB;
 use super::consts::final_role_level_alignment_gains;
-use super::insert::insert_final_level_gain;
-use super::insert::insert_topology_height_residual_delay;
 use super::helpers::find_sub_main_pairings;
 use super::helpers::is_subwoofer_channel;
+use super::insert::insert_final_level_gain;
+use super::insert::insert_topology_height_residual_delay;
 use super::misc_mod::commit_or_restore_routed_safety_replay;
 use super::misc_mod::phase_arrivals_for_channels_with_frequency_samples;
 use super::misc_mod::retained_fir_coeffs_by_channel;
@@ -1337,8 +1336,8 @@ mod b1_tests {
 
     #[test]
     fn headroom_helper_handles_inputs_protected_none_and_errors() {
-        let mk_peak = |output: &str, inputs: &[&str], peak_dbfs: Option<f64>| {
-            SampledElectricalOutputPeak {
+        let mk_peak =
+            |output: &str, inputs: &[&str], peak_dbfs: Option<f64>| SampledElectricalOutputPeak {
                 output: output.to_string(),
                 inputs: inputs.iter().map(|s| (*s).to_string()).collect(),
                 input_peak_limits: BTreeMap::new(),
@@ -1349,8 +1348,7 @@ mod b1_tests {
                 peak_amplitude: peak_dbfs.map_or(0.0, |p| 10.0_f64.powf(p / 20.0)),
                 peak_dbfs,
                 required_attenuation_db: 0.0,
-            }
-        };
+            };
 
         let protected = BTreeSet::from(["Sub1".to_string()]);
         let ok = Ok(vec![

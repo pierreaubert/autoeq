@@ -1,4 +1,3 @@
-
 use super::delivered_gains;
 use super::helpers::joint_sub_rejection_history;
 use super::helpers::processing_snapshot;
@@ -217,6 +216,7 @@ pub fn finalize_output_ledger(
     provisional: &[DecisionRecord],
     events: &ReconciliationEvents,
 ) -> Result<GraphIdentity, String> {
+    populate_spinorama_priors_metadata(output);
     output.correction_decisions = None;
     let value = serde_json::to_value(&*output)
         .map_err(|error| format!("delivered output does not serialize: {error}"))?;
@@ -289,4 +289,25 @@ pub fn finalize_output_ledger(
     verify_final_binding(&ledger, &identity)?;
     output.correction_decisions = Some(ledger);
     Ok(identity)
+}
+
+fn populate_spinorama_priors_metadata(output: &mut DspGraph) {
+    let mut priors = std::collections::HashMap::new();
+    for (channel_name, chain) in &output.channels {
+        for plugin in &chain.plugins {
+            if let Some(prior_val) = plugin.parameters.get("spinorama_prior")
+                && let Ok(prior) = serde_json::from_value::<roomeq_model::SpinoramaPriorMetadata>(
+                    prior_val.clone(),
+                )
+            {
+                priors.insert(channel_name.clone(), prior);
+            }
+        }
+    }
+    if !priors.is_empty()
+        && let Some(ref mut metadata) = output.metadata
+        && metadata.spinorama_priors.is_none()
+    {
+        metadata.spinorama_priors = Some(priors);
+    }
 }

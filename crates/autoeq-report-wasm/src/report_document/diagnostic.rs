@@ -1,4 +1,3 @@
-
 use super::consts::ARRIVAL_PLOT_NOTE;
 use super::helpers::embedded_report_figure;
 use super::helpers::json_python_separators;

@@ -1,4 +1,3 @@
-
 use super::types::{CallbackAction, ChannelOptimizationResult, GenericChannelCollection};
 use super::*;
 use crate::pipeline::{

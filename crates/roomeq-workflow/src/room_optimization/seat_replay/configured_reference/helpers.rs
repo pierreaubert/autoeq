@@ -1,4 +1,3 @@
-
 use super::super::helpers::invalid;
 use super::super::helpers::measured;
 use super::super::helpers::passband_observation_config;

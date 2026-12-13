@@ -1,4 +1,3 @@
-
 use super::{
     capture_manifest::load_and_validate_manifest, capture_source::CaptureSource,
     capture_source::classify_capture_kind, consts::TRIAL_SMALL_SIGNAL,

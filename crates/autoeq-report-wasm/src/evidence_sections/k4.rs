@@ -1,4 +1,3 @@
-
 use super::evidence::evidence_band;
 use super::evidence::evidence_band_label;
 use super::helpers::finite;

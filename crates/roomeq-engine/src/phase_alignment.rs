@@ -15,6 +15,7 @@ mod phase_alignment_opt_config;
 mod tests;
 mod types;
 
+pub use helpers::interpolate_curve_complex;
 pub use optimize::*;
 pub use phase_alignment_opt_config::*;
 pub use types::*;

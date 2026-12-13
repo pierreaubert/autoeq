@@ -22,7 +22,6 @@
 //! - [`verify_fir_tails_and_delays`] keeps exact FIR tails and the delay
 //!   ledger intact from stimulus packaging to the exported chain.
 
-
 #[path = "verification/capture_assessment.rs"]
 mod capture_assessment;
 #[path = "verification/helpers.rs"]

@@ -1,4 +1,3 @@
-
 use super::super::{
     CaptureManifest, VerificationReport, VerifyRequest, evaluate_operator_captures,
     load_and_validate_manifest, probe_capture_wav,

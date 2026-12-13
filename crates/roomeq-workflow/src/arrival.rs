@@ -254,6 +254,7 @@ pub fn prepare_channel_input_with_frequency_samples(
             target,
             impulse_response,
             capture: source.provenance().capture,
+            external_per_bin_weights: None,
         },
     );
     if let Some(bands) = source.provenance().declared_support_bands()? {

@@ -167,8 +167,10 @@ fn frozen_protocol_and_grid_are_part_of_the_evidence() {
     let report = evaluate_field_decision(&decoded, &inputs, Some(-3.0));
     let serialized = serde_json::to_string(&report).unwrap();
     assert_eq!(
-        serde_json::from_str::<roomeq_model::quality::field_decision::FieldDecisionReportV1>(&serialized)
-            .unwrap(),
+        serde_json::from_str::<roomeq_model::quality::field_decision::FieldDecisionReportV1>(
+            &serialized
+        )
+        .unwrap(),
         report
     );
 }

@@ -28,6 +28,20 @@ use roomeq_model::{
 };
 use std::collections::{BTreeMap, HashMap};
 
+/// Compute the gain adjustment (dB) applied to a pre-EQ subwoofer training seat
+/// before route gain (`route_applied_sub_gain_db`) is added by routed prediction.
+///
+/// The pre-EQ subwoofer seat curve does not yet include `sub_gain_raw`, so the
+/// required common-branch adjustment before applying `+route_applied_sub_gain_db`
+/// is `sub_gain_post - route_applied_sub_gain_db` (yielding net gain `sub_gain_post`).
+pub fn routed_sub_training_gain_adjust_db(
+    sub_gain_post: f64,
+    _sub_gain_raw: f64,
+    route_applied_sub_gain_db: f64,
+) -> f64 {
+    sub_gain_post - route_applied_sub_gain_db
+}
+
 pub(super) struct HomeCinemaPostEqRequest<'a, 'cfg, 'p, 's> {
     pub config: &'a RoomConfig,
     pub sys: &'a SystemConfig,
@@ -458,10 +472,8 @@ pub(super) fn run_home_cinema_post_eq(
         )?;
     }
 
-    let sub_post_eq_shared: Vec<Biquad> = post_eq_filters
-        .get(&sub_role)
-        .cloned()
-        .unwrap_or_default();
+    let sub_post_eq_shared: Vec<Biquad> =
+        post_eq_filters.get(&sub_role).cloned().unwrap_or_default();
     let progress_factory = &assembly.progress_factory;
     let frequency_samples = assembly.frequency_samples;
 
@@ -647,7 +659,11 @@ pub(super) fn run_home_cinema_post_eq(
                         &sub_role,
                         &sub_plugins,
                         sub_seat,
-                        sub_gain_post - sub_gain_raw - route_applied_sub_gain_db,
+                        routed_sub_training_gain_adjust_db(
+                            sub_gain_post,
+                            sub_gain_raw,
+                            route_applied_sub_gain_db,
+                        ),
                         sub_post_eq,
                         sample_rate,
                         output_dir,

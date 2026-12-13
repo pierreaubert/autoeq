@@ -1,4 +1,3 @@
-
 use super::consts::VERIFICATION_COMPARISON_POLICY;
 use super::helpers::decode_wav_frames;
 use super::types::BundleRequest;

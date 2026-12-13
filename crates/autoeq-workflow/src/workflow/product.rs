@@ -1,7 +1,6 @@
 //! Product-oriented speaker and headphone preparation with separate source,
 //! target, measurement-rig, and device-profile declarations.
 
-
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -13,10 +12,10 @@ mod default;
 mod device_profile;
 #[path = "product/device_range.rs"]
 mod device_range;
-#[path = "product/load.rs"]
-mod load;
 #[path = "product/helpers.rs"]
 mod helpers;
+#[path = "product/load.rs"]
+mod load;
 #[path = "product/prepared_product.rs"]
 mod prepared_product;
 #[path = "product/product_renderer.rs"]

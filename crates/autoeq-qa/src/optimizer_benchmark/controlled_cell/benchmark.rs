@@ -1,4 +1,3 @@
-
 use super::super::benchmark_manifest::benchmark_manifest;
 use super::super::helpers::FIXED_MANIFEST;
 use super::super::helpers::repository_root;

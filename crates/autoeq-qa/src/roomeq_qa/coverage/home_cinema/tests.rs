@@ -1,4 +1,3 @@
-
 use super::super::test_case::load_config_for_test;
 use super::{
     build::build_home_cinema_matrix, build::build_quick_home_cinema_matrix,

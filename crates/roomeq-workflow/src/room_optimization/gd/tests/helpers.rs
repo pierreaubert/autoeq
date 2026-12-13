@@ -1,4 +1,3 @@
-
 use super::super::helpers::{
     apply_gd_opt_result, build_gd_sweep_realisations_with_frequency_samples,
     corrected_realisation_to_gd_input, source_for_output_channel,

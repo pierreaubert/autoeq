@@ -460,13 +460,15 @@ pub fn query_export_capability_at_sample_rate(
         return capability;
     }
 
-    let has_extended_graph = has_routed_bass_management(graph) || !graph.global_plugins.is_empty();
+    let has_extended_graph = has_routed_bass_management(graph)
+        || has_mimo_active_damping(graph)
+        || !graph.global_plugins.is_empty();
     let extended_graph_unsupported = has_extended_graph
         && match format {
             ExportFormat::CamillaDsp | ExportFormat::PipeWire => {
-                !has_only_bass_management_matrix(graph)
+                !has_only_supported_routing_matrices(graph)
             }
-            ExportFormat::EqualizerApo => false,
+            ExportFormat::EqualizerApo => has_mimo_active_damping(graph),
             _ => true,
         };
     if extended_graph_unsupported {
@@ -553,23 +555,23 @@ pub(super) fn ensure_external_export_supported(
         );
     }
     let has_routed_bass_management = has_routed_bass_management(output);
+    let has_mimo = has_mimo_active_damping(output);
     let has_global_plugins = !output.global_plugins.is_empty();
 
     if matches!(format, ExportFormat::CamillaDsp) {
-        if (has_routed_bass_management || has_global_plugins)
-            && !has_only_bass_management_matrix(output)
+        if (has_routed_bass_management || has_mimo || has_global_plugins)
+            && !has_only_supported_routing_matrices(output)
         {
             return unsupported_graph_error(format);
         }
         return validate_camilladsp_input(output, None);
     }
 
-    // PipeWire renders routed bass-management graphs natively
-    // (filter-chain node graph with mixer summing), under the same
-    // matrix-only restriction as CamillaDSP.
+    // PipeWire renders routed bass-management and MIMO active-damping graphs
+    // natively (filter-chain node graph with mixer summing).
     if matches!(format, ExportFormat::PipeWire) {
-        if (has_routed_bass_management || has_global_plugins)
-            && !has_only_bass_management_matrix(output)
+        if (has_routed_bass_management || has_mimo || has_global_plugins)
+            && !has_only_supported_routing_matrices(output)
         {
             return unsupported_graph_error(format);
         }
@@ -580,13 +582,16 @@ pub(super) fn ensure_external_export_supported(
     // capability checks at render time because some static Channel/Copy
     // routings are representable while arbitrary graphs are not.
     if matches!(format, ExportFormat::EqualizerApo) {
+        if has_mimo {
+            return unsupported_graph_error(format);
+        }
         if !has_routed_bass_management && !has_global_plugins {
             return validate_serial_external_input(output, format);
         }
         return Ok(());
     }
 
-    if !has_routed_bass_management && !has_global_plugins {
+    if !has_routed_bass_management && !has_mimo && !has_global_plugins {
         return validate_serial_external_input(output, format);
     }
 
@@ -611,6 +616,11 @@ fn has_routed_bass_management(output: &DspGraph) -> bool {
             plugin.plugin_type == "matrix"
                 && plugin
                     .parameters
+                    .get("label")
+                    .and_then(|label| label.as_str())
+                    == Some("home_cinema_bass_management")
+                && plugin
+                    .parameters
                     .get("metadata")
                     .and_then(|metadata| metadata.get("routes"))
                     .and_then(|routes| routes.as_array())
@@ -618,14 +628,37 @@ fn has_routed_bass_management(output: &DspGraph) -> bool {
         })
 }
 
-fn has_only_bass_management_matrix(output: &DspGraph) -> bool {
-    has_routed_bass_management(output)
-        && output.global_plugins.iter().all(|plugin| {
+fn has_mimo_active_damping(output: &DspGraph) -> bool {
+    output
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.mimo_active_damping.as_ref())
+        .is_some_and(|mimo| mimo.enabled && !mimo.routes.is_empty())
+        || output.global_plugins.iter().any(|plugin| {
             plugin.plugin_type == "matrix"
                 && plugin
                     .parameters
                     .get("label")
                     .and_then(|label| label.as_str())
-                    == Some("home_cinema_bass_management")
+                    == Some("mimo_active_damping")
+        })
+}
+
+fn has_only_supported_routing_matrices(output: &DspGraph) -> bool {
+    let has_bm = has_routed_bass_management(output);
+    let has_mimo = has_mimo_active_damping(output);
+    (has_bm || has_mimo)
+        && !(has_bm && has_mimo)
+        && output.global_plugins.iter().all(|plugin| {
+            plugin.plugin_type == "matrix"
+                && match plugin
+                    .parameters
+                    .get("label")
+                    .and_then(|label| label.as_str())
+                {
+                    Some("home_cinema_bass_management") => has_bm,
+                    Some("mimo_active_damping") => has_mimo,
+                    _ => false,
+                }
         })
 }

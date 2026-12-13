@@ -4,8 +4,8 @@ use super::create::create_flat_curve;
 use super::create::create_test_curve;
 use super::helpers::load_test_csv;
 use autoeq_core::Curve;
-use roomeq_engine::fir_design::{FirPhase, generate_fir_from_response};
 use ndarray::Array1;
+use roomeq_engine::fir_design::{FirPhase, generate_fir_from_response};
 
 /// Compute RMS deviation between two curves (in dB).
 fn compute_rms_deviation(curve1: &[f64], curve2: &[f64]) -> f64 {

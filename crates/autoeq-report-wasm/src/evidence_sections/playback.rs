@@ -1,4 +1,3 @@
-
 use super::helpers::number;
 use crate::report_document::{NoticeTone, ReportNotice, playback_notices_html};
 use serde_json::Value;
@@ -125,7 +124,7 @@ pub(crate) fn playback_notices(request: &Value) -> Vec<ReportNotice> {
     } else {
         NoticeTone::Success
     };
-    vec![
+    let mut notices = vec![
         ReportNotice {
             title,
             tone: eligibility_color,
@@ -150,5 +149,18 @@ pub(crate) fn playback_notices(request: &Value) -> Vec<ReportNotice> {
             tone: playback_color,
             paragraphs: playback,
         },
-    ]
+    ];
+    let sub_ctrl = &metadata["subwoofer_controllability"];
+    if sub_ctrl["collinear_excitation_detected"] == true
+        && let Some(advisory) = sub_ctrl["advisory"]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+    {
+        notices.push(ReportNotice {
+            title: format!("{prefix}Subwoofer placement controllability advisory"),
+            tone: NoticeTone::Warning,
+            paragraphs: vec![advisory.to_string()],
+        });
+    }
+    notices
 }

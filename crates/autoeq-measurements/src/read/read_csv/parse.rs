@@ -1,5 +1,6 @@
 
 use super::helpers::is_header_parts;
+use super::helpers::measurement_record;
 use super::helpers::sort_curve_by_frequency;
 use super::helpers::split_csv_line;
 use super::stereo_curves::StereoCurves;
@@ -22,10 +23,9 @@ pub(super) fn parse_stereo_curves(
     let mut first_meaningful = true;
     for line in BufReader::new(file).lines() {
         let line = line?;
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+        let Some(line) = measurement_record(&line) else {
             continue;
-        }
+        };
         let parts = split_csv_line(line);
         if first_meaningful {
             first_meaningful = false;

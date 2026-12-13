@@ -213,9 +213,11 @@ pub fn interpolate_curve_to_grid_delay_removed(
         .ok_or_else(|| AutoeqError::InvalidMeasurement {
             message: "Multi-seat subwoofer optimization requires phase data for every sub/seat measurement; refusing to assume 0° phase for complex summation".to_string(),
         })?;
-    let unwrapped = unwrap_phase_deg(phase);
+    let unwrapped = autoeq_core::phase_utils::ensure_unwrapped_phase_degrees(phase);
+    let unwrapped_slice = unwrapped.as_slice().expect("phase array is contiguous");
     let estimated = known_delay_s.is_none();
-    let delay_s = known_delay_s.unwrap_or_else(|| estimate_common_delay_s(&curve.freq, &unwrapped));
+    let delay_s =
+        known_delay_s.unwrap_or_else(|| estimate_common_delay_s(&curve.freq, unwrapped_slice));
     // Residual against the delay hypothesis, wrapped first so a correct
     // hypothesis yields a slowly varying residual on any grid density.
     let residual_wrapped: Vec<f64> = curve

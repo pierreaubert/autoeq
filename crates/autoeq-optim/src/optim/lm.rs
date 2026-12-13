@@ -99,22 +99,38 @@ impl AutoeqLmBackend {
         x: &mut [f64],
         lower: &[f64],
         upper: &[f64],
+        objective: ObjectiveData,
+        params: &OptimParams,
+        callback: Option<&mut OptimProgressCallback>,
+    ) -> LmOptimizationCompletion {
+        self.optimize_with_evals(x, lower, upper, objective, params, callback)
+            .0
+    }
+
+    fn optimize_with_evals(
+        &self,
+        x: &mut [f64],
+        lower: &[f64],
+        upper: &[f64],
         mut objective: ObjectiveData,
         params: &OptimParams,
         mut callback: Option<&mut OptimProgressCallback>,
-    ) -> LmOptimizationCompletion {
+    ) -> (LmOptimizationCompletion, usize) {
         if lower.len() != x.len() || upper.len() != x.len() {
             return (
-                Err((
-                    format!(
-                        "bounds dimension mismatch: x={}, lower={}, upper={}",
-                        x.len(),
-                        lower.len(),
-                        upper.len(),
-                    ),
-                    f64::INFINITY,
-                )),
-                None,
+                (
+                    Err((
+                        format!(
+                            "bounds dimension mismatch: x={}, lower={}, upper={}",
+                            x.len(),
+                            lower.len(),
+                            upper.len(),
+                        ),
+                        f64::INFINITY,
+                    )),
+                    None,
+                ),
+                0,
             );
         }
 
@@ -124,7 +140,7 @@ impl AutoeqLmBackend {
             let fallback = AutoeqCobylaBackend::new("autoeq:cobyla");
             let (out, completion) =
                 fallback.optimize_with_typed_completion(x, lower, upper, objective, params, None);
-            return (out.into_legacy_result(), completion);
+            return ((out.into_legacy_result(), completion), params.maxeval.max(1));
         }
 
         let _ = install_constraints(self.capabilities(), &mut objective);
@@ -137,11 +153,14 @@ impl AutoeqLmBackend {
 
         let Ok(mut best_loss) = try_compute_fitness_penalties_ref(x, &objective) else {
             return (
-                Ok((
-                    "AutoEQ LM: stopped by run control before initial evaluation".to_string(),
-                    f64::INFINITY,
-                )),
-                Some(OptimizerBackendCompletion::EvaluationLimit),
+                (
+                    Ok((
+                        "AutoEQ LM: stopped by run control before initial evaluation".to_string(),
+                        f64::INFINITY,
+                    )),
+                    Some(OptimizerBackendCompletion::EvaluationLimit),
+                ),
+                0,
             );
         };
         evals += 1;
@@ -150,14 +169,17 @@ impl AutoeqLmBackend {
         if !best_loss.is_finite() || evals >= max_evals || x.is_empty() {
             x.copy_from_slice(&best_x);
             return (
-                Ok((format!("AutoEQ LM: initial evaluation only (nfev={evals})"), best_loss)),
-                Some(OptimizerBackendCompletion::EvaluationLimit),
+                (
+                    Ok((format!("AutoEQ LM: initial evaluation only (nfev={evals})"), best_loss)),
+                    Some(OptimizerBackendCompletion::EvaluationLimit),
+                ),
+                evals,
             );
         }
 
         let freqs_slice = objective.freqs.as_slice().unwrap_or(&[]);
         let n_freqs = freqs_slice.len();
-        let grid = PrecomputedFreqGrid::new(freqs_slice, objective.srate);
+        let grid = objective.prepared().freq_grid().clone();
         let base_weights = compute_frequency_weights(&objective);
 
         // Identify continuous active dimensions (skip fixed dims and discrete filter types).
@@ -184,8 +206,11 @@ impl AutoeqLmBackend {
         if d == 0 {
             x.copy_from_slice(&best_x);
             return (
-                Ok((format!("AutoEQ LM: no free dimensions (nfev={evals})"), best_loss)),
-                Some(OptimizerBackendCompletion::Converged),
+                (
+                    Ok((format!("AutoEQ LM: no free dimensions (nfev={evals})"), best_loss)),
+                    Some(OptimizerBackendCompletion::Converged),
+                ),
+                evals,
             );
         }
 
@@ -343,7 +368,7 @@ impl AutoeqLmBackend {
             OptimizerBackendCompletion::EvaluationLimit
         };
         let label = format!("AutoEQ LM: {stop_msg} (nfev={evals})");
-        (Ok((label, best_loss)), Some(completion))
+        ((Ok((label, best_loss)), Some(completion)), evals)
     }
 }
 
@@ -404,11 +429,63 @@ fn compute_frequency_weights(objective: &ObjectiveData) -> Vec<f64> {
         total_log += dl;
         total_erb += de;
     }
-    for k in 0..active.len() {
-        let nl = if total_log > 0.0 { w_log[k] / total_log } else { 0.0 };
-        let ne = if total_erb > 0.0 { w_erb[k] / total_erb } else { 0.0 };
-        // Match PreparedFlatLoss / PreparedAsymmetricLoss: 0.7 ERB + 0.3 log-band.
-        weights[active[k]] = 0.7 * ne + 0.3 * nl;
+    let (erb_mix, band_mix, bands_opt) = if objective.loss_type == LossType::Epa {
+        let cfg = objective.epa_config.clone().unwrap_or_default();
+        (
+            cfg.flatness_erb_weight,
+            cfg.flatness_band_weight,
+            Some(cfg.flatness_band_weights),
+        )
+    } else {
+        (0.7, 0.3, None)
+    };
+    let mix_sum = (erb_mix + band_mix).max(1e-12);
+    let erb_mix = erb_mix / mix_sum;
+    let band_mix = band_mix / mix_sum;
+
+    if let Some(bands) = bands_opt {
+        let mut band_totals = [0.0_f64; 3];
+        let mut band_idx = vec![3u8; active.len()];
+        for (k, &idx) in active.iter().enumerate() {
+            let f = freqs[idx];
+            let b = if f >= bands.bass_min && f <= bands.bass_max {
+                0
+            } else if f >= bands.mid_min && f <= bands.mid_max {
+                1
+            } else if f >= bands.treble_min && f <= bands.treble_max {
+                2
+            } else {
+                3
+            };
+            band_idx[k] = b;
+            if b < 3 {
+                band_totals[b as usize] += w_log[k];
+            }
+        }
+        let bw_arr = [bands.bass_weight, bands.mid_weight, bands.treble_weight];
+        let mut active_bw_sum = 0.0_f64;
+        for b in 0..3 {
+            if band_totals[b] > 0.0 {
+                active_bw_sum += bw_arr[b].max(0.0);
+            }
+        }
+        for k in 0..active.len() {
+            let ne = if total_erb > 0.0 { w_erb[k] / total_erb } else { 0.0 };
+            let b = band_idx[k] as usize;
+            let nb = if b < 3 && band_totals[b] > 0.0 && active_bw_sum > 0.0 {
+                (bw_arr[b].max(0.0) / active_bw_sum) * (w_log[k] / band_totals[b])
+            } else {
+                0.0
+            };
+            weights[active[k]] = erb_mix * ne + band_mix * nb;
+        }
+    } else {
+        for k in 0..active.len() {
+            let nl = if total_log > 0.0 { w_log[k] / total_log } else { 0.0 };
+            let ne = if total_erb > 0.0 { w_erb[k] / total_erb } else { 0.0 };
+            // Match PreparedFlatLoss / PreparedAsymmetricLoss: 0.7 ERB + 0.3 log-band.
+            weights[active[k]] = erb_mix * ne + band_mix * nl;
+        }
     }
     weights
 }
@@ -1082,7 +1159,7 @@ impl AutoeqHybridLmBackend {
                 total_budget.min(60)
             };
             lm_params.maxeval = stage1_budget;
-            let (stage1_res, comp) = lm.optimize_with_completion(
+            let ((stage1_res, comp), used_evals) = lm.optimize_with_evals(
                 &mut best_x,
                 lower,
                 upper,
@@ -1094,7 +1171,7 @@ impl AutoeqHybridLmBackend {
                 Ok((_, loss)) | Err((_, loss)) => loss,
             };
             best_completion = comp;
-            spent += stage1_budget;
+            spent += used_evals;
             if let Some(cb) = callback.as_mut() {
                 cb_iter += 1;
                 if !matches!(
@@ -1120,6 +1197,7 @@ impl AutoeqHybridLmBackend {
             let smart_cfg = SmartInitConfig {
                 num_guesses: 3,
                 seed: Some(params.seed.unwrap_or(crate::DEFAULT_SEED)),
+                pre_detected_problems: objective.detected_problems.clone(),
                 ..SmartInitConfig::default()
             };
             let seeds = create_smart_initial_guesses(
@@ -1130,6 +1208,10 @@ impl AutoeqHybridLmBackend {
                 &smart_cfg,
                 objective.peq_model,
             );
+            let base_w_cached = (objective.peq_model == PeqModel::Pk
+                && !objective.freqs.is_empty()
+                && objective.freqs.len() == objective.deviation.len())
+            .then(|| compute_frequency_weights(&objective));
             for (seed_idx, mut seed) in seeds.into_iter().enumerate() {
                 if callback_stopped || spent >= total_budget || objective.terminal_stop_requested()
                 {
@@ -1141,25 +1223,41 @@ impl AutoeqHybridLmBackend {
                 // Variable Projection (VarPro): solve optimal bounded gains for
                 // the seed's fixed (freq, Q) poles before running LM, avoiding
                 // the gain = 0 => dH/df = dH/dQ = 0 saddle trap.
-                if objective.peq_model == PeqModel::Pk
-                    && !objective.freqs.is_empty()
-                    && objective.freqs.len() == objective.deviation.len()
+                if let Some(ref base_w) = base_w_cached
+                    && spent + 2 < total_budget
                 {
-                    let base_w = compute_frequency_weights(&objective);
                     let poles: Vec<(f64, f64)> = (0..n_filters)
                         .map(|k| {
                             let p = param_utils::get_filter_params(&seed, k, objective.peq_model);
                             (10.0_f64.powf(p.freq), p.q)
                         })
                         .collect();
-                    let varpro_gains = super::varpro::varpro_optimal_gains(
-                        objective.freqs.as_slice().unwrap_or(&[]),
+                    let min_cut_bound = (0..n_filters)
+                        .filter_map(|k| lower.get(k * 3 + 2).copied())
+                        .fold(f64::INFINITY, f64::min);
+                    let max_boost_bound = (0..n_filters)
+                        .filter_map(|k| upper.get(k * 3 + 2).copied())
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let varpro_min_db = if min_cut_bound.is_finite() {
+                        min_cut_bound
+                    } else if objective.min_db < 0.0 {
+                        objective.min_db
+                    } else {
+                        -3.0 * objective.max_db
+                    };
+                    let varpro_max_db = if max_boost_bound.is_finite() {
+                        max_boost_bound
+                    } else {
+                        objective.max_db
+                    };
+                    let varpro_gains = super::varpro::varpro_optimal_gains_precomputed(
+                        objective.prepared().freq_grid(),
                         objective.deviation.as_slice().unwrap_or(&[]),
-                        &base_w,
+                        base_w,
                         &poles,
                         objective.srate,
-                        objective.min_db,
-                        objective.max_db,
+                        varpro_min_db,
+                        varpro_max_db,
                     );
                     let mut projected = seed.clone();
                     for (k, &g) in varpro_gains.iter().enumerate() {
@@ -1168,15 +1266,21 @@ impl AutoeqHybridLmBackend {
                             projected[base + 2] = g.clamp(lower[base + 2], upper[base + 2]);
                         }
                     }
-                    if let (Ok(raw_loss), Ok(proj_loss)) = (
-                        try_compute_fitness_penalties_ref(&seed, &objective),
-                        try_compute_fitness_penalties_ref(&projected, &objective),
-                    ) && proj_loss < raw_loss
+                    let raw_res = try_compute_fitness_penalties_ref(&seed, &objective);
+                    if raw_res.is_ok() {
+                        spent += 1;
+                    }
+                    let proj_res = try_compute_fitness_penalties_ref(&projected, &objective);
+                    if proj_res.is_ok() {
+                        spent += 1;
+                    }
+                    if let (Ok(raw_loss), Ok(proj_loss)) = (raw_res, proj_res)
+                        && proj_loss < raw_loss
                     {
                         seed = projected;
                     }
                 }
-                let rem = total_budget - spent;
+                let rem = total_budget.saturating_sub(spent);
                 let restart_budget = if seed_idx == 0 && !caller_has_nonzero_gain {
                     rem.min(60)
                 } else {
@@ -1186,7 +1290,7 @@ impl AutoeqHybridLmBackend {
                     break;
                 }
                 lm_params.maxeval = restart_budget;
-                let (res, comp) = lm.optimize_with_completion(
+                let ((res, comp), used_evals) = lm.optimize_with_evals(
                     &mut seed,
                     lower,
                     upper,
@@ -1194,7 +1298,7 @@ impl AutoeqHybridLmBackend {
                     &lm_params,
                     None,
                 );
-                spent += restart_budget;
+                spent += used_evals;
                 let loss = match res {
                     Ok((_, l)) | Err((_, l)) => l,
                 };

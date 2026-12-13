@@ -129,14 +129,12 @@ pub struct CorrectionProposal {
     pub valid_band_hz: (f64, f64),
 }
 
-fn wrap_pi(mut x: f64) -> f64 {
-    while x > PI {
-        x -= 2.0 * PI;
+fn wrap_pi(x: f64) -> f64 {
+    if !x.is_finite() {
+        return 0.0;
     }
-    while x < -PI {
-        x += 2.0 * PI;
-    }
-    x
+    let w = (x + PI).rem_euclid(2.0 * PI) - PI;
+    if w == -PI && x > 0.0 { PI } else { w }
 }
 
 fn unwrap_rad(phase: &[f64]) -> Vec<f64> {
@@ -145,19 +143,18 @@ fn unwrap_rad(phase: &[f64]) -> Vec<f64> {
         return out;
     }
     let mut offset = 0.0;
-    let mut prev = phase[0];
+    let mut prev = if phase[0].is_finite() { phase[0] } else { 0.0 };
     out.push(prev);
     for &p in phase.iter().skip(1) {
-        let mut d = p - prev;
-        // A jump up through +pi means the wrapped phase fell through -pi:
-        // continue the curve downward by removing a full turn, and vice versa.
-        while d > PI {
-            d -= 2.0 * PI;
-            offset -= 2.0 * PI;
+        if !p.is_finite() {
+            out.push(prev + offset);
+            continue;
         }
-        while d < -PI {
-            d += 2.0 * PI;
-            offset += 2.0 * PI;
+        let d = p - prev;
+        if d.is_finite() {
+            // A jump up through +pi means the wrapped phase fell through -pi:
+            // continue the curve downward by removing whole turns in O(1).
+            offset -= 2.0 * PI * (d / (2.0 * PI)).round();
         }
         out.push(p + offset);
         prev = p;
@@ -239,12 +236,16 @@ pub fn assess_excess_phase(input: &ExcessPhaseInput, cfg: &ExcessPhaseConfig) ->
     if n < 8
         || input.magnitude_db.len() != n
         || input.snr_db.len() != n
+        || !input.sample_rate_hz.is_finite()
         || input.sample_rate_hz <= 0.0
+        || input.freqs_hz.iter().any(|f| !f.is_finite() || *f <= 0.0)
+        || input.magnitude_db.iter().any(|m| !m.is_finite())
+        || input.snr_db.iter().any(|s| !s.is_finite())
     {
         return unsupported("insufficient or inconsistent input vectors");
     }
     let phase_deg = match &input.phase_deg {
-        Some(p) if p.len() == n => p.clone(),
+        Some(p) if p.len() == n && p.iter().all(|v| v.is_finite()) => p.clone(),
         _ => {
             return unsupported(
                 "blocked_external: no measured phase; magnitude-only data cannot support phase correction",
@@ -981,5 +982,29 @@ mod tests {
             "roomy-budget deviation {}",
             roomy.max_magnitude_deviation_db
         );
+    }
+
+    #[test]
+    fn non_finite_inputs_and_extreme_phase_wraps_return_promptly() {
+        let freqs: Vec<f64> = (0..32).map(|i| 20.0 * 1.2_f64.powi(i)).collect();
+        let mut mag = vec![80.0; 32];
+        mag[5] = f64::NAN;
+        let input_nan = ExcessPhaseInput {
+            freqs_hz: freqs.clone(),
+            magnitude_db: mag,
+            phase_deg: Some(vec![0.0; 32]),
+            snr_db: vec![30.0; 32],
+            sample_rate_hz: 48_000.0,
+        };
+        assert!(matches!(
+            assess_excess_phase(&input_nan, &test_config()),
+            Assessment::Unsupported { .. }
+        ));
+
+        assert_eq!(wrap_pi(f64::NAN), 0.0);
+        assert_eq!(wrap_pi(f64::INFINITY), 0.0);
+        assert!(wrap_pi(1.0e12).abs() <= PI + 1e-9);
+        let unwrapped = unwrap_rad(&[0.0, 1.0e9, f64::NAN, 0.5]);
+        assert!(unwrapped.iter().all(|v| v.is_finite()));
     }
 }

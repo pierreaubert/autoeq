@@ -144,7 +144,11 @@ pub fn setup_drivers_bounds(
     drivers_data: &DriversLossData,
 ) -> (Vec<f64>, Vec<f64>) {
     let n_drivers = drivers_data.drivers.len();
-    let n_params = n_drivers * 2 + (n_drivers - 1); // N gains + N delays + (N-1) crossovers
+    if n_drivers == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let n_xovers = n_drivers.saturating_sub(1);
+    let n_params = n_drivers * 2 + n_xovers; // N gains + N delays + (N-1) crossovers
 
     let mut lower_bounds = Vec::with_capacity(n_params);
     let mut upper_bounds = Vec::with_capacity(n_params);
@@ -163,7 +167,7 @@ pub fn setup_drivers_bounds(
 
     // Bounds for crossover frequencies
     // Each crossover should be between the mean frequencies of adjacent drivers
-    for i in 0..(n_drivers - 1) {
+    for i in 0..n_xovers {
         let driver_low = &drivers_data.drivers[i];
         let driver_high = &drivers_data.drivers[i + 1];
 

@@ -60,46 +60,57 @@ fn validate_driver_args(
 }
 
 /// Compute the complex response of a single driver at all frequency points
-fn compute_single_driver_complex(
+/// from a precomputed static driver complex vector `z_base`.
+#[allow(clippy::too_many_arguments)]
+fn accumulate_single_driver_complex_into(
     freq_grid: &Array1<f64>,
-    curve: &Curve,
+    z_base: &Array1<Complex64>,
     gain: f64,
     delay_s: f64,
     filters: &[(f64, crate::iir::Biquad)],
     fir_filters: &[Vec<f64>],
     sample_rate: f64,
-) -> Array1<Complex64> {
+    accum: &mut Array1<Complex64>,
+) {
     let mag_factor = 10.0_f64.powf(gain / 20.0);
-    let mut result = Array1::<Complex64>::zeros(freq_grid.len());
+    let has_delay = delay_s != 0.0;
+    let has_filters = !filters.is_empty() || !fir_filters.is_empty();
 
     for j in 0..freq_grid.len() {
         let f = freq_grid[j];
-        let spl = curve.spl[j];
+        let mut z = z_base[j] * mag_factor;
 
-        let z_driver = if let Some(phase) = &curve.phase {
-            let phi = phase[j].to_radians();
-            let m = 10.0_f64.powf(spl / 20.0);
-            Complex64::from_polar(m, phi)
-        } else {
-            let m = 10.0_f64.powf(spl / 20.0);
-            Complex64::new(m, 0.0)
-        };
-
-        let phi_delay = -2.0 * PI * f * delay_s;
-        let z_delay = Complex64::from_polar(1.0, phi_delay);
-
-        let mut z_filters = Complex64::new(1.0, 0.0);
-        for (_, biquad) in filters {
-            z_filters *= biquad_complex_response(biquad, f);
+        if has_delay {
+            let (s, c) = (-2.0 * PI * f * delay_s).sin_cos();
+            z *= Complex64::new(c, s);
         }
-        for coeffs in fir_filters {
-            z_filters *= fir_complex_response(coeffs, f, sample_rate);
+        if has_filters {
+            for (_, biquad) in filters {
+                z *= biquad_complex_response(biquad, f);
+            }
+            for coeffs in fir_filters {
+                z *= fir_complex_response(coeffs, f, sample_rate);
+            }
         }
 
-        result[j] = z_driver * mag_factor * z_filters * z_delay;
+        accum[j] += z;
     }
+}
 
-    result
+fn build_fallback_driver_complex(data: &DriversLossData, crossover_freqs: &[f64]) -> Vec<Array1<Complex64>> {
+    prepare_driver_curves(data, crossover_freqs)
+        .into_iter()
+        .map(|curve| {
+            Array1::from_iter((0..data.freq_grid.len()).map(|j| {
+                let m = 10.0_f64.powf(curve.spl[j] / 20.0);
+                if let Some(ref phase) = curve.phase {
+                    Complex64::from_polar(m, phase[j].to_radians())
+                } else {
+                    Complex64::new(m, 0.0)
+                }
+            }))
+        })
+        .collect()
 }
 
 /// Compute the combined frequency response of multiple drivers with crossovers, gains, and delays
@@ -120,43 +131,13 @@ pub fn compute_drivers_combined_response(
     delays: Option<&[f64]>,
     sample_rate: f64,
 ) -> Array1<f64> {
-    validate_driver_args(data, gains, crossover_freqs, delays);
-
-    let n_drivers = data.drivers.len();
-    let driver_curves = prepare_driver_curves(data, crossover_freqs);
-
-    // Sum complex responses
-    let mut combined_complex = Array1::<Complex64>::zeros(data.freq_grid.len());
-
-    for i in 0..n_drivers {
-        let delay_s = delays.map(|d| d[i]).unwrap_or(0.0) / 1000.0;
-        let filters = build_crossover_filters_for_driver(
-            i,
-            n_drivers,
-            data.crossover_type,
-            crossover_freqs,
-            sample_rate,
-        );
-        let fir_filters = build_fir_crossover_coefficients_for_driver(
-            i,
-            n_drivers,
-            data.crossover_type,
-            crossover_freqs,
-            sample_rate,
-        );
-        let driver_complex = compute_single_driver_complex(
-            &data.freq_grid,
-            &driver_curves[i],
-            gains[i],
-            delay_s,
-            &filters,
-            &fir_filters,
-            sample_rate,
-        );
-        combined_complex += &driver_complex;
-    }
-
-    // Convert back to dB SPL
+    let combined_complex = compute_drivers_combined_response_complex(
+        data,
+        gains,
+        crossover_freqs,
+        delays,
+        sample_rate,
+    );
     combined_complex.mapv(|z| 20.0 * z.norm().max(1e-12).log10())
 }
 
@@ -174,7 +155,14 @@ pub fn compute_drivers_combined_response_complex(
     validate_driver_args(data, gains, crossover_freqs, delays);
 
     let n_drivers = data.drivers.len();
-    let driver_curves = prepare_driver_curves(data, crossover_freqs);
+    let fallback;
+    let base_complex: &[Array1<Complex64>] = match data.valid_cached_driver_complex() {
+        Some(cached) => cached,
+        None => {
+            fallback = build_fallback_driver_complex(data, crossover_freqs);
+            &fallback
+        }
+    };
 
     let mut combined_complex = Array1::<Complex64>::zeros(data.freq_grid.len());
 
@@ -194,16 +182,16 @@ pub fn compute_drivers_combined_response_complex(
             crossover_freqs,
             sample_rate,
         );
-        let driver_complex = compute_single_driver_complex(
+        accumulate_single_driver_complex_into(
             &data.freq_grid,
-            &driver_curves[i],
+            &base_complex[i],
             gains[i],
             delay_s,
             &filters,
             &fir_filters,
             sample_rate,
+            &mut combined_complex,
         );
-        combined_complex += &driver_complex;
     }
 
     combined_complex
@@ -233,7 +221,14 @@ pub fn compute_per_driver_responses(
     validate_driver_args(data, gains, crossover_freqs, delays);
 
     let n_drivers = data.drivers.len();
-    let driver_curves = prepare_driver_curves(data, crossover_freqs);
+    let fallback;
+    let base_complex: &[Array1<Complex64>] = match data.valid_cached_driver_complex() {
+        Some(cached) => cached,
+        None => {
+            fallback = build_fallback_driver_complex(data, crossover_freqs);
+            &fallback
+        }
+    };
 
     let mut results = Vec::with_capacity(n_drivers);
     for i in 0..n_drivers {
@@ -252,19 +247,41 @@ pub fn compute_per_driver_responses(
             crossover_freqs,
             sample_rate,
         );
-        let driver_complex = compute_single_driver_complex(
+        let mut driver_complex = Array1::<Complex64>::zeros(data.freq_grid.len());
+        accumulate_single_driver_complex_into(
             &data.freq_grid,
-            &driver_curves[i],
+            &base_complex[i],
             gains[i],
             delay_s,
             &filters,
             &fir_filters,
             sample_rate,
+            &mut driver_complex,
         );
         results.push(driver_complex.mapv(|z| 20.0 * z.norm().max(1e-12).log10()));
     }
 
     results
+}
+
+pub(crate) fn drivers_flat_loss_from_response(
+    data: &DriversLossData,
+    combined_response: &Array1<f64>,
+    min_freq: f64,
+    max_freq: f64,
+) -> f64 {
+    let mut sum = 0.0;
+    let mut count = 0;
+    for i in 0..data.freq_grid.len() {
+        let freq = data.freq_grid[i];
+        if freq >= min_freq && freq <= max_freq {
+            sum += combined_response[i];
+            count += 1;
+        }
+    }
+    let mean = if count > 0 { sum / count as f64 } else { 0.0 };
+    let normalized = combined_response - mean;
+    flat_loss(&data.freq_grid, &normalized, min_freq, max_freq)
 }
 
 /// Compute the loss for multi-driver crossover optimization
@@ -288,23 +305,7 @@ pub fn drivers_flat_loss(
     min_freq: f64,
     max_freq: f64,
 ) -> f64 {
-    // Compute combined response
     let combined_response =
         compute_drivers_combined_response(data, gains, crossover_freqs, delays, sample_rate);
-
-    // Normalize the response (subtract the mean in the evaluation range)
-    let mut sum = 0.0;
-    let mut count = 0;
-    for i in 0..data.freq_grid.len() {
-        let freq = data.freq_grid[i];
-        if freq >= min_freq && freq <= max_freq {
-            sum += combined_response[i];
-            count += 1;
-        }
-    }
-    let mean = if count > 0 { sum / count as f64 } else { 0.0 };
-    let normalized = &combined_response - mean;
-
-    // Compute flatness loss (RMS deviation from zero)
-    flat_loss(&data.freq_grid, &normalized, min_freq, max_freq)
+    drivers_flat_loss_from_response(data, &combined_response, min_freq, max_freq)
 }

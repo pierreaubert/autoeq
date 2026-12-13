@@ -315,28 +315,47 @@ pub fn compute_ceiling_violation_into(
     peq_model: PeqModel,
     max_db: f64,
 ) -> f64 {
+    compute_ceiling_violation_clamped_into(freqs, x, None, None, srate, peq_model, max_db)
+}
+
+pub(super) fn compute_ceiling_violation_clamped_into(
+    freqs: &Arc<Array1<f64>>,
+    x: &[f64],
+    max_boost_envelope: Option<&[(f64, f64)]>,
+    min_cut_envelope: Option<&[(f64, f64)]>,
+    srate: f64,
+    peq_model: PeqModel,
+    max_db: f64,
+) -> f64 {
     EVALUATION_SCRATCH.with(|slot| {
         let mut scratch = slot.borrow_mut();
         scratch.ensure_frequency_len(freqs.len());
-        let response_is_cached = scratch.response_parameters.as_slice() == x
-            && scratch
-                .response_freqs
+        scratch.ensure_grid(freqs, srate);
+        let EvaluationScratch {
+            parameters,
+            grid,
+            peq,
+            response,
+            response_parameters,
+            response_freqs,
+            response_srate,
+            response_peq_model,
+            ..
+        } = &mut *scratch;
+        let x = clamp_envelopes_into(
+            x,
+            parameters,
+            max_boost_envelope,
+            min_cut_envelope,
+            peq_model,
+        );
+        let response_is_cached = response_parameters.as_slice() == x
+            && response_freqs
                 .as_ref()
                 .is_some_and(|cached| Arc::ptr_eq(cached, freqs))
-            && scratch.response_srate == srate
-            && scratch.response_peq_model == Some(peq_model);
+            && *response_srate == srate
+            && *response_peq_model == Some(peq_model);
         if !response_is_cached {
-            scratch.ensure_grid(freqs, srate);
-            let EvaluationScratch {
-                grid,
-                peq,
-                response,
-                response_parameters,
-                response_freqs,
-                response_srate,
-                response_peq_model,
-                ..
-            } = &mut *scratch;
             x2spl_into_precomputed(
                 grid.as_ref().expect("precomputed ceiling grid"),
                 x,
@@ -352,7 +371,7 @@ pub fn compute_ceiling_violation_into(
             *response_srate = srate;
             *response_peq_model = Some(peq_model);
         }
-        viol_ceiling_from_spl(&scratch.response, max_db, peq_model)
+        viol_ceiling_from_spl(response, max_db, peq_model)
     })
 }
 

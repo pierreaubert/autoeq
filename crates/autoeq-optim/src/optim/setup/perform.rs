@@ -2,8 +2,7 @@ use super::super::constraint_envelope::{
     OwnedConstraintSpec, finalize_candidate, project_gains_onto_envelopes,
 };
 use super::super::de::{
-    DECheckpointSaveCallback, optimize_filters_autoeq_with_callback,
-    optimize_filters_autoeq_with_callback_and_initial,
+    DECheckpointSaveCallback, optimize_filters_autoeq_with_callback_and_initial,
     optimize_filters_autoeq_with_exact_checkpoint,
 };
 use super::super::run_descriptor::OptimizationRunResult;
@@ -260,13 +259,14 @@ fn perform_optimization_with_optional_candidate(
                 callback,
             )
         } else {
-            optimize_filters_autoeq_with_callback(
+            optimize_filters_autoeq_with_callback_and_initial(
                 &mut x,
                 &lower_bounds,
                 &upper_bounds,
                 controlled_objective_data.clone(),
                 &params.algo,
                 params,
+                None,
                 callback,
             )
         }

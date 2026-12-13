@@ -25,15 +25,24 @@ impl Default for PsychoacousticSmoothingConfig {
 
 #[doc(hidden)]
 pub fn calculate_variable_n(frequency: f64, config: &PsychoacousticSmoothingConfig) -> f64 {
-    if frequency <= config.low_freq {
-        config.low_freq_n as f64
-    } else if frequency >= config.high_freq {
-        config.high_freq_n as f64
+    let low_n = config.low_freq_n.max(1) as f64;
+    let high_n = config.high_freq_n.max(1) as f64;
+    let low_f = if config.low_freq.is_finite() && config.low_freq > 0.0 {
+        config.low_freq
     } else {
-        let fraction = (frequency.ln() - config.low_freq.ln())
-            / (config.high_freq.ln() - config.low_freq.ln());
-        ((config.low_freq_n as f64).ln()
-            + fraction * ((config.high_freq_n as f64).ln() - (config.low_freq_n as f64).ln()))
-        .exp()
+        100.0
+    };
+    let high_f = if config.high_freq.is_finite() && config.high_freq > low_f {
+        config.high_freq
+    } else {
+        low_f
+    };
+    if !frequency.is_finite() || frequency <= low_f {
+        low_n
+    } else if frequency >= high_f {
+        high_n
+    } else {
+        let fraction = (frequency.ln() - low_f.ln()) / (high_f.ln() - low_f.ln());
+        (low_n.ln() + fraction * (high_n.ln() - low_n.ln())).exp()
     }
 }

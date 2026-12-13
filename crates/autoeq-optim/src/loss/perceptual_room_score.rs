@@ -125,6 +125,46 @@ pub fn room_group_delay_jnd_ms(freq_hz: f64) -> f64 {
     (mid_ms * mid_ms + lf_ms * lf_ms).sqrt()
 }
 
+fn log_freq_step(freqs: &[f64], i: usize) -> f64 {
+    let n = freqs.len();
+    if n <= 1 || !freqs[i].is_finite() || freqs[i] <= 0.0 {
+        return 1.0;
+    }
+    let ln_c = freqs[i].ln();
+    if i == 0 {
+        if freqs[1] > freqs[0] {
+            0.5 * (freqs[1].ln() - ln_c)
+        } else {
+            1.0
+        }
+    } else if i + 1 == n {
+        if freqs[n - 1] > freqs[n - 2] && freqs[n - 2] > 0.0 {
+            0.5 * (ln_c - freqs[n - 2].ln())
+        } else {
+            1.0
+        }
+    } else if freqs[i + 1] > freqs[i - 1] && freqs[i - 1] > 0.0 {
+        0.5 * (freqs[i + 1].ln() - freqs[i - 1].ln())
+    } else {
+        1.0
+    }
+}
+
+fn log_band_mean_db(freqs: &[f64], spl: &[f64], lo_hz: f64, hi_hz: f64) -> Option<f64> {
+    let mut w_sum = 0.0_f64;
+    let mut v_sum = 0.0_f64;
+    for i in 0..freqs.len().min(spl.len()) {
+        let f = freqs[i];
+        let s = spl[i];
+        if f.is_finite() && s.is_finite() && f >= lo_hz && f <= hi_hz && f > 0.0 {
+            let w = log_freq_step(freqs, i);
+            w_sum += w;
+            v_sum += w * s;
+        }
+    }
+    (w_sum > 0.0).then_some(v_sum / w_sum)
+}
+
 /// Compute `PerceptualRoomScore v2` at a level-matched reference loudness.
 pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) -> PerceptualRoomScoreV2 {
     let phon = if input.listening_level_phon.is_finite() && input.listening_level_phon > 20.0 {
@@ -153,25 +193,48 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
         .sqrt();
     let timbre_error = diff_norm / target_norm;
 
-    // Optional Haas first-arrival direct-sound glare guard above Schroeder.
+    // Optional Haas first-arrival direct-sound glare guard above Schroeder
+    // (level-matched over the 500–2000 Hz anchor band so global SPL offsets are invariant).
     let haas_direct_error = match input.direct_fdw_post_spl_db {
-        Some(direct) if direct.len() == input.freqs_hz.len() && direct.len() == input.target_spl_db.len() => {
+        Some(direct)
+            if direct.len() == input.freqs_hz.len()
+                && direct.len() == input.target_spl_db.len() =>
+        {
+            let anchor_lo = input.schroeder_hz.max(500.0);
+            let anchor_hi = 2_000.0_f64.max(anchor_lo * 1.25);
+            let level_shift = log_band_mean_db(input.freqs_hz, direct, anchor_lo, anchor_hi)
+                .zip(log_band_mean_db(
+                    input.freqs_hz,
+                    input.target_spl_db,
+                    anchor_lo,
+                    anchor_hi,
+                ))
+                .or_else(|| {
+                    log_band_mean_db(input.freqs_hz, direct, input.schroeder_hz.max(20.0), 20_000.0)
+                        .zip(log_band_mean_db(
+                            input.freqs_hz,
+                            input.target_spl_db,
+                            input.schroeder_hz.max(20.0),
+                            20_000.0,
+                        ))
+                })
+                .map_or(0.0, |(d_mean, t_mean)| d_mean - t_mean);
+
             let mut sum_sq = 0.0_f64;
-            let mut count = 0usize;
-            for ((&f, &d), &t) in input
-                .freqs_hz
-                .iter()
-                .zip(direct.iter())
-                .zip(input.target_spl_db.iter())
-            {
+            let mut w_sum = 0.0_f64;
+            for i in 0..input.freqs_hz.len() {
+                let f = input.freqs_hz[i];
+                let d = direct[i];
+                let t = input.target_spl_db[i];
                 if f > input.schroeder_hz && d.is_finite() && t.is_finite() {
-                    let excess = (d - t - 1.0).max(0.0);
-                    sum_sq += excess * excess;
-                    count += 1;
+                    let excess = ((d - level_shift) - t - 1.0).max(0.0);
+                    let w = log_freq_step(input.freqs_hz, i);
+                    sum_sq += w * excess * excess;
+                    w_sum += w;
                 }
             }
-            if count > 0 {
-                (sum_sq / count as f64).sqrt() / 6.0
+            if w_sum > 0.0 {
+                (sum_sq / w_sum).sqrt() / 6.0
             } else {
                 0.0
             }
@@ -195,7 +258,7 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
         Some(gd) if gd.len() == input.freqs_hz.len() => gd
             .iter()
             .zip(input.freqs_hz.iter())
-            .filter(|&(&g, &f)| g.is_finite() && f >= 20.0 && f <= 20_000.0)
+            .filter(|&(&g, &f)| g.is_finite() && (20.0..=20_000.0).contains(&f))
             .map(|(&g, &f)| {
                 let ratio = g.abs() / room_group_delay_jnd_ms(f);
                 (ratio - 1.0).max(0.0)
@@ -206,20 +269,23 @@ pub fn compute_perceptual_room_score_v2(input: &PerceptualRoomScoreInput<'_>) ->
     let pre_echo_error = (input.pre_ringing_exceedance_db.max(0.0)) / 6.0;
     let transient_error = gd_error + pre_echo_error;
 
-    // 4. Binaural coherence: ILD RMS above +/-0.75 dB (400 Hz - 8 kHz) + ITD > 0.5 ms.
+    // 4. Binaural coherence: log-frequency quadrature ILD RMS above +/-0.75 dB (400 Hz - 8 kHz) + ITD > 0.5 ms.
     let ild_error = match input.inter_channel_ild_db {
         Some(ild) if ild.len() == input.freqs_hz.len() => {
             let mut sum_sq = 0.0_f64;
-            let mut count = 0usize;
-            for (&f, &d) in input.freqs_hz.iter().zip(ild.iter()) {
+            let mut w_sum = 0.0_f64;
+            for i in 0..input.freqs_hz.len() {
+                let f = input.freqs_hz[i];
+                let d = ild[i];
                 if (400.0..=8_000.0).contains(&f) && d.is_finite() {
                     let excess = (d.abs() - 0.75).max(0.0);
-                    sum_sq += excess * excess;
-                    count += 1;
+                    let w = log_freq_step(input.freqs_hz, i);
+                    sum_sq += w * excess * excess;
+                    w_sum += w;
                 }
             }
-            if count > 0 {
-                (sum_sq / count as f64).sqrt() / 2.0
+            if w_sum > 0.0 {
+                (sum_sq / w_sum).sqrt() / 2.0
             } else {
                 0.0
             }
@@ -310,5 +376,29 @@ mod tests {
         assert!(score.modal_decay_error > 0.9);
         assert!(score.binaural_error > 1.9);
         assert!(score.composite < 75.0);
+    }
+
+    #[test]
+    fn haas_direct_error_is_invariant_to_global_spl_offset() {
+        let freqs: Vec<f64> = (0..100)
+            .map(|i| 20.0 * (1000.0_f64).powf(i as f64 / 99.0))
+            .collect();
+        let target = vec![75.0; freqs.len()];
+        let post = vec![87.0; freqs.len()]; // +12 dB global offset, identical flat shape
+        let score = compute_perceptual_room_score_v2(&PerceptualRoomScoreInput {
+            freqs_hz: &freqs,
+            post_spl_db: &post,
+            target_spl_db: &target,
+            direct_fdw_post_spl_db: Some(&post),
+            schroeder_hz: 250.0,
+            listening_level_phon: 78.0,
+            modal_decays: &[],
+            excess_group_delay_ms: None,
+            pre_ringing_exceedance_db: 0.0,
+            inter_channel_ild_db: None,
+            inter_channel_itd_ms: 0.0,
+            weights: PerceptualScoreWeights::default(),
+        });
+        assert_eq!(score.haas_direct_error, 0.0);
     }
 }

@@ -67,14 +67,18 @@ impl ErbRoexFilterbank {
             .iter()
             .copied()
             .filter(|f| f.is_finite() && *f > 0.0)
-            .fold(f64::INFINITY, f64::min)
-            .clamp(20.0, 20_000.0);
+            .fold(f64::INFINITY, f64::min);
+        let valid_lo = if valid_lo.is_finite() {
+            valid_lo.max(1.0)
+        } else {
+            20.0
+        };
         let valid_hi = freqs
             .iter()
             .copied()
             .filter(|f| f.is_finite() && *f > 0.0)
             .fold(0.0_f64, f64::max)
-            .clamp(valid_lo, 20_000.0);
+            .max(valid_lo);
 
         let erb_lo = erb_rate(valid_lo);
         let erb_hi = erb_rate(valid_hi);
@@ -269,9 +273,24 @@ impl ErbRoexFilterbank {
     }
 }
 
-/// Smooth a [`Curve`] using the 64-band sparse asymmetric `roex` ERB
-/// generalized power-mean operator ($\alpha = 1.5$ recommended).
-pub fn smooth_erb_power_curve(curve: &Curve, alpha: f64) -> Curve {
+/// Equivalent octave width of one Glasberg-Moore ERB channel centered at `freq_hz`.
+#[inline]
+pub fn erb_width_octaves(freq_hz: f64) -> f64 {
+    let f = freq_hz.max(1.0);
+    let half_erb = 0.5 * erb_hz(f);
+    let lo = (f - half_erb).max(0.25 * f);
+    let hi = f + half_erb;
+    ((hi / lo).log2()).max(1.0 / 96.0)
+}
+
+/// Smooth a [`Curve`] using a precompiled [`ErbRoexFilterbank`] (avoiding
+/// repeated filterbank construction across multi-seat or bootstrap curves that
+/// share a frequency grid) and record the ERB smoothing bandwidth in `resolution`.
+pub fn smooth_erb_power_curve_with_filterbank(
+    curve: &Curve,
+    fb: &ErbRoexFilterbank,
+    alpha: f64,
+) -> Curve {
     let freqs_owned;
     let freqs = match curve.freq.as_slice() {
         Some(slice) => slice,
@@ -288,21 +307,53 @@ pub fn smooth_erb_power_curve(curve: &Curve, alpha: f64) -> Curve {
             &spl_owned
         }
     };
-    if freqs.is_empty() {
+    if freqs.is_empty() || fb.input_len() != spl.len() {
         return curve.clone();
     }
-    let fb = ErbRoexFilterbank::new(freqs, DEFAULT_ERB_ROEX_CHANNELS);
     let band_levels = fb.aggregate_power_mean(spl, alpha);
     let smoothed = fb.interpolate_to_freqs(&band_levels, freqs);
+    let resolution = Some(
+        curve
+            .retained_resolution()
+            .with_smoothing(
+                freqs
+                    .iter()
+                    .copied()
+                    .filter(|f| f.is_finite() && *f > 0.0)
+                    .map(|f| (f, erb_width_octaves(f)))
+                    .collect(),
+            )
+            .unwrap_or_else(|| {
+                std::sync::Arc::new(crate::resolution::MeasurementResolution::unsupported())
+            }),
+    );
     Curve {
         freq: curve.freq.clone(),
         spl: Array1::from(smoothed),
         phase: curve.phase.clone(),
         coherence: curve.coherence.clone(),
         noise_floor_db: curve.noise_floor_db.clone(),
-        resolution: curve.resolution.clone(),
+        resolution,
         ..Default::default()
     }
+}
+
+/// Smooth a [`Curve`] using the 64-band sparse asymmetric `roex` ERB
+/// generalized power-mean operator ($\alpha = 1.5$ recommended).
+pub fn smooth_erb_power_curve(curve: &Curve, alpha: f64) -> Curve {
+    let freqs_owned;
+    let freqs = match curve.freq.as_slice() {
+        Some(slice) => slice,
+        None => {
+            freqs_owned = curve.freq.to_vec();
+            &freqs_owned
+        }
+    };
+    if freqs.is_empty() {
+        return curve.clone();
+    }
+    let fb = ErbRoexFilterbank::new(freqs, DEFAULT_ERB_ROEX_CHANNELS);
+    smooth_erb_power_curve_with_filterbank(curve, &fb, alpha)
 }
 
 #[cfg(test)]
@@ -408,6 +459,34 @@ mod tests {
         assert!(
             peak_excursion > dip_excursion * 1.5,
             "peaks ({peak_excursion:.2} dB) should be weighted significantly above equal dips ({dip_excursion:.2} dB)"
+        );
+    }
+
+    #[test]
+    fn smooth_erb_power_curve_updates_resolution_and_handles_sub_20hz() {
+        let freqs = Array1::logspace(10.0, 10.0_f64.log10(), 200.0_f64.log10(), 64);
+        let spl = freqs.mapv(|f| 80.0 + 6.0 * (f / 10.0).log2());
+        let curve = Curve {
+            freq: freqs,
+            spl,
+            ..Default::default()
+        };
+        let smoothed = smooth_erb_power_curve(&curve, DEFAULT_ERB_POWER_ALPHA);
+        assert!(
+            smoothed.resolution.is_some(),
+            "ERB smoothing must record smoothing resolution metadata"
+        );
+        // Sub-20 Hz octave (10 Hz -> 20 Hz) must vary smoothly rather than clamping flat at 20 Hz.
+        let idx_20hz = smoothed
+            .freq
+            .iter()
+            .position(|&f| f >= 20.0)
+            .expect("20 Hz bin");
+        assert!(
+            smoothed.spl[idx_20hz] > smoothed.spl[0] + 1.0,
+            "10..20 Hz region should not be collapsed to a flat constant: {} vs {}",
+            smoothed.spl[0],
+            smoothed.spl[idx_20hz]
         );
     }
 }

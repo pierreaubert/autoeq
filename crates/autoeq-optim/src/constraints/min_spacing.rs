@@ -19,22 +19,24 @@ fn compute_min_octave_spacing(xs: &[f64], peq_model: PeqModel, min_freq_hz: f64)
         return f64::INFINITY;
     }
 
-    let mut min_dist = f64::INFINITY;
+    let min_log10 = param_utils::freq_to_log10(min_freq_hz);
+    let mut min_dist_log10 = f64::INFINITY;
     for i in 0..n {
-        let fi = param_utils::freq_from_log10_clamped(
-            param_utils::get_filter_params(xs, i, peq_model).freq,
-            min_freq_hz,
-        );
+        let fi_raw = param_utils::get_filter_params(xs, i, peq_model).freq;
+        if !fi_raw.is_finite() {
+            return f64::NAN;
+        }
+        let fi_log10 = fi_raw.max(min_log10);
         for j in (i + 1)..n {
-            let fj = param_utils::freq_from_log10_clamped(
-                param_utils::get_filter_params(xs, j, peq_model).freq,
-                min_freq_hz,
-            );
-            let d_oct = (fj / fi).log2().abs();
-            min_dist = min_dist.min(d_oct);
+            let fj_raw = param_utils::get_filter_params(xs, j, peq_model).freq;
+            if !fj_raw.is_finite() {
+                return f64::NAN;
+            }
+            let fj_log10 = fj_raw.max(min_log10);
+            min_dist_log10 = min_dist_log10.min((fj_log10 - fi_log10).abs());
         }
     }
-    min_dist
+    min_dist_log10 * std::f64::consts::LOG2_10
 }
 
 /// Inequality constraint: spacing between any pair of center freqs must be at least min_spacing_oct.

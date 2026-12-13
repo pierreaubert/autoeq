@@ -973,4 +973,53 @@ mod tests {
             "non-minimum-phase all-pass region at 200 Hz must suppress boost (<0.2), got {at_200:.4}"
         );
     }
+
+    #[test]
+    fn ensure_unwrapped_phase_unwraps_principal_branches_without_refolding_room_delay() {
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 200);
+        // 3 m room propagation delay (~8.75 ms): HF log-spaced step exceeds 180 deg!
+        let delay_s = 3.0 / 343.0;
+        let true_unwrapped = freq.mapv(|f| -360.0 * f * delay_s);
+
+        // Already-unwrapped curve must NOT be destructively folded back by >180 deg HF steps.
+        let preserved = ensure_unwrapped_phase_degrees(&true_unwrapped);
+        for (&a, &b) in preserved.iter().zip(true_unwrapped.iter()) {
+            assert!(
+                (a - b).abs() < 1e-12,
+                "already-unwrapped room delay phase was corrupted: {a} vs {b}"
+            );
+        }
+
+        // Signed [-180, 180] wrapped curve (with slight float overshoot +-180.02) on dense grid
+        let dense_freq = Array1::linspace(20.0, 4000.0, 400);
+        let dense_true = dense_freq.mapv(|f| -360.0 * f * 0.002);
+        let mut signed_wrapped = dense_true.mapv(|p: f64| (p + 180.0).rem_euclid(360.0) - 180.0);
+        signed_wrapped[10] = -180.02;
+        let unwrapped_signed = ensure_unwrapped_phase_degrees(&signed_wrapped);
+        assert!((unwrapped_signed[399] - dense_true[399]).abs() < 1.0);
+
+        // Unsigned [0, 360) wrapped curve
+        let unsigned_wrapped = dense_true.mapv(|p: f64| p.rem_euclid(360.0));
+        let unwrapped_unsigned = ensure_unwrapped_phase_degrees(&unsigned_wrapped);
+        let delta = unwrapped_unsigned[399] - unwrapped_unsigned[0];
+        let expected_delta = dense_true[399] - dense_true[0];
+        assert!((delta - expected_delta).abs() < 1e-9);
+    }
+
+    #[test]
+    fn estimate_delay_and_offset_preserves_polarity_intercept() {
+        let freq = Array1::linspace(50.0, 500.0, 50);
+        // Inverted polarity (+180 deg) plus 2.5 ms excess delay.
+        let excess = freq.mapv(|f| 180.0 - 360.0 * f * 0.0025);
+        let (delay_ms, intercept_deg, residual) =
+            estimate_delay_and_offset_from_excess_phase(&freq, &excess);
+        assert!((delay_ms - 2.5).abs() < 1e-9, "delay_ms={delay_ms}");
+        assert!(
+            (intercept_deg - 180.0).abs() < 1e-9,
+            "intercept_deg={intercept_deg}"
+        );
+        for &r in residual.iter() {
+            assert!(r.abs() < 1e-9, "non-zero residual {r}");
+        }
+    }
 }

@@ -71,19 +71,64 @@ fn bark_band_levels_db(freqs: &[f64], spl_db: &[f64], offset_db: f64) -> [f64; 2
             levels[b] = 10.0 * (band_power[b] / band_weight[b]).log10();
         }
     }
+    // Fill interior unpopulated Bark bands (e.g. sparse 1/3-octave grids where
+    // 100 Hz Bark bands below 500 Hz fall between adjacent ISO centers) by
+    // log-frequency interpolation between surrounding populated Bark bands.
+    for b in 1..23 {
+        if band_weight[b] == 0.0 {
+            let lo = (0..b).rev().find(|&k| band_weight[k] > 0.0);
+            let hi = ((b + 1)..24).find(|&k| band_weight[k] > 0.0);
+            if let (Some(lo), Some(hi)) = (lo, hi) {
+                let f_lo = BARK_CENTER_FREQUENCIES[lo].ln();
+                let f_hi = BARK_CENTER_FREQUENCIES[hi].ln();
+                let f_b = BARK_CENTER_FREQUENCIES[b].ln();
+                let t = ((f_b - f_lo) / (f_hi - f_lo).max(1e-9)).clamp(0.0, 1.0);
+                levels[b] = levels[lo] + t * (levels[hi] - levels[lo]);
+            }
+        }
+    }
     levels
 }
 
 /// Level-anchor `spl_db` to `listening_level_phon`.
 ///
-/// Uses the power-averaged level across `[500 Hz, 2000 Hz]` when wideband
-/// energy is present, falling back to the 1 kHz bin when the input is a
-/// narrowband pure tone (e.g. the 1 kHz / 40 phon calibration reference).
-fn calibration_offset_db(freqs: &[f64], spl_db: &[f64], listening_level_phon: f64) -> f64 {
+/// Uses the log-frequency-weighted power average across `[500 Hz, 2000 Hz]` when
+/// wideband energy is present, falling back to the 1 kHz bin for narrowband pure
+/// tones (e.g. the 1 kHz / 40 phon calibration reference), or to the measured
+/// passband power average for band-limited curves (e.g. subwoofers `< 500 Hz`).
+pub(crate) fn calibration_offset_db(
+    freqs: &[f64],
+    spl_db: &[f64],
+    listening_level_phon: f64,
+) -> f64 {
     let n = freqs.len().min(spl_db.len());
     if n == 0 {
         return 0.0;
     }
+
+    let log_step = |i: usize| -> f64 {
+        if n <= 1 || !freqs[i].is_finite() || freqs[i] <= 0.0 {
+            return 1.0;
+        }
+        let lc = freqs[i].ln();
+        if i == 0 {
+            if freqs[1] > freqs[0] {
+                0.5 * (freqs[1].ln() - lc)
+            } else {
+                1.0
+            }
+        } else if i + 1 == n {
+            if freqs[n - 1] > freqs[n - 2] && freqs[n - 2] > 0.0 {
+                0.5 * (lc - freqs[n - 2].ln())
+            } else {
+                1.0
+            }
+        } else if freqs[i + 1] > freqs[i - 1] && freqs[i - 1] > 0.0 {
+            0.5 * (freqs[i + 1].ln() - freqs[i - 1].ln())
+        } else {
+            1.0
+        }
+    };
 
     // Find nearest bin to 1 kHz.
     let mut best_idx = 0usize;
@@ -97,23 +142,44 @@ fn calibration_offset_db(freqs: &[f64], spl_db: &[f64], listening_level_phon: f6
     }
     let level_1k = spl_db[best_idx];
 
-    // Check if there is broadband energy around 500..2000 Hz (within 25 dB of 1 kHz).
+    // Check if there is broadband energy around 500..2000 Hz (within +-25 dB of 1 kHz).
     let mut sum_p = 0.0_f64;
+    let mut sum_w = 0.0_f64;
     let mut count = 0usize;
     for i in 0..n {
         let f = freqs[i];
         let s = spl_db[i];
-        if (500.0..=2_000.0).contains(&f) && s.is_finite() && (level_1k - s) <= 25.0 {
-            sum_p += 10.0_f64.powf(s / 10.0);
+        if (500.0..=2_000.0).contains(&f) && s.is_finite() && (level_1k - s).abs() <= 25.0 {
+            let w = log_step(i);
+            sum_p += w * 10.0_f64.powf(s / 10.0);
+            sum_w += w;
             count += 1;
         }
     }
-    let reference = if count >= 3 {
-        10.0 * (sum_p / count as f64).log10()
-    } else if level_1k.is_finite() {
+    let reference = if count >= 3 && sum_w > 0.0 && sum_p > 0.0 {
+        10.0 * (sum_p / sum_w).log10()
+    } else if best_dist <= 250.0 && level_1k.is_finite() {
         level_1k
     } else {
-        0.0
+        // Band-limited measurement without midband coverage (e.g. subwoofer 20–200 Hz):
+        // anchor to its measured passband power average instead of its crossover stopband edge.
+        let mut pb_p = 0.0_f64;
+        let mut pb_w = 0.0_f64;
+        for i in 0..n {
+            let s = spl_db[i];
+            if freqs[i].is_finite() && freqs[i] > 0.0 && s.is_finite() {
+                let w = log_step(i);
+                pb_p += w * 10.0_f64.powf(s / 10.0);
+                pb_w += w;
+            }
+        }
+        if pb_w > 0.0 && pb_p > 0.0 {
+            10.0 * (pb_p / pb_w).log10()
+        } else if level_1k.is_finite() {
+            level_1k
+        } else {
+            0.0
+        }
     };
     listening_level_phon - reference
 }

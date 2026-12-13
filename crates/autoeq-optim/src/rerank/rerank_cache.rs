@@ -25,6 +25,47 @@ impl RerankCache {
         format!("{transform_hash}:{candidate_id}")
     }
 
+    /// Full content-addressed cache key binding transform hash, evaluator identity,
+    /// candidate id, and canonical parameter bits so changing evaluator or parameters
+    /// never returns a stale cached score.
+    pub fn candidate_key(
+        transform_hash: &str,
+        evaluator: &super::auditory_evaluator::AuditoryEvaluator,
+        candidate: &super::types::ShortlistCandidate,
+    ) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(evaluator.name.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(evaluator.model_version.as_bytes());
+        hasher.update(b"\0");
+        match &evaluator.basis {
+            super::types::EvaluatorBasis::StagedMetric { metric } => {
+                hasher.update(b"metric:");
+                hasher.update(metric.as_bytes());
+            }
+            super::types::EvaluatorBasis::ListeningProtocol {
+                protocol_hash,
+                outcomes_recorded,
+            } => {
+                hasher.update(b"protocol:");
+                hasher.update(protocol_hash.as_bytes());
+                hasher.update([u8::from(outcomes_recorded == &Some(true))]);
+            }
+        }
+        hasher.update(b"\0");
+        for &p in &candidate.params {
+            let canonical = if p == 0.0 { 0.0_f64.to_bits() } else { p.to_bits() };
+            hasher.update(canonical.to_le_bytes());
+        }
+        let digest: String = hasher
+            .finalize()
+            .iter()
+            .take(16)
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        format!("{transform_hash}:{}:{digest}", candidate.id)
+    }
+
     /// Hash opaque transform bytes (measurement/probe transforms,
     /// full-chain reference) to a cache namespace.
     pub fn hash_transforms(bytes: &[u8]) -> String {

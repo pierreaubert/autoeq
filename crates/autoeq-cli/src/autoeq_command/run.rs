@@ -487,11 +487,11 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
         }
         autoeq::LossType::SpeakerFlat
         | autoeq::LossType::SpeakerFlatAsymmetric
-        | autoeq::LossType::SpeakerScore
-        | autoeq::LossType::Epa => (
+        | autoeq::LossType::SpeakerScore => (
             post_metrics.pre_cea2034.as_ref().map(|m| m.pref_score),
             post_metrics.cea2034_metrics.as_ref().map(|m| m.pref_score),
         ),
+        autoeq::LossType::Epa => (None, None),
         autoeq::LossType::DriversFlat | autoeq::LossType::MultiSubFlat => {
             // Unreachable: DriversFlat mode uses a separate code path
             unreachable!("DriversFlat mode should not reach this point");

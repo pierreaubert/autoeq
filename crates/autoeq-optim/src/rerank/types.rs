@@ -266,6 +266,9 @@ pub fn compare_to_baselines(
         return Err(String::from("min_margin must be finite and non-negative"));
     }
     let held_out_id = &baselines[0].held_out_id;
+    if held_out_id.trim().is_empty() {
+        return Err(String::from("baseline held_out_id must be non-empty"));
+    }
     let mut best: Option<&BaselineEntry> = None;
     for baseline in baselines {
         if baseline.name.trim().is_empty() {
@@ -294,7 +297,8 @@ pub fn compare_to_baselines(
         ));
     };
     let margin = best.held_out_value - winner_held_out_value;
-    let verdict = if margin >= min_margin {
+    let listener_rejected = listening.is_some_and(|outcome| !outcome.winner_preferred);
+    let verdict = if margin >= min_margin && !listener_rejected {
         ComparisonVerdict::AdoptCandidate
     } else {
         ComparisonVerdict::KeepSimpler

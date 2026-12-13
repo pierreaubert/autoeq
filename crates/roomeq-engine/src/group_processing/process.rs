@@ -1291,22 +1291,28 @@ pub fn process_dba_with_callback(
     .map_err(|e| AutoeqError::OptimizationFailed {
         message: format!("EQ optimization failed for DBA sum: {}", e),
     })?;
-    let pre_score = flat_loss_score(
-        &combined_curve,
-        room_config.optimizer.min_freq,
-        room_config.optimizer.max_freq,
-    );
+    let min_score_freq = room_config.optimizer.min_freq;
+    let max_score_freq = room_config.optimizer.max_freq;
+    let pre_score = flat_loss_score(&combined_curve, min_score_freq, max_score_freq);
     let mut eq_filters = eq_result.filters;
-    let mut post_score = eq_result.loss;
+    let mut eq_evidence = eq_result.optimizer_evidence;
+    let candidate_resp =
+        response::compute_peq_complex_response(&eq_filters, &combined_curve.freq, sample_rate);
+    let mut final_curve = response::apply_complex_response(&combined_curve, &candidate_resp);
+    let mut post_score = flat_loss_score(&final_curve, min_score_freq, max_score_freq);
     if eq_score_regressed(pre_score, post_score) {
+        for evidence in &mut eq_evidence {
+            evidence.selected_for_output = false;
+        }
         warn!(
             " Global EQ rejected DBA channel {}: flat loss {:.6} -> {:.6}",
             channel_name, pre_score, post_score
         );
         eq_filters.clear();
+        final_curve = combined_curve.clone();
         post_score = pre_score;
     }
-    optimizer_evidence.extend(eq_result.optimizer_evidence);
+    optimizer_evidence.extend(eq_evidence);
 
     info!(
         "  Global EQ: {} filters, score={:.6}",
@@ -1337,10 +1343,6 @@ pub fn process_dba_with_callback(
         None,
         driver_display_slice,
     );
-
-    let iir_resp =
-        response::compute_peq_complex_response(&eq_filters, &combined_curve.freq, sample_rate);
-    let final_curve = response::apply_complex_response(&combined_curve, &iir_resp);
 
     // Detect passband for normalization (used for display curves)
     let (norm_range, _passband_mean) = detect_passband_and_mean(&combined_curve);
@@ -1540,30 +1542,31 @@ pub fn process_cardioid_with_callback(
         message: format!("EQ optimization failed for Cardioid sum: {}", e),
     })?;
     let eq_filters = eq_result.filters;
-    let post_score = eq_result.loss;
     let mut optimizer_evidence = eq_result.optimizer_evidence;
+    let candidate_resp =
+        response::compute_peq_complex_response(&eq_filters, &combined_curve.freq, sample_rate);
+    let candidate_curve = response::apply_complex_response(&combined_curve, &candidate_resp);
+    let candidate_flat_score = flat_loss_score(&candidate_curve, min_freq, max_freq);
 
-    let (eq_filters, post_score, final_curve) = if eq_score_regressed(pre_score, post_score) {
-        for evidence in &mut optimizer_evidence {
-            evidence.selected_for_output = false;
-        }
-        warn!(
-            "  Global EQ rejected for Cardioid sum {}: flat loss {:.6} -> {:.6}",
-            channel_name, pre_score, post_score
-        );
-        (Vec::new(), pre_score, combined_curve.clone())
-    } else {
-        info!(
-            "  Global EQ: {} filters, pre={:.6}, post={:.6}",
-            eq_filters.len(),
-            pre_score,
-            post_score
-        );
-        let eq_resp =
-            response::compute_peq_complex_response(&eq_filters, &combined_curve.freq, sample_rate);
-        let final_curve = response::apply_complex_response(&combined_curve, &eq_resp);
-        (eq_filters, post_score, final_curve)
-    };
+    let (eq_filters, post_score, final_curve) =
+        if eq_score_regressed(pre_score, candidate_flat_score) {
+            for evidence in &mut optimizer_evidence {
+                evidence.selected_for_output = false;
+            }
+            warn!(
+                "  Global EQ rejected for Cardioid sum {}: flat loss {:.6} -> {:.6}",
+                channel_name, pre_score, candidate_flat_score
+            );
+            (Vec::new(), pre_score, combined_curve.clone())
+        } else {
+            info!(
+                "  Global EQ: {} filters, pre={:.6}, post={:.6}",
+                eq_filters.len(),
+                pre_score,
+                candidate_flat_score
+            );
+            (eq_filters, candidate_flat_score, candidate_curve)
+        };
 
     // 5. Build Output Chain
     // Prepare display curves

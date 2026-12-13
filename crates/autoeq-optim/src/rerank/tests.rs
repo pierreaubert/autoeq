@@ -358,6 +358,20 @@ pub(super) mod rerank_tests {
         mixed[1].held_out_id = String::from("other-rooms");
         assert!(compare_to_baselines("opt-a", 2.0, &mixed, 0.5, None).is_err());
         assert!(compare_to_baselines("opt-a", 2.0, &[], 0.5, None).is_err());
+        // Listener rejection prevents adoption even when held-out metric improves.
+        let rejected = compare_to_baselines(
+            "opt-a",
+            2.0,
+            &baselines,
+            0.5,
+            Some(&ListeningOutcome {
+                protocol_hash: String::from("abc123"),
+                winner_preferred: false,
+            }),
+        )
+        .unwrap();
+        assert_eq!(rejected.verdict, ComparisonVerdict::KeepSimpler);
+        assert!(!rejected.listening_backed);
     }
 
     #[test]

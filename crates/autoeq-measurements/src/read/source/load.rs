@@ -259,12 +259,29 @@ pub fn load_measurement_with_policy(
                     None => None,
                 };
 
-                Curve {
+                let mut curve = Curve {
                     freq: Array1::from(inline.frequencies.clone()),
                     spl: Array1::from(inline.magnitude_db.clone()),
                     phase,
                     ..Default::default()
+                };
+                if curve
+                    .freq
+                    .as_slice()
+                    .is_some_and(|freqs| freqs.windows(2).any(|w| w[0] > w[1]))
+                    && curve.freq.iter().all(|f| f.is_finite())
+                {
+                    let mut order: Vec<usize> = (0..curve.freq.len()).collect();
+                    order.sort_by(|&a, &b| curve.freq[a].total_cmp(&curve.freq[b]));
+                    curve.freq = Array1::from_iter(order.iter().map(|&i| curve.freq[i]));
+                    curve.spl = Array1::from_iter(order.iter().map(|&i| curve.spl[i]));
+                    if let Some(ref p) = curve.phase {
+                        curve.phase = Some(Array1::from_iter(order.iter().map(|&i| p[i])));
+                    }
                 }
+                curve.validate("measurement")?;
+                curve.decompose_into_cache();
+                curve
             }
         }
     };

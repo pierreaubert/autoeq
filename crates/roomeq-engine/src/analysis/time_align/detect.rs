@@ -49,7 +49,7 @@ fn detect_delay_with_probe_inner(
     } else {
         sorted_env[sorted_env.len() / 2].max(1e-10) as f64
     };
-    let detection_snr_db = 20.0 * (result.peak_value as f64 / median).log10();
+    let detection_snr_db = 20.0 * (result.peak_value as f64 / median).max(1e-6).log10();
 
     Ok(ProbeDelayResult {
         arrival_ms: result.arrival_ms,

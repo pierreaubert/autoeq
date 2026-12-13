@@ -114,7 +114,9 @@ pub fn parse_rew_header(text: &str) -> RewHeaderFacts {
         } else if let Some(rest) = after(line, "Smoothing:") {
             facts.smoothing = Some(rest.trim().to_string());
         } else if let Some(rest) = after(line, "Frequency Step:") {
-            facts.frequency_step_ppo = first_number(rest);
+            if rest.to_ascii_lowercase().contains("ppo") {
+                facts.frequency_step_ppo = first_number(rest);
+            }
         } else if let Some(rest) = after(line, "Converted from:") {
             facts.converted_from = Some(rest.trim().to_string());
         }
@@ -286,5 +288,11 @@ freq_hz,spl_db,phase_deg
         assert_eq!(facts.microphone.as_deref(), Some("UMIK-2"));
         assert!(facts.acoustic_timing_reference);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn linear_fft_hz_step_is_not_misread_as_ppo() {
+        let facts = parse_rew_header("* Frequency Step: 1.464844 Hz\n");
+        assert_eq!(facts.frequency_step_ppo, None);
     }
 }

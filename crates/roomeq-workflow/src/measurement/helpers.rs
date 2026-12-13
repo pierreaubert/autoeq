@@ -2,8 +2,9 @@
 
 use anyhow::{Result, anyhow};
 use autoeq_core::phase_utils::{
-    compute_excess_phase, estimate_delay_from_excess_phase, reconstruct_minimum_phase,
-    unwrap_phase_degrees,
+    compute_excess_phase, ensure_unwrapped_phase_degrees,
+    estimate_delay_and_offset_from_excess_phase, estimate_delay_from_excess_phase,
+    reconstruct_minimum_phase, unwrap_phase_degrees,
 };
 use ndarray::Array1;
 use roomeq_engine::analysis::frequency_grid::{
@@ -97,11 +98,13 @@ pub(super) fn reconstruct_resampled_phase(original: &Curve, resampled: &mut Curv
                 .iter()
                 .map(|&index| original_min_phase[index]),
         );
-        let low_excess_phase =
-            compute_excess_phase(&unwrap_phase_degrees(&low_phase), &low_min_phase);
+        let low_excess_phase = compute_excess_phase(
+            &ensure_unwrapped_phase_degrees(&low_phase),
+            &low_min_phase,
+        );
         estimate_delay_from_excess_phase(&low_freq, &low_excess_phase)
     } else {
-        let unwrapped_phase = unwrap_phase_degrees(measured_phase);
+        let unwrapped_phase = ensure_unwrapped_phase_degrees(measured_phase);
         let original_excess_phase = compute_excess_phase(&unwrapped_phase, &original_min_phase);
         estimate_delay_from_excess_phase(&original.freq, &original_excess_phase)
     };
@@ -114,8 +117,10 @@ pub(super) fn reconstruct_resampled_phase(original: &Curve, resampled: &mut Curv
     ));
     let corrected_excess_phase =
         compute_excess_phase(&unwrap_phase_degrees(&corrected_phase), &original_min_phase);
-    let (_, residual_excess_phase) =
-        estimate_delay_from_excess_phase(&original.freq, &corrected_excess_phase);
+    let (residual_delay_ms, intercept_deg, residual_excess_phase) =
+        estimate_delay_and_offset_from_excess_phase(&original.freq, &corrected_excess_phase);
+    let total_delay_ms = delay_ms + residual_delay_ms;
+    let total_delay_seconds = total_delay_ms / 1_000.0;
     let resampled_min_phase = reconstruct_minimum_phase(&resampled.freq, &resampled.spl);
     let resampled_excess_phase =
         interpolate_linear_values(&resampled.freq, &original.freq, &residual_excess_phase);
@@ -126,13 +131,13 @@ pub(super) fn reconstruct_resampled_phase(original: &Curve, resampled: &mut Curv
             .zip(resampled_min_phase.iter())
             .zip(resampled_excess_phase.iter())
             .map(|((&frequency, &min_phase), &excess_phase)| {
-                min_phase + excess_phase - 360.0 * frequency * delay_seconds
+                min_phase + excess_phase + intercept_deg - 360.0 * frequency * total_delay_seconds
             }),
     );
     resampled.phase = Some(phase);
     resampled.min_phase = Some(resampled_min_phase);
     resampled.excess_phase = Some(resampled_excess_phase);
-    resampled.excess_delay_ms = Some(delay_ms);
+    resampled.excess_delay_ms = Some(total_delay_ms);
 }
 
 pub(crate) fn resample_primary_with_conditioning(

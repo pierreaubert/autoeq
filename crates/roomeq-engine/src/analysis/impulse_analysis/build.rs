@@ -112,7 +112,18 @@ pub fn build_null_suppression_mask(freq: &Array1<f64>, nulls: &[NarrowNull]) -> 
     const TAPER_FRAC: f64 = 0.5;
 
     for null in nulls {
-        let bw = null.frequency / null.q.max(1e-6);
+        // Deep two-path acoustic cancellation nulls (>14 dB) have an exponentially
+        // pinched +3 dB nadir bandwidth (shrinking as 10^(-depth/20), e.g. 1.6 Hz at
+        // -35 dB) while their unfillable -6..-15 dB flanks stay wide. Scale Q back to
+        // the physical cancellation skirt above 14 dB depth while preserving exact
+        // Lorentzian -3 dB mask width for moderate notches (<=14 dB).
+        let effective_q = if null.depth_db > 14.0 {
+            let widen = 10.0_f64.powf(((null.depth_db - 14.0).min(26.0)) / 20.0);
+            (null.q / widen).max(3.0)
+        } else {
+            null.q.max(1e-6)
+        };
+        let bw = null.frequency / effective_q;
         let f_inner = bw * 0.5 * (1.0 - TAPER_FRAC);
         let f_outer = bw * 0.5;
 

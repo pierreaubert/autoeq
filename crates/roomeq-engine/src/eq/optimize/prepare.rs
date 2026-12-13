@@ -304,6 +304,21 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
     let mut normalizations = Vec::with_capacity(curves.len());
     // We'll use the first curve to build Args and as the "primary"
     let mut primary_objective: Option<autoeq_optim::optim::ObjectiveData> = None;
+    let shared_erb_filterbank = if config.psychoacoustic
+        && let Some(first) = curves.first()
+        && let Some(freqs_slice) = first.freq.as_slice()
+        && !freqs_slice.is_empty()
+        && curves.iter().all(|c| c.freq == first.freq)
+    {
+        Some(autoeq_core::erb_roex::ErbRoexFilterbank::new(
+            freqs_slice,
+            autoeq_core::erb_roex::DEFAULT_ERB_ROEX_CHANNELS,
+        ))
+    } else {
+        None
+    };
+    let build_seat_null_mask =
+        config.asymmetric_loss || config.loss_type == "flat" || config.loss_type == "epa";
 
     for (i, curve) in curves.iter().enumerate() {
         // Normalize each curve independently
@@ -348,6 +363,56 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
             reference_target_identity: None,
         });
 
+        let seat_null_suppression = if build_seat_null_mask {
+            let null_cfg = crate::analysis::impulse_analysis::NullDetectionConfig::default();
+            let nulls = crate::analysis::impulse_analysis::detect_narrow_nulls(
+                &normalized_curve.freq,
+                &normalized_curve.spl,
+                &null_cfg,
+            );
+            let mut mask = crate::analysis::impulse_analysis::build_null_suppression_mask(
+                &normalized_curve.freq,
+                &nulls,
+            );
+            if let Some(phase) = normalized_curve.phase.as_ref()
+                && phase.len() == normalized_curve.freq.len()
+                && phase.iter().all(|v| v.is_finite())
+            {
+                let (p_min, p_max) = phase
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
+                        (lo.min(v), hi.max(v))
+                    });
+                if (p_max - p_min) > 1.0 {
+                    let gd_mask = autoeq_optim::roomeq::phase_utils::excess_group_delay_boost_mask(
+                        &normalized_curve.freq,
+                        &normalized_curve.spl,
+                        phase,
+                    );
+                    let mut sorted_spl: Vec<f64> = normalized_curve
+                        .spl
+                        .iter()
+                        .copied()
+                        .filter(|v| v.is_finite())
+                        .collect();
+                    sorted_spl.sort_by(|a, b| a.total_cmp(b));
+                    let median_spl = sorted_spl
+                        .get(sorted_spl.len() / 2)
+                        .copied()
+                        .unwrap_or(0.0);
+                    for idx in 0..mask.len() {
+                        if normalized_curve.spl[idx] < median_spl - 3.0 {
+                            let soft_gd = 0.55 + 0.45 * gd_mask[idx].clamp(0.0, 1.0);
+                            mask[idx] *= soft_gd;
+                        }
+                    }
+                }
+            }
+            Some(Arc::new(mask))
+        } else {
+            None
+        };
+
         // Apply psychoacoustic smoothing if enabled: high-resolution modal
         // smoothing below 200 Hz, blending into asymmetric roex ERB power-mean
         // smoothing (alpha = 1.5) above 200 Hz.
@@ -357,25 +422,56 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
             );
             let modal_smoothed =
                 autoeq_optim::read::smooth_psychoacoustic(&normalized_curve, &smoothing_config);
-            let mut erb_smoothed = autoeq_core::erb_roex::smooth_erb_power_curve(
-                &normalized_curve,
-                autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
-            );
-            let (mut diff_sum, mut diff_count) = (0.0_f64, 0usize);
-            for bin in 0..modal_smoothed.freq.len() {
+            let mut erb_smoothed = match shared_erb_filterbank.as_ref() {
+                Some(fb) => autoeq_core::erb_roex::smooth_erb_power_curve_with_filterbank(
+                    &normalized_curve,
+                    fb,
+                    autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+                ),
+                None => autoeq_core::erb_roex::smooth_erb_power_curve(
+                    &normalized_curve,
+                    autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+                ),
+            };
+            let splice_lo = 300.0_f64.max(effective_min_freq);
+            let splice_hi = 800.0_f64.min(effective_max_freq);
+            let (align_lo, align_hi) = if splice_hi > splice_lo * 1.05 {
+                (splice_lo, splice_hi)
+            } else {
+                (effective_min_freq, effective_max_freq)
+            };
+            let (mut diff_val_sum, mut diff_w_sum) = (0.0_f64, 0.0_f64);
+            let nf = modal_smoothed.freq.len();
+            for bin in 0..nf {
                 let f = modal_smoothed.freq[bin];
-                if f >= effective_min_freq && f <= effective_max_freq {
+                if f >= align_lo && f <= align_hi && f > 0.0 {
                     let d = erb_smoothed.spl[bin] - modal_smoothed.spl[bin];
                     if d.is_finite() {
-                        diff_sum += d;
-                        diff_count += 1;
+                        let w = if nf <= 1 {
+                            1.0
+                        } else if bin == 0 {
+                            (modal_smoothed.freq[1].max(1e-9) / f).ln().max(1e-6)
+                        } else if bin + 1 == nf {
+                            (f / modal_smoothed.freq[nf - 2].max(1e-9)).ln().max(1e-6)
+                        } else {
+                            (0.5 * (modal_smoothed.freq[bin + 1].max(1e-9)
+                                / modal_smoothed.freq[bin - 1].max(1e-9))
+                            .ln())
+                            .max(1e-6)
+                        };
+                        diff_val_sum += w * d;
+                        diff_w_sum += w;
                     }
                 }
             }
-            if diff_count > 0 {
-                erb_smoothed.spl -= diff_sum / diff_count as f64;
+            if diff_w_sum > 0.0 {
+                erb_smoothed.spl -= diff_val_sum / diff_w_sum;
             }
             let mut blended = modal_smoothed.clone();
+            blended.resolution = autoeq_core::resolution::MeasurementResolution::combine([
+                modal_smoothed.retained_resolution(),
+                erb_smoothed.retained_resolution(),
+            ]);
             for bin in 0..blended.freq.len() {
                 let f = blended.freq[bin];
                 let alpha = if f <= 300.0 {
@@ -450,13 +546,22 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
             effective_min_freq,
             effective_max_freq,
         );
+        objective_data.null_suppression = seat_null_suppression;
         if let Some(depth) = spatial_correction_depth.as_ref() {
             if depth.len() != objective_data.deviation.len() {
                 return Err("spatial correction-depth grid does not match objective grid".into());
             }
             objective_data.deviation = Arc::new(objective_data.deviation.as_ref() * depth);
         }
-        objective_data.objective = Some(objective_data.build_objective());
+        objective_data.prepared = Default::default();
+        objective_data.objective = (!matches!(
+            objective_data.loss_type,
+            LossType::SpeakerFlat
+                | LossType::HeadphoneFlat
+                | LossType::SpeakerFlatAsymmetric
+                | LossType::Epa
+        ))
+        .then(|| objective_data.build_objective());
 
         // Aligned multi-position curves normally share an identical frequency
         // grid and target. Canonicalize those immutable arrays once so objective

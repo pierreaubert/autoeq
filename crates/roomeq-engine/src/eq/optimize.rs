@@ -909,17 +909,19 @@ fn optimize_channel_eq_multi_inner_with_control(
                     local_evidence.status
                 );
             }
-            if !local_refused {
-                crate::evidence_gate::verify_emission_candidate(
+            if !local_refused
+                && let Err(reason) = crate::evidence_gate::verify_emission_candidate(
                     "multi-measurement-refine",
                     &x,
                     &refine_snapshot,
                     &optim_params,
                     &mut local_evidence,
                 )
-                .map_err(|reason| {
-                    format!("multi-measurement refine candidate refused at emission: {reason}")
-                })?;
+            {
+                log::warn!(
+                    "  Multi-measurement local refine refused at emission ({reason}); rolling back to global result"
+                );
+                local_evidence.confidence = autoeq_optim::optim::OptimizerConfidence::Unusable;
             }
             let local_loss = local_evidence.objective.unwrap_or(f64::INFINITY);
             let use_local = local_evidence.confidence

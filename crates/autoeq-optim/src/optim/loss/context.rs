@@ -3,8 +3,25 @@ use crate::optim::helpers::{
     apply_audibility_deadband, apply_multiscale_audibility_deadband, compute_smoothness_penalty,
     maybe_smooth_error,
 };
-use crate::x2peq::x2spl;
+use crate::x2peq::{PrecomputedFreqGrid, x2spl, x2spl_into_precomputed};
 use ndarray::Array1;
+use std::cell::RefCell;
+
+struct ContextPeqScratch {
+    fingerprint: (usize, u64, u64, u64, u64),
+    grid: Option<PrecomputedFreqGrid>,
+    peq: crate::iir::Peq,
+}
+
+thread_local! {
+    static CONTEXT_PEQ_SCRATCH: RefCell<ContextPeqScratch> = const {
+        RefCell::new(ContextPeqScratch {
+            fingerprint: (0, 0, 0, 0, 0),
+            grid: None,
+            peq: Vec::new(),
+        })
+    };
+}
 
 /// Shared evaluation context passed to every [`super::Objective`] strategy.
 ///
@@ -39,7 +56,38 @@ pub struct ObjectiveContext<'a> {
 impl ObjectiveContext<'_> {
     /// Compute the cascaded PEQ magnitude response for `x` on the context grid.
     pub fn peq_spl(&self, x: &[f64]) -> Array1<f64> {
-        x2spl(self.freqs, x, self.srate, self.peq_model)
+        let Some(slice) = self.freqs.as_slice() else {
+            return x2spl(self.freqs, x, self.srate, self.peq_model);
+        };
+        let n = slice.len();
+        if n == 0 {
+            return Array1::zeros(0);
+        }
+        let fp = (
+            n,
+            slice[0].to_bits(),
+            slice[n / 2].to_bits(),
+            slice[n - 1].to_bits(),
+            self.srate.to_bits(),
+        );
+        CONTEXT_PEQ_SCRATCH.with(|slot| {
+            let mut scratch = slot.borrow_mut();
+            if scratch.fingerprint != fp || scratch.grid.is_none() {
+                scratch.grid = Some(PrecomputedFreqGrid::new(slice, self.srate));
+                scratch.fingerprint = fp;
+            }
+            let mut out = Array1::zeros(n);
+            let ContextPeqScratch { grid, peq, .. } = &mut *scratch;
+            x2spl_into_precomputed(
+                grid.as_ref().expect("precomputed context grid"),
+                x,
+                self.srate,
+                self.peq_model,
+                peq,
+                &mut out,
+            );
+            out
+        })
     }
 
     /// Optionally smooth an error curve using the context smoothing settings.

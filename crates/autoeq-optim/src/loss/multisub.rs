@@ -70,19 +70,13 @@ pub fn multisub_output_penalty(
 ///
 /// # Returns
 /// * Loss value
-pub fn multisub_flat_loss(
+pub(crate) fn multisub_flat_loss_from_response(
     data: &DriversLossData,
+    combined_response: &ndarray::Array1<f64>,
     gains: &[f64],
-    delays: &[f64],
-    sample_rate: f64,
     min_freq: f64,
     max_freq: f64,
 ) -> f64 {
-    // Pass empty crossover freqs (ignored because CrossoverType::None)
-    let crossover_freqs = vec![];
-    let combined_response =
-        compute_drivers_combined_response(data, gains, &crossover_freqs, Some(delays), sample_rate);
-
     // Normalize the response (subtract the mean in the evaluation range)
     let mut sum = 0.0;
     let mut count = 0;
@@ -94,12 +88,25 @@ pub fn multisub_flat_loss(
         }
     }
     let mean = if count > 0 { sum / count as f64 } else { 0.0 };
-    let normalized = &combined_response - mean;
+    let normalized = combined_response - mean;
 
     // Compute flatness loss (RMS deviation from zero)
     flat_loss(&data.freq_grid, &normalized, min_freq, max_freq)
-        + multisub_output_penalty(data, &combined_response, min_freq, max_freq)
+        + multisub_output_penalty(data, combined_response, min_freq, max_freq)
         + 0.01 * gains.iter().map(|gain| gain * gain).sum::<f64>()
+}
+
+pub fn multisub_flat_loss(
+    data: &DriversLossData,
+    gains: &[f64],
+    delays: &[f64],
+    sample_rate: f64,
+    min_freq: f64,
+    max_freq: f64,
+) -> f64 {
+    let combined_response =
+        compute_drivers_combined_response(data, gains, &[], Some(delays), sample_rate);
+    multisub_flat_loss_from_response(data, &combined_response, gains, min_freq, max_freq)
 }
 
 #[cfg(test)]

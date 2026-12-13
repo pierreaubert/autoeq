@@ -43,6 +43,8 @@ pub(super) fn split_header_columns(line: &str) -> Vec<String> {
                 | "(degrees)"
                 | "rad"
                 | "(rad)"
+                | "radians"
+                | "(radians)"
         );
         if is_unit_suffix && let Some(prev) = columns.last_mut() {
             prev.push(' ');
@@ -52,6 +54,26 @@ pub(super) fn split_header_columns(line: &str) -> Vec<String> {
         }
     }
     columns
+}
+
+fn is_freq_header_label(col: &str) -> bool {
+    let lower = col.trim().trim_start_matches('\u{feff}').to_lowercase();
+    lower.contains("freq") || lower == "hz"
+}
+
+fn is_spl_header_label(col: &str) -> bool {
+    let lower = col.trim().trim_start_matches('\u{feff}').to_lowercase();
+    !lower.contains("noise_floor")
+        && !lower.contains("phase")
+        && lower != "coherence"
+        && (lower.contains("spl")
+            || lower.contains("db")
+            || lower.contains("magnitude")
+            || lower.contains("mag")
+            || lower.contains("amplitude")
+            || lower.contains("level")
+            || lower.contains("gain")
+            || lower.contains("response"))
 }
 
 pub(super) fn measurement_record(line: &str) -> Option<&str> {
@@ -65,10 +87,13 @@ pub(super) fn measurement_record(line: &str) -> Option<&str> {
     }
     if let Some(comment) = line.strip_prefix('*') {
         let comment = comment.trim();
-        let parts = split_csv_line(comment);
-        return (parts.len() >= 2
-            && parts[0].eq_ignore_ascii_case("freq(hz)")
-            && parts[1].eq_ignore_ascii_case("spl(db)"))
+        if comment.is_empty() || comment.contains(':') {
+            return None;
+        }
+        let cols = split_header_columns(comment);
+        return (cols.len() >= 2
+            && is_freq_header_label(&cols[0])
+            && is_spl_header_label(&cols[1]))
         .then_some(comment);
     }
     Some(line)

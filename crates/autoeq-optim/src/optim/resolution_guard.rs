@@ -6,6 +6,28 @@ use std::borrow::Cow;
 
 pub use super::objective_data::PeakResolutionGuard;
 
+fn guards_equivalent(a: &PeakResolutionGuard, b: &PeakResolutionGuard) -> bool {
+    std::sync::Arc::ptr_eq(&a.support, &b.support)
+        && a.minimum_q.to_bits() == b.minimum_q.to_bits()
+        && a.maximum_q.to_bits() == b.maximum_q.to_bits()
+        && a.smoothing_octaves.to_bits() == b.smoothing_octaves.to_bits()
+        && a.boost_max_q.map(f64::to_bits) == b.boost_max_q.map(f64::to_bits)
+}
+
+fn child_guard_redundant(child: &ObjectiveData, seen: Option<(&PeakResolutionGuard, f64, crate::PeqModel)>) -> bool {
+    if child.multi_objective.is_some() {
+        return false;
+    }
+    let Some(ref cg) = child.peak_resolution_guard else {
+        return true;
+    };
+    seen.is_some_and(|(sg, srate, model)| {
+        child.srate.to_bits() == srate.to_bits()
+            && child.peq_model == model
+            && guards_equivalent(cg, sg)
+    })
+}
+
 fn local_cap(
     data: &ObjectiveData,
     frequency: f64,
@@ -13,6 +35,7 @@ fn local_cap(
     is_boost: bool,
 ) -> Result<Option<(f64, f64)>, String> {
     let mut result = None;
+    let mut last_seen = None;
     if let Some(guard) = &data.peak_resolution_guard {
         if !guard.minimum_q.is_finite() || guard.minimum_q <= 0.0 {
             return Err(String::from(
@@ -57,9 +80,13 @@ fn local_cap(
             effective_max_q = effective_max_q.min(boost_max_q.max(minimum));
         }
         result = Some((cap.min(effective_max_q), minimum));
+        last_seen = Some((guard, data.srate, data.peq_model));
     }
     if let Some(multi) = &data.multi_objective {
         for objective in &multi.objectives {
+            if child_guard_redundant(objective, last_seen) {
+                continue;
+            }
             if let Some((cap, minimum)) = local_cap(objective, frequency, kind, is_boost)? {
                 result = Some(match result {
                     Some((previous_cap, previous_minimum)) => {
@@ -67,6 +94,11 @@ fn local_cap(
                     }
                     None => (cap, minimum),
                 });
+                if objective.multi_objective.is_none()
+                    && let Some(ref cg) = objective.peak_resolution_guard
+                {
+                    last_seen = Some((cg, objective.srate, objective.peq_model));
+                }
             }
         }
     }
@@ -79,6 +111,7 @@ fn matched_requirements(
     is_boost: bool,
 ) -> Option<(f64, f64, f64)> {
     let mut result = None;
+    let mut last_seen = None;
     if let Some(guard) = &data.peak_resolution_guard {
         if !guard.minimum_q.is_finite()
             || !guard.maximum_q.is_finite()
@@ -104,9 +137,13 @@ fn matched_requirements(
             .width_octaves(frequency)?
             .max(guard.smoothing_octaves);
         result = Some((width, minimum, maximum));
+        last_seen = Some((guard, data.srate, data.peq_model));
     }
     if let Some(multi) = &data.multi_objective {
         for objective in &multi.objectives {
+            if child_guard_redundant(objective, last_seen) {
+                continue;
+            }
             if has_guard(objective) {
                 let next = matched_requirements(objective, frequency, is_boost)?;
                 result = Some(match result {
@@ -115,6 +152,11 @@ fn matched_requirements(
                     }
                     None => next,
                 });
+                if objective.multi_objective.is_none()
+                    && let Some(ref cg) = objective.peak_resolution_guard
+                {
+                    last_seen = Some((cg, objective.srate, objective.peq_model));
+                }
             }
         }
     }

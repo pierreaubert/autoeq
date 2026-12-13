@@ -1,6 +1,6 @@
-use crate::loss::{
-    DriversLossData, compute_drivers_combined_response, drivers_flat_loss, multisub_flat_loss,
-};
+use crate::loss::drivers::drivers_flat_loss_from_response;
+use crate::loss::multisub::multisub_flat_loss_from_response;
+use crate::loss::{DriversLossData, compute_drivers_combined_response};
 use crate::optim::loss::{Objective, ObjectiveContext};
 
 /// Mode selector for the driver/subwoofer objective.
@@ -29,48 +29,47 @@ impl Objective for DriversStrategy {
 
         match self.mode {
             DriversMode::Flat => {
-                let xover_freqs: Vec<f64> = if let Some(ref fixed) = self.fixed_crossover_freqs {
-                    fixed.clone()
+                let xover_owned;
+                let xover_freqs: &[f64] = if let Some(ref fixed) = self.fixed_crossover_freqs {
+                    fixed.as_slice()
                 } else {
-                    let xover_freqs_log10 = &x[2 * n_drivers..];
-                    xover_freqs_log10
+                    xover_owned = x[2 * n_drivers..]
                         .iter()
                         .map(|f| 10.0_f64.powf(*f))
-                        .collect()
+                        .collect::<Vec<f64>>();
+                    &xover_owned
                 };
-                let base = drivers_flat_loss(
+                let combined = compute_drivers_combined_response(
                     &self.data,
                     gains,
-                    &xover_freqs,
+                    xover_freqs,
                     Some(delays),
                     ctx.srate,
+                );
+                let base = drivers_flat_loss_from_response(
+                    &self.data,
+                    &combined,
                     ctx.min_freq,
                     ctx.max_freq,
                 );
-                base + ctx.smoothness_penalty(&compute_drivers_combined_response(
-                    &self.data,
-                    gains,
-                    &xover_freqs,
-                    Some(delays),
-                    ctx.srate,
-                ))
+                base + ctx.smoothness_penalty(&combined)
             }
             DriversMode::MultiSub => {
-                let base = multisub_flat_loss(
-                    &self.data,
-                    gains,
-                    delays,
-                    ctx.srate,
-                    ctx.min_freq,
-                    ctx.max_freq,
-                );
-                base + ctx.smoothness_penalty(&compute_drivers_combined_response(
+                let combined = compute_drivers_combined_response(
                     &self.data,
                     gains,
                     &[],
                     Some(delays),
                     ctx.srate,
-                ))
+                );
+                let base = multisub_flat_loss_from_response(
+                    &self.data,
+                    &combined,
+                    gains,
+                    ctx.min_freq,
+                    ctx.max_freq,
+                );
+                base + ctx.smoothness_penalty(&combined)
             }
         }
     }

@@ -229,6 +229,7 @@ pub fn load_driver_measurement(
     let mut freq_col: Option<usize> = None;
     let mut spl_col: Option<usize> = None;
     let mut phase_col: Option<usize> = None;
+    let mut phase_in_radians = false;
     let mut coherence_col: Option<usize> = None;
     let mut noise_floor_col: Option<usize> = None;
     let mut header_parsed = false;
@@ -269,6 +270,10 @@ pub fn load_driver_measurement(
                         && (lower.contains("phase") || lower == "phase_deg")
                     {
                         phase_col = Some(idx);
+                        phase_in_radians = lower.contains("(rad")
+                            || lower.ends_with("_rad")
+                            || lower.ends_with(" rad")
+                            || lower.contains("radian");
                     } else if spl_col.is_none()
                         && (lower.contains("spl")
                             || lower.contains("magnitude")
@@ -342,7 +347,11 @@ pub fn load_driver_measurement(
                 if !phase.is_finite() {
                     return Err("measurement phase must be finite".into());
                 }
-                phase_values.push(phase);
+                phase_values.push(if phase_in_radians {
+                    phase.to_degrees()
+                } else {
+                    phase
+                });
             }
             // Parse coherence if available
             if let Some(coh_idx) = coherence_col {

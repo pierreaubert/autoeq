@@ -497,3 +497,36 @@ fn missing_phase_remains_magnitude_only() {
     assert!(capped.excess_phase.is_none());
     assert!(capped.excess_delay_ms.is_none());
 }
+
+#[test]
+fn phase_reconstruction_preserves_polarity_intercept_and_unwrapped_delay() {
+    let frequencies =
+        Array1::from_iter((0..=400).map(|index| 20.0 * 1000.0_f64.powf(index as f64 / 400.0)));
+    let delay_ms = 3.2;
+    let spl = Array1::from_elem(401, 80.0);
+    // Polarity-inverted (180°) already-unwrapped phase with 3.2 ms propagation delay
+    let unwrapped_inverted =
+        frequencies.mapv(|f| 180.0 - 360.0 * f * (delay_ms / 1_000.0));
+    let curve = Curve {
+        freq: frequencies,
+        spl,
+        phase: Some(unwrapped_inverted),
+        ..Default::default()
+    };
+    let resampled = cap_measurement_curve(curve, DEFAULT_FREQUENCY_SAMPLES);
+    let est_delay = resampled.excess_delay_ms.expect("delay populated");
+    assert!(
+        (est_delay - delay_ms).abs() < 0.05,
+        "expected {delay_ms} ms delay, got {est_delay} ms"
+    );
+    let phase = resampled.phase.expect("phase populated");
+    for (&f, &p) in resampled.freq.iter().zip(phase.iter()) {
+        let expected = -180.0 - 360.0 * f * (delay_ms / 1_000.0);
+        // Compare modulo 360° so +180° and -180° polarity representations match
+        let diff = ((p - expected + 180.0).rem_euclid(360.0)) - 180.0;
+        assert!(
+            diff.abs() < 1.0,
+            "polarity lost at {f} Hz: got {p}°, expected {expected}° (mod-360 diff={diff}°)"
+        );
+    }
+}

@@ -4,7 +4,7 @@ use super::super::super::constraints::{viol_min_gain_from_xs, viol_spacing_from_
 use super::super::super::loss::LossType;
 use super::super::evaluation::PenaltyBreakdown;
 use super::super::objective_data::ObjectiveData;
-use super::compute_ceiling_violation_into;
+use super::compute_ceiling_violation_clamped_into;
 use crate::param_utils::PeqLayout;
 
 /// Compute objective function value including penalty terms for constraints
@@ -28,8 +28,15 @@ pub(super) fn penalty_terms(x: &[f64], data: &ObjectiveData) -> [f64; 4] {
 
     let mut terms = [0.0; 4];
     if data.penalty_w_ceiling > 0.0 && is_peq_loss {
-        let viol =
-            compute_ceiling_violation_into(&data.freqs, x, data.srate, data.peq_model, data.max_db);
+        let viol = compute_ceiling_violation_clamped_into(
+            &data.freqs,
+            x,
+            data.max_boost_envelope.as_deref(),
+            data.min_cut_envelope.as_deref(),
+            data.srate,
+            data.peq_model,
+            data.max_db,
+        );
         terms[0] = data.penalty_w_ceiling * viol * viol;
     }
 

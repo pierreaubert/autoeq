@@ -29,8 +29,9 @@ pub fn estimate_arrival_from_phase_detailed(
         .as_ref()
         .ok_or(PhaseArrivalError::MissingPhase)?;
 
-    // Unwrap phase to remove discontinuities
-    let unwrapped = autoeq_core::phase_utils::unwrap_phase_degrees(phase);
+    // Unwrap phase only if wrapped so room-scale delays on sparse log grids
+    // are not destructively re-unwrapped.
+    let unwrapped = autoeq_core::phase_utils::ensure_unwrapped_phase_degrees(phase);
 
     // Filter to the [min_freq, max_freq] band
     let points: Vec<(f64, f64)> = curve

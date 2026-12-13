@@ -277,7 +277,10 @@ pub(super) fn compute_shared_mean_spl_with_frequency_samples(
     let mut curves = Vec::new();
     let mut excluded_group_count = 0_usize;
 
-    for (_name, speaker_config) in channels_to_process {
+    for (name, speaker_config) in channels_to_process {
+        if is_subwoofer_channel(config, name) {
+            continue;
+        }
         if let SpeakerConfig::Single(source) = speaker_config
             && let Ok(curve) = load_usable_reference_curve(source, frequency_samples)
         {

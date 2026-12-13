@@ -161,7 +161,7 @@ pub(crate) fn decode_first_channel(path: &Path) -> Result<DecodedMonoWav, String
         }
     }
 
-    let reader = hound::WavReader::open(path)
+    let reader = hound::WavReader::new(std::io::Cursor::new(&bytes))
         .map_err(|error| format!("Failed to open WAV '{}': {error}", path.display()))?;
     let spec = reader.spec();
     let channels = usize::from(spec.channels);
@@ -169,36 +169,54 @@ pub(crate) fn decode_first_channel(path: &Path) -> Result<DecodedMonoWav, String
         return Err(format!("WAV '{}' has an invalid format", path.display()));
     }
 
-    let interleaved: Vec<f32> = match spec.sample_format {
+    let frame_capacity = reader.len() as usize / channels;
+    let mut samples = Vec::with_capacity(frame_capacity);
+    match spec.sample_format {
         hound::SampleFormat::Float => {
-            let decoded: Vec<f32> = reader
-                .into_samples::<f32>()
-                .collect::<Result<_, _>>()
-                .map_err(|error| format!("Failed to decode WAV '{}': {error}", path.display()))?;
-            if decoded.iter().any(|sample| !sample.is_finite()) {
-                return Err(format!(
-                    "WAV '{}' contains non-finite float samples",
-                    path.display()
-                ));
+            let mut ch_idx = 0usize;
+            let mut frame_ch0 = 0.0_f32;
+            for sample_res in reader.into_samples::<f32>() {
+                let sample = sample_res.map_err(|error| {
+                    format!("Failed to decode WAV '{}': {error}", path.display())
+                })?;
+                if !sample.is_finite() {
+                    return Err(format!(
+                        "WAV '{}' contains non-finite float samples",
+                        path.display()
+                    ));
+                }
+                if ch_idx == 0 {
+                    frame_ch0 = sample;
+                }
+                ch_idx += 1;
+                if ch_idx == channels {
+                    samples.push(frame_ch0);
+                    ch_idx = 0;
+                }
             }
-            decoded
         }
         hound::SampleFormat::Int => {
             let full_scale = 1_i64
                 .checked_shl(u32::from(spec.bits_per_sample - 1))
                 .ok_or_else(|| format!("WAV '{}' has unsupported bit depth", path.display()))?;
             let scale = 1.0 / full_scale as f32;
-            reader
-                .into_samples::<i32>()
-                .map(|sample| sample.map(|sample| sample as f32 * scale))
-                .collect::<Result<_, _>>()
-                .map_err(|error| format!("Failed to decode WAV '{}': {error}", path.display()))?
+            let mut ch_idx = 0usize;
+            let mut frame_ch0 = 0.0_f32;
+            for sample_res in reader.into_samples::<i32>() {
+                let sample = sample_res.map_err(|error| {
+                    format!("Failed to decode WAV '{}': {error}", path.display())
+                })?;
+                if ch_idx == 0 {
+                    frame_ch0 = sample as f32 * scale;
+                }
+                ch_idx += 1;
+                if ch_idx == channels {
+                    samples.push(frame_ch0);
+                    ch_idx = 0;
+                }
+            }
         }
-    };
-    let samples = interleaved
-        .chunks_exact(channels)
-        .map(|frame| frame[0])
-        .collect::<Vec<_>>();
+    }
     if samples.is_empty() {
         return Err(format!("WAV '{}' contains no samples", path.display()));
     }

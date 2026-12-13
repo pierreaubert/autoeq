@@ -424,8 +424,15 @@ fn interpolate_log_space_scalar(
     val_in: &[f64],
     freq_out: &[f64],
 ) -> Vec<f64> {
-    let n_in = freq_in.len();
+    let n_in = freq_in.len().min(val_in.len());
+    if n_in == 0 {
+        return vec![0.0; freq_out.len()];
+    }
+    if n_in == 1 {
+        return vec![val_in[0]; freq_out.len()];
+    }
     let mut out = Vec::with_capacity(freq_out.len());
+    let mut cursor = 1usize;
     for &f in freq_out {
         if f <= freq_in[0] {
             out.push(val_in[0]);
@@ -435,31 +442,65 @@ fn interpolate_log_space_scalar(
             out.push(val_in[n_in - 1]);
             continue;
         }
-        // Find bracketing index.
-        let mut i = 1;
-        while i < n_in && freq_in[i] < f {
-            i += 1;
+        // Maintain monotonic cursor for O(N_in + N_out) traversal on sorted grids,
+        // resetting safely if freq_out is non-monotonic.
+        if freq_in[cursor - 1] > f {
+            cursor = 1;
         }
-        let f0 = freq_in[i - 1];
-        let f1 = freq_in[i];
-        let v0 = val_in[i - 1];
-        let v1 = val_in[i];
-        let t = ((f / f0).ln() / (f1 / f0).ln()).clamp(0.0, 1.0);
+        while cursor < n_in && freq_in[cursor] < f {
+            cursor += 1;
+        }
+        let f0 = freq_in[cursor - 1];
+        let f1 = freq_in[cursor];
+        let v0 = val_in[cursor - 1];
+        let v1 = val_in[cursor];
+        let denom = (f1 / f0).ln();
+        let t = if denom.abs() <= f64::EPSILON {
+            0.0
+        } else {
+            ((f / f0).ln() / denom).clamp(0.0, 1.0)
+        };
         out.push(v0 + t * (v1 - v0));
     }
     out
 }
 
-/// Convolve two FIRs.
+/// Convolve two FIRs, switching to O(N log N) FFT convolution for longer taps.
 fn convolve_fir(a: &[f64], b: &[f64]) -> Vec<f64> {
-    let n = a.len() + b.len() - 1;
-    let mut out = vec![0.0; n];
-    for (i, &av) in a.iter().enumerate() {
-        for (j, &bv) in b.iter().enumerate() {
-            out[i + j] += av * bv;
-        }
+    if a.is_empty() || b.is_empty() {
+        return Vec::new();
     }
-    out
+    let n = a.len() + b.len() - 1;
+    if a.len().min(b.len()) <= 64 {
+        let mut out = vec![0.0; n];
+        for (i, &av) in a.iter().enumerate() {
+            for (j, &bv) in b.iter().enumerate() {
+                out[i + j] += av * bv;
+            }
+        }
+        return out;
+    }
+
+    let fft_size = n.next_power_of_two();
+    let mut planner = FftPlanner::<f64>::new();
+    let fft = planner.plan_fft_forward(fft_size);
+    let ifft = planner.plan_fft_inverse(fft_size);
+    let mut fa = vec![Complex64::new(0.0, 0.0); fft_size];
+    let mut fb = vec![Complex64::new(0.0, 0.0); fft_size];
+    for (dst, &v) in fa.iter_mut().zip(a.iter()) {
+        dst.re = v;
+    }
+    for (dst, &v) in fb.iter_mut().zip(b.iter()) {
+        dst.re = v;
+    }
+    fft.process(&mut fa);
+    fft.process(&mut fb);
+    for (x, y) in fa.iter_mut().zip(fb.iter()) {
+        *x *= *y;
+    }
+    ifft.process(&mut fa);
+    let scale = 1.0 / fft_size as f64;
+    fa.into_iter().take(n).map(|c| c.re * scale).collect()
 }
 
 fn truncate_preserving_energy(taps: &mut Vec<f64>, retained_len: usize) {

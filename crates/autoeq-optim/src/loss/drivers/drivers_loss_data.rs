@@ -1,6 +1,8 @@
 use super::crossover_type::CrossoverType;
 use super::driver_measurement::DriverMeasurement;
 use ndarray::Array1;
+use num_complex::Complex64;
+use std::sync::Arc;
 
 /// Data required for multi-driver crossover optimization
 #[derive(Debug, Clone)]
@@ -13,6 +15,10 @@ pub struct DriversLossData {
     pub freq_grid: Array1<f64>,
     /// Calibrated power reference, cached outside optimizer evaluations.
     pub power_reference: Array1<f64>,
+    /// Pre-interpolated static complex transfer `10^(spl/20) * e^{j phi}` per driver on `freq_grid`.
+    pub(crate) cached_driver_complex: Arc<Vec<Array1<Complex64>>>,
+    /// Content fingerprint of `(drivers, freq_grid)` at construction so external mutations invalidate safely.
+    pub(crate) cached_fingerprint: u64,
 }
 
 impl DriversLossData {
@@ -108,6 +114,7 @@ impl DriversLossData {
             freq_grid
         };
         let mut power_reference = Array1::<f64>::zeros(freq_grid.len());
+        let mut cached_complex = Vec::with_capacity(drivers.len());
         for driver in &drivers {
             let curve = autoeq_core::Curve {
                 freq: driver.freq.clone(),
@@ -120,14 +127,61 @@ impl DriversLossData {
             // out-of-band power that corrupts the reference.
             let aligned = autoeq_core::interpolate_log_space_hold_edges(&freq_grid, &curve);
             power_reference += &aligned.spl.mapv(|level| 10.0_f64.powf(level / 10.0));
+            let z_driver = Array1::from_iter((0..freq_grid.len()).map(|j| {
+                let m = 10.0_f64.powf(aligned.spl[j] / 20.0);
+                if let Some(ref phase) = aligned.phase {
+                    Complex64::from_polar(m, phase[j].to_radians())
+                } else {
+                    Complex64::new(m, 0.0)
+                }
+            }));
+            cached_complex.push(z_driver);
         }
         power_reference.mapv_inplace(|power| 10.0 * power.max(1e-24).log10());
+        let cached_fingerprint = Self::compute_fingerprint(&drivers, &freq_grid);
         Self {
             power_reference,
             drivers,
             crossover_type,
             freq_grid,
+            cached_driver_complex: Arc::new(cached_complex),
+            cached_fingerprint,
         }
+    }
+
+    pub(crate) fn compute_fingerprint(drivers: &[DriverMeasurement], freq_grid: &Array1<f64>) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        freq_grid.len().hash(&mut hasher);
+        if let Some(&first) = freq_grid.first() {
+            first.to_bits().hash(&mut hasher);
+        }
+        if let Some(&last) = freq_grid.last() {
+            last.to_bits().hash(&mut hasher);
+        }
+        drivers.len().hash(&mut hasher);
+        for d in drivers {
+            d.freq.len().hash(&mut hasher);
+            d.spl.len().hash(&mut hasher);
+            d.phase.as_ref().map(|p| p.len()).hash(&mut hasher);
+            if let Some(&f0) = d.freq.first() {
+                f0.to_bits().hash(&mut hasher);
+            }
+            if let Some(&s0) = d.spl.first() {
+                s0.to_bits().hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
+    pub(crate) fn valid_cached_driver_complex(&self) -> Option<&[Array1<Complex64>]> {
+        (self.cached_driver_complex.len() == self.drivers.len()
+            && self
+                .cached_driver_complex
+                .iter()
+                .all(|c| c.len() == self.freq_grid.len())
+            && Self::compute_fingerprint(&self.drivers, &self.freq_grid) == self.cached_fingerprint)
+            .then_some(self.cached_driver_complex.as_slice())
     }
 }
 

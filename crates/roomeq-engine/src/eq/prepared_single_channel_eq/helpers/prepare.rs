@@ -446,7 +446,8 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     // Low-Q dips are left at full weight and stay legitimate correction
     // targets. The mask is built for RoomEQ flat/asymmetric objectives;
     // other loss types retain the evidence but safely ignore it.
-    let null_suppression_mask = if config.asymmetric_loss || config.loss_type == "flat" {
+    let null_suppression_mask =
+        if config.asymmetric_loss || config.loss_type == "flat" || config.loss_type == "epa" {
         let null_config = impulse_analysis::NullDetectionConfig::default();
         let nulls = impulse_analysis::detect_narrow_nulls(
             &normalized_curve_unsmoothed.freq,
@@ -531,22 +532,49 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
             autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
         );
         // Remove the positive DC offset of the alpha=1.5 power mean over the
-        // correction band so the ERB curve matches the modal baseline level.
-        let (mut diff_sum, mut diff_count) = (0.0_f64, 0usize);
-        for i in 0..modal_smoothed.freq.len() {
+        // 300–800 Hz crossover splice (falling back to the active correction band
+        // for band-limited subwoofer curves) using log-frequency quadrature so the
+        // ERB curve joins the modal baseline without a step.
+        let splice_lo = 300.0_f64.max(effective_min_freq);
+        let splice_hi = 800.0_f64.min(effective_max_freq);
+        let (align_lo, align_hi) = if splice_hi > splice_lo * 1.05 {
+            (splice_lo, splice_hi)
+        } else {
+            (effective_min_freq, effective_max_freq)
+        };
+        let mut diff_w_sum = 0.0_f64;
+        let mut diff_val_sum = 0.0_f64;
+        let nf = modal_smoothed.freq.len();
+        for i in 0..nf {
             let f = modal_smoothed.freq[i];
-            if f >= effective_min_freq && f <= effective_max_freq {
+            if f >= align_lo && f <= align_hi && f > 0.0 {
                 let d = erb_smoothed.spl[i] - modal_smoothed.spl[i];
                 if d.is_finite() {
-                    diff_sum += d;
-                    diff_count += 1;
+                    let w = if nf <= 1 {
+                        1.0
+                    } else if i == 0 {
+                        (modal_smoothed.freq[1].max(1e-9) / f).ln().max(1e-6)
+                    } else if i + 1 == nf {
+                        (f / modal_smoothed.freq[nf - 2].max(1e-9)).ln().max(1e-6)
+                    } else {
+                        (0.5 * (modal_smoothed.freq[i + 1].max(1e-9)
+                            / modal_smoothed.freq[i - 1].max(1e-9))
+                        .ln())
+                        .max(1e-6)
+                    };
+                    diff_val_sum += w * d;
+                    diff_w_sum += w;
                 }
             }
         }
-        if diff_count > 0 {
-            erb_smoothed.spl -= diff_sum / diff_count as f64;
+        if diff_w_sum > 0.0 {
+            erb_smoothed.spl -= diff_val_sum / diff_w_sum;
         }
         let mut blended = modal_smoothed.clone();
+        blended.resolution = autoeq_core::resolution::MeasurementResolution::combine([
+            modal_smoothed.retained_resolution(),
+            erb_smoothed.retained_resolution(),
+        ]);
         for i in 0..blended.freq.len() {
             let f = blended.freq[i];
             let alpha = if f <= 300.0 {
@@ -724,7 +752,19 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     {
         deadband.schroeder_hz = schroeder_hz;
     }
-    objective_data.objective = Some(objective_data.build_objective());
+    // Reset lazy prepared cache after post-builder field assignments, and keep
+    // `objective = None` for prepared-fast-path loss types (including Epa) so
+    // `compute.rs` dispatches through zero-allocation `PreparedObjective` with
+    // full `per_bin_weights`, `null_suppression`, and `null_boost`.
+    objective_data.prepared = Default::default();
+    objective_data.objective = (!matches!(
+        objective_data.loss_type,
+        LossType::SpeakerFlat
+            | LossType::HeadphoneFlat
+            | LossType::SpeakerFlatAsymmetric
+            | LossType::Epa
+    ))
+    .then(|| objective_data.build_objective());
 
     let mut acceptance_target = target_curve;
     acceptance_target.spl += mean_spl;

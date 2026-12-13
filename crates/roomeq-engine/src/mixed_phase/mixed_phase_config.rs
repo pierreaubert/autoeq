@@ -77,8 +77,9 @@ pub fn decompose_phase(
         );
     }
 
-    // Unwrap measured phase to remove discontinuities
-    let unwrapped_phase = phase_utils::unwrap_phase_degrees(measured_phase);
+    // Unwrap measured phase only if wrapped (avoid corrupting already-unwrapped
+    // room-delay phase on sparse log grids).
+    let unwrapped_phase = phase_utils::ensure_unwrapped_phase_degrees(measured_phase);
 
     // Reconstruct minimum phase from magnitude
     let min_phase = phase_utils::reconstruct_minimum_phase(&measurement.freq, &measurement.spl);

@@ -30,13 +30,29 @@ pub(super) fn is_local_extremum(
         }
     }
 
-    neighbours.into_iter().all(|j| {
+    // Break exact flat-topped peak / flat-bottomed null plateau ties deterministically
+    // in favor of the leading index of the plateau so quantized or symmetric 2-bin
+    // extrema are never silently missed.
+    if idx > 0 && spl[idx - 1] == center {
+        return false;
+    }
+    let has_strict_neighbour = neighbours.iter().any(|&j| {
         if maximum {
             center > spl[j]
         } else {
             center < spl[j]
         }
-    })
+    });
+    has_strict_neighbour
+        && neighbours.into_iter().all(|j| {
+            if maximum {
+                center > spl[j]
+                    || (j > idx && center == spl[j] && (idx..=j).all(|m| spl[m] == center))
+            } else {
+                center < spl[j]
+                    || (j > idx && center == spl[j] && (idx..=j).all(|m| spl[m] == center))
+            }
+        })
 }
 
 pub(super) fn interpolate_fdw_to_grid(

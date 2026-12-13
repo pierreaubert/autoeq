@@ -52,7 +52,9 @@ impl PreparedProduct {
             ),
             ProductMode::Headphone => matches!(
                 params.loss,
-                crate::LossType::HeadphoneFlat | crate::LossType::HeadphoneScore
+                crate::LossType::HeadphoneFlat
+                    | crate::LossType::HeadphoneScore
+                    | crate::LossType::Epa
             ),
             ProductMode::Room => false,
         };

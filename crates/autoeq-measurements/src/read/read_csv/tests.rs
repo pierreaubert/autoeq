@@ -496,4 +496,23 @@ phase_deg,noise_floor_db,frequency_hz,coherence,spl_db
         assert_eq!(curve.freq.len(), 2);
         assert!((curve.spl[1] - 82.0).abs() < 1e-9);
     }
+
+    #[test]
+    fn whitespace_rew_dbfs_header_and_radians_phase_are_parsed_correctly() {
+        let csv = "\
+* Measurement data measured by REW V5.40
+* Target level: 75.0 dB
+* Freq (Hz)  SPL (dBFS)  Phase (radians)
+100.0  -18.5  0.0
+200.0  -17.0  -1.5707963267948966
+400.0  -16.5  -3.141592653589793
+";
+        let f = write_tmp(csv);
+        let curve = read_curve_from_csv(&f.path().to_path_buf()).unwrap();
+        assert_eq!(curve.freq.to_vec(), vec![100.0, 200.0, 400.0]);
+        assert_eq!(curve.spl.to_vec(), vec![-18.5, -17.0, -16.5]);
+        let phase = curve.phase.expect("phase parsed");
+        assert!((phase[1] - -90.0).abs() < 1e-6, "phase[1]={}", phase[1]);
+        assert!((phase[2] - -180.0).abs() < 1e-6, "phase[2]={}", phase[2]);
+    }
 }

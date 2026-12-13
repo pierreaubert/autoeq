@@ -17,6 +17,9 @@ pub fn interpolate_boost_envelope(envelope: &[(f64, f64)], freq_hz: f64) -> f64 
         let (f0, db0) = envelope[i];
         let (f1, db1) = envelope[i + 1];
         if freq_hz >= f0 && freq_hz <= f1 {
+            if (f1 - f0).abs() <= f64::EPSILON || f0 <= 0.0 || f1 <= 0.0 {
+                return db0.min(db1);
+            }
             let t = (freq_hz.ln() - f0.ln()) / (f1.ln() - f0.ln());
             return db0 + t * (db1 - db0);
         }
@@ -81,7 +84,10 @@ pub fn audibility_deadband_threshold(
 ) -> f64 {
     if freq <= config.bass_mid_hz {
         config.bass_db
-    } else if freq >= config.mid_treble_hz {
+    } else if freq >= config.mid_treble_hz
+        || config.bass_mid_hz <= 0.0
+        || config.mid_treble_hz <= config.bass_mid_hz
+    {
         config.treble_db
     } else {
         let t = (freq.ln() - config.bass_mid_hz.ln())
@@ -139,9 +145,11 @@ pub fn apply_multiscale_audibility_deadband(
         return error.clone();
     }
 
-    let z: Vec<f64> = active
+    let active_freqs = Array1::from_iter(active.iter().map(|&i| freqs[i]));
+    let cell_w = autoeq_core::erb_rate_cell_widths(&active_freqs);
+    let z: Vec<f64> = active_freqs
         .iter()
-        .map(|&i| 21.4 * (0.00437 * freqs[i] + 1.0).log10())
+        .map(|&f| 21.4 * (0.00437 * f + 1.0).log10())
         .collect();
 
     const SIGMA_ERB: f64 = 3.5;
@@ -157,7 +165,7 @@ pub fn apply_multiscale_audibility_deadband(
             if dz.abs() > 4.0 * SIGMA_ERB {
                 continue;
             }
-            let w = (-dz * dz * inv_two_sigma2).exp();
+            let w = (-dz * dz * inv_two_sigma2).exp() * cell_w[pos_j];
             w_sum += w;
             val_sum += w * error[idx_j];
         }

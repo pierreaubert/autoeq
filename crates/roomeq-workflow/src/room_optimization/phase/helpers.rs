@@ -26,16 +26,43 @@ pub(in super::super) fn apply_phase_only_adjustment_to_reported_curve(
     curve.phase = Some(phase);
 }
 
-/// Linear convolution of two FIR filters.
+/// Linear convolution of two FIR filters, switching to O(N log N) FFT
+/// convolution for longer tap counts.
 pub(in super::super) fn convolve(a: &[f64], b: &[f64]) -> Vec<f64> {
-    let len = a.len() + b.len() - 1;
-    let mut out = vec![0.0; len];
-    for (i, &av) in a.iter().enumerate() {
-        for (j, &bv) in b.iter().enumerate() {
-            out[i + j] += av * bv;
-        }
+    if a.is_empty() || b.is_empty() {
+        return Vec::new();
     }
-    out
+    let len = a.len() + b.len() - 1;
+    if a.len().min(b.len()) <= 64 {
+        let mut out = vec![0.0; len];
+        for (i, &av) in a.iter().enumerate() {
+            for (j, &bv) in b.iter().enumerate() {
+                out[i + j] += av * bv;
+            }
+        }
+        return out;
+    }
+
+    let fft_size = len.next_power_of_two();
+    let mut planner = rustfft::FftPlanner::<f64>::new();
+    let fft = planner.plan_fft_forward(fft_size);
+    let ifft = planner.plan_fft_inverse(fft_size);
+    let mut fa = vec![num_complex::Complex64::new(0.0, 0.0); fft_size];
+    let mut fb = vec![num_complex::Complex64::new(0.0, 0.0); fft_size];
+    for (dst, &v) in fa.iter_mut().zip(a.iter()) {
+        dst.re = v;
+    }
+    for (dst, &v) in fb.iter_mut().zip(b.iter()) {
+        dst.re = v;
+    }
+    fft.process(&mut fa);
+    fft.process(&mut fb);
+    for (x, y) in fa.iter_mut().zip(fb.iter()) {
+        *x *= *y;
+    }
+    ifft.process(&mut fa);
+    let scale = 1.0 / fft_size as f64;
+    fa.into_iter().take(len).map(|c| c.re * scale).collect()
 }
 
 pub(in super::super) fn collect_current_final_curves(

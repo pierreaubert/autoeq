@@ -142,7 +142,11 @@ impl AutoeqCobylaBackend {
             bounds,
             rho_begin: CobylaRhoBegin::PerDim(rho_per_dim),
             maxeval: params.maxeval.max(1),
-            stop_tol: CobylaStopTols::default(),
+            stop_tol: CobylaStopTols {
+                ftol_abs: params.atolerance.max(0.0),
+                ftol_rel: params.tolerance.max(0.0),
+                ..CobylaStopTols::default()
+            },
         };
 
         match cobyla_with_termination(&f, &constraints, cfg) {

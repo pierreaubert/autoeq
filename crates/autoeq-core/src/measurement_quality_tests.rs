@@ -60,3 +60,40 @@ fn mismatched_grids_are_unusable() {
         MeasurementQuality::Unusable
     );
 }
+
+#[test]
+fn poor_secondary_seat_is_not_masked_by_good_first_seat() {
+    let mut seat0 = curve(vec![80.0, 80.0, 80.0]);
+    seat0.coherence = Some(Array1::from(vec![0.98, 0.98, 0.98]));
+    seat0.noise_floor_db = Some(Array1::from(vec![40.0, 40.0, 40.0]));
+
+    let mut seat1 = curve(vec![80.0, 80.0, 80.0]);
+    seat1.coherence = Some(Array1::from(vec![0.35, 0.35, 0.35]));
+    seat1.noise_floor_db = Some(Array1::from(vec![75.0, 75.0, 75.0]));
+
+    let report = assess_multiple_measurement_quality(&[seat0, seat1]);
+    assert_eq!(report.quality, MeasurementQuality::Poor);
+    assert_eq!(report.correction_depth_scale, 0.35);
+}
+
+#[test]
+fn narrowband_room_null_on_unannotated_multiseat_csv_does_not_force_poor() {
+    let freq = Array1::logspace(10.0, 20.0_f64.log10(), 2000.0_f64.log10(), 64);
+    let seat0 = Curve {
+        spl: Array1::from_elem(freq.len(), 80.0),
+        freq: freq.clone(),
+        ..Default::default()
+    };
+    let mut seat1_spl = Array1::from_elem(freq.len(), 80.0);
+    // Single narrowband -25 dB room cancellation null at one bin on seat 1.
+    seat1_spl[20] = 55.0;
+    let seat1 = Curve {
+        spl: seat1_spl,
+        freq,
+        ..Default::default()
+    };
+    let report = assess_multiple_measurement_quality(&[seat0, seat1]);
+    assert!(report.max_seat_variance_db.unwrap() > 10.0);
+    assert_eq!(report.quality, MeasurementQuality::Degraded);
+    assert!(report.correction_depth_scale >= 0.75);
+}

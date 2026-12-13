@@ -46,14 +46,7 @@ fn fir_spectrum_on_fft_grid(coeffs: &[f64], fft_size: usize) -> Vec<Complex64> {
 /// they routinely do for room-scale propagation delays).  Wrapped input is
 /// still accepted for callers that construct curves at the API boundary.
 fn phase_for_interpolation(phase_deg: &ndarray::Array1<f64>) -> ndarray::Array1<f64> {
-    let already_unwrapped = phase_deg
-        .iter()
-        .any(|phase| phase.is_finite() && phase.abs() > 180.0);
-    if already_unwrapped {
-        phase_deg.clone()
-    } else {
-        autoeq_core::phase_utils::unwrap_phase_degrees(phase_deg)
-    }
+    autoeq_core::phase_utils::ensure_unwrapped_phase_degrees(phase_deg).into_owned()
 }
 
 /// Compute pre- and post-correction IR waveforms for one channel.

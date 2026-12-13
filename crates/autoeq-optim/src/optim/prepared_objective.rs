@@ -89,14 +89,20 @@ impl PreparedObjective {
             )
         });
         let epa = matches!(data.loss_type, LossType::Epa).then(|| {
-            PreparedEpaLoss::new(data.freqs, data.min_freq, data.max_freq, data.epa_config)
+            PreparedEpaLoss::new(
+                data.freqs,
+                data.min_freq,
+                data.max_freq,
+                data.epa_config,
+                data.null_suppression.cloned(),
+            )
         });
         // Unit weight preserves the flat loss's dB scale and perceptual
         // integration. Suppressed dip error cannot reward boost into a null;
         // this separate cost also discourages spill from neighboring filters.
         let null_boost = matches!(
             data.loss_type,
-            LossType::SpeakerFlat | LossType::SpeakerFlatAsymmetric
+            LossType::SpeakerFlat | LossType::SpeakerFlatAsymmetric | LossType::Epa
         )
         .then(|| data.null_suppression.cloned())
         .flatten()
@@ -317,6 +323,7 @@ struct PreparedEpaLoss {
     kernel: crate::loss::enhanced_weights::PreparedWeightedLoss,
     erb_weight: f64,
     band_weight: f64,
+    null_suppression: Option<Arc<Array1<f64>>>,
 }
 
 impl PreparedEpaLoss {
@@ -325,6 +332,7 @@ impl PreparedEpaLoss {
         min_freq: f64,
         max_freq: f64,
         epa_config: Option<&crate::loss::epa::score::EpaConfig>,
+        null_suppression: Option<Arc<Array1<f64>>>,
     ) -> Self {
         let config = epa_config.cloned().unwrap_or_default();
         let kernel = crate::loss::enhanced_weights::PreparedWeightedLoss::new(
@@ -337,6 +345,7 @@ impl PreparedEpaLoss {
             kernel,
             erb_weight: config.flatness_erb_weight,
             band_weight: config.flatness_band_weight,
+            null_suppression,
         }
     }
 
@@ -344,8 +353,20 @@ impl PreparedEpaLoss {
         if self.kernel.is_empty() {
             return f64::INFINITY;
         }
-        self.kernel
-            .evaluate(error, self.erb_weight, self.band_weight)
+        if let Some(ref mask) = self.null_suppression {
+            let Some(mask_slice) = mask.as_slice() else {
+                return f64::INFINITY;
+            };
+            self.kernel.evaluate_with_dip_suppression(
+                error,
+                self.erb_weight,
+                self.band_weight,
+                mask_slice,
+            )
+        } else {
+            self.kernel
+                .evaluate(error, self.erb_weight, self.band_weight)
+        }
     }
 }
 

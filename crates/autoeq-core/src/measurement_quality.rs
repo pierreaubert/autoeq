@@ -139,21 +139,89 @@ pub fn assess_multiple_measurement_quality(curves: &[Curve]) -> MeasurementQuali
         .collect();
     let mean_variance = variances.iter().sum::<f64>() / variances.len().max(1) as f64;
     let max_variance = variances.iter().copied().fold(0.0_f64, f64::max);
-    let mut report = assess_measurement_quality(first);
+
+    // Aggregate individual capture confidence across ALL seats (not just seat 0).
+    let per_seat_reports: Vec<_> = curves.iter().map(assess_measurement_quality).collect();
+    let mut report = per_seat_reports[0].clone();
+    let mut all_metadata_missing = true;
+    for seat_report in &per_seat_reports {
+        if seat_report.median_coherence.is_some() || seat_report.median_snr_db.is_some() {
+            all_metadata_missing = false;
+        }
+        if seat_report.quality > report.quality {
+            report.quality = seat_report.quality;
+        }
+        report.correction_depth_scale = report
+            .correction_depth_scale
+            .min(seat_report.correction_depth_scale);
+        report.min_coherence = match (report.min_coherence, seat_report.min_coherence) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        };
+        report.median_coherence = match (report.median_coherence, seat_report.median_coherence) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        };
+        report.median_snr_db = match (report.median_snr_db, seat_report.median_snr_db) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) | (None, Some(a)) => Some(a),
+            (None, None) => None,
+        };
+        for adv in &seat_report.advisories {
+            if !report.advisories.contains(adv) {
+                report.advisories.push(adv.clone());
+            }
+        }
+    }
+
     report.mean_seat_variance_db = Some(mean_variance);
     report.max_seat_variance_db = Some(max_variance);
+
+    // Distinguish broadband seat-to-seat level mismatch from narrow single-bin
+    // room cancellation nulls / HF comb filtering when standard CSVs lack
+    // coherence/SNR metadata (`all_metadata_missing`).
+    let broadband_max_variance = if all_metadata_missing && first.freq.len() >= 16 {
+        let smoothed_curves: Vec<_> = curves
+            .iter()
+            .map(|c| crate::curve_transforms::smooth_one_over_n_octave(c, 3))
+            .collect();
+        (0..first.spl.len())
+            .map(|index| {
+                let mean = smoothed_curves
+                    .iter()
+                    .map(|c| c.spl[index])
+                    .sum::<f64>()
+                    / smoothed_curves.len() as f64;
+                (smoothed_curves
+                    .iter()
+                    .map(|c| (c.spl[index] - mean).powi(2))
+                    .sum::<f64>()
+                    / smoothed_curves.len() as f64)
+                    .sqrt()
+            })
+            .fold(0.0_f64, f64::max)
+    } else {
+        max_variance
+    };
+
     if max_variance > 6.0 {
         // High seat-to-seat variance marks position-dependent response. Only
         // throttle correction depth to the Poor level when the measurements
-        // themselves carry uncertainty: with high-confidence (e.g. simulated,
-        // coherence ~= 1, high-SNR) data the variance is genuine room behavior
-        // that the multi-measurement objective already prices in.
-        if report.quality == MeasurementQuality::Good {
-            report.quality = MeasurementQuality::Degraded;
+        // themselves carry low confidence or broadband seat level spread > 6 dB:
+        // with high-confidence data or narrowband acoustic nulls on unannotated
+        // CSVs, the multi-measurement objective already prices spatial variance in.
+        if report.quality == MeasurementQuality::Good
+            || (all_metadata_missing && broadband_max_variance <= 6.0)
+        {
+            report.quality = report.quality.max(MeasurementQuality::Degraded);
             report.correction_depth_scale = report.correction_depth_scale.min(0.75);
-            report
-                .advisories
-                .push("high_spatial_variance_high_confidence".to_string());
+            report.advisories.push(if report.quality == MeasurementQuality::Good {
+                "high_spatial_variance_high_confidence".to_string()
+            } else {
+                "high_spatial_variance_narrowband_nulls".to_string()
+            });
         } else {
             report.quality = report.quality.max(MeasurementQuality::Poor);
             report.correction_depth_scale = report.correction_depth_scale.min(0.35);

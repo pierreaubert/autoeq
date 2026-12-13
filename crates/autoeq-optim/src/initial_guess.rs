@@ -70,6 +70,79 @@ struct FrequencyProblem {
     magnitude: f64,
     /// Suggested Q factor for this frequency
     q_factor: f64,
+    /// Ranking priority (room-mode peaks outrank narrow deep room-cancellation nulls)
+    priority: f64,
+}
+
+/// Estimate the local half-prominence octave width around an extremum `idx` in `smoothed`.
+fn estimate_extremum_width_octaves(smoothed: &Array1<f64>, freq_grid: &Array1<f64>, idx: usize) -> f64 {
+    let n = smoothed.len().min(freq_grid.len());
+    if idx >= n || n < 3 {
+        return 0.5;
+    }
+    let center_f = freq_grid[idx].max(1.0);
+    let val = smoothed[idx];
+    // Half-height level toward 0 dB target residual.
+    let half = 0.5 * val;
+    let is_positive = val >= 0.0;
+
+    let mut f_lo = center_f * std::f64::consts::FRAC_1_SQRT_2;
+    let mut found_lo = false;
+    for j in (0..idx).rev() {
+        let crossed = if is_positive {
+            smoothed[j] <= half
+        } else {
+            smoothed[j] >= half
+        };
+        if crossed {
+            f_lo = freq_grid[j].max(1.0);
+            found_lo = true;
+            break;
+        }
+        if (center_f / freq_grid[j].max(1.0)).log2() > 1.5 {
+            f_lo = freq_grid[j].max(1.0);
+            found_lo = true;
+            break;
+        }
+    }
+    if !found_lo {
+        f_lo = freq_grid[0].max(1.0).min(center_f * 0.84);
+    }
+
+    let mut f_hi = center_f * std::f64::consts::SQRT_2;
+    let mut found_hi = false;
+    for j in (idx + 1)..n {
+        let crossed = if is_positive {
+            smoothed[j] <= half
+        } else {
+            smoothed[j] >= half
+        };
+        if crossed {
+            f_hi = freq_grid[j].max(f_lo * 1.01);
+            found_hi = true;
+            break;
+        }
+        if (freq_grid[j].max(1.0) / center_f).log2() > 1.5 {
+            f_hi = freq_grid[j].max(f_lo * 1.01);
+            found_hi = true;
+            break;
+        }
+    }
+    if !found_hi {
+        f_hi = freq_grid[n - 1].max(center_f * 1.19);
+    }
+
+    (f_hi / f_lo.max(1.0)).log2().clamp(0.08, 2.5)
+}
+
+fn q_from_octave_width(width_oct: f64) -> f64 {
+    let half_bw = 0.5 * width_oct.clamp(0.08, 2.5) * std::f64::consts::LN_2;
+    let denom = 2.0 * half_bw.sinh();
+    if denom > 1e-6 {
+        (1.0 / denom).clamp(0.5, 8.0)
+    } else {
+        2.0
+    }
 }
 
 /// Smooth response on a log-frequency grid using constant-octave windows.
@@ -163,10 +236,26 @@ pub fn create_smart_initial_guesses(
     // default seed so they reproduce bit-for-bit instead of drawing entropy.
     let mut main_rng = StdRng::seed_from_u64(config.seed.unwrap_or(crate::DEFAULT_SEED));
     let params_per_filter = crate::param_utils::params_per_filter(peq_model);
+    if config.num_guesses == 0 {
+        return Vec::new();
+    }
+    if num_filters == 0 || params_per_filter == 0 || bounds.len() < num_filters * params_per_filter {
+        return vec![Vec::new(); config.num_guesses];
+    }
     let freq_offset = if params_per_filter == 4 { 1 } else { 0 };
+    let grid_lo = freq_grid
+        .first()
+        .copied()
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .unwrap_or(20.0);
+    let grid_hi = freq_grid
+        .last()
+        .copied()
+        .filter(|f| f.is_finite() && *f > grid_lo)
+        .unwrap_or((grid_lo * 100.0).max(20_000.0));
     // Derive active frequency search window from parameter bounds so out-of-band
     // peaks are never selected and clamped onto the band edge.
-    let (band_min_freq, band_max_freq) = if !bounds.is_empty() && num_filters > 0 {
+    let (band_min_freq, band_max_freq) = {
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
         for i in 0..num_filters {
@@ -176,19 +265,11 @@ pub fn create_smart_initial_guesses(
                 hi = hi.max(10.0_f64.powf(b_hi));
             }
         }
-        if lo.is_finite() && hi.is_finite() && hi >= lo {
+        if lo.is_finite() && hi.is_finite() && hi >= lo && lo > 0.0 {
             (lo, hi)
         } else {
-            (
-                freq_grid.first().copied().unwrap_or(20.0),
-                freq_grid.last().copied().unwrap_or(20_000.0),
-            )
+            (grid_lo, grid_hi)
         }
-    } else {
-        (
-            freq_grid.first().copied().unwrap_or(20.0),
-            freq_grid.last().copied().unwrap_or(20_000.0),
-        )
     };
     let mut problems: Vec<FrequencyProblem> = if !config.pre_detected_problems.is_empty() {
         // Caller already ran a higher-quality analysis (e.g. SSIR
@@ -202,8 +283,11 @@ pub fn create_smart_initial_guesses(
                 frequency,
                 magnitude: gain_db,
                 q_factor: q,
+                priority: gain_db.abs(),
             })
             .collect()
+    } else if freq_grid.len() < 3 || target_response.len() < 3 {
+        Vec::new()
     } else {
         // Legacy path: smooth the response and locate peaks/dips
         // ourselves. Used when the caller has no upstream analysis.
@@ -234,24 +318,49 @@ pub fn create_smart_initial_guesses(
 
         let mut auto_problems = Vec::new();
 
-        // Add peaks in deviation (measurement below target → need boost)
+        // Add peaks in deviation (measurement below target → need boost).
+        // Deep narrow acoustic cancellation nulls (positive deviation > 6 dB, narrow width)
+        // cannot be filled by EQ boost without amplifier clipping and spatial blow-up:
+        // cap their initial boost suggestion and down-weight their ranking priority relative
+        // to genuine room-mode peaks (negative deviation → cuts).
         for &peak_idx in &peaks {
             if peak_idx < freq_grid.len() {
+                let raw_boost = smoothed[peak_idx];
+                let width_oct = estimate_extremum_width_octaves(&smoothed, freq_grid, peak_idx);
+                let is_suspected_null = raw_boost > 6.0 && width_oct < 0.35;
+                let (suggested_gain, q_factor, priority) = if is_suspected_null {
+                    (
+                        raw_boost.min(3.0),
+                        q_from_octave_width(width_oct).min(1.5),
+                        raw_boost.abs() * 0.35,
+                    )
+                } else {
+                    (raw_boost, 0.7, raw_boost.abs())
+                };
                 auto_problems.push(FrequencyProblem {
                     frequency: freq_grid[peak_idx],
-                    magnitude: smoothed[peak_idx], // Positive = boost
-                    q_factor: 0.7,                 // Lower Q for boosts
+                    magnitude: suggested_gain,
+                    q_factor,
+                    priority,
                 });
             }
         }
 
-        // Add dips in deviation (measurement above target → need cut)
+        // Add dips in deviation (measurement above target → acoustic peak needing cut).
         for &dip_idx in &dips {
             if dip_idx < freq_grid.len() {
+                let raw_cut = smoothed[dip_idx];
+                let width_oct = estimate_extremum_width_octaves(&smoothed, freq_grid, dip_idx);
+                let q_factor = if raw_cut < -6.0 && width_oct < 0.35 {
+                    q_from_octave_width(width_oct)
+                } else {
+                    1.0
+                };
                 auto_problems.push(FrequencyProblem {
                     frequency: freq_grid[dip_idx],
-                    magnitude: smoothed[dip_idx], // Negative = cut
-                    q_factor: 1.0,
+                    magnitude: raw_cut,
+                    q_factor,
+                    priority: raw_cut.abs(),
                 });
             }
         }
@@ -259,32 +368,32 @@ pub fn create_smart_initial_guesses(
         auto_problems
     };
 
-    // Sort by magnitude (most problematic first). The caller-supplied
-    // list is already expected to be sorted, but re-sorting is cheap
-    // and guarantees the invariant regardless of input order.
+    // Sort by priority (most important problem first). For pre-detected problems
+    // priority == |gain_db|, preserving exact sorting invariants.
     problems.sort_by(|a, b| {
-        b.magnitude
-            .abs()
-            .partial_cmp(&a.magnitude.abs())
+        b.priority
+            .partial_cmp(&a.priority)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
 
     // Generate initial guesses
     let mut initial_guesses = Vec::new();
+    let sample_lo = band_min_freq.max(1.0);
+    let sample_hi = band_max_freq.max(sample_lo * 1.001);
 
     for _guess_idx in 0..config.num_guesses {
         let mut guess = Vec::with_capacity(num_filters * params_per_filter);
         let mut used_problems = problems.clone();
 
-        // Fill with critical frequencies if not enough problems found
+        // Fill with critical frequencies inside the active optimization band if not enough problems found
         while used_problems.len() < num_filters {
             for &critical_freq in &config.critical_frequencies {
-                if critical_freq >= freq_grid[0] && critical_freq <= freq_grid[freq_grid.len() - 1]
-                {
+                if critical_freq >= band_min_freq && critical_freq <= band_max_freq {
                     used_problems.push(FrequencyProblem {
                         frequency: critical_freq,
                         magnitude: 0.5,
                         q_factor: 1.0,
+                        priority: 0.5,
                     });
                 }
                 if used_problems.len() >= num_filters {
@@ -292,13 +401,18 @@ pub fn create_smart_initial_guesses(
                 }
             }
 
-            // Fill remaining with random frequencies if needed
+            // Fill remaining with random frequencies strictly inside the active band if needed
             while used_problems.len() < num_filters {
-                let rand_freq = main_rng.random_range(freq_grid[0]..freq_grid[freq_grid.len() - 1]);
+                let rand_freq = if sample_hi > sample_lo {
+                    main_rng.random_range(sample_lo..sample_hi)
+                } else {
+                    sample_lo
+                };
                 used_problems.push(FrequencyProblem {
                     frequency: rand_freq,
                     magnitude: main_rng.random_range(-2.0..2.0),
                     q_factor: 1.0,
+                    priority: 0.1,
                 });
             }
         }
@@ -659,5 +773,63 @@ mod tests {
             (picked_hz - 72.0).abs() < 12.0,
             "expected major 72 Hz in-band mode, got {picked_hz:.1} Hz"
         );
+    }
+
+    #[test]
+    fn smart_init_prioritizes_room_mode_peak_over_deep_narrow_cancellation_null() {
+        use crate::PeqModel;
+        let freq_grid = Array1::logspace(10.0, 20.0_f64.log10(), 500.0_f64.log10(), 160);
+        // Deviation = target - measurement:
+        // +18 dB narrow peak in deviation at 95 Hz = deep -18 dB room cancellation null (uncorrectable).
+        // -9 dB broader dip in deviation at 58 Hz = +9 dB room mode resonance peak (must be cut!).
+        let deviation = freq_grid.mapv(|f: f64| {
+            let null_dip = 18.0 * (-0.5 * ((f / 95.0).log2() / 0.04).powi(2)).exp();
+            let mode_peak = -9.0 * (-0.5 * ((f / 58.0).log2() / 0.14).powi(2)).exp();
+            null_dip + mode_peak
+        });
+        let bounds = vec![
+            (20.0_f64.log10(), 300.0_f64.log10()),
+            (0.5, 10.0),
+            (-15.0, 6.0),
+        ];
+        let config = SmartInitConfig {
+            num_guesses: 1,
+            variation_factor: 0.0,
+            seed: Some(42),
+            ..SmartInitConfig::default()
+        };
+        let guesses = create_smart_initial_guesses(
+            &deviation,
+            &freq_grid,
+            1,
+            &bounds,
+            &config,
+            PeqModel::Pk,
+        );
+        let picked_hz = 10.0_f64.powf(guesses[0][0]);
+        assert!(
+            (picked_hz - 58.0).abs() < 10.0,
+            "expected 58 Hz room-mode peak cut to outrank 95 Hz cancellation null, got {picked_hz:.1} Hz"
+        );
+        assert!(guesses[0][2] < 0.0, "expected negative cut gain, got {}", guesses[0][2]);
+
+        // Degenerate / empty grid must never panic.
+        let empty_guesses = create_smart_initial_guesses(
+            &Array1::zeros(0),
+            &Array1::zeros(0),
+            2,
+            &[
+                (20.0_f64.log10(), 200.0_f64.log10()),
+                (0.5, 4.0),
+                (-6.0, 6.0),
+                (20.0_f64.log10(), 200.0_f64.log10()),
+                (0.5, 4.0),
+                (-6.0, 6.0),
+            ],
+            &config,
+            PeqModel::Pk,
+        );
+        assert_eq!(empty_guesses.len(), 1);
+        assert_eq!(empty_guesses[0].len(), 6);
     }
 }

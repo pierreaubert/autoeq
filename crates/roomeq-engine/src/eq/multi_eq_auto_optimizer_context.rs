@@ -31,11 +31,15 @@ pub fn resolve_multi_measurement_auto_optimizer_config(
         .as_ref()
         .is_some_and(|auto| auto.enabled)
         || curves.is_empty()
+        || curves.iter().any(|c| c.freq.is_empty() || c.spl.is_empty())
     {
         return config.clone();
     }
 
     let representative_curve = representative_multi_measurement_curve(curves);
+    if representative_curve.freq.is_empty() || representative_curve.spl.is_empty() {
+        return config.clone();
+    }
     let data_min_freq = representative_curve.freq[0];
     let data_max_freq = representative_curve.freq[representative_curve.freq.len() - 1];
     let [configured_min_freq, configured_max_freq] = config.active_correction_band();

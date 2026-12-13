@@ -91,7 +91,7 @@ pub fn rerank(
         if ledger.cancelled {
             return Err(String::from("rerank cancelled"));
         }
-        let key = RerankCache::key(transform_hash, &candidate.id);
+        let key = RerankCache::candidate_key(transform_hash, evaluator, candidate);
         if let Some(score) = cache.get(&key) {
             ledger.cache_hits += 1;
             scored.push((candidate.id.clone(), score, true));

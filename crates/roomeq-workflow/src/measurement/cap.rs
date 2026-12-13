@@ -129,6 +129,21 @@ pub(super) fn cap_source_curve_bands(
     if bands.is_empty() {
         return Ok(cap_measurement_curve(curve, frequency_samples));
     }
+    if bands.len() == 1 {
+        let [low, high] = bands[0];
+        if curve.freq.first().is_some_and(|&f| f >= low)
+            && curve.freq.last().is_some_and(|&f| f <= high)
+        {
+            let selected = curve.select_frequency_band([low, high])?;
+            let mut single = cap_measurement_curve(selected, frequency_samples);
+            single.min_phase = None;
+            single.excess_phase = None;
+            single.excess_delay_ms = None;
+            single.resolution = Some(single.retained_resolution());
+            single.validate("band-isolated conditioned measurement")?;
+            return Ok(single);
+        }
+    }
     // Condition usable evidence independently. Smoothing, extrema selection,
     // and minimum-phase reconstruction must not see excluded samples.
     let mut usable_segments = Vec::with_capacity(bands.len());

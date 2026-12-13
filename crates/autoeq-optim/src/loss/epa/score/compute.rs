@@ -2,7 +2,6 @@ use super::super::{loudness, roughness, sharpness};
 use super::epa::epa_channel_energy_weight;
 use super::epa_config::EpaConfig;
 use super::helpers::denormalize_spl;
-use super::helpers::interpolate_log_frequency;
 use super::types::EpaChannelRole;
 use super::types::EpaScore;
 
@@ -51,30 +50,35 @@ pub fn compute_epa_multichannel_normalized(
         })
         .collect();
 
-    let aggregate_level_1khz = interpolate_log_frequency(freqs, &aggregate_spl, 1000.0)
-        .unwrap_or(config.listening_level_phon);
+    // Match specific_loudness's exact anchor reference so `calibration_offset_db`
+    // evaluates to 0.0 on `aggregate_spl`, preserving the true BS.1770 energy sum
+    // (+3 dB for two equal channels) on non-flat as well as flat spectra.
+    let aggregate_reference_phon = config.listening_level_phon
+        - loudness::calibration_offset_db(freqs, &aggregate_spl, config.listening_level_phon);
     let mut aggregate_config = config.clone();
-    aggregate_config.listening_level_phon = aggregate_level_1khz;
+    aggregate_config.listening_level_phon = aggregate_reference_phon;
     Some(compute_epa(freqs, &aggregate_spl, &aggregate_config))
 }
 
 /// Compute EPA score from a frequency response.
 ///
-/// The diagnostic path shifts the response so its interpolated 1 kHz level
+/// The diagnostic path shifts the response so its reference band level
 /// equals `config.listening_level_phon`. Level-relative curves should use
 /// [`compute_epa_normalized`] for a consistent reference offset. This shift
 /// does not supply the calibrated programme spectrum needed for a validated
 /// loudness, roughness, or preference prediction.
 pub fn compute_epa(freqs: &[f64], spl_db: &[f64], config: &EpaConfig) -> EpaScore {
     // 1. Compute specific loudness across Bark bands
+    let offset_db = loudness::calibration_offset_db(freqs, spl_db, config.listening_level_phon);
     let specific = loudness::specific_loudness(freqs, spl_db, config.listening_level_phon);
     let total_loud = loudness::total_loudness(&specific);
 
     // 2. Compute sharpness (high-frequency emphasis metric)
     let sharp = sharpness::sharpness(&specific);
 
-    // 3. Compute the legacy spectral-peak-interaction diagnostic
-    let rough = roughness::roughness_from_spectrum(freqs, spl_db);
+    // 3. Compute the spectral-peak-interaction diagnostic on the phon-anchored spectrum
+    let calibrated_spl: Vec<f64> = spl_db.iter().map(|&s| s + offset_db).collect();
+    let rough = roughness::roughness_from_spectrum(freqs, &calibrated_spl);
 
     // 4. Compute loudness balance (uniformity of specific loudness)
     let mean_specific = total_loud / 24.0;

@@ -107,12 +107,18 @@ pub(super) fn apply_q_rail_penalty(
     const RELATIVE_GAIN_COST: f64 = 0.02;
     objective.q_rail_penalty = matches!(
         objective.loss_type,
-        LossType::SpeakerFlat | LossType::SpeakerFlatAsymmetric | LossType::HeadphoneFlat
+        LossType::SpeakerFlat
+            | LossType::SpeakerFlatAsymmetric
+            | LossType::HeadphoneFlat
+            | LossType::Epa
     )
     .then_some((config.max_q, RELATIVE_GAIN_COST));
     // A dB of supported EPA spectral regression pays one dB-scaled objective
-    // unit. This is a soft model cost, not a listener-preference guarantee.
-    objective.epa_flatness_regression_weight = if objective.q_rail_penalty.is_some() {
+    // unit on non-EPA flat losses. This is a soft model cost, not a listener-preference guarantee.
+    objective.epa_flatness_regression_weight = if matches!(
+        objective.loss_type,
+        LossType::SpeakerFlat | LossType::SpeakerFlatAsymmetric | LossType::HeadphoneFlat
+    ) {
         1.0
     } else {
         0.0

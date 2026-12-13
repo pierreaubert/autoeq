@@ -8,6 +8,7 @@
 //! grad_{f,Q} H = 0` saddle trap and seeds exact initial gains without cold
 //! scratch restarts.
 
+use autoeq_core::x2peq::{PrecomputedFreqGrid, biquad_mag_sq_coeffs};
 use math_audio_iir_fir::{Biquad, BiquadFilterType};
 
 /// Solve for optimal bounded peaking-filter gains `g_k in [min_db, max_db]`
@@ -25,18 +26,39 @@ pub fn varpro_optimal_gains(
     min_db: f64,
     max_db: f64,
 ) -> Vec<f64> {
+    let grid = PrecomputedFreqGrid::new(&freqs[..freqs.len().min(target_db.len()).min(weights.len())], sample_rate);
+    varpro_optimal_gains_precomputed(&grid, target_db, weights, poles, sample_rate, min_db, max_db)
+}
+
+pub(crate) fn varpro_optimal_gains_precomputed(
+    grid: &PrecomputedFreqGrid,
+    target_db: &[f64],
+    weights: &[f64],
+    poles: &[(f64, f64)],
+    sample_rate: f64,
+    min_db: f64,
+    max_db: f64,
+) -> Vec<f64> {
     let k = poles.len();
-    let n = freqs.len().min(target_db.len()).min(weights.len());
+    let n = grid.len().min(target_db.len()).min(weights.len());
     if k == 0 || n == 0 {
         return vec![0.0; k];
     }
 
     // Build N x K unit-gain basis columns (response of a +1 dB peaking filter).
+    let db_scale = 10.0 / std::f64::consts::LN_10;
     let mut basis = vec![vec![0.0_f64; n]; k];
     for (j, &(f0, q)) in poles.iter().enumerate() {
         let bq = Biquad::new(BiquadFilterType::Peak, f0, sample_rate, q.max(0.1), 1.0);
-        for i in 0..n {
-            let db = bq.log_result(freqs[i]);
+        let c = biquad_mag_sq_coeffs(&bq);
+        for (i, (&p, &p2)) in grid.phi[..n].iter().zip(&grid.phi2[..n]).enumerate() {
+            let num = c[0] + c[1] * p + c[2] * p2;
+            let den = c[3] + c[4] * p + c[5] * p2;
+            let db = if den > 1e-30 && num > 1e-30 {
+                db_scale * (num / den).ln()
+            } else {
+                0.0
+            };
             basis[j][i] = if db.is_finite() { db } else { 0.0 };
         }
     }

@@ -59,6 +59,9 @@ impl<'a> LogFrequencyIntegral<'a> {
     }
 
     pub(super) fn mean(&self, lower: f64, upper: f64) -> Option<f64> {
+        if !lower.is_finite() || !upper.is_finite() || lower <= 0.0 || upper <= lower {
+            return None;
+        }
         let lower = lower.ln().max(self.axis[0]);
         let upper = upper.ln().min(self.axis[self.axis.len() - 1]);
         (upper > lower)

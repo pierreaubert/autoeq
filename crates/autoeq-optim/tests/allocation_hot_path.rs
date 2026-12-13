@@ -57,7 +57,12 @@ fn flat_and_asymmetric_candidates_allocate_nothing_after_warmup() {
         0.8,
         -1.5,
     ];
-    for loss_type in [LossType::SpeakerFlat, LossType::SpeakerFlatAsymmetric] {
+    for loss_type in [
+        LossType::SpeakerFlat,
+        LossType::HeadphoneFlat,
+        LossType::SpeakerFlatAsymmetric,
+        LossType::Epa,
+    ] {
         let mut objective = objective(loss_type);
         objective.penalty_w_ceiling = 1.0;
         assert!(compute_fitness_penalties_ref(&parameters, &objective).is_finite());

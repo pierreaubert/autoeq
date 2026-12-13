@@ -64,7 +64,8 @@ pub use curve_transforms::{
 };
 pub use erb_roex::{
     DEFAULT_ERB_POWER_ALPHA, DEFAULT_ERB_ROEX_CHANNELS, ErbRoexFilterbank, erb_hz,
-    freq_from_erb_rate, smooth_erb_power_curve,
+    erb_width_octaves, freq_from_erb_rate, smooth_erb_power_curve,
+    smooth_erb_power_curve_with_filterbank,
 };
 pub use iso226::{
     iso226_compensation_shelves, iso226_hearing_threshold_db, iso226_outer_ear_gain_db,

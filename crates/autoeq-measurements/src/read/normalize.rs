@@ -1,8 +1,10 @@
 use crate::{Curve, MeasurementRecord, ProvenanceError};
+#[cfg(test)]
 use ndarray::Array1;
 use serde_json::json;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
 use autoeq_core::mean_over_log_frequency;
 use super::interpolate::*;
 
@@ -19,6 +21,7 @@ pub const NORMALIZE_LOW_FREQ: f64 = 1000.0;
 pub const NORMALIZE_HIGH_FREQ: f64 = 2000.0;
 
 /// Normalize a response by subtracting its log-frequency-weighted mean.
+#[cfg(test)]
 fn normalize_response(input: &Curve, f_min: f64, f_max: f64) -> Array1<f64> {
     if let Some(mean) = mean_over_log_frequency(&input.freq, &input.spl, f_min, f_max) {
         input.spl.clone() - mean // Subtract mean from all values
@@ -44,29 +47,7 @@ pub fn normalize_and_interpolate_response(
     standard_freq: &ndarray::Array1<f64>,
     curve: &Curve,
 ) -> Curve {
-    let mut interpolated = interpolate_log_space(standard_freq, curve);
-    let curve_lo = curve.freq.first().copied().unwrap_or(0.0);
-    let curve_hi = curve.freq.last().copied().unwrap_or(0.0);
-    let grid_lo = standard_freq.first().copied().unwrap_or(0.0);
-    let grid_hi = standard_freq.last().copied().unwrap_or(0.0);
-    let overlap_lo = curve_lo.max(grid_lo);
-    let overlap_hi = curve_hi.min(grid_hi);
-    // Prefer the canonical 1–2 kHz band when both measurement and grid cover it;
-    // otherwise normalize over their actual overlap so band-limited (<1 kHz) or
-    // subwoofer curves never stay unnormalized at raw dB SPL / dBFS offsets.
-    let (norm_lo, norm_hi) = if overlap_lo <= NORMALIZE_HIGH_FREQ && overlap_hi >= NORMALIZE_LOW_FREQ
-    {
-        (
-            NORMALIZE_LOW_FREQ.max(overlap_lo),
-            NORMALIZE_HIGH_FREQ.min(overlap_hi),
-        )
-    } else if overlap_hi > overlap_lo {
-        (overlap_lo, overlap_hi)
-    } else {
-        (NORMALIZE_LOW_FREQ, NORMALIZE_HIGH_FREQ)
-    };
-    interpolated.spl = normalize_response(&interpolated, norm_lo, norm_hi);
-    interpolated
+    autoeq_core::curve_transforms::normalize_and_interpolate_response(standard_freq, curve)
 }
 
 /// Normalize and resample a tracked record, preserving the exact operation
@@ -121,9 +102,12 @@ pub fn normalize_and_interpolate_response_with_range(
     norm_freq_min: f64,
     norm_freq_max: f64,
 ) -> Curve {
-    let mut interpolated = interpolate_log_space(standard_freq, curve);
-    interpolated.spl = normalize_response(&interpolated, norm_freq_min, norm_freq_max);
-    interpolated
+    autoeq_core::curve_transforms::normalize_and_interpolate_response_with_range(
+        standard_freq,
+        curve,
+        norm_freq_min,
+        norm_freq_max,
+    )
 }
 
 #[cfg(test)]

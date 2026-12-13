@@ -117,3 +117,38 @@ fn normalize_and_interpolate_is_invariant_to_source_grid_density() {
         );
     }
 }
+
+#[test]
+fn normalize_and_interpolate_band_limited_subwoofer_normalizes_in_band_and_shifts_noise_floor() {
+    let sub_freq = Array1::logspace(10.0, 20.0_f64.log10(), 200.0_f64.log10(), 25);
+    let sub = Curve {
+        spl: Array1::from_elem(sub_freq.len(), 85.0),
+        noise_floor_db: Some(Array1::from_elem(sub_freq.len(), 45.0)),
+        freq: sub_freq,
+        ..Default::default()
+    };
+    let standard_freq = Array1::logspace(10.0, 20.0_f64.log10(), 20_000.0_f64.log10(), 60);
+    let result = normalize_and_interpolate_response(&standard_freq, &sub);
+
+    // In-band subwoofer level (<= 200 Hz) must normalize to ~0 dB rather than remaining at +85 dB
+    // or being skewed by extrapolated 1-2 kHz bins.
+    for (&f, &s) in result.freq.iter().zip(result.spl.iter()) {
+        if f <= 200.0 {
+            assert!(
+                s.abs() < 1e-9,
+                "expected ~0 dB in subwoofer passband at {f} Hz, got {s}"
+            );
+        }
+    }
+    // Noise floor must be shifted by the exact same -85 dB offset so 40 dB SNR is preserved.
+    let nf = result
+        .noise_floor_db
+        .as_ref()
+        .expect("noise_floor_db preserved");
+    assert!(
+        (result.spl[0] - nf[0] - 40.0).abs() < 1e-9,
+        "SNR corrupted after normalization: spl={} nf={}",
+        result.spl[0],
+        nf[0]
+    );
+}

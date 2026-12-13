@@ -1,7 +1,6 @@
 use super::bootstrap_config::BootstrapConfig;
 use super::helpers::percentile_sorted;
 use super::helpers::validate_spatial_curves;
-use super::rms::rms_average_weighted;
 use super::types::BootstrapBand;
 use crate::analysis::Curve;
 use crate::analysis::error::{AutoeqError, Result};
@@ -14,6 +13,87 @@ fn resample_case_count(nominal_count: usize, effective_sample_size: Option<f64>)
         .filter(|value| value.is_finite() && *value > 0.0)
         .map(|value| value.round().clamp(1.0, nominal_count as f64) as usize)
         .unwrap_or(nominal_count)
+}
+
+fn precompute_power_matrix(curves: &[Curve], num_bins: usize) -> Vec<f64> {
+    let mut power = Vec::with_capacity(curves.len() * num_bins);
+    for curve in curves {
+        for &spl in curve.spl.iter() {
+            power.push(10.0_f64.powf(spl / 10.0));
+        }
+    }
+    power
+}
+
+fn sanitize_source_weights(n: usize, weights: Option<&[f64]>) -> Option<Vec<f64>> {
+    let src = weights?;
+    if src.len() < n {
+        return None;
+    }
+    Some(
+        src[..n]
+            .iter()
+            .map(|&w| if w.is_finite() && w > 0.0 { w } else { 0.0 })
+            .collect(),
+    )
+}
+
+fn accumulate_resample_seat_weights(
+    indices: &[usize],
+    clean_src: Option<&[f64]>,
+    seat_weights: &mut [f64],
+) {
+    seat_weights.fill(0.0);
+    let resample_count = indices.len();
+    if resample_count == 0 {
+        return;
+    }
+    if let Some(clean_w) = clean_src {
+        let mut sum = 0.0;
+        for &idx in indices {
+            let w = clean_w[idx];
+            seat_weights[idx] += w;
+            sum += w;
+        }
+        if sum <= f64::EPSILON {
+            seat_weights.fill(0.0);
+            let inv_m = 1.0 / resample_count as f64;
+            for &idx in indices {
+                seat_weights[idx] += inv_m;
+            }
+        } else {
+            let inv_sum = 1.0 / sum;
+            for w in seat_weights.iter_mut() {
+                *w *= inv_sum;
+            }
+        }
+    } else {
+        let inv_m = 1.0 / resample_count as f64;
+        for &idx in indices {
+            seat_weights[idx] += inv_m;
+        }
+    }
+}
+
+fn accumulate_power_spl(
+    power_matrix: &[f64],
+    seat_weights: &[f64],
+    num_bins: usize,
+    power_scratch: &mut [f64],
+) {
+    power_scratch.fill(0.0);
+    for (seat, &w) in seat_weights.iter().enumerate() {
+        if w == 0.0 {
+            continue;
+        }
+        let row = &power_matrix[seat * num_bins..(seat + 1) * num_bins];
+        for (acc, &p) in power_scratch.iter_mut().zip(row.iter()) {
+            *acc += w * p;
+        }
+    }
+    for val in power_scratch.iter_mut() {
+        *val = 10.0 * (*val).max(1e-12).log10();
+    }
 }
 
 /// Generate B bootstrap-resampled RMS-averaged curves and return per-frequency
@@ -52,33 +132,25 @@ pub fn bootstrap_band(
     let num_bins = curves[0].freq.len();
     let b = config.num_resamples;
 
-    // Storage: resampled_means[bin][resample] — reshaped at percentile time.
-    let mut resampled_means: Vec<Vec<f64>> = vec![Vec::with_capacity(b); num_bins];
+    let power_matrix = precompute_power_matrix(curves, num_bins);
+    let clean_src = sanitize_source_weights(n, weights);
+
+    // Flat storage: resampled_means[bin * b + iter] avoids num_bins separate heap allocations.
+    let mut resampled_means: Vec<f64> = vec![0.0; num_bins * b];
 
     let mut rng = ChaCha8Rng::seed_from_u64(config.seed);
     let mut indices: Vec<usize> = vec![0; resample_count];
-    let mut resampled: Vec<Curve> = Vec::with_capacity(n);
-    let mut resampled_weights: Option<Vec<f64>> = weights.map(|_| Vec::with_capacity(n));
+    let mut seat_weights: Vec<f64> = vec![0.0; n];
+    let mut spl_scratch: Vec<f64> = vec![0.0; num_bins];
 
-    for _ in 0..b {
+    for iter in 0..b {
         for slot in indices.iter_mut() {
             *slot = rng.random_range(0..n);
         }
-
-        resampled.clear();
-        if let Some(buf) = resampled_weights.as_mut() {
-            buf.clear();
-        }
-        for &idx in &indices {
-            resampled.push(curves[idx].clone());
-            if let (Some(buf), Some(src)) = (resampled_weights.as_mut(), weights) {
-                buf.push(src[idx]);
-            }
-        }
-
-        let mean_curve = rms_average_weighted(&resampled, resampled_weights.as_deref());
-        for (bin, samples) in resampled_means.iter_mut().enumerate() {
-            samples.push(mean_curve.spl[bin]);
+        accumulate_resample_seat_weights(&indices, clean_src.as_deref(), &mut seat_weights);
+        accumulate_power_spl(&power_matrix, &seat_weights, num_bins, &mut spl_scratch);
+        for (bin, &spl) in spl_scratch.iter().enumerate() {
+            resampled_means[bin * b + iter] = spl;
         }
     }
 
@@ -91,7 +163,7 @@ pub fn bootstrap_band(
     let mut per_bin_std = Array1::<f64>::zeros(num_bins);
 
     for bin in 0..num_bins {
-        let samples = &mut resampled_means[bin];
+        let samples = &mut resampled_means[bin * b..(bin + 1) * b];
         // Percentile via sort + interpolation.
         samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         lower_spl[bin] = percentile_sorted(samples, lower_q);
@@ -176,33 +248,34 @@ pub fn bootstrap_resampled_curves(
 
     let n = curves.len();
     let resample_count = resample_case_count(n, config.effective_sample_size);
+    let num_bins = curves[0].freq.len();
     let b = config.num_resamples;
+    let power_matrix = precompute_power_matrix(curves, num_bins);
+    let clean_src = sanitize_source_weights(n, weights);
+    let freq = curves[0].freq.clone();
+
     let mut rng = ChaCha8Rng::seed_from_u64(config.seed);
     let mut indices: Vec<usize> = vec![0; resample_count];
-    let mut resampled: Vec<Curve> = Vec::with_capacity(n);
-    let mut resampled_weights: Option<Vec<f64>> = weights.map(|_| Vec::with_capacity(n));
+    let mut seat_weights: Vec<f64> = vec![0.0; n];
     let mut output: Vec<Curve> = Vec::with_capacity(b);
 
     for _ in 0..b {
         for slot in indices.iter_mut() {
             *slot = rng.random_range(0..n);
         }
-
-        resampled.clear();
-        if let Some(buf) = resampled_weights.as_mut() {
-            buf.clear();
-        }
-        for &idx in &indices {
-            resampled.push(curves[idx].clone());
-            if let (Some(buf), Some(src)) = (resampled_weights.as_mut(), weights) {
-                buf.push(src[idx]);
-            }
-        }
-
-        output.push(rms_average_weighted(
-            &resampled,
-            resampled_weights.as_deref(),
-        ));
+        accumulate_resample_seat_weights(&indices, clean_src.as_deref(), &mut seat_weights);
+        let mut spl_vec = vec![0.0; num_bins];
+        accumulate_power_spl(&power_matrix, &seat_weights, num_bins, &mut spl_vec);
+        let resolution = autoeq_core::resolution::MeasurementResolution::combine(
+            indices.iter().map(|&idx| curves[idx].retained_resolution()),
+        );
+        output.push(Curve {
+            freq: freq.clone(),
+            spl: Array1::from_vec(spl_vec),
+            phase: None,
+            resolution,
+            ..Default::default()
+        });
     }
 
     Ok(output)
@@ -230,5 +303,50 @@ mod repeatability_tests {
             evidence,
             RepeatabilityEvidence::InsufficientIndependentRepeats
         );
+    }
+
+    #[test]
+    fn weighted_bootstrap_matches_rms_average_weighted_per_draw() {
+        use super::super::rms::rms_average_weighted;
+
+        let freq = Array1::from_vec(vec![30.0, 60.0, 120.0, 240.0]);
+        let curves = vec![
+            Curve {
+                freq: freq.clone(),
+                spl: Array1::from_vec(vec![76.0, 82.0, 79.0, 80.0]),
+                ..Default::default()
+            },
+            Curve {
+                freq: freq.clone(),
+                spl: Array1::from_vec(vec![84.0, 78.0, 81.0, 77.0]),
+                ..Default::default()
+            },
+            Curve {
+                freq: freq.clone(),
+                spl: Array1::from_vec(vec![80.0, 80.0, 74.0, 83.0]),
+                ..Default::default()
+            },
+        ];
+        let weights = [0.6, 0.4, 0.0];
+        let cfg = BootstrapConfig {
+            num_resamples: 32,
+            alpha: 0.1,
+            seed: 42,
+            effective_sample_size: None,
+        };
+        let fast = bootstrap_resampled_curves(&curves, &cfg, Some(&weights)).unwrap();
+
+        let mut rng = ChaCha8Rng::seed_from_u64(cfg.seed);
+        for resampled_curve in &fast {
+            let draw: Vec<usize> = (0..curves.len())
+                .map(|_| rng.random_range(0..curves.len()))
+                .collect();
+            let slow_curves: Vec<Curve> = draw.iter().map(|&i| curves[i].clone()).collect();
+            let slow_weights: Vec<f64> = draw.iter().map(|&i| weights[i]).collect();
+            let expected = rms_average_weighted(&slow_curves, Some(&slow_weights));
+            for (&a, &b) in resampled_curve.spl.iter().zip(expected.spl.iter()) {
+                assert!((a - b).abs() < 1e-12, "fast={a} vs slow={b}");
+            }
+        }
     }
 }

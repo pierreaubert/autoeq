@@ -2,6 +2,7 @@
 use super::helpers::is_header_parts;
 use super::helpers::measurement_record;
 use super::helpers::split_csv_line;
+use super::helpers::split_header_columns;
 use std::error::Error;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -49,13 +50,16 @@ pub(super) fn classify_csv_schema(path: &Path) -> Result<CsvSchema, Box<dyn Erro
                 CsvSchema::Driver
             });
         }
-        let lower_parts: Vec<String> = parts
+        let header_cols = split_header_columns(line);
+        let lower_parts: Vec<String> = header_cols
             .iter()
             .map(|part| part.trim_start_matches('\u{feff}').to_lowercase())
             .collect();
         let has_explicit_freq = lower_parts.iter().any(|name| name.contains("freq"));
         let has_explicit_spl = lower_parts.iter().any(|name| {
             !name.contains("noise_floor")
+                && !name.contains("phase")
+                && name != "coherence"
                 && (name.contains("spl")
                     || name.contains("magnitude")
                     || name.contains("amplitude")
@@ -76,6 +80,8 @@ pub(super) fn classify_csv_schema(path: &Path) -> Result<CsvSchema, Box<dyn Erro
             .enumerate()
             .filter_map(|(index, name)| {
                 (!name.contains("noise_floor")
+                    && !name.contains("phase")
+                    && name != "coherence"
                     && (name.contains("spl")
                         || name.contains("magnitude")
                         || name.contains("amplitude")

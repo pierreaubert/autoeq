@@ -198,6 +198,10 @@ fn tilt_hinge_bands(params: &OptimParams) -> ([f64; 2], [f64; 2]) {
 pub fn setup_bounds(params: &OptimParams) -> (Vec<f64>, Vec<f64>) {
     use crate::PeqModel;
 
+    if params.num_filters == 0 {
+        return (Vec::new(), Vec::new());
+    }
+
     let model = params.peq_model;
     let ppf = crate::param_utils::params_per_filter(model);
     let num_params = params.num_filters * ppf;

@@ -1000,10 +1000,21 @@ fn convolve_short(a: &[f64], b: &[f64]) -> Vec<f64> {
 }
 
 pub fn resample_linear(sig: &[f64], src_sr: f64, dst_sr: f64) -> Vec<f64> {
-    if sig.is_empty() || src_sr <= 0.0 || dst_sr <= 0.0 {
+    if sig.is_empty()
+        || !src_sr.is_finite()
+        || !dst_sr.is_finite()
+        || src_sr <= 0.0
+        || dst_sr <= 0.0
+    {
         return Vec::new();
     }
-    let out_len = ((sig.len() as f64) * dst_sr / src_sr).round().max(1.0) as usize;
+    let ratio = dst_sr / src_sr;
+    let out_len_f = ((sig.len() as f64) * ratio).round().max(1.0);
+    // Reject non-finite or absurdly large resampling ratios that would overflow allocation capacity.
+    if !out_len_f.is_finite() || out_len_f > 16_777_216.0 {
+        return Vec::new();
+    }
+    let out_len = out_len_f as usize;
     // Impulse-response resampling must scale amplitude by `src_sr / dst_sr` to
     // conserve the continuous-time transfer function (and DC gain sum_m h2[m] = sum_n h1[n]).
     let gain_scale = src_sr / dst_sr;

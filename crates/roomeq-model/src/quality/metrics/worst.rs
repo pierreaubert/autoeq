@@ -8,7 +8,7 @@ pub fn worst_tail_mean(values: &[f64], tail_fraction: f64) -> f64 {
         return 0.0;
     }
     let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.sort_by(|a, b| b.total_cmp(a));
     let count = ((sorted.len() as f64 * tail_fraction.clamp(0.0, 1.0)).ceil() as usize)
         .max(1)
         .min(sorted.len());

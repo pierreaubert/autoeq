@@ -47,6 +47,7 @@ metaheuristics-nature = { workspace = true, optional = true }
 autoeq-report-wasm = { workspace = true }
 clap = { workspace = true }
 criterion = "0.8.2"
+proptest = { workspace = true }
 stats_alloc = "0.1.10"
 
 [[example]]

@@ -232,6 +232,19 @@ pub fn interpolate_curve_complex(
         .ok_or_else(|| AutoeqError::InvalidMeasurement {
             message: "Phase data required for complex interpolation".to_string(),
         })?;
+    if curve.freq.is_empty()
+        || curve.spl.len() != curve.freq.len()
+        || phase.len() != curve.freq.len()
+    {
+        return Err(AutoeqError::InvalidMeasurement {
+            message: format!(
+                "Complex interpolation requires non-empty matching freq/spl/phase lengths (got {}, {}, {})",
+                curve.freq.len(),
+                curve.spl.len(),
+                phase.len()
+            ),
+        });
+    }
 
     let mut result = Vec::with_capacity(new_freqs.len());
 
@@ -265,6 +278,9 @@ pub fn interpolate_curve_complex(
 
 /// Find bracketing indices for interpolation
 pub(super) fn find_bracket_indices(freqs: &Array1<f64>, target: f64) -> (usize, usize) {
+    if freqs.len() <= 1 {
+        return (0, 0);
+    }
     for i in 0..freqs.len() - 1 {
         if freqs[i] <= target && freqs[i + 1] >= target {
             return (i, i + 1);

@@ -43,6 +43,9 @@ zip = { workspace = true }
 [dev-dependencies]
 math-optimisation = { workspace = true }
 criterion = { workspace = true }
+proptest = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
 stats_alloc = "0.1.10"
 
 [[bench]]

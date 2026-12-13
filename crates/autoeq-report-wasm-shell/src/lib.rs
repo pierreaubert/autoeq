@@ -500,6 +500,9 @@ pub fn schema_version() -> String {
 }
 
 #[cfg(test)]
+mod proptest_fuzz;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use autoeq_report_wasm::schema::SCHEMA_VERSION;

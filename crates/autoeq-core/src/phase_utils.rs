@@ -223,7 +223,7 @@ fn final_octave_log_slope(freq: &[f64], ln_mag: &[f64]) -> f64 {
 fn interp_linear_flat_edges(xs: &[f64], ys: &[f64], x: f64) -> f64 {
     debug_assert_eq!(xs.len(), ys.len());
     let n = xs.len();
-    if n == 0 {
+    if n == 0 || !x.is_finite() || !xs[0].is_finite() || !xs[n - 1].is_finite() {
         return 0.0;
     }
     if x <= xs[0] {
@@ -234,7 +234,12 @@ fn interp_linear_flat_edges(xs: &[f64], ys: &[f64], x: f64) -> f64 {
     }
     // Binary search: find i such that xs[i-1] < x <= xs[i].
     let i = xs.partition_point(|&xi| xi < x);
-    // i is in [1, n-1] thanks to the edge guards above.
+    if i == 0 {
+        return ys[0];
+    }
+    if i >= n {
+        return ys[n - 1];
+    }
     let x0 = xs[i - 1];
     let x1 = xs[i];
     let dx = x1 - x0;

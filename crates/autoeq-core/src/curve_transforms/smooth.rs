@@ -117,10 +117,11 @@ pub fn smooth_correction_to_resolution(
 
 /// Apply Gaussian smoothing to a scalar signal.
 pub fn smooth_gaussian(signal: &Array1<f64>, sigma: f64) -> Array1<f64> {
-    if sigma <= 0.0 {
+    if signal.is_empty() || !sigma.is_finite() || sigma <= 0.0 {
         return signal.clone();
     }
-    let half_size = (3.0 * sigma).ceil() as usize;
+    let max_half = signal.len().saturating_sub(1);
+    let half_size = (3.0 * sigma).ceil().min(max_half as f64) as usize;
     let kernel_size = 2 * half_size + 1;
     let mut kernel: Vec<_> = (0..kernel_size)
         .map(|index| {

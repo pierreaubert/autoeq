@@ -36,6 +36,9 @@ autoeq-core = { workspace = true }
 autoeq-report-native.workspace = true
 autoeq-measurements = { workspace = true }
 ndarray = { workspace = true }
+proptest = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
 
 [dependencies.hound]
 workspace = true

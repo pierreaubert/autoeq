@@ -310,3 +310,6 @@ mod tests {
 }
 
 pub mod roomeq_qa;
+
+#[cfg(test)]
+mod proptest_fuzz;

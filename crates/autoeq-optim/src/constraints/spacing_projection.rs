@@ -36,7 +36,8 @@ fn next_down(value: f64) -> f64 {
 }
 
 fn octave_distance(lower_log10: f64, upper_log10: f64) -> f64 {
-    (10.0_f64.powf(upper_log10) / 10.0_f64.powf(lower_log10)).log2()
+    let min_log10 = param_utils::freq_to_log10(1e-6);
+    (upper_log10.max(min_log10) - lower_log10.max(min_log10)) * std::f64::consts::LOG2_10
 }
 
 /// Return a bounded log-frequency vector with the required pairwise spacing.

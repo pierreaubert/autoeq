@@ -179,6 +179,22 @@ check-benches:
 test-docs:
 	{{cargo}} test --workspace --all-features --doc
 
+# Run property-based test suites across all 14 workspace crates.
+# Override sample count with `just proptest cases=256`.
+[group('test')]
+proptest cases="64":
+	PROPTEST_CASES={{cases}} {{cargo}} test -p autoeq-core -p autoeq-measurements -p autoeq-optim -p autoeq-workflow -p autoeq-cli -p roomeq-model -p roomeq-engine -p roomeq-workflow -p roomeq-cli -p autoeq-report-wasm -p autoeq-report-native -p autoeq-report-gpui --test proptest_core --test proptest_measurements --test proptest_optim --test proptest_workflow --test proptest_cli --test property_tests --test proptest_model --test proptest_engine --test proptest_roomeq_workflow --test proptest_roomeq_cli --test proptest_report_wasm --test proptest_report_native --test proptest_report_gpui
+	PROPTEST_CASES={{cases}} {{cargo}} test -p autoeq-report-wasm-shell --lib proptest_fuzz
+	PROPTEST_CASES={{cases}} {{cargo}} test -p autoeq-qa --lib proptest_fuzz
+
+# Run deterministic seeded mutation fuzzers across all 14 workspace crates.
+# Override iterations/seed with `just fuzz-crates iters=5000 seed=42`.
+[group('test')]
+fuzz-crates iters="256" seed="":
+	FUZZ_ITERS={{iters}} {{ if seed != "" { "FUZZ_SEED=" + seed } else { "" } }} {{cargo}} test -p autoeq-core -p autoeq-measurements -p autoeq-optim -p autoeq-workflow -p autoeq-cli -p roomeq-model -p roomeq-engine -p roomeq-workflow -p roomeq-cli -p autoeq-report-wasm -p autoeq-report-native -p autoeq-report-gpui --test fuzz_core --test fuzz_measurements --test fuzz_optim --test fuzz_workflow --test fuzz_cli --test fuzz_model --test fuzz_engine --test fuzz_roomeq_workflow --test fuzz_roomeq_cli --test fuzz_report_wasm --test fuzz_report_native --test fuzz_report_gpui
+	FUZZ_ITERS={{iters}} {{ if seed != "" { "FUZZ_SEED=" + seed } else { "" } }} {{cargo}} test -p autoeq-report-wasm-shell --lib proptest_fuzz::fuzz_
+	FUZZ_ITERS={{iters}} {{ if seed != "" { "FUZZ_SEED=" + seed } else { "" } }} {{cargo}} test -p autoeq-qa --lib proptest_fuzz::fuzz_
+
 # WP0 crate-partition gates. Keep the fast checker tests and graph/ownership
 # report independently runnable; the umbrella also regenerates both schemas.
 [group('test')]

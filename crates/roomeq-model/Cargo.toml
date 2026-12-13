@@ -23,4 +23,7 @@ math-iir-fir = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
+rand = { workspace = true }
+rand_chacha = { workspace = true }
 tempfile = { workspace = true }

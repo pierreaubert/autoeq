@@ -150,6 +150,7 @@ sha2 = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 serial_test = { workspace = true }
 hound = { workspace = true }
 rustfft = { workspace = true }

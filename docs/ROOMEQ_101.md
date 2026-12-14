@@ -747,6 +747,40 @@ flowchart TB
   all-pass plugins; `PhaseLinear` folds the delay target into the FIR
   coefficients instead.
 
+### Frontier acoustic capabilities (Pillar 5)
+
+* **Tighter, more even bass across the whole room (20–150 Hz Coherent MIMO Active Room Damping)**
+  (`optimizer.mimo_active_damping`, `autoeq-optim/src/optim/mimo_admm.rs`, `roomeq-engine/src/mimo_damping/`):
+  * *Why it matters for your hi-fi*: Normal EQ only turns the volume up or down at each frequency for a single speaker; it cannot stop bass waves from bouncing between walls and lingering as muddy overhang across your sofa.
+  * *How RoomEQ solves it*: Following Brännmark & Ahlén (2009), your bass-capable main speakers and subwoofers emit gentle, anti-phase cancellation waves (`<= -6 dB` below the primary speaker and strictly below `150 Hz` so imaging and localization stay untouched) that actively absorb standing-wave tails across every seat without triggering pre-ringing. Exported directly to CamillaDSP and PipeWire.
+* **Fix the speaker, don't fight the room's natural off-axis roll-off (Spinorama-informed Bayesian RoomEQ)**
+  (`autoeq-measurements/src/cea2034/bayesian.rs`, `roomeq-engine/src/cea2034.rs`):
+  * *Why it matters for your hi-fi*: An in-room mic cannot tell if a `1.8 kHz` dip is a fixable flaw in the speaker itself or a harmless off-axis directivity step. Boosting a directivity dip ruins how the speaker sounds off-axis and makes the room sound harsh.
+  * *How RoomEQ solves it*: Using anechoic CEA-2034 Spinorama data (`ON`/`LW`/`SP`), RoomEQ computes directional coherence $\rho_{\text{dir}}(f)$ so Pass-1 fixes genuine speaker errors while leaving directivity dips alone, and sets the Pass-2 above-Schroeder room target to the speaker's true Predicted In-Room curve (`post_eq_pir_target`) instead of guessing a generic tilt.
+* **Wave-physics bass prediction across your sofa & subwoofer placement advisor**
+  (`roomeq-engine/src/analysis/helmholtz_field.rs`, `listening_area.rs`,
+  `multisub/controllability.rs`):
+  * *Why it matters for your hi-fi*: Bass waves (`20–300 Hz`) form standing-wave peaks and nulls that vary sharply from one seat on a sofa to the next. Simple distance averaging cannot predict a standing-wave dip between two mic positions, and checking a rectangular bounding box can pretend an edge seat is covered when it actually sits outside your measured triangle.
+  * *How RoomEQ solves it*: Instead of wave-blind averaging, RoomEQ models the `20–300 Hz` pressure field using wave-equation physics (Helmholtz $J_0$/$\operatorname{sinc}$ Gaussian-process interpolation) so it can accurately predict bass across unmeasured seats on your couch. It also builds the true geometric boundary of your microphone positions (`math-delaunay` / `math-convex-hull`) to label every seat honestly as `Measured`, `ConvexHullInterpolated` (safely inside your mic perimeter), or `Extrapolated` (outside it). Where uncertainty remains high, `recommend_next_mic_position` tells you the single best spot for your next mic sweep, and SVD analysis of the sub-to-seat transfer matrix (`20–150 Hz`) warns if two subwoofers are placed too symmetrically/collinearly ($\sigma_{\min}/\sigma_1 < 0.15$) to control room modes independently.
+* **Separate harmful desk/floor bounces from spacious side-wall reflections (Virtual Binaural Evaluation)**
+  (`roomeq-engine/src/analysis/virtual_binaural.rs`,
+  `autoeq-report-wasm/src/acoustic_reflections.rs`):
+  * *Why it matters for your hi-fi*: A single omnidirectional mic sees a harsh `3 ms` desk/floor bounce and a pleasant `12 ms` side-wall reflection as identical comb notches. Your two ears hear them completely differently.
+  * *How RoomEQ solves it*: Using `sofa-reader` KEMAR/FABIAN HRTFs, RoomEQ synthesizes how early directional reflections hit both ears to compute early $\text{IACC}_{E3}$ (`0–80 ms`, `500 Hz–4 kHz`) and binaural loudness, coaching you to treat early median-plane coloration while keeping beneficial lateral spaciousness.
+* **Clean bass without pushing small woofers into distortion (THD & compression boost ceilings)**
+  (`Curve.thd_db` / `Curve.compression_db`, `roomeq-engine/src/excursion.rs`):
+  * *Why it matters for your hi-fi*: Boosting a `35 Hz` dip by `+7 dB` on a compact bookshelf speaker or small sub can look flat on a quiet sweep while sounding strained or muddy when turned up.
+  * *How RoomEQ solves it*: Measured harmonic distortion (`thd_db`) and optional two-level compression (`compression_db`) are converted into a per-frequency boost ceiling merged into `max_boost_envelope`, keeping bass punchy and clean.
+* **EQ that stays accurate when your room warms up or cools down (Temperature-margin $Q$ cap & $c(T)$ drift tracking)**
+  (`optimizer.temperature_margin_c`, `temperature_quadrature`,
+  `roomeq-engine/src/drift_tracker.rs`):
+  * *Why it matters for your hi-fi*: A `±3–5 °C` shift in room temperature changes the speed of sound enough to shift room modes by `0.5%–0.9%`. A razor-sharp `Q = 15` notch calibrated in a cool room misses the mode later and creates a peak-and-dip artifact.
+  * *How RoomEQ solves it*: Static modal notches below Schroeder are automatically capped by $Q_{\text{robust}}(\Delta T) = c / (2\,\Delta c)$ (`~9.4` for `±3 °C`), optional 3-point Gauss-Legendre `temperature_quadrature` optimizes across expected thermal drift `< 250 Hz`, and `SoundSpeedDriftTracker` (`math-autodiff`) can track scalar $\gamma_c(t)$ to retune modal biquads safely.
+* **Verify that predicted improvements actually happen in your room (Closed-loop field verification)**
+  (`autoeq-report-native/src/field.rs`, `roomeq-qa-field` / `just qa-roomeq-field`):
+  * *Why it matters for your hi-fi*: Simulations can look great on paper while real placement or room quirks behave differently.
+  * *How RoomEQ solves it*: `FieldVerificationDiff` compares post-EQ recapture sweeps at both your primary seat and a held-out reserved seat against RoomEQ's predictions (`< 1.5 dB` RMS agreement in `20–250 Hz`), verifying shorter modal $T_{30}$ decay and zero reserved-seat regression.
+
 ---
 
 ## 6. Output and export
@@ -879,18 +913,20 @@ native SotF graph export until equivalent PipeWire graph rendering is added.
 
 ```text
 crates/
-├── roomeq-model/             # config, validation, DSP graph, report contracts
-├── roomeq-analysis/          # acoustic, spatial, temporal, and alignment analysis
-├── roomeq-quality/           # scorecards and correction-acceptance policy
-├── roomeq-engine/            # prepared-input DSP and topology execution
-├── roomeq-workflow/          # RoomPipeline, optimization orchestration, resources, artifacts
-│   └── src/room_optimization/ # reports, correction gates, progress, focused tests
-├── roomeq-export/            # external DSP formats and package rendering
-├── roomeq-synthetic/         # deterministic synthetic measurements
-├── roomeq-qa/                # scenario matrices, quality gates, and fuzzing
-└── roomeq-cli/               # command parsing and user-facing diagnostics
-
-src/roomeq/                   # compatibility re-exports only
+├── autoeq-core/              # curves, biquads, response math, PeqLayout, LossType
+├── autoeq-measurements/      # loaders, conditioning, CEA-2034 / Bayesian priors
+├── autoeq-optim/             # losses, MIMO ADMM, constraints, optimizer registry
+├── autoeq-workflow/          # speaker/headphone AutoEQ workflows & reporting
+├── autoeq-cli/               # autoeq CLI
+├── roomeq-model/             # config, validation, DSP graph, scorecards, output contracts
+├── roomeq-engine/            # acoustic analysis, DSP kernels, MIMO damping, drift tracker
+├── roomeq-workflow/          # RoomPipeline, topology routing, finalization, exporters
+├── roomeq-cli/               # roomeq & convert-recording CLIs + JSON schemas
+├── autoeq-qa/                # Wolfram oracles, roomeq-fuzzer, roomeq-qa-* runners
+├── autoeq-report-native/     # frozen-graph loader & FieldVerificationDiff commissioning
+├── autoeq-report-wasm/       # HTML/WASM report payload & directional reflection coaching
+├── autoeq-report-wasm-shell/ # terminal WASM/Canvas export shell
+└── autoeq-report-gpui/       # host explorer model & GPUI viewer
 ```
 
 ---

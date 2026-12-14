@@ -858,19 +858,40 @@ Controls the optimization algorithm, constraints, and advanced features.
 | `decomposed_correction` | object | - | Decomposed correction |
 | `sub_config` | object | - | Subwoofer-specific optimizer overrides (num_filters, max_db, Q range) |
 | `channel_matching` | object | - | Inter-channel consistency correction (post-hoc PEQ matching) |
+| `temperature_margin_c` | number \| null | `3.0` | Expected room temperature swing `±ΔT` (°C) bounding static modal notch Q below Schroeder (`Q_robust(ΔT) = c / (2 Δc)`, `~9.4` for `±3 °C`). Set `null` or `0.0` to disable |
+| `temperature_quadrature` | boolean | `false` | Evaluate `< 250 Hz` modal loss expectation over 3-point Gauss-Legendre sound-speed perturbations `f * (1 + δ_j)` derived from `temperature_margin_c` |
+| `mimo_active_damping` | object | `null` | Optional `MimoActiveDampingConfig` for 20–150 Hz coherent MIMO active room damping across bass-capable outputs |
+
+### MIMO Active Room Damping (`optimizer.mimo_active_damping`)
+
+Synthesizes low-level (`<= -6 dB`), band-limited (`<= 150 Hz`) anti-phase FIR cross-feed filters across bass-capable speakers and subwoofers via MIMO frequency-time ADMM (`Brännmark & Ahlén`).
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | boolean | `false` | Enable coherent MIMO active room damping |
+| `max_freq_hz` | number | `150.0` | Upper cross-feed bandwidth cap in Hz (zero cross-feed above this) |
+| `max_support_level_db` | number | `-6.0` | Haas localization guard: max support RMS level relative to primary source in dB (`<= 0.0`, default `-6.0` dB) |
+| `tap_length` | integer | `512` | FIR support filter tap length per physical source (`>= 16`) |
+| `support_channels` | array | `[]` | Explicit physical support output channels; empty uses all bass-capable physical outputs |
 
 ### Optimization Algorithms
 
-| Algorithm | Description |
-|-----------|-------------|
-| `autoeq:cmaes` | CMA-ES (default global optimizer) |
-| `autoeq:de` | Differential Evolution |
-| `cobyla` | COBYLA (Constrained Optimization BY Linear Approximations) |
-| `de` | Bare DE alias |
-| `nlopt:cobyla` | NLopt COBYLA variant |
-| `nlopt:isres` | Improved Stochastic Ranking Evolution Strategy |
-| `mh:firefly` | Firefly Algorithm |
-| `mh:pso` | Particle Swarm Optimization |
+| Algorithm | Aliases | Benefit for your system |
+|-----------|---------|-------------------------|
+| `autoeq:cmaes` | `cmaes`, `cma-es` | Default global optimizer; adapts covariance to coupled room modes for consistent, low-variance results across rooms |
+| `autoeq:de` | `de` | Adaptive Differential Evolution (JADE/L-SHADE) with nonlinear constraints; thorough global search for complex rooms |
+| `autoeq:lm` | `lm` | Pure-Rust Levenberg-Marquardt local solver using analytical Jacobians; very fast for polishing or quick iterations |
+| `autoeq:hybrid-lm` | `hybrid-lm` | Global search followed by Levenberg-Marquardt local refinement |
+| `autoeq:cobra` | `cobra` | Surrogate-assisted constrained optimization; reaches good filters in very few objective evaluations |
+| `autoeq:bo` | `bo`, `bayesian` | Sample-efficient Bayesian optimization for tight evaluation budgets |
+| `autoeq:scbo` | `scbo` | Sparse/trust-region Bayesian optimization for higher-dimensional constrained searches |
+| `autoeq:isres` | `isres` | Improved Stochastic Ranking Evolution Strategy; strong when strict nonlinear constraints dominate |
+| `autoeq:nsga2` | `nsga2`, `nsga-ii` | Multi-objective Pareto optimizer for explicit tradeoffs between competing criteria |
+| `autoeq:nsga3` | `nsga3`, `nsga-iii` | Reference-point Pareto optimizer for 3+ simultaneous objectives |
+| `autoeq:cobyla` | `cobyla` | Derivative-free constrained local optimizer |
+| `mh:de`, `mh:pso`, `mh:rga`, `mh:tlbo`, `mh:firefly` | — | Metaheuristic population solvers (when `backend-metaheuristics` is enabled) |
+
+Legacy `nlopt:*` names in older configs automatically map to the closest pure-Rust `autoeq:*` backend with a deprecation warning.
 
 ### Local Algorithms (for `refine`)
 
@@ -984,11 +1005,16 @@ for the EPA score fields.
 
 ### PEQ Models
 
-| Model | Description |
-|-------|-------------|
-| `pk` | Peaking EQ only |
-| `ls-pk-hs` | Low shelf + Peaking + High shelf |
-| `free` | Unconstrained filter types |
+| Model | Description | When to choose it |
+|-------|-------------|-------------------|
+| `pk` | Peaking EQ only (default) | Clean modal & tonal correction without altering subsonic rolloff or overall tilt |
+| `hp-pk` | High-pass + Peaking | Protects compact speakers/woofers from subsonic over-excursion while correcting room modes |
+| `hp-pk-lp` | High-pass + Peaking + Low-pass | Band-limited drivers or subwoofers needing both subsonic protection and upper rolloff |
+| `ls-pk` | Low-shelf + Peaking | Broad bass warmth or baffle-step shaping with a single shelf plus modal peaks |
+| `ls-pk-hs` | Low-shelf + Peaking + High-shelf | Overall bass/treble room tilt with shelves plus modal peaking filters |
+| `pk-ls-hs` | Peaking + trailing Low-shelf + High-shelf | Keeps peaking filters in the primary modal slots and reserves the last two slots for broad tilt |
+| `free-pk-free` | Free outer filters + Peaking inner filters | Lets edge filters pick shelves/passes automatically while keeping mid-band filters as peaks |
+| `free` | Unconstrained filter types | Maximum flexibility when any filter slot may choose `PK`, `LS`, `HS`, `HP`, or `LP` |
 
 ---
 
@@ -1776,6 +1802,8 @@ freq,spl,phase
 | `freq` | number (Hz) | **Yes** | Frequency |
 | `spl` | number (dB) | **Yes** | Sound Pressure Level |
 | `phase` | number (degrees) | No | Phase response (recommended for subwoofer and multi-driver configs) |
+| `thd_db` | number (dB) | No | Measured large-signal harmonic distortion level relative to fundamental (used to cap per-frequency EQ boost headroom) |
+| `compression_db` | number (dB) | No | Optional two-level compression deficit `<= 0` (e.g. `(L_85 - L_75) - 10 dB`); negative values tighten the boost ceiling |
 
 ---
 

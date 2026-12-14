@@ -13,8 +13,7 @@ AutoEQ and RoomEQ are CLIs for computing corrections that make the speakers or h
   and multi-subwoofers systems. It combines magnitude, phase, timing,
   psychoacoustic, routing, and export optimization in one reproducible JSON
   workflow. It can export a DSP configuration to the [SotF engine](https://github.com/pierreaubert/sotf/tree/master/crates/sotf-engine)
-  but also to other DSP systems like [CamillaDSP](https://github.com/HEnquist/camilladsp), [EQ APO](https://sourceforge.net/projects/equalizerapo/),
-  or [Roon](https://roon.app/en/).
+  but also to other DSP systems like [CamillaDSP](https://github.com/HEnquist/camilladsp), [EQ APO](https://sourceforge.net/projects/equalizerapo/), or [Roon](https://roon.app/en/).
 
 **Note:** A graphical desktop application is available in a separate repository: [SotF](https://github.com/pierreaubert/sotf) that allows to record and then process easily your room.
 
@@ -22,13 +21,13 @@ AutoEQ and RoomEQ are CLIs for computing corrections that make the speakers or h
 
 | Area | Capabilities |
 |------|--------------|
-| Systems | Stereo 2.0/2.1, home cinema, multi-way speakers, parallel drivers, multi-sub arrays, DBA, and supporting-source room compensation (beta)|
-| Listening area | Single or multiple measurements, weighted/minimax/variance strategies, continuous listening-area priors, modal-basis optimization, and distance/directivity-weighted RIR prototypes |
-| Correction | Parametric IIR, FIR, mixed/hybrid phase, warped IIR, decomposed correction, frequency-dependent windowing, and TV² smoothness control |
-| Time and phase | Driver alignment, sub/main phase alignment, polarity and delay search, all-pass optimization, group-delay correction, and phase-confidence safety gates |
-| Perceptual diagnostics | Spectral EPA objective, experimental loudness/sharpness/roughness estimates, audibility deadbands, role-aware targets, inter-channel timbre matching, and height-channel alignment. [Metric definitions](docs/PERCEPTUAL_METRIC_STATUS.md) |
+| Systems | Stereo 2.0/2.1, home cinema, multi-way speakers, parallel drivers, multi-sub arrays, DBA, supporting-source room compensation (beta), and 20–150 Hz coherent MIMO active room damping |
+| Listening area | Single or multiple measurements, weighted/minimax/variance strategies, continuous listening-area priors, modal-basis optimization, distance/directivity-weighted RIR prototypes, wave-physics bass interpolation across your sofa (Helmholtz GP), honest measured-area boundary checks (Delaunay/convex hull), next-mic placement guidance, and subwoofer placement diagnostics (SVD) |
+| Correction | Parametric IIR, FIR, mixed/hybrid phase, warped IIR, decomposed correction, frequency-dependent windowing, TV² smoothness control, Spinorama-informed Bayesian speaker/room separation, THD & compression boost ceilings, and temperature-margin robust Q caps + quadrature |
+| Time and phase | Driver alignment, sub/main phase alignment, polarity and delay search, all-pass optimization, group-delay correction, phase-confidence safety gates, and low-rank $c(T)$ sound-speed drift tracking |
+| Perceptual diagnostics | Spectral EPA objective, experimental loudness/sharpness/roughness estimates, virtual binaural evaluation (SOFA HRTF + early $\text{IACC}_{E3}$ + directional reflection coaching), audibility deadbands, role-aware targets, inter-channel timbre matching, and height-channel alignment. [Metric definitions](docs/PERCEPTUAL_METRIC_STATUS.md) |
 | Home cinema | Role-aware bass management, crossover optimization, physical sub routing, headroom simulation, and topology-aware reporting |
-| Safety | Measurement-grid validation, bounded filters, null and headroom protection, do-no-harm acceptance gates, and structured applied/skipped/degraded/failed outcomes |
+| Safety | Measurement-grid validation, bounded filters, null/THD/compression/headroom protection, do-no-harm acceptance gates, closed-loop field recapture verification (`FieldVerificationDiff`), and structured applied/skipped/degraded/failed outcomes |
 | Export | SotF DSP graphs, CamillaDSP, Equalizer APO, PipeWire, Roon, REW Generic EQ, normalized biquad coefficients, Wavelet, EasyEffects, convolution WAV sidecars, and explicit rejection when a target format cannot preserve the routing graph |
 
 RoomEQ keeps the full DSP chain and its evidence together: corrected responses,
@@ -68,27 +67,25 @@ single aggregate score.
 
 ## Workspace crates
 
-The repository is a virtual Cargo workspace. The root `autoeq` package and
-its Rust facade have been removed; consumers import their owning crates.
+The repository is a 14-crate virtual Cargo workspace. The root `autoeq` package
+and its Rust facade have been removed; consumers import their owning crates.
 Executable names, flags, algorithms, JSON schemas, and export formats retain
 their contracts.
 
-- `autoeq-core`: curves, filters, response math, and parameter layouts.
-- `autoeq-measurements`: loading/preprocessing; `api` enables HTTP adapters.
-- `autoeq-objective`: losses, prepared evaluation, and objective data.
-- `autoeq-optim-types`: parser-independent configuration, loss selection, and evidence.
-- `autoeq-optim`: backend registry, run control, and execution.
-- `autoeq-workflow`: speaker/headphone application workflows.
-- `autoeq-artifacts`, `autoeq-fir`, `autoeq-plot`: artifact storage, FIR math,
-  and native HTML/WASM reporting.
-- `roomeq-model`, `roomeq-analysis`, `roomeq-quality`: domain contracts,
-  acoustic analysis, and production acceptance.
-- `roomeq-dsp`: shared path-free routing and DSP realization.
-- `roomeq-engine`, `roomeq-workflow`: execution kernels, IO, composition,
-  finalization, and publishing.
-- `roomeq-export`: conformance and artifact rendering using model/DSP/quality,
-  with no optimization-engine dependency.
-- `autoeq-cli`, `roomeq-cli`, `roomeq-qa`, `autoeq-qa`: terminal adapters and QA.
+- `autoeq-core`: curves, biquad/FIR filters, response math, phase/resolution helpers, and `PeqLayout` / `LossType` contracts.
+- `autoeq-measurements`: measurement loading/conditioning, CEA-2034/Spinorama priors (`bayesian`), direct-sound & capture provenance (`api` feature enables HTTP adapters).
+- `autoeq-optim`: objective evaluation, losses (`flat`, `asymmetric`, `score`, `drivers`, `multi-sub`, `epa`), MIMO ADMM, constraints, and all optimizer backends + registry.
+- `autoeq-workflow`: speaker and headphone end-to-end AutoEQ workflows, artifact storage, FIR design, and report generation.
+- `autoeq-cli`: `autoeq`, `benchmark-autoeq-speaker`, and `autoeq-download-speakers` CLI adapters.
+- `roomeq-model`: configuration schemas, validation rules, DSP graph contracts, quality scorecards, and output types.
+- `roomeq-engine`: room acoustic analysis (Helmholtz GP, SVD sub controllability, virtual binaural, SSIR), DSP kernels, MIMO active damping, drift tracker, and optimization passes.
+- `roomeq-workflow`: multi-channel topology orchestration, seat replay, finalization/safety gates, commissioning, and external DSP exporters.
+- `roomeq-cli`: `roomeq` and `convert-recording` CLI surface and JSON schemas.
+- `autoeq-qa`: numerical Wolfram oracles, negative controls, `roomeq-fuzzer`, `roomeq-qa-*` runners (`quality`, `acoustic`, `field`, `synthetic`, `features`, `coverage`), and optimizer benchmarks.
+- `autoeq-report-native`: offline report loader, frozen-graph verification, and closed-loop commissioning comparison (`FieldVerificationDiff`).
+- `autoeq-report-wasm`: shared HTML/WASM report payload schema, directional reflection coaching, and drawing geometry.
+- `autoeq-report-wasm-shell`: terminal WASM/Canvas export shell.
+- `autoeq-report-gpui`: host explorer model and optional GPUI report viewer.
 
 For example, replace `autoeq::Curve` with `autoeq_core::Curve`, measurement
 loading with `autoeq_measurements::read`, and RoomEQ configuration/execution
@@ -107,28 +104,45 @@ with `roomeq_model::RoomConfig` and `roomeq_workflow::optimize_room`.
 
 ### Optimization Algorithms
 
-| Library | Algorithms | Constraint Support |
-|---------|------------|-------------------|
-| **Metaheuristics** | DE, PSO, RGA, TLBO, Firefly | Penalty-based |
-| **AutoEQ Custom** | Adaptive Differential Evolution | Nonlinear constraints |
-| **Pure-Rust** | COBRA, COBYLA, ISRES, CMA-ES | Nonlinear/bound constraints |
+Pick an optimizer based on whether you want **maximum reliability**, **lowest evaluation budget**, **speed**, or **multi-objective tradeoffs** (`autoeq --algo-list` prints the full live registry):
+
+| Algorithm | Family | Constraint Support | Why pick it for your hi-fi system |
+|---|---|---|---|
+| `autoeq:cmaes` (`cmaes`, `cma-es`) | Pure-Rust CMA-ES | Nonlinear/bound | **Best all-around RoomEQ default.** Adapts its search covariance to coupled room modes, giving consistent, low-variance results across rooms and filter counts. |
+| `autoeq:de` (`de`) | Pure-Rust Adaptive DE (JADE/L-SHADE) | Nonlinear/bound | **Best for thorough global exploration.** Handles complex multi-peak/null rooms and strict nonlinear constraints without getting trapped in a local minimum. |
+| `autoeq:lm` (`lm`), `autoeq:hybrid-lm` (`hybrid-lm`) | Pure-Rust Levenberg-Marquardt | Bound/projected | **Fastest local solver / polisher.** Uses analytical Jacobians for rapid convergence; `hybrid-lm` pairs global search with LM polishing. Great for quick iteration or refining a warm start. |
+| `autoeq:cobra` (`cobra`) | Pure-Rust Surrogate RBF | Native inequalities | **Best for tiny evaluation budgets.** Uses radial-basis-function surrogates from a Halton design to find clean filters in very few objective evaluations. |
+| `autoeq:bo` (`bo`, `bayesian`), `autoeq:scbo` (`scbo`) | Pure-Rust Bayesian Optimization | Surrogate/trust-region | **Sample-efficient exploration.** Builds a probabilistic surrogate (`scbo` adds sparse/trust-region scaling) when objective evaluations are expensive. |
+| `autoeq:isres` (`isres`) | Pure-Rust Stochastic Ranking | Native nonlinear | **Constraint-heavy rooms.** Excels when tight filter spacing, gain ceilings, or crossover rules dominate the search space. |
+| `autoeq:nsga2` (`nsga2`), `autoeq:nsga3` (`nsga3`) | Pure-Rust Pareto MOEA | Nonlinear/bound | **Explicit multi-goal tradeoffs.** Explores the Pareto front between competing goals (e.g. seat flatness vs. peak boost) rather than collapsing them to one weight upfront. |
+| `autoeq:cobyla` (`cobyla`) | Pure-Rust Local Constrained | Native nonlinear | **Derivative-free local polish.** Refines an existing filter set while respecting nonlinear gain/spacing constraints. |
+| `mh:de`, `mh:pso`, `mh:rga`, `mh:tlbo`, `mh:firefly` | Metaheuristics (`backend-metaheuristics`) | Penalty-based | **Alternative global heuristics.** Particle swarm, genetic algorithm, teaching-learning, and firefly solvers for benchmarking or difficult non-convex landscapes. |
+
+> **Compatibility note:** The legacy C-FFI `nlopt:*` backend has been removed; `nlopt:*` names in older presets automatically resolve to the closest pure-Rust `autoeq:*` equivalent with a deprecation warning.
 
 ### Loss Functions
 
-- `speaker-flat`: Minimize deviation from target curve (near-field listening)
-- `speaker-score`: Maximize Harman/Olive preference score (far-field listening)
-- `headphone-flat`: Flatten headphone response to target
-- `headphone-score`: Optimize headphone preference score
-- `drivers-flat`: Multi-driver crossover optimization
-- `multi-sub-flat`: Multi-subwoofer array optimization
+Choosing the right loss function determines what the optimizer treats as an audible problem vs. an unfixable room artifact:
+
+- `speaker-flat`: Minimizes ERB- and band-weighted deviation from the target curve. Best for **near-field studio monitors** or **anechoic speaker flattening** where direct sound dominates.
+- `speaker-flat-asymmetric`: Penalizes peaks significantly more than dips and suppresses narrow acoustic cancellations with a pre-EQ dip-floor guard. Essential for **in-room speaker EQ**: cutting a room resonance improves every seat, whereas boosting a deep cancellation null wastes amplifier headroom and worsens ringing without fixing the dip.
+- `speaker-score`: Maximizes the Harman/Olive loudspeaker preference score. Best for **far-field living-room speakers** when you want smooth in-room tonal balance (gentle downward tilt + clean bass).
+- `headphone-flat`: Flattens headphone response to a Harman or custom target curve with uncertainty-aware high-frequency weighting so narrow pinna notches aren't over-boosted.
+- `headphone-score`: Maximizes the Harman/Olive headphone preference score for natural tonal balance between bass warmth and upper-midrange ear gain.
+- `drivers-flat`: Jointly optimizes individual woofer/mid/tweeter EQ, gains, delays, and crossover frequencies to flatten the summed response of a **multi-way active speaker**.
+- `multi-sub-flat`: Jointly optimizes multiple subwoofers (delays, gains, polarity, all-pass, EQ) to smooth bass across **all listening seats** rather than just one sweet spot.
+- `epa`: **Experimental.** Optimizes ERB-rate spectral flatness paired with 24-Bark Zwicker loudness, sharpness, roughness, and modal temporal diagnostics.
 
 ### PEQ Filter Models
 
-- `pk`: All peak/bell filters (default)
-- `hp-pk`: Highpass + peak filters
-- `hp-pk-lp`: Highpass + peaks + lowpass
-- `ls-pk-hs`: Low shelf + peaks + high shelf
-- `free`: All filters can be any type
+- `pk`: All peaking/bell filters (default) — surgical control over room modes and tonal bumps without altering subsonic rolloff or overall tilt.
+- `hp-pk`: High-pass + peaking filters — protects compact speakers/woofers from subsonic over-excursion while correcting modes above $F_3$.
+- `hp-pk-lp`: High-pass + peaking + low-pass filters — ideal for band-limited drivers or subwoofers that need both subsonic protection and an upper rolloff.
+- `ls-pk`: Low-shelf + peaking filters — shapes broad bass warmth or baffle-step tilt cleanly with a single shelf instead of spending multiple peaking bands.
+- `ls-pk-hs`: Low-shelf + peaking + high-shelf filters — handles overall bass and treble room tilt with shelves while saving peaking bands for room resonances.
+- `pk-ls-hs`: Peaking filters + trailing low-shelf and high-shelf — keeps modal peaking bands first and reserves the final two slots for broad bass/treble balance.
+- `free-pk-free`: Outer filters can choose any biquad type (`PK`/`LS`/`HS`/`HP`/`LP`) while inner filters stay peaking — combines automatic rolloff/tilt shaping with stable mid-band correction.
+- `free`: Every filter can choose any biquad type — maximum flexibility when the optimizer should decide between shelves, passes, and peaks.
 
 ---
 
@@ -236,7 +250,7 @@ and `.cargo/config.toml`, and require Python 3 to read Cargo metadata.
 | --- | --- |
 | `autoeq-cli` | `autoeq`, `benchmark-autoeq-speaker`, `autoeq-download-speakers` |
 | `roomeq-cli` | `roomeq`, `convert-recording` |
-| `roomeq-qa` | `roomeq-fuzzer`, `roomeq-qa-quality`, `roomeq-qa-coverage`, `roomeq-qa-features`, `roomeq-qa-synthetic`, `roomeq-qa-acoustic` |
+| `autoeq-qa` | `roomeq-fuzzer`, `roomeq-qa-quality`, `roomeq-qa-coverage`, `roomeq-qa-features`, `roomeq-qa-synthetic`, `roomeq-qa-acoustic`, `roomeq-qa-field`, `optimizer-benchmark` |
 | `autoeq-measurements` | `migrate_provenance` |
 
 QA recording/generated fixtures require a workspace checkout. RoomEQ schemas
@@ -282,6 +296,7 @@ The QA suite runs optimization scenarios with regression thresholds:
 ```bash
 just qa-autoeq
 just qa-roomeq
+just qa-roomeq-field
 just qa-roomeq-acoustic-pr
 just qa-roomeq-acoustic-report
 just qa-roomeq-subsystem-coverage

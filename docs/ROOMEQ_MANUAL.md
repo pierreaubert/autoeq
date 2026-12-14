@@ -975,6 +975,13 @@ dependency on SOTF's player, engine, or plugins.
 - **Phase alignment**: Subwoofer/speaker phase and polarity optimization
 - **Multi-seat optimization**: Minimize response variance across multiple listening positions
 - **Supporting-source room compensation**: Delayed, decorrelated supporting loudspeaker to fill reverberant energy while preserving the primary source's direct sound
+- **20–150 Hz coherent MIMO active room damping**: Uses your bass-capable speakers and subwoofers to emit gentle anti-phase cancellation waves (`<= -6 dB`, strictly below `150 Hz`) that actively absorb lingering bass overhang across every seat without hurting imaging (`optimizer.mimo_active_damping`)
+- **Spinorama-informed speaker/room separation**: Uses anechoic CEA-2034 data (`ON`/`LW`/`SP`) so Pass-1 fixes real speaker flaws while leaving harmless off-axis directivity dips alone, and Pass-2 targets the speaker's true Predicted In-Room curve (`post_eq_pir_target`) instead of guessing a generic tilt
+- **Wave-physics sofa bass prediction & sub placement advisor**: Predicts true standing-wave bass (`20–300 Hz`) across unmeasured seats on your couch using Helmholtz GP interpolation, checks whether seats actually lie inside your measured microphone perimeter (Delaunay/convex-hull support), recommends the highest-value spot for your next mic sweep, and flags poorly placed/collinear subwoofers via SVD before optimization
+- **Ear-realistic reflection coaching (Virtual Binaural)**: Uses SOFA HRTFs to tell apart a harsh `3 ms` desk/floor bounce (treat) from a spacious `12 ms` side-wall reflection (keep) and reports early $\text{IACC}_{E3}$
+- **Distortion-safe bass boost ceilings**: Converts measured harmonic distortion (`thd_db`) and two-level compression (`compression_db`) into per-frequency boost limits so small woofers aren't pushed into audible distortion
+- **Temperature-proof modal notches & drift tracking**: Caps static modal notch Q (`temperature_margin_c`, default `±3 °C`) and optionally optimizes over thermal drift (`temperature_quadrature`) so EQ doesn't miss room modes when your room warms up or cools down, plus `SoundSpeedDriftTracker` for live modal retuning
+- **Closed-loop in-room verification**: Compares post-EQ recapture sweeps at your primary and reserved seats against predictions (`FieldVerificationDiff`, `just qa-roomeq-field`) so you know the improvement actually happened in your room
 
 ## Usage
 
@@ -2252,12 +2259,15 @@ once Stop is observed. Completed FIR optimizer evidence records
 These checks do not interrupt FIR template construction, an initial population,
 or an in-flight objective evaluation, and do not promise a maximum stop latency.
 
-- `autoeq:cmaes`: CMA-ES (default global optimizer)
-- `autoeq:de`: Differential Evolution
-- `autoeq:cobyla`: COBYLA (Constrained Optimization BY Linear Approximations)
-- `autoeq:isres`: Improved Stochastic Ranking Evolution Strategy
-- `autoeq:cobra` (or `cobra`): COBRA surrogate optimization with native inequalities
-- Other AutoEQ and metaheuristics algorithms supported by autoeq
+- `autoeq:cmaes`: CMA-ES (default global optimizer) — best all-around choice for consistent, low-variance room EQ across coupled modes
+- `autoeq:de`: Adaptive Differential Evolution (JADE/L-SHADE) — thorough global exploration for complex multi-peak/null rooms
+- `autoeq:lm` / `autoeq:hybrid-lm`: Pure-Rust Levenberg-Marquardt (and global+LM hybrid) — fastest local solver for rapid iteration or polishing a warm start
+- `autoeq:cobra` (`cobra`): COBRA surrogate optimization with native inequalities — reaches clean filters in very few objective evaluations
+- `autoeq:bo` / `autoeq:scbo`: Bayesian Optimization (and sparse trust-region BO) — sample-efficient search for tight evaluation budgets
+- `autoeq:isres`: Improved Stochastic Ranking Evolution Strategy — excels when strict spacing, gain, or crossover constraints dominate
+- `autoeq:nsga2` / `autoeq:nsga3`: Pareto multi-objective solvers — explore explicit tradeoffs between competing goals
+- `autoeq:cobyla`: COBYLA derivative-free constrained local solver
+- `mh:de`, `mh:pso`, `mh:rga`, `mh:tlbo`, `mh:firefly`: Metaheuristic global solvers (when `backend-metaheuristics` is enabled)
 
 Set `optimizer.algorithm` to `"autoeq:cobra"` to use the math-optimisation
 COBRA solver. `optimizer.max_iter` supplies its objective-evaluation budget and
@@ -2266,6 +2276,12 @@ starts from a Halton design, so saved-candidate warm starts are unsupported.
 Callbacks run after surrogate infill evaluations, following the initial design.
 RoomEQ owns optional local refinement; COBRA's internal true-function polish
 is disabled to preserve evaluation accounting and callback stop behavior.
+
+### Temperature sensitivity & MIMO active damping
+
+- `optimizer.temperature_margin_c` (default `Some(3.0)` °C): caps static modal notch Q below the Schroeder frequency using `Q_robust(ΔT) = c / (2 Δc)` (`~9.4` for `±3 °C`, `~5.7` for `±5 °C`) so room temperature drift does not turn narrow notches into peak-and-dip doublets. Set to `null` or `0.0` to disable.
+- `optimizer.temperature_quadrature` (default `false`): evaluates low-frequency (`< 250 Hz`) modal loss expectation across 3-point Gauss-Legendre frequency-warped perturbations derived from `temperature_margin_c`.
+- `optimizer.mimo_active_damping`: enables `20–150 Hz` coherent MIMO active room damping across bass-capable speakers and subwoofers via frequency-time MIMO ADMM (`max_freq_hz`, `max_support_level_db`, `tap_length`, `support_channels`), respecting the `-6 dB` Haas guard and Fastl-Zwicker pre-ringing limits.
 
 ### Loss Types
 
@@ -2865,18 +2881,21 @@ Run the unit tests:
 cargo test -p roomeq-workflow --lib
 ```
 
+Run the 5-room closed-loop physical recapture QA lane:
+```bash
+just qa-roomeq-field
+```
+
 ## Architecture
 
-Production RoomEQ code is partitioned by responsibility:
+Production RoomEQ code lives in these workspace crates:
 
-- `roomeq-model`: configuration, validation, and output contracts.
-- `roomeq-analysis`: measurement, phase, spatial, and acoustic analysis.
-- `roomeq-quality`: perceptual metrics and acoustic-corpus acceptance.
-- `roomeq-dsp`: path-free shared routing and realization primitives.
-- `roomeq-engine`: DSP execution, filter design, optimization, and safety gates.
-- `roomeq-workflow`: configuration loading and complete run orchestration.
-- `roomeq-export`: export-target conformance and artifact generation.
-- `roomeq-cli`: command-line parsing, schemas, and result serialization.
+- `roomeq-model`: configuration, validation, DSP graph, scorecards, and output contracts.
+- `roomeq-engine`: acoustic analysis (Helmholtz GP, SVD sub controllability, virtual binaural, SSIR), DSP execution, filter design, MIMO active damping, drift tracker, and safety gates.
+- `roomeq-workflow`: configuration loading, topology orchestration, finalization, and external DSP exporters.
+- `roomeq-cli`: command-line parsing (`roomeq`, `convert-recording`), schemas, and result serialization.
+- `autoeq-qa`: numerical oracles, `roomeq-fuzzer`, and `roomeq-qa-*` runners (`quality`, `acoustic`, `field`, `synthetic`, `features`, `coverage`).
+- `autoeq-report-native`, `autoeq-report-wasm`, `autoeq-report-wasm-shell`, `autoeq-report-gpui`: offline verification, HTML/WASM reports, and GPUI viewer.
 
 The root is a virtual workspace. The former `autoeq` facade/package is removed;
 applications depend directly on the owning libraries.
@@ -4307,6 +4326,12 @@ blocks; none of them changes the correction pipeline on its own.
 | `roomeq-quality/src/acceptance_bundle.rs` | Multi-view acceptance bundle: magnitude, common-reference IR/step, octave-band ETC, frequency-resolved decay, calibrated ambient noise, and routed-chain headroom under one matched `ViewSettings` hash. Partial bundles fail the gate. |
 | `roomeq-export/src/acceptance_views.rs` | Verifies actual view payloads using `sha256-json-typed-v1`, matching settings/graph provenance, and unique names. Production export packages bind carried views to the rendered main artifact's SHA-256 in an acceptance-view sidecar. |
 | `roomeq-engine/src/dsp_conventions.rs`, `autoeq-core/src/dsp_conventions.rs` | Executable DSP convention checks: FFT normalization roundtrip, window scaling, linear-vs-circular padding, group-delay sign, FIR latency, multi-rate delay preservation, biquad/SOS stability, PEQ sign and units. |
+| `autoeq-optim/src/optim/mimo_admm.rs` + `roomeq-engine/src/mimo_damping/` | 20–150 Hz coherent MIMO frequency-time ADMM solver, $P \times S$ RIR alignment, Haas `-6 dB` norm guard, $F_3$/THD envelope enforcement, Fastl-Zwicker pre-ringing check, and pre/post modal $T_{30}$ estimation. |
+| `autoeq-measurements/src/cea2034/bayesian.rs` + `roomeq-engine/src/cea2034.rs` | Directional coherence $\rho_{\text{dir}}(f)$, intrinsic `post_eq_pir_target`, and `SpinoramaPriorMetadata` wiring for Pass-1/Pass-2 Bayesian speaker/room separation. |
+| `roomeq-engine/src/analysis/helmholtz_field.rs` + `roomeq-engine/src/multisub/controllability.rs` | Helmholtz $J_0$/$\operatorname{sinc}$ GP spatial interpolation, `math-delaunay`/`math-convex-hull` support classification, `recommend_next_mic_position`, and SVD subwoofer controllability diagnostics. |
+| `roomeq-engine/src/analysis/virtual_binaural.rs` + `autoeq-report-wasm/src/acoustic_reflections.rs` | `sofa-reader` HRTF directional early-reflection convolution, $\text{IACC}_{E3}$, binaural loudness, and median-plane vs. lateral reflection coaching. |
+| `roomeq-engine/src/drift_tracker.rs` + `roomeq-engine/src/eq/helpers.rs` (`temperature_robust_q_cap`) | Temperature-margin static modal $Q$ ceiling, 3-point Gauss-Legendre `temperature_quadrature`, and `math-autodiff` low-rank $c(T)$ `SoundSpeedDriftTracker`. |
+| `autoeq-report-native/src/field.rs` + `crates/autoeq-qa/src/roomeq_qa/field.rs` | Closed-loop post-EQ recapture scoring (`FieldVerificationDiff`) and `roomeq-qa-field` / `just qa-roomeq-field` verification runner. |
 
 Acceptance-bundle gates validate internal trace/settings/provenance consistency
 and supplied headroom evidence, not capture authenticity or correction benefit.

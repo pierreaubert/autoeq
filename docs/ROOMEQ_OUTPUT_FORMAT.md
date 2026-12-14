@@ -804,6 +804,49 @@ the ordinary per-channel optimizer. The report includes
 `scores_not_computed_for_supporting_source`. Its configured support delay is
 emitted only when `optimizer.allow_delay` permits delay insertion.
 
+### Spinorama Priors (`metadata.spinorama_priors`)
+
+When CEA-2034 / Spinorama anechoic data informs two-pass speaker/room Bayesian decomposition, `metadata.spinorama_priors` maps each logical channel name to a `SpinoramaPriorMetadata` summary:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `speaker_name` | string | Spinorama speaker model name |
+| `brand` | string \| null | Speaker manufacturer/brand |
+| `version` | string \| null | Spinorama measurement version |
+| `pir_slope_db_oct` | number | Predicted In-Room (`post_eq_pir_target`) slope above Schroeder (dB/octave) used as the Pass-2 target |
+| `pass1_filter_count` | integer | Number of Pass-1 transducer-linearization filters |
+| `mean_directivity_coherence` | number \| null | Mean directional coherence `ρ_dir(f) ∈ [0, 1]` across `ON`/`LW`/`SP` |
+
+### Subwoofer Controllability Report (`metadata.subwoofer_controllability`)
+
+For multi-subwoofer configurations, RoomEQ evaluates the SVD of the $P \times S$ sub-to-seat transfer matrix across `20–150 Hz` (`SubControllabilityReport`):
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `num_seats` | integer | Number of listening seats $P$ |
+| `num_subs` | integer | Number of physical subwoofers $S$ |
+| `min_condition_ratio` | number | Minimum singular-value ratio $\sigma_{\min} / \sigma_1$ across analyzed modal points |
+| `worst_modal_freq_hz` | number | Frequency (Hz) with the lowest condition ratio |
+| `collinear_excitation_detected` | boolean | True when `min_condition_ratio < 0.15`, flagging collinear/redundant sub placement |
+| `advisory` | string \| null | Actionable placement recommendation when collinearity is detected |
+| `modal_points` | array | Per-frequency `ModalControllabilityPoint` entries (`freq_hz`, `max_singular_value`, `min_singular_value`, `condition_ratio`, `collinear_warning`) |
+
+### Coherent MIMO Active Room Damping Report (`metadata.mimo_active_damping`)
+
+When `optimizer.mimo_active_damping.enabled` is true, `metadata.mimo_active_damping` records the synthesized `20–150 Hz` cross-feed FIR matrix (`MimoActiveDampingReport`):
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `enabled` | boolean | Whether MIMO active damping was applied |
+| `max_freq_hz` | number | Upper support cross-feed cutoff (Hz) |
+| `max_support_level_db` | number | Enforced Haas support level limit relative to primary (dB) |
+| `tap_length` | integer | FIR tap length per cross-route |
+| `pre_spatial_variance_db2` / `post_spatial_variance_db2` | number | Multi-seat `30–120 Hz` SPL spatial variance before and after MIMO damping |
+| `variance_reduction_ratio` | number | Fractional spatial variance reduction achieved |
+| `pre_modal_t30_s` / `post_modal_t30_s` | array | Per-seat modal $T_{30}$ (`30–120 Hz`, seconds) before and after damping |
+| `pre_ringing_compliant` | boolean | Whether all FIR cross-routes respect the Fastl-Zwicker pre-ringing bound |
+| `routes` | array | `MimoRoutingEntry` entries (`input_channel`, `output_channel`, `is_primary`, `max_freq_hz`, `rms_level_db`, `onset_delay_ms`, `fir_wav_path`, `fir_taps`) |
+
 ---
 
 ## Saved commissioning comparison
@@ -838,6 +881,18 @@ capture or missing dependency names the affected file. For a per-seat sweep,
 the diagnostic identifies the source, seat and arm to repeat. A generated HTML
 file is a snapshot of the checks performed when it was built. Reopen the
 original session and regenerate it to check the files currently on disk.
+
+When physical post-EQ recapture sweeps (primary training seat + reserved validation seat) are scored via `autoeq_report_native::field::compute_field_verification_diff` (or `roomeq-qa-field`), a `FieldVerificationDiff` summary is also attached:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `primary_lf_rms_db` / `primary_hf_rms_db` | number | Primary seat predicted vs. recaptured RMS error in `20–250 Hz` and `250 Hz–8 kHz` (dB) |
+| `reserved_seat_lf_rms_db` / `reserved_seat_hf_rms_db` | number \| null | Reserved validation seat predicted vs. recaptured RMS error in `20–250 Hz` and `250 Hz–8 kHz` (dB) |
+| `reserved_seat_non_regression` | boolean | True if every reserved validation seat avoided regression in `20–250 Hz` target deviation |
+| `predicted_t30_reduction_s` / `recaptured_t30_reduction_s` | number \| null | Predicted vs. physically recaptured modal $T_{30}$ reduction (seconds, positive = shorter decay) |
+| `seats` | array | Per-seat `SeatVerificationDiff` records |
+| `verdict` | string | `"pass"` (`< 1.5 dB` LF error & reserved-seat non-regression) or `"warn"` |
+| `warnings` | array | Explicit warning diagnostics when thresholds are exceeded |
 
 ## External Exports
 

@@ -26,14 +26,9 @@ flowchart LR
         direction LR
         core[autoeq-core]
         meas[autoeq-measurements]
-        objective[autoeq-objective]
-        neutral[autoeq-optim-types]
         opt[autoeq-optim]
         wf[autoeq-workflow]
         cli[autoeq-cli]
-        fir[autoeq-fir]
-        plot[autoeq-plot]
-        art[autoeq-artifacts]
         oracle[autoeq-qa]
         renderer[autoeq-report-wasm]
         native_report[autoeq-report-native]
@@ -41,24 +36,11 @@ flowchart LR
         viewer[autoeq-report-gpui]
         native_report --> renderer
         meas --> core
-        neutral --> core
-        cli --> neutral
-        wf --> neutral
-        plot --> neutral
-        opt --> objective
-        objective --> core
-        objective --> meas
-        objective --> neutral
         opt --> core
         opt --> meas
         wf --> opt
         wf --> meas
         cli --> wf
-        fir --> core
-        plot --> opt
-        art --> core
-        plot --> renderer
-        renderer --> core
         shell --> renderer
         viewer --> renderer
         oracle --> opt
@@ -67,70 +49,40 @@ flowchart LR
     subgraph roomeq["RoomEQ stack (rooms)"]
         direction LR
         model[roomeq-model]
-        analysis[roomeq-analysis]
-        dsp[roomeq-dsp]
         engine[roomeq-engine]
         rworkflow[roomeq-workflow]
-        quality[roomeq-quality]
-        qa[roomeq-qa]
-        synth[roomeq-synthetic]
         rcli[roomeq-cli]
-        export[roomeq-export]
-        model --> neutral
-        dsp --> model
-        export --> dsp
-        export --> quality
-        engine --> dsp
-        analysis --> model
+        model --> core
         engine --> model
-        engine --> analysis
         engine --> opt
-        engine --> quality
         rworkflow --> engine
-        quality --> model
-        qa --> rworkflow
-        qa --> quality
-        qa --> synth
         rcli --> rworkflow
-        rcli --> quality
-        rworkflow --> export
+        oracle --> rworkflow
     end
     engine -.- core
     rworkflow -.- meas
 ```
 
-The map includes all 25 workspace packages and selected dependency edges.
+The map includes all 14 workspace packages and selected dependency edges.
 Local GPUI demos are excluded from this workspace (see below).
 
 Legend: solid arrows point from a crate to its dependencies (opposite to
-runtime data flow); dotted lines indicate shared primitives. `roomeq-export` is last because it only serializes already
-finalized DSP chains — runtime data flow is §2, where export is step 11.
+runtime data flow); dotted lines indicate shared primitives.
 
 | Crate | Role | Doc |
 |---|---|---|
-| `autoeq-core` | Domain + DSP primitives (`Curve`, `Biquad`, `PeqLayout`, `x2peq`) | [link](../crates/autoeq-core/ARCHITECTURE.md) |
-| `autoeq-measurements` | Loaders, conditioning, CEA-2034, provenance | [link](../crates/autoeq-measurements/ARCHITECTURE.md) |
-| `autoeq-objective` | Prepared evaluation, losses, objective data | [link](../crates/autoeq-objective/ARCHITECTURE.md) |
-| `autoeq-optim-types` | Neutral configuration, objective selection, and optimizer evidence | [link](../crates/autoeq-optim-types/ARCHITECTURE.md) |
-| `autoeq-optim` | Optimizer backends + registry | [link](../crates/autoeq-optim/ARCHITECTURE.md) |
-| `autoeq-workflow` | Speaker/headphone end-to-end runs | [link](../crates/autoeq-workflow/ARCHITECTURE.md) |
-| `autoeq-cli` | `autoeq` CLI adapters | [link](../crates/autoeq-cli/ARCHITECTURE.md) |
-| `autoeq-fir` | FIR design on curves | [link](../crates/autoeq-fir/ARCHITECTURE.md) |
-| `autoeq-plot` | Native HTML/WASM reports | [link](../crates/autoeq-plot/ARCHITECTURE.md) |
-| `autoeq-artifacts` | `ArtifactStore` + sidecar naming | [link](../crates/autoeq-artifacts/ARCHITECTURE.md) |
-| `roomeq-model` | Config + DSP-chain contracts | [link](../crates/roomeq-model/ARCHITECTURE.md) |
-| `roomeq-analysis` | Measurement-analysis primitives | [link](../crates/roomeq-analysis/ARCHITECTURE.md) |
-| `roomeq-dsp` | Shared path-free routing and realization | [link](../crates/roomeq-dsp/ARCHITECTURE.md) |
-| `roomeq-engine` | In-memory execution, DSP kernels, pipeline order | [link](../crates/roomeq-engine/ARCHITECTURE.md) |
-| `roomeq-workflow` | `optimize_room`, topology routing, finalization | [link](../crates/roomeq-workflow/ARCHITECTURE.md) |
-| `roomeq-export` | CamillaDSP/APO/EasyEffects/… exporters | [link](../crates/roomeq-export/ARCHITECTURE.md) |
-| `roomeq-quality` | Independent scoring, corpus, gates | [link](../crates/roomeq-quality/ARCHITECTURE.md) |
-| `roomeq-qa` | Regression matrices + runners | [link](../crates/roomeq-qa/ARCHITECTURE.md) |
-| `roomeq-synthetic` | Deterministic ground-truth curves | [link](../crates/roomeq-synthetic/ARCHITECTURE.md) |
-| `roomeq-cli` | `roomeq` CLI surface | [link](../crates/roomeq-cli/ARCHITECTURE.md) |
-| `autoeq-qa` | Numerical oracles, negative controls, and optimizer benchmarks | [link](../crates/autoeq-qa/ARCHITECTURE.md) |
-| `autoeq-report-wasm` | Shared payload schema, report assembly, and drawing geometry | [link](../crates/autoeq-report-wasm/ARCHITECTURE.md) |
-| `autoeq-report-native` | Load a frozen graph, its sidecars and a saved commissioning comparison | [link](../crates/autoeq-report-native/README.md) |
+| `autoeq-core` | Domain + DSP primitives (`Curve`, `Biquad`, `PeqLayout`, `x2peq`, `LossType`) | [link](../crates/autoeq-core/ARCHITECTURE.md) |
+| `autoeq-measurements` | Loaders, conditioning, CEA-2034 / Bayesian priors, provenance | [link](../crates/autoeq-measurements/ARCHITECTURE.md) |
+| `autoeq-optim` | Losses, MIMO ADMM, constraints, optimizer backends + registry | [link](../crates/autoeq-optim/ARCHITECTURE.md) |
+| `autoeq-workflow` | Speaker/headphone end-to-end runs, artifacts, FIR, reporting | [link](../crates/autoeq-workflow/ARCHITECTURE.md) |
+| `autoeq-cli` | `autoeq`, `benchmark-autoeq-speaker`, and `autoeq-download-speakers` CLI adapters | [link](../crates/autoeq-cli/ARCHITECTURE.md) |
+| `roomeq-model` | Config, validation, DSP-chain contracts, quality scorecards | [link](../crates/roomeq-model/ARCHITECTURE.md) |
+| `roomeq-engine` | Acoustic analysis (Helmholtz GP, SVD sub advisor, virtual binaural), DSP kernels, MIMO damping, drift tracker | [link](../crates/roomeq-engine/ARCHITECTURE.md) |
+| `roomeq-workflow` | `optimize_room`, topology routing, finalization, exporters | [link](../crates/roomeq-workflow/ARCHITECTURE.md) |
+| `roomeq-cli` | `roomeq` and `convert-recording` CLI surface | [link](../crates/roomeq-cli/ARCHITECTURE.md) |
+| `autoeq-qa` | Numerical oracles, negative controls, `roomeq-qa-*` runners (`quality`, `acoustic`, `field`, `synthetic`, `features`, `coverage`), and optimizer benchmarks | [link](../crates/autoeq-qa/ARCHITECTURE.md) |
+| `autoeq-report-wasm` | Shared payload schema, report assembly, directional reflection coaching, and drawing geometry | [link](../crates/autoeq-report-wasm/ARCHITECTURE.md) |
+| `autoeq-report-native` | Load a frozen graph, its sidecars, and a saved commissioning comparison (`FieldVerificationDiff`) | [link](../crates/autoeq-report-native/README.md) |
 | `autoeq-report-wasm-shell` | Terminal WASM/Canvas export shell | [link](../crates/autoeq-report-wasm-shell/ARCHITECTURE.md) |
 | `autoeq-report-gpui` | Host explorer model and optional wasm32 GPUI viewer | [link](../crates/autoeq-report-gpui/ARCHITECTURE.md) |
 

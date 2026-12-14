@@ -694,6 +694,11 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
     let Some(mut primary) = primary_objective else {
         return Err("multi-measurement optimization requires at least one objective".into());
     };
+    primary.null_suppression = aggregate_multi_seat_null_suppression(
+        &multi_data.objectives,
+        &multi_data.weights,
+        &primary.freqs,
+    );
     if matches!(
         multi_config.strategy,
         MultiMeasurementStrategy::VariancePenalized | MultiMeasurementStrategy::SpatialRobustness
@@ -742,4 +747,104 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
             objectives: normalizations,
         },
     ))
+}
+
+/// Aggregate per-seat null-suppression masks into a permutation-invariant
+/// multi-seat consensus mask on `target_freqs`.
+///
+/// Each seat still applies its own exact `null_suppression` mask and
+/// `NullBoostPenalty` during multi-objective fitness evaluation; this
+/// aggregated mask is attached to the wrapper `primary` objective for
+/// post-optimization null-boost pruning. Using the per-bin maximum across
+/// active seats ensures post-hoc pruning only zeroes a boost when every seat
+/// agrees the frequency sits inside a suppressed null — preventing a localized
+/// spatial cancellation at one seat from vetoing a boost that serves the other
+/// seats (especially under `Minimax`, where a non-suppressed seat can be the
+/// active worst seat).
+fn aggregate_multi_seat_null_suppression(
+    objectives: &[autoeq_optim::optim::ObjectiveData],
+    weights: &[f64],
+    target_freqs: &ndarray::Array1<f64>,
+) -> Option<Arc<ndarray::Array1<f64>>> {
+    if target_freqs.is_empty() || objectives.iter().all(|obj| obj.null_suppression.is_none()) {
+        return None;
+    }
+    let mut combined = ndarray::Array1::<f64>::zeros(target_freqs.len());
+    let mut any_active = false;
+    for (obj, &w) in objectives.iter().zip(weights.iter()) {
+        if !w.is_finite() || w <= 0.0 {
+            continue;
+        }
+        any_active = true;
+        match obj.null_suppression.as_deref() {
+            Some(mask)
+                if mask.len() == target_freqs.len()
+                    && obj.freqs.as_ref() == target_freqs =>
+            {
+                for (acc, &m) in combined.iter_mut().zip(mask.iter()) {
+                    *acc = (*acc).max(m.clamp(0.0, 1.0));
+                }
+            }
+            Some(mask) if mask.len() == obj.freqs.len() && !mask.is_empty() => {
+                let mask_curve = Curve {
+                    freq: obj.freqs.as_ref().clone(),
+                    spl: mask.clone(),
+                    ..Default::default()
+                };
+                let interp = autoeq_core::interpolate_log_space(target_freqs, &mask_curve).spl;
+                for (acc, &m) in combined.iter_mut().zip(interp.iter()) {
+                    *acc = (*acc).max(m.clamp(0.0, 1.0));
+                }
+            }
+            _ => {
+                combined.fill(1.0);
+                break;
+            }
+        }
+    }
+    any_active.then(|| Arc::new(combined))
+}
+
+#[cfg(test)]
+mod multi_seat_null_mask_tests {
+    use super::aggregate_multi_seat_null_suppression;
+    use autoeq_optim::loss::LossType;
+    use autoeq_optim::optim::ObjectiveDataBuilder;
+    use ndarray::Array1;
+
+    fn seat_with_mask(freqs: &Array1<f64>, mask: Array1<f64>) -> autoeq_optim::optim::ObjectiveData {
+        ObjectiveDataBuilder::new(
+            freqs.clone(),
+            Array1::zeros(freqs.len()),
+            Array1::zeros(freqs.len()),
+            48_000.0,
+            crate::PeqModel::Pk,
+            LossType::SpeakerFlatAsymmetric,
+        )
+        .freq_range(20.0, 1_000.0)
+        .null_suppression(mask)
+        .build()
+        .expect("valid seat objective")
+    }
+
+    #[test]
+    fn aggregated_mask_is_permutation_invariant_and_only_suppresses_shared_nulls() {
+        let freqs = ndarray::arr1(&[60.0, 80.0, 100.0, 150.0]);
+        // Bin 1 (80 Hz): localized null at seat 0 only (seat 1 is unsuppressed).
+        // Bin 2 (100 Hz): shared null across both seats.
+        let seat_a = seat_with_mask(&freqs, ndarray::arr1(&[1.0, 0.0, 0.0, 1.0]));
+        let seat_b = seat_with_mask(&freqs, ndarray::arr1(&[1.0, 1.0, 0.1, 1.0]));
+        let weights = [0.5, 0.5];
+
+        let ab = aggregate_multi_seat_null_suppression(&[seat_a.clone(), seat_b.clone()], &weights, &freqs)
+            .expect("aggregated mask");
+        let ba = aggregate_multi_seat_null_suppression(&[seat_b, seat_a], &weights, &freqs)
+            .expect("aggregated mask");
+
+        assert_eq!(ab.as_ref(), ba.as_ref(), "must be permutation-invariant");
+        assert_eq!(ab[0], 1.0);
+        assert_eq!(ab[1], 1.0, "localized single-seat null must not veto other seats");
+        assert!(ab[2] < 0.5, "shared room-wide null must stay suppressed (< 0.5), got {}", ab[2]);
+        assert_eq!(ab[3], 1.0);
+    }
 }

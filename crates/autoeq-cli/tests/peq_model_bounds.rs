@@ -201,14 +201,16 @@ fn test_q_bounds_consistency() {
             } else if matches!(model, PeqModel::LsPk | PeqModel::LsPkHs)
                 && (i == 0 || (model == PeqModel::LsPkHs && i == 2))
             {
-                // Standard RBJ shelves do not expose Q as an independent DSP
-                // parameter, so setup_bounds pins the serialized slot.
-                assert_eq!(lower[q_lower_idx], 1.0);
-                assert_eq!(upper[q_upper_idx], 1.0);
+                // Standard RBJ shelves pin Q to S = 1 (1/sqrt(2)) for a monotonic
+                // shelf transition without a resonant knee.
+                let shelf_q = autoeq_core::iir::DEFAULT_Q_HIGH_LOW_PASS;
+                assert_eq!(lower[q_lower_idx], shelf_q);
+                assert_eq!(upper[q_upper_idx], shelf_q);
             } else if model == PeqModel::PkLsHs && i >= 1 {
                 // Trailing tilt pair (LS at 1, HS at 2 with 3 filters).
-                assert_eq!(lower[q_lower_idx], 1.0);
-                assert_eq!(upper[q_upper_idx], 1.0);
+                let shelf_q = autoeq_core::iir::DEFAULT_Q_HIGH_LOW_PASS;
+                assert_eq!(lower[q_lower_idx], shelf_q);
+                assert_eq!(upper[q_upper_idx], shelf_q);
             } else {
                 // Normal peak filters
                 assert!(
@@ -317,18 +319,19 @@ fn test_pk_ls_hs_trailing_tilt_bounds() {
     assert_eq!(upper.len(), 15);
 
     let mid_log = (20.0_f64 * 20000.0_f64).sqrt().log10();
+    let shelf_q = autoeq_core::iir::DEFAULT_Q_HIGH_LOW_PASS;
     // LS group (index 3): lower half, pinned Q, shelf gains.
     assert!((lower[9] - 20.0_f64.log10()).abs() < 1e-12);
     assert!((upper[9] - mid_log).abs() < 1e-12);
-    assert_eq!(lower[10], 1.0);
-    assert_eq!(upper[10], 1.0);
+    assert_eq!(lower[10], shelf_q);
+    assert_eq!(upper[10], shelf_q);
     assert_eq!(lower[11], -6.0);
     assert_eq!(upper[11], 6.0);
     // HS group (index 4): upper half, pinned Q, shelf gains.
     assert!((lower[12] - mid_log).abs() < 1e-12);
     assert!((upper[12] - 20000.0_f64.log10()).abs() < 1e-12);
-    assert_eq!(lower[13], 1.0);
-    assert_eq!(upper[13], 1.0);
+    assert_eq!(lower[13], shelf_q);
+    assert_eq!(upper[13], shelf_q);
     assert_eq!(lower[14], -6.0);
     assert_eq!(upper[14], 6.0);
 }
@@ -350,10 +353,11 @@ fn test_pk_ls_hs_degenerate_single_filter_keeps_treble_shelf() {
     let (lower, upper) = setup_bounds(&OptimParams::from(&args));
     assert_eq!(lower.len(), 3);
     let mid_log = (20.0_f64 * 20000.0_f64).sqrt().log10();
+    let shelf_q = autoeq_core::iir::DEFAULT_Q_HIGH_LOW_PASS;
     assert!((lower[0] - mid_log).abs() < 1e-12);
     assert!((upper[0] - 20000.0_f64.log10()).abs() < 1e-12);
-    assert_eq!(lower[1], 1.0);
-    assert_eq!(upper[1], 1.0);
+    assert_eq!(lower[1], shelf_q);
+    assert_eq!(upper[1], shelf_q);
     assert_eq!(lower[2], -6.0);
     assert_eq!(upper[2], 6.0);
 }

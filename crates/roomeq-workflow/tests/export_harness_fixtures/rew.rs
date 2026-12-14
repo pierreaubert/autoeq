@@ -51,14 +51,21 @@ fn rew_reopened_preset_reproduces_the_stock_gui_impulse() {
     impulse[0] = 1.0;
     let filters = &graph.channels["left"].plugins[1].parameters["filters"];
     for f in filters.as_array().unwrap() {
+        let filter_type = roomeq_workflow::export_formats::parse_biquad_filter_type(
+            f["filter_type"].as_str().unwrap(),
+        )
+        .unwrap();
+        // REW's fixed Generic LS/HS shelves use S = 1 (Q = 1/sqrt(2)).
+        let q = match filter_type {
+            math_audio_iir_fir::BiquadFilterType::Lowshelf
+            | math_audio_iir_fir::BiquadFilterType::Highshelf => std::f64::consts::FRAC_1_SQRT_2,
+            _ => f["q"].as_f64().unwrap(),
+        };
         let mut filter = math_audio_iir_fir::Biquad::new(
-            roomeq_workflow::export_formats::parse_biquad_filter_type(
-                f["filter_type"].as_str().unwrap(),
-            )
-            .unwrap(),
+            filter_type,
             f["freq"].as_f64().unwrap(),
             rate,
-            f["q"].as_f64().unwrap(),
+            q,
             f["db_gain"].as_f64().unwrap(),
         );
         filter.process_block(&mut impulse);

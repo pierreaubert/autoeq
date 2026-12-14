@@ -80,15 +80,6 @@ impl PreparedObjective {
             }
             _ => PreparedFlatLoss::new(data.freqs, data.min_freq, data.max_freq),
         });
-        let asymmetric = matches!(data.loss_type, LossType::SpeakerFlatAsymmetric).then(|| {
-            PreparedAsymmetricLoss::new(
-                data.freqs,
-                data.min_freq,
-                data.max_freq,
-                data.asymmetric_loss_config,
-                data.null_suppression.map(|mask| mask.as_ref()),
-            )
-        });
         let deadband_thresholds: Option<Vec<f64>> = data
             .audibility_deadband
             .filter(|config| config.enabled)
@@ -133,6 +124,45 @@ impl PreparedObjective {
                     })
                     .collect::<Vec<_>>()
             });
+        let asymmetric = matches!(data.loss_type, LossType::SpeakerFlatAsymmetric).then(|| {
+            let dip_floors: Vec<f64> = (0..data.freqs.len())
+                .map(|idx| {
+                    let raw_pre = -data.deviation.get(idx).copied().unwrap_or(0.0);
+                    let db_pre = if let Some(thresh) =
+                        deadband_thresholds.as_deref().and_then(|t| t.get(idx)).copied()
+                        && thresh > 0.0
+                    {
+                        let abs_v = raw_pre.abs();
+                        if abs_v <= thresh {
+                            0.0
+                        } else {
+                            raw_pre.signum() * (abs_v - thresh)
+                        }
+                    } else {
+                        raw_pre
+                    };
+                    let sw = per_bin_sqrt_weights
+                        .as_deref()
+                        .and_then(|w| w.get(idx))
+                        .copied()
+                        .unwrap_or(1.0);
+                    let scaled_pre = db_pre * sw;
+                    if scaled_pre.is_finite() {
+                        scaled_pre.min(0.0)
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            PreparedAsymmetricLoss::new_with_dip_floor(
+                data.freqs,
+                data.min_freq,
+                data.max_freq,
+                data.asymmetric_loss_config,
+                data.null_suppression.map(|mask| mask.as_ref()),
+                &dip_floors,
+            )
+        });
         let epa = matches!(data.loss_type, LossType::Epa).then(|| {
             PreparedEpaLoss::new(
                 data.freqs,
@@ -1064,6 +1094,57 @@ mod tests {
         assert!(
             hole_loss > 4.0,
             "EQ-induced -4 dB broadband over-cut must pay restoring penalty, got {hole_loss}"
+        );
+    }
+
+    #[test]
+    fn prepared_asymmetric_penalizes_overcut_below_pre_existing_null_floor() {
+        use super::{PreparedObjective, PreparedObjectiveInputs};
+        use crate::loss::{AsymmetricLossConfig, LossType};
+
+        let freqs = Array1::<f64>::logspace(10.0, 20.0_f64.log10(), 1_000.0_f64.log10(), 64);
+        let asym = AsymmetricLossConfig::default();
+        // Pre-existing -20 dB suppressed narrow null everywhere (deviation = +20 dB, mask = 0).
+        let null_dev = Array1::from_elem(freqs.len(), 20.0);
+        let zero_mask = std::sync::Arc::new(Array1::zeros(freqs.len()));
+        let prepared = PreparedObjective::new(&PreparedObjectiveInputs {
+            freqs: &freqs,
+            deviation: &null_dev,
+            srate: 48_000.0,
+            min_freq: 20.0,
+            max_freq: 1_000.0,
+            loss_type: LossType::SpeakerFlatAsymmetric,
+            per_bin_weights: None,
+            null_suppression: Some(&zero_mask),
+            asymmetric_loss_config: &asym,
+            audibility_deadband: None,
+            smoothness_penalty: None,
+            epa_config: None,
+            temporal_masking_modes: &[],
+            epa_flatness_regression_weight: 0.0,
+        });
+
+        // Identity (no EQ): pre-existing suppressed null stays at zero base loss.
+        let zero_resp = Array1::zeros(freqs.len());
+        let mut id_err = &zero_resp - &null_dev;
+        let id_loss = prepared
+            .evaluate_flat_response_detailed(&zero_resp, &mut id_err, LossType::SpeakerFlatAsymmetric)
+            .base;
+        assert!(
+            id_loss.abs() < 1e-12,
+            "pre-existing suppressed null must remain zero-cost at identity, got {id_loss}"
+        );
+
+        // Over-cutting -5 dB deeper into the suppressed null must pay peak-equivalent penalty,
+        // never zero.
+        let cut_resp = Array1::from_elem(freqs.len(), -5.0);
+        let mut cut_err = &cut_resp - &null_dev;
+        let cut_loss = prepared
+            .evaluate_flat_response_detailed(&cut_resp, &mut cut_err, LossType::SpeakerFlatAsymmetric)
+            .base;
+        assert!(
+            cut_loss > 5.0,
+            "EQ-induced -5 dB over-cut into a suppressed null must be penalized, got {cut_loss}"
         );
     }
 }

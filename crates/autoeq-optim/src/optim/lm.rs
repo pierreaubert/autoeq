@@ -538,20 +538,22 @@ fn accumulate_single_seat_residuals(
         if bw <= 0.0 {
             continue;
         }
-        let mut err = resp[i] - dev[i];
-        if let Some(cfg) = deadband
-            && !(cfg.disable_below_schroeder && freqs[i] < cfg.schroeder_hz)
-        {
-            let thresh = super::helpers::audibility_deadband_threshold(freqs[i], cfg);
-            if thresh > 0.0 {
-                let mag = err.abs();
-                if mag <= thresh {
-                    err = 0.0;
-                } else {
-                    err = err.signum() * (mag - thresh);
+        let apply_deadband = |v: f64| {
+            if let Some(cfg) = deadband
+                && !(cfg.disable_below_schroeder && freqs[i] < cfg.schroeder_hz)
+            {
+                let thresh = super::helpers::audibility_deadband_threshold(freqs[i], cfg);
+                if thresh > 0.0 {
+                    let mag = v.abs();
+                    if mag <= thresh {
+                        return 0.0;
+                    }
+                    return v.signum() * (mag - thresh);
                 }
             }
-        }
+            v
+        };
+        let err = apply_deadband(resp[i] - dev[i]);
         let mut w = seat_weight * bw;
         if let Some(pb) = per_bin
             && i < pb.len()
@@ -560,24 +562,48 @@ fn accumulate_single_seat_residuals(
         }
         if is_asym {
             let is_bass = freqs[i] <= asym.transition_freq;
-            let factor = match (err >= 0.0, is_bass) {
-                (true, true) => asym.bass_peak_weight,
-                (true, false) => asym.peak_weight,
-                (false, true) => asym.bass_dip_weight,
-                (false, false) => asym.dip_weight,
-            };
-            // Match weighted_mse_asymmetric linearly (do not square factor).
-            w *= factor;
-        }
-        if err < 0.0
-            && let Some(mask) = null_mask
-        {
-            let m = mask[i].clamp(0.0, 1.0);
-            w *= m;
-        }
-        if err != 0.0 {
-            g_bin[i] += w * err;
-            h_bin[i] += w;
+            let peak_factor = if is_bass {
+                asym.bass_peak_weight
+            } else {
+                asym.peak_weight
+            }
+            .max(0.0);
+            let dip_base = if is_bass {
+                asym.bass_dip_weight
+            } else {
+                asym.dip_weight
+            }
+            .max(0.0);
+            let null_m = null_mask.map_or(1.0, |mask| mask[i].clamp(0.0, 1.0));
+            let dip_factor = dip_base * null_m;
+            let dip_floor = apply_deadband(-dev[i]).min(0.0);
+            if err >= 0.0 {
+                if err != 0.0 {
+                    let eff_w = w * peak_factor;
+                    g_bin[i] += eff_w * err;
+                    h_bin[i] += eff_w;
+                }
+            } else if err >= dip_floor {
+                let eff_w = w * dip_factor;
+                g_bin[i] += eff_w * err;
+                h_bin[i] += eff_w;
+            } else {
+                let sp = peak_factor.sqrt();
+                let sd = dip_factor.sqrt();
+                let eff = dip_floor * sd + (err - dip_floor) * sp;
+                g_bin[i] += w * eff * sp;
+                h_bin[i] += w * peak_factor;
+            }
+        } else {
+            if err < 0.0
+                && let Some(mask) = null_mask
+            {
+                w *= mask[i].clamp(0.0, 1.0);
+            }
+            if err != 0.0 {
+                g_bin[i] += w * err;
+                h_bin[i] += w;
+            }
         }
         // Include null-boost spill penalty gradient inside detected nulls.
         if resp[i] > 0.0

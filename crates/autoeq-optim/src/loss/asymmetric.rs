@@ -120,6 +120,9 @@ pub struct PreparedAsymmetricLoss {
     weighted: PreparedWeightedLoss,
     peak_weights: Vec<f64>,
     dip_weights: Vec<f64>,
+    sqrt_peak_weights: Vec<f64>,
+    sqrt_dip_weights: Vec<f64>,
+    dip_floors: Option<Vec<f64>>,
     valid: bool,
 }
 
@@ -140,34 +143,63 @@ impl PreparedAsymmetricLoss {
         let sigmoid_k = 2.0 * 9.0_f64.ln() / 2.0_f64.ln();
         let mut peak_weights = Vec::with_capacity(weighted.indices().len());
         let mut dip_weights = Vec::with_capacity(weighted.indices().len());
+        let mut sqrt_peak_weights = Vec::with_capacity(weighted.indices().len());
+        let mut sqrt_dip_weights = Vec::with_capacity(weighted.indices().len());
         for &source_index in weighted.indices() {
             let freq = freqs[source_index];
-            peak_weights.push(asymmetric_weight(
-                freq,
-                1.0,
-                config,
-                log_transition,
-                sigmoid_k,
-                1.0,
-            ));
+            let pw = asymmetric_weight(freq, 1.0, config, log_transition, sigmoid_k, 1.0).max(0.0);
+            peak_weights.push(pw);
+            sqrt_peak_weights.push(pw.sqrt());
             let null_mask = valid_mask
                 .map(|mask| mask[source_index].clamp(0.0, 1.0))
                 .unwrap_or(1.0);
-            dip_weights.push(asymmetric_weight(
-                freq,
-                -1.0,
-                config,
-                log_transition,
-                sigmoid_k,
-                null_mask,
-            ));
+            let dw =
+                asymmetric_weight(freq, -1.0, config, log_transition, sigmoid_k, null_mask).max(0.0);
+            dip_weights.push(dw);
+            sqrt_dip_weights.push(dw.sqrt());
         }
         Self {
             weighted,
             peak_weights,
             dip_weights,
+            sqrt_peak_weights,
+            sqrt_dip_weights,
+            dip_floors: None,
             valid,
         }
+    }
+
+    /// Prepare asymmetric weights together with per-bin pre-EQ dip floors
+    /// (`dip_floors[k] <= 0.0`).
+    ///
+    /// Pre-existing room deficits (`dip_floors[k] <= error < 0`) retain their
+    /// dip/null-suppressed weighting, while EQ-induced over-cuts below the
+    /// pre-existing floor (`error < dip_floors[k]`) pay peak-equivalent slope
+    /// (mirroring `PreparedEpaLoss`) so `null_suppression = 0` or peak:dip
+    /// asymmetry never makes over-cutting below target or deepening an existing
+    /// null cheap.
+    pub(crate) fn new_with_dip_floor(
+        freqs: &Array1<f64>,
+        min_freq: f64,
+        max_freq: f64,
+        config: &AsymmetricLossConfig,
+        null_suppression: Option<&Array1<f64>>,
+        dip_floor_by_freq: &[f64],
+    ) -> Self {
+        let mut prepared = Self::new(freqs, min_freq, max_freq, config, null_suppression);
+        if dip_floor_by_freq.len() == freqs.len() {
+            let floors = prepared
+                .weighted
+                .indices()
+                .iter()
+                .map(|&idx| {
+                    let v = dip_floor_by_freq[idx];
+                    if v.is_finite() { v.min(0.0) } else { 0.0 }
+                })
+                .collect();
+            prepared.dip_floors = Some(floors);
+        }
+        prepared
     }
 
     /// Evaluate a residual curve with no temporary buffers.
@@ -175,13 +207,24 @@ impl PreparedAsymmetricLoss {
         if !self.valid {
             return f64::INFINITY;
         }
-        self.weighted.evaluate_asymmetric(
-            error,
-            &self.peak_weights,
-            &self.dip_weights,
-            ASYMMETRIC_ERB_WEIGHT,
-            ASYMMETRIC_BAND_WEIGHT,
-        )
+        if let Some(ref dip_floors) = self.dip_floors {
+            self.weighted.evaluate_asymmetric_with_dip_floor(
+                error,
+                &self.sqrt_peak_weights,
+                &self.sqrt_dip_weights,
+                dip_floors,
+                ASYMMETRIC_ERB_WEIGHT,
+                ASYMMETRIC_BAND_WEIGHT,
+            )
+        } else {
+            self.weighted.evaluate_asymmetric(
+                error,
+                &self.peak_weights,
+                &self.dip_weights,
+                ASYMMETRIC_ERB_WEIGHT,
+                ASYMMETRIC_BAND_WEIGHT,
+            )
+        }
     }
 }
 

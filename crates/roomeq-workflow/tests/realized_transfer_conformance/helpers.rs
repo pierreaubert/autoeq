@@ -220,7 +220,7 @@ pub(super) fn multisub_fixture(sub_count: usize) -> (DspGraph, HashMap<String, V
             vec![
                 eq_filter("peak", 1000.0, 1.0, 3.0),
                 eq_filter("allpass", 200.0, 1.0, 0.0),
-                eq_filter("highshelf", 8000.0, 0.7, -2.0),
+                eq_filter("highshelf", 8000.0, std::f64::consts::FRAC_1_SQRT_2, -2.0),
             ],
         ),
     );
@@ -240,7 +240,7 @@ pub(super) fn multisub_fixture(sub_count: usize) -> (DspGraph, HashMap<String, V
             ],
             vec![
                 eq_filter("peak", 500.0, 2.0, -4.0),
-                eq_filter("lowshelf", 100.0, 0.7, 1.5),
+                eq_filter("lowshelf", 100.0, std::f64::consts::FRAC_1_SQRT_2, 1.5),
             ],
         ),
     );

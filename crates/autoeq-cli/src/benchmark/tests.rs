@@ -32,10 +32,12 @@ fn mean_std_basic() {
 
 #[test]
 fn csv_header_exposes_optimizer_comparisons() {
-    assert!(CSV_HEADER.contains(&"score_cea2034_mh_pso"));
+    assert!(CSV_HEADER.contains(&"score_cea2034_autoeq_lm"));
+    assert!(CSV_HEADER.contains(&"score_cea2034_autoeq_hybrid_lm"));
     assert!(CSV_HEADER.contains(&"score_cea2034_autoeq_de"));
     assert!(CSV_HEADER.contains(&"score_cea2034_autoeq_cmaes"));
-    assert!(CSV_HEADER.contains(&"score_cea2034_pso_minus_de"));
+    assert!(CSV_HEADER.contains(&"score_cea2034_lm_minus_de"));
+    assert!(CSV_HEADER.contains(&"score_cea2034_hybrid_lm_minus_de"));
     assert!(CSV_HEADER.contains(&"score_cea2034_cmaes_minus_de"));
 }
 

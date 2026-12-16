@@ -30,10 +30,10 @@ from typing import Any
 INVENTORY_SCHEMA = "autoeq.optimizer_benchmark_cell_inventory/v1"
 RUN_SCHEMA = "autoeq.optimizer_benchmark_matrix_run/v1"
 RESULT_SCHEMA = "autoeq.optimizer_benchmark_cell_result/v1"
-EXPECTED_CELLS = 841
+EXPECTED_CELLS = 454
 RATE_CANARY_INVENTORY_SCHEMA = "autoeq.optimizer_rate_canary_cell_inventory/v1"
 RATE_CANARY_SPEC_SCHEMA = "autoeq.optimizer_rate_canary_cell/v1"
-RATE_CANARY_EXPECTED_CELLS = 112
+RATE_CANARY_EXPECTED_CELLS = 70
 RATE_CANARY_SAMPLE_RATES_HZ = (44_100, 96_000)
 RATE_CANARY_CASE_IDS = frozenset({
     "analytic_headphone_peq",
@@ -41,19 +41,13 @@ RATE_CANARY_CASE_IDS = frozenset({
     "measured_stereo_8361a",
 })
 RATE_CANARY_REGISTERED_BACKENDS = frozenset({
-    "autoeq:cobyla",
-    "autoeq:cobra",
-    "autoeq:isres",
     "autoeq:cmaes",
-    "autoeq:bo",
+    "autoeq:cobyla",
+    "autoeq:de",
+    "autoeq:hybrid-lm",
+    "autoeq:lm",
     "autoeq:nsga2",
     "autoeq:nsga3",
-    "autoeq:de",
-    "mh:de",
-    "mh:pso",
-    "mh:rga",
-    "mh:tlbo",
-    "mh:firefly",
 })
 INVENTORY_WATCHDOG_SECONDS = 60.0
 ALLOWED_OUTCOMES = {
@@ -197,7 +191,7 @@ def validate_rate_canary_profile(cells: list[dict[str, Any]]) -> None:
         missing = sorted(RATE_CANARY_REGISTERED_BACKENDS - backends)
         unexpected = sorted(backends - RATE_CANARY_REGISTERED_BACKENDS)
         raise ValueError(
-            "ordinary rate-canary backend set differs from the registered 13-backend plan; "
+            "ordinary rate-canary backend set differs from the registered 7-backend plan; "
             f"missing={missing}, unexpected={unexpected}"
         )
     ordinary_keys = {
@@ -209,8 +203,8 @@ def validate_rate_canary_profile(cells: list[dict[str, Any]]) -> None:
         (case, backend, rate, 42, 128, 128)
         for case in cases for backend in backends for rate in rates
     }
-    if len(ordinary) != 78 or ordinary_keys != expected_ordinary:
-        raise ValueError("ordinary rate-canary cells do not match the 13x3x2 cap-128 product")
+    if len(ordinary) != len(expected_ordinary) or ordinary_keys != expected_ordinary:
+        raise ValueError("ordinary rate-canary cells do not match the 7x3x2 cap-128 product")
 
     for purpose, stage_budget in (("adaptive", 128), ("refinement", 256)):
         rows = [spec for spec in cells if spec["purpose"] == purpose]
@@ -234,20 +228,20 @@ def validate_rate_canary_profile(cells: list[dict[str, Any]]) -> None:
     expected_pareto = {
         (case, rate, backend, 512)
         for case in cases for rate in rates
-        for backend in ("autoeq:nsga2", "autoeq:nsga3", "autoeq:bo")
+        for backend in ("autoeq:nsga2", "autoeq:nsga3")
     }
-    if len(pareto) != 18 or pareto_keys != expected_pareto:
-        raise ValueError("Pareto rate-canary cells do not match the three-backend product")
+    if len(pareto) != 12 or pareto_keys != expected_pareto:
+        raise ValueError("Pareto rate-canary cells do not match the two-backend product")
 
     observer_stop = [spec for spec in cells if spec["purpose"] == "observer_stop"]
     observer_unsupported = [spec for spec in cells if spec["purpose"] == "observer_unsupported"]
-    expected_stops = {(analytic_case, rate, "autoeq:cobra", 128) for rate in rates}
+    expected_stops = {(analytic_case, rate, "autoeq:de", 128) for rate in rates}
     expected_refusals = {(analytic_case, rate, "autoeq:cobyla", 128) for rate in rates}
     if len(observer_stop) != 2 or {
         (spec["case_id"], decoded_rate(spec), spec["backend"], spec["root_search_budget"])
         for spec in observer_stop
     } != expected_stops:
-        raise ValueError("observer-stop rate-canary cells do not match COBRA at both rates")
+        raise ValueError("observer-stop rate-canary cells do not match DE at both rates")
     if len(observer_unsupported) != 2 or {
         (spec["case_id"], decoded_rate(spec), spec["backend"], spec["root_search_budget"])
         for spec in observer_unsupported

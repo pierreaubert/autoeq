@@ -15,7 +15,6 @@ use super::run::owned_assets;
 use super::run_manifest::persist_run_manifest_best_effort;
 use super::run_manifest::relocate_published_run_manifest;
 use super::summarize::summarize_run;
-use super::types::BundleOptions;
 use super::types::FallbackAttemptOutcome;
 use super::types::FallbackCandidateRequest;
 use super::types::RunManifest;
@@ -44,14 +43,6 @@ pub(super) fn execute_fallback_candidate(request: FallbackCandidateRequest) -> R
         None,
         None,
         None,
-        BundleOptions {
-            prediction_manifest: None,
-            dest_dir: None,
-            baseline_graph: None,
-            calibration_id: None,
-            stimulus_hash: None,
-            seats: None,
-        },
         request.shutdown,
         None,
     )
@@ -287,7 +278,6 @@ pub(super) fn execute_optimization(
     override_config_path: Option<PathBuf>,
     export_format: Option<ExportFormat>,
     export_path: Option<PathBuf>,
-    bundle_options: BundleOptions,
     shutdown: Arc<AtomicBool>,
     recovery_dir: Option<PathBuf>,
     resume_recovery: bool,
@@ -296,8 +286,8 @@ pub(super) fn execute_optimization(
         resolve_optimization_destinations(&output_path, export_format, export_path.as_deref())?;
     let recovery = if let Some(directory) = recovery_dir.as_deref() {
         anyhow::ensure!(
-            final_export_path.is_none() && bundle_options.dest_dir.is_none(),
-            "exact RoomEQ recovery does not support external exports or verification bundles"
+            final_export_path.is_none(),
+            "exact RoomEQ recovery does not support external exports"
         );
         let (room_config, _, _) = load_config_with_frequency_samples(
             &config_path,
@@ -392,7 +382,6 @@ pub(super) fn execute_optimization(
             export_format,
             staged_export_path.clone(),
             final_export_path.clone(),
-            bundle_options,
             Arc::clone(&shutdown),
             recovery.clone(),
         )
@@ -477,7 +466,6 @@ pub(super) fn execute_optimization_candidate(
     export_format: Option<ExportFormat>,
     staged_export_path: Option<PathBuf>,
     export_destination_path: Option<PathBuf>,
-    bundle_options: BundleOptions,
     shutdown: Arc<AtomicBool>,
     recovery: Option<roomeq_workflow::room_recovery::RoomRecoverySession>,
 ) -> Result<()> {
@@ -617,33 +605,6 @@ pub(super) fn execute_optimization_candidate(
         extracted_files.len()
     );
     let assets_dir = bundle::assets_dir_for(&output_path);
-
-    // C09: verification bundle for the finalized candidate graph. Operator
-    // identities were pre-validated before the optimization budget ran.
-    if let Some(bundle_dir) = &bundle_options.dest_dir {
-        let source_dir = assets_dir.clone();
-        let seats: Vec<String> = bundle_options
-            .seats
-            .as_deref()
-            .unwrap_or("")
-            .split(',')
-            .map(|seat| seat.trim().to_string())
-            .collect();
-        let bundle_path = crate::verification::generate_verification_bundle(
-            &dsp_output,
-            &crate::verification::BundleRequest {
-                prediction_manifest: bundle_options.prediction_manifest.clone(),
-                baseline_graph: bundle_options.baseline_graph.clone().unwrap_or_default(),
-                calibration_id: bundle_options.calibration_id.clone().unwrap_or_default(),
-                stimulus_hash: bundle_options.stimulus_hash.clone().unwrap_or_default(),
-                seats,
-                sample_rate_hz: sample_rate,
-            },
-            &source_dir,
-            bundle_dir,
-        )?;
-        info!("Wrote verification bundle to {:?}", bundle_path);
-    }
 
     append_run_log(
         &output_path,

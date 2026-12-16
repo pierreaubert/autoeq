@@ -194,7 +194,7 @@ impl BenchmarkCellSpec {
             max_gain_db_bits: context.manifest.filter_limits.max_gain_db.to_bits(),
             multi_strategy: "weighted_sum_equal_weights".to_string(),
             local_refiner: "autoeq:cobyla".to_string(),
-            bo_ehvi: purpose == CellPurpose::ParetoFront && backend == "autoeq:bo",
+            bo_ehvi: false,
         })
     }
 
@@ -295,9 +295,6 @@ pub(super) fn execute_cell(
         CellPurpose::Ordinary | CellPurpose::Refinement
     ) {
         config.min_filter_improvement = 0.0;
-    }
-    if spec.purpose == CellPurpose::ParetoFront && spec.backend == "autoeq:bo" {
-        config.bo_ehvi = Some(true);
     }
     let multi_config = MultiMeasurementConfig {
         strategy: MultiMeasurementStrategy::WeightedSum,

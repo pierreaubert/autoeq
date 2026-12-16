@@ -49,17 +49,6 @@ pub struct DspIdentity {
     pub convolution: Vec<BoundConvolution>,
 }
 
-/// Per-target representability result for workflow handoff.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExportReadiness {
-    /// Target the verdict applies to.
-    pub format: super::ExportFormat,
-    /// Whether the target can represent the graph without silent changes.
-    pub supported: bool,
-    /// Rejection reason when `supported` is false.
-    pub reason: Option<String>,
-}
-
 /// Compute the canonical DSP identity of `graph` at `sample_rate_hz`.
 ///
 /// Every convolution reference declared by the graph must have exactly one
@@ -178,31 +167,6 @@ pub fn package_fingerprint(package: &ExportPackage) -> String {
         input.push(0);
     }
     sha256_hex(&input)
-}
-
-/// Report per-target representability for `formats` without rendering.
-///
-/// Unsupported targets fail explicitly (unsupported routing, required
-/// limiters, unavailable convolution resources); this helper never drops,
-/// rescales, or converts DSP silently. It performs no rendering and no I/O.
-pub fn export_readiness(graph: &DspGraph, formats: &[super::ExportFormat]) -> Vec<ExportReadiness> {
-    formats
-        .iter()
-        .map(
-            |format| match super::external_export_supported(graph, *format) {
-                Ok(()) => ExportReadiness {
-                    format: *format,
-                    supported: true,
-                    reason: None,
-                },
-                Err(error) => ExportReadiness {
-                    format: *format,
-                    supported: false,
-                    reason: Some(error.to_string()),
-                },
-            },
-        )
-        .collect()
 }
 
 /// Canonical JSON with object keys sorted recursively.

@@ -1,6 +1,5 @@
 use super::consts::ARRIVAL_PLOT_NOTE;
 use super::helpers::embedded_report_figure;
-use super::helpers::json_python_separators;
 use super::helpers::verification_status_detail;
 use super::types::DiagnosticBlock;
 use super::write::write_curve_table;
@@ -181,11 +180,7 @@ pub(crate) fn diagnostic_html(blocks: &[DiagnosticBlock]) -> String {
                 html.push_str(&embedded_report_figure(chart));
             }
             DiagnosticBlock::AcceptanceChart(chart) => {
-                let _ = write!(
-                    html,
-                    "<div class=\"report-figure\" data-section=\"{}\"></div>",
-                    escape_html(&json_python_separators(chart)),
-                );
+                html.push_str(&embedded_report_figure(chart));
             }
             DiagnosticBlock::Chart(chart) => html.push_str(&embedded_report_figure(chart)),
         }

@@ -6,12 +6,6 @@ use crate::fir;
 use helpers::is_subwoofer_channel;
 use log::{debug, info, warn};
 use math_audio_iir_fir::Biquad;
-#[cfg(test)]
-pub(crate) use misc_mod::publish_structural_baseline_for_test;
-#[cfg(test)]
-pub(crate) use misc_mod::rebuild_routed_pruning_test_candidate;
-#[cfg(test)]
-pub(crate) use misc_mod::run_full_strength_output_attenuation_trial_for_test;
 use num_complex::Complex64;
 pub(super) use optimize::optimize_room_pipeline_impl_with_frequency_samples;
 pub(super) use optimize::optimize_room_pipeline_impl_with_recovery;

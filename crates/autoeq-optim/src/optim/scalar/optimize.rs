@@ -3,11 +3,10 @@ use super::helpers::validate_problem;
 use super::scalar_optim_config::ScalarOptimConfig;
 use super::types::ScalarOptimResult;
 use crate::optim::registry;
-use math_audio_optimisation::cobra::{CobraConfig, CobraIntermediate, cobra};
 use math_audio_optimisation::cobyla::{CobylaRhoBegin, cobyla};
 use math_audio_optimisation::{
-    CmaEsConfig, CobylaConfig, CobylaStopTols, DEConfigBuilder, Init, IsresConfig, Mutation,
-    Strategy, differential_evolution, isres,
+    CmaEsConfig, CobylaConfig, CobylaStopTols, DEConfigBuilder, Init, Mutation, Strategy,
+    differential_evolution,
 };
 use ndarray::Array1;
 use std::str::FromStr;
@@ -43,7 +42,7 @@ where
         && registry::resolve(&config.algorithm).is_some_and(|backend| {
             !matches!(
                 backend.name(),
-                "autoeq:cmaes" | "autoeq:hybrid-lm" | "autoeq:de" | "autoeq:cobra"
+                "autoeq:cmaes" | "autoeq:hybrid-lm" | "autoeq:de"
             )
         })
     {
@@ -90,7 +89,7 @@ where
     let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let native_callback = matches!(
         canonical.as_str(),
-        "autoeq:cmaes" | "autoeq:hybrid-lm" | "autoeq:de" | "autoeq:cobra"
+        "autoeq:cmaes" | "autoeq:hybrid-lm" | "autoeq:de"
     );
     // Backends without native task callbacks still poll an observer after each
     // admitted objective. Once stopped, no further expensive score is computed.
@@ -168,9 +167,7 @@ where
         }
         "autoeq:cmaes" => optimize_cmaes(&canonical, bounds, x0(), config, &f, callback),
         "autoeq:de" => optimize_de(&canonical, bounds, x0(), config, &f, callback),
-        "autoeq:cobra" => optimize_cobra(&canonical, bounds, config, &f, callback),
         "autoeq:cobyla" | "autoeq:lm" => optimize_cobyla(&canonical, bounds, x0(), config, &f),
-        "autoeq:isres" => optimize_isres(&canonical, bounds, x0(), config, &f),
         other => Err(format!(
             "Algorithm '{}' is registered for PEQ filter optimization but is not supported for bounded scalar RoomEQ objectives",
             other
@@ -393,57 +390,6 @@ where
     })
 }
 
-pub(super) fn optimize_cobra<F>(
-    canonical: &str,
-    bounds: &[(f64, f64)],
-    config: &ScalarOptimConfig,
-    f: &F,
-    callback: Option<super::super::OptimProgressCallback>,
-) -> Result<ScalarOptimResult, String>
-where
-    F: Fn(&Array1<f64>) -> f64 + Sync,
-{
-    if bounds
-        .iter()
-        .any(|(lo, hi)| !lo.is_finite() || !hi.is_finite())
-    {
-        return Err("COBRA requires finite bounds".to_string());
-    }
-    let report = cobra(
-        f,
-        &[],
-        CobraConfig {
-            bounds: bounds.to_vec(),
-            maxeval: config.max_iter.max(1),
-            seed: Some(config.seed.unwrap_or(crate::DEFAULT_SEED)),
-            // The native initial design does not accept an incoming candidate.
-            // Disable callback-free polish and its estimated evaluation count.
-            polish_fraction: 0.0,
-            callback: callback.map(|mut callback| {
-                Box::new(move |progress: &CobraIntermediate| {
-                    callback(progress.iter, progress.fun, None)
-                }) as math_audio_optimisation::cobra::CobraCallback
-            }),
-            ..Default::default()
-        },
-    )
-    .map_err(|error| format!("COBRA failed: {error:?}"))?;
-    if !report.fun.is_finite() || report.x.iter().any(|x| !x.is_finite()) {
-        return Err("COBRA returned no finite scalar candidate".to_string());
-    }
-    Ok(ScalarOptimResult {
-        evaluation_count: 0,
-        evaluation_limit: None,
-        elapsed_ms: 0.0,
-        x: report.x.to_vec(),
-        fun: report.fun,
-        algorithm: canonical.to_string(),
-        // Budget exhaustion or callback stop does not establish convergence.
-        success: false,
-        message: format!("{} (not converged, nfev={})", report.message, report.nfev),
-    })
-}
-
 pub(super) fn optimize_cobyla<F>(
     canonical: &str,
     bounds: &[(f64, f64)],
@@ -470,45 +416,6 @@ where
         },
     )
     .map_err(|e| format!("COBYLA failed: {e:?}"))?;
-
-    Ok(ScalarOptimResult {
-        evaluation_count: 0,
-        evaluation_limit: None,
-        elapsed_ms: 0.0,
-        x: report.x.to_vec(),
-        fun: report.fun,
-        algorithm: canonical.to_string(),
-        success: report.success,
-        message: report.message,
-    })
-}
-
-pub(super) fn optimize_isres<F>(
-    canonical: &str,
-    bounds: &[(f64, f64)],
-    x0: Array1<f64>,
-    config: &ScalarOptimConfig,
-    f: &F,
-) -> Result<ScalarOptimResult, String>
-where
-    F: Fn(&Array1<f64>) -> f64 + Sync,
-{
-    let mu = config.population.max(2);
-    let report = isres(
-        f,
-        &[],
-        IsresConfig {
-            bounds: bounds.to_vec(),
-            x0: Some(x0),
-            mu,
-            lambda: 0,
-            maxeval: config.max_iter.max(mu * 7),
-            seed: Some(config.seed.unwrap_or(crate::DEFAULT_SEED)),
-            f_tol: config.atolerance.max(1e-12),
-            ..Default::default()
-        },
-    )
-    .map_err(|e| format!("ISRES failed: {e:?}"))?;
 
     Ok(ScalarOptimResult {
         evaluation_count: 0,

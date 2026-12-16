@@ -176,6 +176,41 @@ fn execute_topology_workflow_generic_route_errors() {
 
 // ---- execute_topology_workflow happy paths and early stop --------------------
 
+fn stereo_2_0_config() -> RoomConfig {
+    let mut speakers = HashMap::new();
+    speakers.insert(
+        "left".to_string(),
+        SpeakerConfig::Single(MeasurementSource::InMemory(flat_curve())),
+    );
+    speakers.insert(
+        "right".to_string(),
+        SpeakerConfig::Single(MeasurementSource::InMemory(flat_curve())),
+    );
+    RoomConfig {
+        version: roomeq_model::default_config_version(),
+        system: Some(SystemConfig {
+            model: SystemModel::Stereo,
+            speakers: HashMap::from([
+                ("L".to_string(), "left".to_string()),
+                ("R".to_string(), "right".to_string()),
+            ]),
+            subwoofers: None,
+            bass_management: None,
+            ..Default::default()
+        }),
+        speakers,
+        crossovers: None,
+        target_curve: None,
+        optimizer: tiny_optimizer(),
+        provenance: Default::default(),
+        recording_config: None,
+        measured_impulse_responses: Default::default(),
+        ctc: None,
+        reporting: None,
+        cea2034_cache: None,
+    }
+}
+
 fn stereo_2_1_config() -> RoomConfig {
     let mut speakers = HashMap::new();
     speakers.insert(

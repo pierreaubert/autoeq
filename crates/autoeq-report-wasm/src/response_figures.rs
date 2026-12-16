@@ -123,8 +123,8 @@ pub fn resample_spl_onto_grid(
         .iter()
         .zip(source_spl)
         .filter_map(|(frequency, level)| {
-            let frequency = python_number(frequency)?;
-            let level = python_number(level)?;
+            let frequency = json_f64(frequency)?;
+            let level = json_f64(level)?;
             (frequency.is_finite() && level.is_finite() && frequency > 0.0)
                 .then_some((frequency, level))
         })
@@ -145,7 +145,7 @@ pub fn resample_spl_onto_grid(
     let output: Vec<Value> = target_freq
         .iter()
         .map(|frequency| {
-            let Some(frequency) = python_number(frequency) else {
+            let Some(frequency) = json_f64(frequency) else {
                 return Value::Null;
             };
             if frequency <= 0.0 {
@@ -425,20 +425,20 @@ fn array_numbers(values: &Value) -> Option<Vec<Value>> {
     values
         .iter()
         .map(|value| {
-            let number = python_number(value)?;
+            let number = json_f64(value)?;
             number.is_finite().then(|| json!(number))
         })
         .collect()
 }
 
-fn python_number(value: &Value) -> Option<f64> {
+fn json_f64(value: &Value) -> Option<f64> {
     value
         .as_f64()
         .or_else(|| value.as_bool().map(|value| if value { 1.0 } else { 0.0 }))
 }
 
 fn finite_number(value: Option<&Value>) -> Option<f64> {
-    let number = value.and_then(python_number)?;
+    let number = value.and_then(json_f64)?;
     number.is_finite().then_some(number)
 }
 
@@ -464,10 +464,10 @@ fn make_series(
     json!({
         "name": name.into(),
         "x": x.as_array().cloned().unwrap_or_default().into_iter().map(|value| {
-            json!(python_number(&value).unwrap_or(0.0))
+            json!(json_f64(&value).unwrap_or(0.0))
         }).collect::<Vec<_>>(),
         "y": y.as_array().cloned().unwrap_or_default().into_iter().map(|value| {
-            if value.is_null() { Value::Null } else { json!(python_number(&value).unwrap_or(0.0)) }
+            if value.is_null() { Value::Null } else { json!(json_f64(&value).unwrap_or(0.0)) }
         }).collect::<Vec<_>>(),
         "color": color,
         "width": width,
@@ -502,68 +502,7 @@ fn figure(title: String, x: Value, y: Value, series: Vec<Value>, tab: Value) -> 
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
-
-    use super::{resample_spl_onto_grid, response_figure_report};
-
-    fn close(actual: &Value, expected: &Value) {
-        match (actual, expected) {
-            (Value::Number(actual), Value::Number(expected)) => {
-                let actual = actual.as_f64().unwrap();
-                let expected = expected.as_f64().unwrap();
-                assert!(
-                    (actual - expected).abs() <= 1.0e-10,
-                    "{actual} != {expected}"
-                );
-            }
-            (Value::Array(actual), Value::Array(expected)) => {
-                assert_eq!(actual.len(), expected.len());
-                for (actual, expected) in actual.iter().zip(expected) {
-                    close(actual, expected);
-                }
-            }
-            (Value::Object(actual), Value::Object(expected)) => {
-                assert_eq!(actual.len(), expected.len());
-                for (key, expected) in expected {
-                    close(actual.get(key).unwrap_or(&Value::Null), expected);
-                }
-            }
-            _ => assert_eq!(actual, expected),
-        }
-    }
-
-    #[test]
-    fn response_figure_payloads_match_pre_port_python_goldens() {
-        let fixtures: Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/response_figures_python_goldens.json"
-        ))
-        .unwrap();
-        assert_eq!(
-            fixtures["schema"],
-            "autoeq-response-figures-python-golden-v1"
-        );
-        for case in fixtures["cases"].as_object().unwrap().values() {
-            close(
-                &response_figure_report(&case["input"]),
-                &Value::Object(
-                    [
-                        ("channel_figure".to_string(), case["channel_figure"].clone()),
-                        (
-                            "channel_figure_with_overlays".to_string(),
-                            case["channel_figure_with_overlays"].clone(),
-                        ),
-                        ("zoomed_figure".to_string(), case["zoomed_figure"].clone()),
-                        (
-                            "smoothed_figure".to_string(),
-                            case["smoothed_figure"].clone(),
-                        ),
-                    ]
-                    .into_iter()
-                    .collect(),
-                ),
-            );
-        }
-    }
+    use super::resample_spl_onto_grid;
 
     #[test]
     fn resampling_filters_sorts_and_edge_clamps_display_points() {

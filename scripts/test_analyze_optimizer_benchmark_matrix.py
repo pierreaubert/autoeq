@@ -101,12 +101,12 @@ class AnalyzerFixture:
     def _spec(self, index: int) -> dict[str, object]:
         return {
             "schema": "autoeq.optimizer_benchmark_cell/v1",
-            "cell_id": f"ordinary:case-{index}:autoeq:cobra:seed1:cap4",
+            "cell_id": f"ordinary:case-{index}:autoeq:cmaes:seed1:cap4",
             "manifest_sha256": "a" * 64,
             "fixture_sha256": "b" * 64,
             "optimizer_version": "test-version",
             "case_id": f"case-{index}",
-            "backend": "autoeq:cobra",
+            "backend": "autoeq:cmaes",
             "seed": 1,
             "purpose": "ordinary",
             "root_search_budget": 4,
@@ -200,8 +200,8 @@ class AnalyzerFixture:
             "stage_evidence": [{
                 "dispatch": {"kind": "backend_invoked"},
                 "profile": {
-                    "dispatch_algorithm": "autoeq:cobra",
-                    "resolved_backend": "autoeq:cobra",
+                    "dispatch_algorithm": "autoeq:cmaes",
+                    "resolved_backend": "autoeq:cmaes",
                     "effective_evaluation_limit": 4,
                     "stage_evaluation_budget": 4,
                     "parameter_dimension": 3,

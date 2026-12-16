@@ -32,23 +32,8 @@ pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
     algos.push(Box::new(AutoeqLmBackend::new("autoeq:lm")));
     algos.push(Box::new(AutoeqHybridLmBackend::new("autoeq:hybrid-lm")));
 
-    use super::cobra::AutoeqCobraBackend;
-    algos.push(Box::new(AutoeqCobraBackend::new("autoeq:cobra")));
-
-    use super::isres::AutoeqIsresBackend;
-    algos.push(Box::new(AutoeqIsresBackend::new("autoeq:isres")));
-
     use super::cmaes::AutoeqCmaEsBackend;
     algos.push(Box::new(AutoeqCmaEsBackend::new("autoeq:cmaes")));
-
-    use super::bo::AutoeqBoBackend;
-    algos.push(Box::new(AutoeqBoBackend::with_resolver(
-        "autoeq:bo",
-        resolve,
-    )));
-
-    use super::scbo::AutoeqScboBackend;
-    algos.push(Box::new(AutoeqScboBackend::new("autoeq:scbo")));
 
     use super::nsga::AutoeqNsgaBackend;
     algos.push(Box::new(AutoeqNsgaBackend::new_nsga2("autoeq:nsga2")));
@@ -56,16 +41,6 @@ pub fn all_algorithms() -> Vec<Box<dyn FilterOptimizer>> {
 
     use super::de::AutoeqDeBackend;
     algos.push(Box::new(AutoeqDeBackend::new("autoeq:de")));
-
-    #[cfg(feature = "backend-metaheuristics")]
-    {
-        use super::mh::MhBackend;
-        algos.push(Box::new(MhBackend::new_de("mh:de")));
-        algos.push(Box::new(MhBackend::new_pso("mh:pso")));
-        algos.push(Box::new(MhBackend::new_rga("mh:rga")));
-        algos.push(Box::new(MhBackend::new_tlbo("mh:tlbo")));
-        algos.push(Box::new(MhBackend::new_firefly("mh:firefly")));
-    }
 
     algos
 }
@@ -80,8 +55,8 @@ fn nlopt_deprecation_map(name: &str) -> Option<&'static str> {
         // Local optimizers without constraint support → still cobyla (best
         // local option in the new registry).
         "nlopt:bobyqa" | "nlopt:neldermead" | "nlopt:sbplx" => "autoeq:cobyla",
-        // Global optimizers with nonlinear constraint support → autoeq:isres
-        "nlopt:isres" | "nlopt:ags" | "nlopt:origdirect" => "autoeq:isres",
+        // Global optimizers → autoeq:de
+        "nlopt:isres" | "nlopt:ags" | "nlopt:origdirect" => "autoeq:de",
         // Global optimizers without constraint support → autoeq:de (better
         // than ISRES on these unconstrained-style problems and our default).
         "nlopt:crs2lm" | "nlopt:direct" | "nlopt:directl" | "nlopt:gmlsl" | "nlopt:gmlsllds"
@@ -143,9 +118,6 @@ fn canonical_alias(name: &str) -> Option<&'static str> {
         | "autoeq:levenberg-marquardt"
         | "autoeq:levenberg_marquardt" => Some("autoeq:lm"),
         "hybrid_lm" | "autoeq:hybrid_lm" => Some("autoeq:hybrid-lm"),
-        "bayes" | "bayesian" | "bayesopt" | "bo-gp" | "autoeq:bayes" | "autoeq:bayesian" => {
-            Some("autoeq:bo")
-        }
         "nsga-ii" | "nsga_ii" | "autoeq:nsga-ii" | "autoeq:nsga_ii" => Some("autoeq:nsga2"),
         "nsga-iii" | "nsga_iii" | "autoeq:nsga-iii" | "autoeq:nsga_iii" => Some("autoeq:nsga3"),
         _ => None,
@@ -177,13 +149,22 @@ fn warn_deprecated_once(removed: &str, replacement: &str) {
 mod tests {
     use super::*;
 
-    #[cfg(not(feature = "backend-metaheuristics"))]
     #[test]
-    fn disabled_metaheuristics_are_absent_from_registry() {
-        for name in ["mh:de", "mh:pso", "mh:rga", "mh:tlbo", "mh:firefly"] {
+    fn removed_backends_are_absent_from_registry() {
+        for name in [
+            "mh:de",
+            "mh:pso",
+            "mh:rga",
+            "mh:tlbo",
+            "mh:firefly",
+            "autoeq:isres",
+            "autoeq:bo",
+            "autoeq:cobra",
+            "autoeq:scbo",
+        ] {
             assert!(
                 resolve(name).is_none(),
-                "disabled backend must not resolve: {name}"
+                "removed backend must not resolve: {name}"
             );
         }
         assert!(resolve("de").is_some(), "built-in DE remains available");
@@ -195,31 +176,12 @@ mod tests {
     }
 
     #[test]
-    fn resolves_cobra_with_native_inequalities_without_saved_candidate_support() {
-        for name in ["autoeq:cobra", "cobra", "COBRA"] {
-            let backend = resolve(name).expect("COBRA resolves");
-            assert_eq!(backend.name(), "autoeq:cobra");
-            assert!(backend.capabilities().nonlinear_ineq);
-            assert!(backend.capabilities().iteration_callback);
-            assert!(!backend.supports_initial_candidate());
-        }
-    }
-
-    #[test]
-    fn resolves_bayesian_optimizer_aliases() {
-        for name in ["autoeq:bo", "bo", "bayes", "bayesian", "autoeq:bayes"] {
-            let backend = resolve(name).expect("BO backend should resolve");
-            assert_eq!(backend.name(), "autoeq:bo");
-        }
-    }
-
-    #[test]
     fn warm_start_capability_is_explicit_for_registered_backends() {
         for name in [
             "autoeq:cobyla",
-            "autoeq:isres",
             "autoeq:cmaes",
-            "autoeq:bo",
+            "autoeq:lm",
+            "autoeq:hybrid-lm",
             "autoeq:nsga2",
             "autoeq:nsga3",
             "autoeq:de",
@@ -229,15 +191,6 @@ mod tests {
                     .expect("supported backend should resolve")
                     .supports_initial_candidate(),
                 "{name} should accept a saved candidate"
-            );
-        }
-        #[cfg(feature = "backend-metaheuristics")]
-        for name in ["mh:de", "mh:pso", "mh:rga", "mh:tlbo", "mh:firefly"] {
-            assert!(
-                !resolve(name)
-                    .expect("MH backend should resolve")
-                    .supports_initial_candidate(),
-                "{name} does not seed from x0"
             );
         }
     }

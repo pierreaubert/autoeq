@@ -56,14 +56,10 @@ pub const OPTIMIZER_IMPLEMENTATION_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Unified optimizer backend trait and capability descriptors.
 pub mod backend;
-/// Gaussian-process Bayesian optimisation backend.
-pub mod bo;
 /// Shared callback utilities for optimization
 pub mod callback;
 /// Pure-Rust CMA-ES backend.
 pub mod cmaes;
-/// COBRA surrogate optimization with native inequalities.
-pub mod cobra;
 /// Pure-Rust COBYLA backend (replaces NLopt's COBYLA when nlopt feature is off).
 pub mod cobyla;
 /// Frequency-dependent constraint envelopes and neutral diagnostics.
@@ -73,13 +69,8 @@ pub mod constraints_install;
 /// AutoEQ DE-specific optimization code
 pub mod de;
 pub mod fir_admm;
-/// Pure-Rust ISRES backend.
-pub mod isres;
 /// Pure-Rust bounded Levenberg-Marquardt local refinement backend.
 pub mod lm;
-/// Metaheuristics-specific optimization code.
-#[cfg(feature = "backend-metaheuristics")]
-pub mod mh;
 pub mod mimo_admm;
 /// Pure-Rust NSGA-II/III Pareto backends.
 pub mod nsga;
@@ -93,7 +84,6 @@ pub mod pareto;
 pub mod registry;
 /// Shared bounded scalar-objective optimizer dispatch.
 pub mod scalar;
-pub mod scbo;
 /// Shared optimization setup (bounds, initial guess, objective data)
 pub mod setup;
 /// Backend progress callbacks and shared objective inputs.

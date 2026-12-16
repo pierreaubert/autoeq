@@ -12,11 +12,9 @@ pub(super) use correction_safety_gate_context::rebuild;
 pub(super) use correction_safety_gate_context::run_full_strength_output_attenuation_trial_for_test;
 #[cfg(test)]
 pub(super) use failed::initialize_pending_native_acceptance;
-#[cfg(test)]
-pub(super) use helpers::assess_delivered_epa;
 pub(super) use helpers::same_correction_kernels;
 #[cfg(test)]
-use helpers::{dedup_trial_parameters, is_identity_correction, training_seats_show_benefit};
+use helpers::{dedup_trial_parameters, is_identity_correction};
 #[cfg(test)]
 use install::install_output_attenuation_requirements;
 pub(super) use publish::publish_baseline;

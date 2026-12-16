@@ -143,14 +143,6 @@ pub fn load_output_bundle(output_path: &Path) -> Result<DspGraph, Box<dyn std::e
     Ok(load_output_bundle_frozen(output_path)?.output)
 }
 
-#[cfg(test)]
-pub(super) fn load_output_bundle_with_hook(
-    output_path: &Path,
-    after_manifest_check: impl FnOnce(&Path) -> io::Result<()>,
-) -> Result<DspGraph, Box<dyn std::error::Error>> {
-    Ok(load_output_bundle_frozen_with_hooks(output_path, after_manifest_check, |_| Ok(()))?.output)
-}
-
 /// Load one immutable snapshot of a native graph and its manifested resources.
 ///
 /// The returned graph is hydrated for existing report consumers. Its canonical

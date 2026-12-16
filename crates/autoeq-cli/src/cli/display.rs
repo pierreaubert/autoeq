@@ -12,38 +12,12 @@ pub fn render_algorithm_list() -> String {
     let algorithms = get_all_algorithms();
 
     // Group algorithms by library
-    let mut metaheuristics_algos = Vec::new();
     let mut autoeq_algos = Vec::new();
 
     for algo in &algorithms {
-        match algo.library {
-            "Metaheuristics" => metaheuristics_algos.push(algo),
-            "AutoEQ" => autoeq_algos.push(algo),
-            _ => {} // Skip unknown libraries
+        if algo.library == "AutoEQ" {
+            autoeq_algos.push(algo);
         }
-    }
-
-    // Display Metaheuristics algorithms
-    if !metaheuristics_algos.is_empty() {
-        let _ = writeln!(out, "🧬 Metaheuristics Library Algorithms:");
-        let _ = writeln!(
-            out,
-            "   Nature-inspired global optimization (penalty-based constraints)\n"
-        );
-
-        for algo in metaheuristics_algos {
-            let _ = write!(out, "   - {:<20}", algo.name);
-            let description = match algo.name {
-                "mh:de" => " | Differential Evolution (robust, good convergence)",
-                "mh:pso" => " | Particle Swarm Optimization (fast exploration)",
-                "mh:rga" => " | Real-coded Genetic Algorithm (diverse search)",
-                "mh:tlbo" => " | Teaching-Learning-Based Optimization (parameter-free)",
-                "mh:firefly" => " | Firefly Algorithm (multi-modal problems)",
-                _ => "",
-            };
-            let _ = writeln!(out, "{}", description);
-        }
-        let _ = writeln!(out);
     }
 
     // Display AutoEQ algorithms
@@ -65,9 +39,7 @@ pub fn render_algorithm_list() -> String {
 
             let description = match algo.name {
                 "autoeq:cobyla" => " | Pure-Rust constrained local optimization",
-                "autoeq:isres" => " | Pure-Rust stochastic constrained global optimization",
                 "autoeq:cmaes" => " | Covariance Matrix Adaptation Evolution Strategy",
-                "autoeq:bo" => " | Gaussian-process Bayesian optimization",
                 "autoeq:nsga2" => " | NSGA-II multi-objective optimization",
                 "autoeq:nsga3" => " | NSGA-III many-objective optimization",
                 "autoeq:de" => " | Adaptive Differential Evolution with constraint handling",
@@ -88,8 +60,7 @@ pub fn render_algorithm_list() -> String {
         "   nlopt:cobyla, nlopt:slsqp, nlopt:bobyqa, nlopt:neldermead, nlopt:sbplx"
     );
     let _ = writeln!(out, "      → autoeq:cobyla");
-    let _ = writeln!(out, "   nlopt:isres, nlopt:ags, nlopt:origdirect");
-    let _ = writeln!(out, "      → autoeq:isres");
+    let _ = writeln!(out, "   nlopt:isres, nlopt:ags, nlopt:origdirect,");
     let _ = writeln!(
         out,
         "   nlopt:crs2lm, nlopt:direct, nlopt:directl, nlopt:gmlsl,"
@@ -103,12 +74,12 @@ pub fn render_algorithm_list() -> String {
 
     let _ = writeln!(out, "Usage Examples:");
     let _ = writeln!(out, "==============\n");
-    let _ = writeln!(out, "  # Use ISRES (recommended global optimizer):");
-    let _ = writeln!(out, "  autoeq --algo autoeq:isres --curve input.csv\n");
+    let _ = writeln!(out, "  # Use Differential Evolution (recommended global optimizer):");
+    let _ = writeln!(out, "  autoeq --algo autoeq:de --curve input.csv\n");
     let _ = writeln!(out, "  # Use COBYLA (fast local optimizer):");
     let _ = writeln!(out, "  autoeq --algo autoeq:cobyla --curve input.csv\n");
-    let _ = writeln!(out, "  # Use Differential Evolution from metaheuristics:");
-    let _ = writeln!(out, "  autoeq --algo mh:de --curve input.csv\n");
+    let _ = writeln!(out, "  # Use CMA-ES:");
+    let _ = writeln!(out, "  autoeq --algo autoeq:cmaes --curve input.csv\n");
     let _ = writeln!(
         out,
         "  # Short compatibility alias (maps to autoeq:cobyla):"
@@ -119,15 +90,11 @@ pub fn render_algorithm_list() -> String {
     let _ = writeln!(out, "===============\n");
     let _ = writeln!(
         out,
-        "  🎯 For best results: autoeq:isres (global) + --refine with autoeq:cobyla (local)"
+        "  🎯 For best results: autoeq:de (global) + --refine with autoeq:cobyla (local)"
     );
     let _ = writeln!(
         out,
         "  ⚡ For speed: autoeq:cobyla (if you have a good initial guess)"
-    );
-    let _ = writeln!(
-        out,
-        "  🧪 For experimentation: mh:de or mh:pso from metaheuristics library"
     );
     let _ = writeln!(
         out,
@@ -375,8 +342,10 @@ mod tests {
         let s = render_algorithm_list();
         assert!(s.contains("Available Optimization Algorithms"));
         assert!(s.contains("autoeq:cobyla"));
-        assert!(s.contains("autoeq:isres"));
+        assert!(s.contains("autoeq:cmaes"));
         assert!(s.contains("autoeq:de"));
+        assert!(!s.contains("autoeq:isres"));
+        assert!(!s.contains("Metaheuristics"));
         assert!(!s.contains("NLOPT Library Algorithms"));
         assert!(s.contains("Deprecated NLopt compatibility aliases"));
         assert!(s.contains("not separate available backends"));

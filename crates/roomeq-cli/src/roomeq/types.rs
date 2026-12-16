@@ -161,11 +161,11 @@ pub(super) fn record_fallback_provenance(
 )]
 pub(super) struct Args {
     /// Path to room configuration JSON file
-    #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph", "verification_session", "verification_convert_ir"])]
+    #[arg(short, long, required_unless_present_any = ["schema", "convert"])]
     pub(super) config: Option<PathBuf>,
 
     /// Output DSP chain JSON file
-    #[arg(short, long, required_unless_present_any = ["schema", "convert", "verify_captures", "verification_graph", "verification_session", "verification_convert_ir"])]
+    #[arg(short, long, required_unless_present_any = ["schema", "convert"])]
     pub(super) output: Option<PathBuf>,
 
     /// Optional standalone interactive HTML report destination path
@@ -188,9 +188,6 @@ pub(super) struct Args {
             "fallback_overrides",
             "export_format",
             "export_path",
-            "verification_bundle",
-            "verification_prediction_inputs",
-            "verification_graph",
             "dry_run"
         ]
     )]
@@ -235,111 +232,6 @@ pub(super) struct Args {
     /// Validate configuration and check measurement files exist, but do not run optimization
     #[arg(long)]
     pub(super) dry_run: bool,
-
-    /// Write a playback-verification bundle for the finalized graph into DIR
-    /// (runs after optimization and save; bundle covers the saved output).
-    /// Requires --baseline-graph, --calibration-id, --stimulus-hash and
-    /// --verification-seats. Exit codes: 0 approved playback (optimize path
-    /// only), 1 procedure ran without approval, 2 rejected operator input.
-    #[arg(long, value_name = "DIR")]
-    pub(super) verification_bundle: Option<PathBuf>,
-    /// Generate comparison predictions from a declared physical-output IR matrix.
-    #[arg(long, value_name = "JSON", requires = "verification_bundle")]
-    pub(super) verification_prediction_inputs: Option<PathBuf>,
-    /// Generate a bundle from saved native DSP JSON without rerunning optimization.
-    /// Exit 0 means bundle creation only, never recorded-playback approval.
-    #[arg(long, value_name = "JSON", requires = "verification_bundle", conflicts_with_all = ["config", "output", "convert", "schema", "verify_captures"])]
-    pub(super) verification_graph: Option<PathBuf>,
-
-    /// Baseline graph fingerprint the verification bundle compares against
-    /// (16 hex chars from the referenced run; required with
-    /// --verification-bundle, never inferred).
-    #[arg(long, value_name = "FINGERPRINT")]
-    pub(super) baseline_graph: Option<String>,
-
-    /// Calibration identity the operator will record with (required with
-    /// --verification-bundle, never inferred).
-    #[arg(long, value_name = "ID")]
-    pub(super) calibration_id: Option<String>,
-
-    /// Stimulus content hash the operator will play (required with
-    /// --verification-bundle, never inferred).
-    #[arg(long, value_name = "HASH")]
-    pub(super) stimulus_hash: Option<String>,
-
-    /// Comma-separated seat IDs the operator will capture (required with
-    /// --verification-bundle, never inferred).
-    #[arg(long, value_name = "SEATS")]
-    pub(super) verification_seats: Option<String>,
-
-    /// Verify an operator capture manifest and write a machine-readable
-    /// report (standalone: needs no --config/--output). Never starts
-    /// playback or recording and never overwrites raw takes. A validated
-    /// import without declared IR predictions stays insufficient_evidence.
-    /// A coverage plan with ir_comparisons checks calibrated mono IR WAVs.
-    /// Exit 0 for a complete declared acoustic comparison, 1 for failed,
-    /// incomplete, or synthetic evidence, 2 on rejected input.
-    #[arg(long, value_name = "MANIFEST")]
-    pub(super) verify_captures: Option<PathBuf>,
-
-    /// Destination for the verification report (required with
-    /// --verify-captures; must differ from every raw take).
-    #[arg(long, value_name = "PATH")]
-    pub(super) verification_report: Option<PathBuf>,
-
-    /// Create or reopen a relocatable commissioning session. Use --coverage-plan
-    /// to select a candidate, --verify-captures to import takes, and
-    /// --verification-report to compare complete evidence.
-    #[arg(long, value_name = "JSON", conflicts_with_all = ["config", "output", "convert", "schema", "verification_graph", "verification_bundle", "expected_graph", "expected_stimulus", "dry_run", "export_format", "recovery_dir"])]
-    pub(super) verification_session: Option<PathBuf>,
-
-    /// Convert a declared calibrated time/amplitude CSV into a WAV handoff.
-    #[arg(long, value_name = "JSON", conflicts_with_all = ["config", "output", "convert", "schema", "verification_graph", "verification_bundle", "verification_session", "verify_captures"])]
-    pub(super) verification_convert_ir: Option<PathBuf>,
-
-    /// Native candidate graph bound to a new session or candidate revision.
-    #[arg(long, value_name = "JSON", requires = "verification_session")]
-    pub(super) verification_session_graph: Option<PathBuf>,
-
-    /// Import pre-fit baseline captures and their declared acquisition identities.
-    #[arg(long, value_name = "JSON", requires = "verification_session")]
-    pub(super) verification_baseline: Option<PathBuf>,
-
-    /// Select a baseline repeat when several compatible repeats exist.
-    #[arg(long, value_name = "ID", requires = "verification_session")]
-    pub(super) verification_baseline_repeat: Option<String>,
-
-    /// Record a deployment declaration or attach an uninterpreted readback.
-    #[arg(long, value_name = "JSON", requires = "verification_session")]
-    pub(super) verification_deployment: Option<PathBuf>,
-
-    /// Freeze a source protocol before capture or select its previously frozen report protocol.
-    #[arg(long, value_name = "JSON", requires = "verification_session")]
-    pub(super) verification_field_protocol: Option<PathBuf>,
-
-    /// Operator capture-handoff evidence used by the measured field decision.
-    #[arg(long, value_name = "JSON", requires = "verification_session")]
-    pub(super) verification_field_evidence: Option<PathBuf>,
-
-    /// Write a field decision report from the frozen session and protocol.
-    #[arg(long, value_name = "JSON", requires = "verification_session")]
-    pub(super) verification_field_report: Option<PathBuf>,
-
-    /// Expected graph fingerprint for --verify-captures (without it only
-    /// manifest self-consistency is checked; stale graphs then pass
-    /// validation but stay unapproved).
-    #[arg(long, value_name = "FINGERPRINT")]
-    pub(super) expected_graph: Option<String>,
-
-    /// Expected stimulus hash for --verify-captures.
-    #[arg(long, value_name = "HASH")]
-    pub(super) expected_stimulus: Option<String>,
-
-    /// Bundle plan (verification-bundle.json) for trial, required
-    /// source/seat coverage, and capture sample-rate checks. Optional
-    /// ir_comparisons entries enable declared calibrated IR comparisons.
-    #[arg(long, value_name = "BUNDLE_JSON")]
-    pub(super) coverage_plan: Option<PathBuf>,
 }
 
 /// Shippability of one fallback attempt, read back from its saved output.
@@ -373,16 +265,6 @@ pub(super) fn select_fallback_winner(outcomes: &[FallbackAttemptOutcome]) -> Opt
                 .iter()
                 .position(|outcome| *outcome == FallbackAttemptOutcome::Unchanged)
         })
-}
-
-/// Operator identities for post-save verification-bundle generation.
-pub(super) struct BundleOptions {
-    pub(super) prediction_manifest: Option<PathBuf>,
-    pub(super) dest_dir: Option<PathBuf>,
-    pub(super) baseline_graph: Option<String>,
-    pub(super) calibration_id: Option<String>,
-    pub(super) stimulus_hash: Option<String>,
-    pub(super) seats: Option<String>,
 }
 
 /// One resolved measurement slot: which source feeds which seat.

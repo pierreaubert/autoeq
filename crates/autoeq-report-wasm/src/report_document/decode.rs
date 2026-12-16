@@ -17,8 +17,8 @@ pub(super) fn decode_filter_section(section: Value) -> Result<FilterSection, Str
     let Value::Object(mut placement) = section else {
         return Err("filter section requires an object".into());
     };
-    placement.shift_remove("kind");
-    let listing = serde_json::from_value(placement.shift_remove("listing").unwrap_or_default())
+    placement.remove("kind");
+    let listing = serde_json::from_value(placement.remove("listing").unwrap_or_default())
         .map_err(|error| format!("invalid filter listing: {error}"))?;
     Ok(FilterSection { listing, placement })
 }
@@ -27,11 +27,11 @@ pub(super) fn decode_diagnostics(section: Value) -> Result<DiagnosticSection, St
     let Value::Object(mut placement) = section else {
         return Err("diagnostic section requires an object".into());
     };
-    placement.shift_remove("kind");
-    let blocks = serde_json::from_value(placement.shift_remove("blocks").unwrap_or_default())
+    placement.remove("kind");
+    let blocks = serde_json::from_value(placement.remove("blocks").unwrap_or_default())
         .map_err(|error| format!("invalid diagnostic blocks: {error}"))?;
     let introduction =
-        serde_json::from_value(placement.shift_remove("introduction").unwrap_or_default())
+        serde_json::from_value(placement.remove("introduction").unwrap_or_default())
             .map_err(|error| format!("invalid diagnostic introduction: {error}"))?;
     Ok(DiagnosticSection {
         blocks,
@@ -44,14 +44,14 @@ pub(super) fn decode_text_section(mut section: Value) -> Result<TextSection, Str
     let Value::Object(ref mut placement) = section else {
         return Err("report text section requires an object".into());
     };
-    placement.shift_remove("kind");
+    placement.remove("kind");
     let paragraphs =
-        serde_json::from_value(placement.shift_remove("paragraphs").unwrap_or_default())
+        serde_json::from_value(placement.remove("paragraphs").unwrap_or_default())
             .map_err(|error| format!("invalid report paragraphs: {error}"))?;
-    let heading = serde_json::from_value(placement.shift_remove("heading").unwrap_or_default())
+    let heading = serde_json::from_value(placement.remove("heading").unwrap_or_default())
         .map_err(|error| format!("invalid report heading: {error}"))?;
     let format = placement
-        .shift_remove("format")
+        .remove("format")
         .map(serde_json::from_value)
         .transpose()
         .map_err(|error| format!("invalid report text format: {error}"))?
@@ -68,8 +68,8 @@ pub(super) fn decode_table_group(mut section: Value) -> Result<TableGroupSection
     let Value::Object(ref mut placement) = section else {
         return Err("report table group requires an object".into());
     };
-    placement.shift_remove("kind");
-    let group = serde_json::from_value(placement.shift_remove("group").unwrap_or_default())
+    placement.remove("kind");
+    let group = serde_json::from_value(placement.remove("group").unwrap_or_default())
         .map_err(|error| format!("invalid report table group: {error}"))?;
     Ok(TableGroupSection {
         group,
@@ -81,10 +81,10 @@ pub(super) fn decode_table_section(mut section: Value) -> Result<TableSection, S
     let Value::Object(ref mut placement) = section else {
         return Err("report table section requires an object".into());
     };
-    placement.shift_remove("kind");
-    let table = serde_json::from_value(placement.shift_remove("table").unwrap_or_default())
+    placement.remove("kind");
+    let table = serde_json::from_value(placement.remove("table").unwrap_or_default())
         .map_err(|error| format!("invalid report table: {error}"))?;
-    let style = serde_json::from_value(placement.shift_remove("style").unwrap_or_default())
+    let style = serde_json::from_value(placement.remove("style").unwrap_or_default())
         .map_err(|error| format!("invalid report table style: {error}"))?;
     Ok(TableSection {
         table,

@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::report_table::{ReportTable, ReportTableGroup};
 
-use crate::report_helpers::{channel_sort_key, escape_html, python_string};
+use crate::report_helpers::{channel_sort_key, escape_html, display_value};
 
 /// Renders deployed crossover plugins and routing-graph cutoff rows.
 ///
@@ -64,7 +64,7 @@ pub(crate) fn crossover_tables(data: &Value) -> Option<ReportTableGroup> {
             let label = names
                 .get(display_index)
                 .cloned()
-                .or_else(|| driver.get("name").and_then(truthy).map(python_string))
+                .or_else(|| driver.get("name").and_then(truthy).map(display_value))
                 .unwrap_or_else(|| source_index.to_string());
             owners.push((format!("Driver {label}"), driver.get("plugins")));
         }
@@ -87,7 +87,7 @@ pub(crate) fn crossover_tables(data: &Value) -> Option<ReportTableGroup> {
                 let frequency_text = format_frequency(frequency);
                 let type_text = params
                     .and_then(|params| params.get("type"))
-                    .map(python_string)
+                    .map(display_value)
                     .unwrap_or_else(|| {
                         if kind == "band_split" {
                             "band_split"
@@ -101,13 +101,13 @@ pub(crate) fn crossover_tables(data: &Value) -> Option<ReportTableGroup> {
                 } else {
                     params
                         .and_then(|params| params.get("output"))
-                        .map(python_string)
+                        .map(display_value)
                         .unwrap_or_else(|| "-".to_string())
                 };
                 let stage_text = params
                     .and_then(|params| params.get("room_eq_stage"))
                     .filter(|value| !value.is_null())
-                    .map(python_string)
+                    .map(display_value)
                     .unwrap_or_else(|| "-".to_string());
                 plugin_rows.push(vec![
                     owner.clone(),
@@ -138,20 +138,20 @@ pub(crate) fn crossover_tables(data: &Value) -> Option<ReportTableGroup> {
         }
         let source = route
             .get("source_channel")
-            .map(python_string)
+            .map(display_value)
             .unwrap_or_else(|| "-".to_string());
         let destination = route
             .get("destination")
-            .map(python_string)
+            .map(display_value)
             .unwrap_or_else(|| "-".to_string());
         let kind = route
             .get("route_kind")
-            .map(python_string)
+            .map(display_value)
             .unwrap_or_else(|| "-".to_string());
         let crossover_type = route
             .get("crossover_type")
             .filter(|value| !value.is_null())
-            .map(python_string)
+            .map(display_value)
             .unwrap_or_else(|| "-".to_string());
         route_rows.push(vec![
             format!("{source} → {destination}"),
@@ -296,7 +296,7 @@ fn driver_display_names(
             configured_name
                 .or_else(|| driver.get("name").and_then(truthy))
                 .or_else(|| driver.get("index").filter(|value| !value.is_null()))
-                .map(python_string)
+                .map(display_value)
                 .unwrap_or_else(|| source_index.to_string())
         })
         .collect()
@@ -375,7 +375,7 @@ mod tests {
         assert!(html.contains("&lt;x&gt;</td><td>-</td><td>55.2 Hz</td><td>-</td>"));
         assert!(html.contains("A&#x27;&quot;&amp; → &lt;out&gt;"));
         assert!(html.contains("<td>route</td><td>LR</td><td>-</td><td>12.2 Hz</td>"));
-        assert!(html.contains("<td>Channel R</td><td>True</td><td>-</td><td>1.0 Hz</td>"));
+        assert!(html.contains("<td>Channel R</td><td>true</td><td>-</td><td>1.0 Hz</td>"));
         assert!(!html.contains("<script>"));
     }
 

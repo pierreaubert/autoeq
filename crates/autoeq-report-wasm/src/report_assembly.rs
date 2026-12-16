@@ -145,21 +145,7 @@ pub(crate) fn assemble_report(request: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::report_assembly;
-    use serde_json::{Value, json};
-
-    #[test]
-    fn captured_python_dataset_sections_match_dashboard_payload() {
-        let cases: Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/report_assembly_python_goldens.json"
-        ))
-        .expect("Python assembly goldens must be valid JSON");
-        for case in cases.as_array().expect("goldens must be an array") {
-            assert_eq!(
-                report_assembly(&case["request"]).expect("prepared report should assemble"),
-                case["expected"]
-            );
-        }
-    }
+    use serde_json::json;
 
     #[test]
     fn tab_blocks_apply_labels_and_preserve_other_section_fields() {

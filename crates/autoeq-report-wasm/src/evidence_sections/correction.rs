@@ -15,7 +15,7 @@ use crate::report_document::{
     DiagnosticBlock, DiagnosticIntroduction, DiagnosticSectionStyle, diagnostic_section,
     section_fragment,
 };
-use crate::report_helpers::python_string;
+use crate::report_helpers::display_value;
 use crate::report_table::ReportTable;
 use serde_json::{Value, json};
 
@@ -179,7 +179,7 @@ pub(super) fn correction_ledger(
         if let Some(codes) = record["reason_codes"].as_array() {
             for code in codes
                 .iter()
-                .map(python_string)
+                .map(display_value)
                 .filter(|value| !value.trim().is_empty())
             {
                 let reasons = set_reasons.get_mut(bucket).unwrap();
@@ -334,7 +334,7 @@ pub(super) fn correction_explanation_section(
                 seat["logical_input"].as_str().unwrap_or("Unknown input"),
                 seat["partition"].as_str().unwrap_or("unknown partition"),
                 seat.get("seat_index")
-                    .map(python_string)
+                    .map(display_value)
                     .unwrap_or_else(|| "?".into())
             );
             if let Some(bands) = seat["unassessed_bands_hz"].as_array() {
@@ -423,14 +423,14 @@ pub(super) fn correction_explanation_section(
         details.extend(
             violations
                 .iter()
-                .map(|value| format!("Final acceptance constraint: {}", python_string(value))),
+                .map(|value| format!("Final acceptance constraint: {}", display_value(value))),
         );
     }
     if let Some(stages) = acceptance["reverted_stages"].as_array() {
         details.extend(
             stages
                 .iter()
-                .map(|value| format!("Reverted stage: {}", python_string(value))),
+                .map(|value| format!("Reverted stage: {}", display_value(value))),
         );
     }
     if let Some(stages) = metadata["stage_outcomes"].as_array() {
@@ -442,7 +442,7 @@ pub(super) fn correction_explanation_section(
             }
             if let Some(advisories) = stage["advisories"].as_array() {
                 details.extend(advisories.iter().map(|advisory| {
-                    format!("Stage {name} ({status}): {}", python_string(advisory))
+                    format!("Stage {name} ({status}): {}", display_value(advisory))
                 }));
             }
             let mut has_failure = false;

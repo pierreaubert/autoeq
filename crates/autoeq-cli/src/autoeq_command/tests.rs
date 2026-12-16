@@ -176,7 +176,7 @@ fn exact_cli_gate_refuses_incompatible_resume_modes() {
     );
 
     let mut other_backend = exact_cli_args();
-    other_backend.algo = "autoeq:bo".to_owned();
+    other_backend.algo = "autoeq:cmaes".to_owned();
     assert!(
         validate_checkpoint_mode(&other_backend)
             .expect_err("only the AutoEQ DE backend has exact state")

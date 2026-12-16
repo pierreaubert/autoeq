@@ -17,8 +17,7 @@ use std::sync::{Arc, OnceLock, RwLock};
 pub(super) const CTC_ARTIFACT_VERSION: &str = "ctc-recommended-v1";
 #[cfg(test)]
 pub(super) use roomeq_engine::ctc::{
-    CTC_CONDITION_WARNING_THRESHOLD, amplitude_to_db, beta_for_frequency, ctc_condition_warning,
-    enforce_electrical_sum_headroom, reconstruction_error_to_db,
+    CTC_CONDITION_WARNING_THRESHOLD, beta_for_frequency, ctc_condition_warning,
 };
 
 pub(super) fn invalid_ctc_configuration(message: impl Into<String>) -> AutoeqError {

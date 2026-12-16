@@ -1,4 +1,4 @@
-use clap::{CommandFactory, Parser};
+use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -154,44 +154,6 @@ use super::{
     types::probe_span, types::select_fallback_winner, validate::validate_config_file_with_context,
     validate::validate_optimizer_resources,
 };
-
-/// Verification flags are registered on the binary: generation and
-/// import run in the binary help, not only in library helpers.
-#[test]
-fn roadmap_correction_verify_options_appear_in_help() {
-    let command = Args::command();
-    let ids: Vec<String> = command
-        .get_arguments()
-        .map(|argument| argument.get_id().to_string())
-        .collect();
-    for expected in [
-        "verification_bundle",
-        "verification_graph",
-        "verification_prediction_inputs",
-        "baseline_graph",
-        "calibration_id",
-        "stimulus_hash",
-        "verification_seats",
-        "verify_captures",
-        "verification_report",
-        "expected_graph",
-        "expected_stimulus",
-        "coverage_plan",
-    ] {
-        assert!(
-            ids.iter().any(|id| id == expected),
-            "CLI flag --{} missing from help; got {ids:?}",
-            expected.replace('_', "-")
-        );
-    }
-    let mut help = Vec::new();
-    Args::command()
-        .write_long_help(&mut help)
-        .expect("help renders");
-    let help = String::from_utf8(help).expect("help is UTF-8");
-    assert!(help.contains("--verification-bundle"), "{help}");
-    assert!(help.contains("--verify-captures"), "{help}");
-}
 
 #[test]
 fn playback_publication_rejects_failed_or_missing_acoustic_evidence() {
@@ -745,14 +707,6 @@ fn cancelled_pipeline_does_not_publish_or_replace_candidate_bundle() {
         None,
         None,
         None,
-        super::BundleOptions {
-            prediction_manifest: None,
-            dest_dir: None,
-            baseline_graph: None,
-            calibration_id: None,
-            stimulus_hash: None,
-            seats: None,
-        },
         shutdown,
         None,
         false,
@@ -1014,8 +968,11 @@ fn known_algorithms_resolve_and_unknown_ones_do_not() {
     assert!(is_known_algorithm("autoeq:lm"));
     assert!(is_known_algorithm("autoeq:cmaes"));
     assert!(is_known_algorithm("autoeq:de"));
-    assert!(is_known_algorithm("autoeq:cobra"));
-    assert!(is_known_algorithm("cobra"));
+    assert!(is_known_algorithm("autoeq:cobyla"));
+    assert!(is_known_algorithm("cobyla"));
+    assert!(!is_known_algorithm("autoeq:cobra"));
+    assert!(!is_known_algorithm("autoeq:bo"));
+    assert!(!is_known_algorithm("autoeq:scbo"));
     assert!(!is_known_algorithm("bogus-algorithm"));
 }
 

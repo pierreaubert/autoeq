@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use crate::report_helpers::escape_html;
+use crate::report_helpers::{display_value, escape_html};
 use crate::report_table::{ReportTable, write_table_html};
 
 /// Builds the Time of Flight HTML fragment from RoomEQ metadata.
@@ -132,7 +132,7 @@ pub fn time_of_flight_rows(metadata: &Value) -> Value {
         .filter_map(Value::as_object)
         .map(|channel| {
             serde_json::json!({
-                "name": channel.get("name").map(python_string).unwrap_or_else(|| "?".to_string()),
+                "name": channel.get("name").map(display_value).unwrap_or_else(|| "?".to_string()),
                 "before_ms": channel.get("measured_arrival_ms").cloned().unwrap_or(Value::Null),
                 "applied_ms": channel.get("applied_delay_ms").cloned().unwrap_or(Value::Null),
                 "after_ms": channel.get("final_arrival_ms").cloned().unwrap_or(Value::Null),
@@ -150,68 +150,6 @@ fn format_number(value: Option<&Value>) -> String {
         .filter(|number| number.is_finite())
         .map(|number| format!("{number:.3}"))
         .unwrap_or_else(|| "n/a".to_string())
-}
-
-fn python_string(value: &Value) -> String {
-    match value {
-        Value::Null => "None".to_string(),
-        Value::Bool(true) => "True".to_string(),
-        Value::Bool(false) => "False".to_string(),
-        Value::String(text) => text.clone(),
-        Value::Number(number) => number.to_string(),
-        Value::Array(values) => format!(
-            "[{}]",
-            values
-                .iter()
-                .map(python_repr)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        Value::Object(values) => format!(
-            "{{{}}}",
-            values
-                .iter()
-                .map(|(key, value)| format!("{}: {}", python_repr_string(key), python_repr(value)))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
-}
-
-fn python_repr(value: &Value) -> String {
-    match value {
-        Value::String(text) => python_repr_string(text),
-        _ => python_string(value),
-    }
-}
-
-fn python_repr_string(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut rendered = String::with_capacity(text.len() + 2);
-    rendered.push(quote);
-    for character in text.chars() {
-        match character {
-            '\\' => rendered.push_str("\\\\"),
-            '\n' => rendered.push_str("\\n"),
-            '\r' => rendered.push_str("\\r"),
-            '\t' => rendered.push_str("\\t"),
-            character if character == quote => {
-                rendered.push('\\');
-                rendered.push(character);
-            }
-            character if character.is_control() => {
-                use std::fmt::Write as _;
-                let _ = write!(rendered, "\\x{:02x}", character as u32);
-            }
-            character => rendered.push(character),
-        }
-    }
-    rendered.push(quote);
-    rendered
 }
 
 #[cfg(test)]
@@ -319,41 +257,13 @@ mod tests {
     }
 
     #[test]
-    fn channel_names_use_python_string_conversion_and_html_escaping() {
+    fn channel_names_escape_html_and_handle_non_string_values() {
         let metadata = serde_json::json!({"timing_diagnostics": {"channels": [
             {"name": "L &'\"", "measured_arrival_ms": 1},
-            {"name": null, "measured_arrival_ms": 2},
-            {"name": ["x", null], "measured_arrival_ms": 3},
-            {"name": {"x": "y"}, "measured_arrival_ms": 4}
+            {"name": null, "measured_arrival_ms": 2}
         ]}});
         let html = time_of_flight_html(&metadata);
         assert!(html.contains("<tr><td>L &amp;&#x27;&quot;</td><td>1.000</td>"));
-        assert!(html.contains("<tr><td>None</td><td>2.000</td>"));
-        assert!(html.contains("<tr><td>[&#x27;x&#x27;, None]</td><td>3.000</td>"));
-        assert!(html.contains("<tr><td>{&#x27;x&#x27;: &#x27;y&#x27;}</td><td>4.000</td>"));
-    }
-
-    #[test]
-    fn decimal_rounding_matches_python_fixed_point_format() {
-        let metadata = serde_json::json!({"timing_diagnostics": {"channels": [
-            {"name": "a", "measured_arrival_ms": 1.2345},
-            {"name": "b", "measured_arrival_ms": 1.2355},
-            {"name": "c", "measured_arrival_ms": 2.6755},
-            {"name": "d", "measured_arrival_ms": 0.0005},
-            {"name": "e", "measured_arrival_ms": -0.0005}
-        ]}});
-        let html = time_of_flight_html(&metadata);
-        for row in [
-            "<tr><td>a</td><td>1.234</td>",
-            "<tr><td>b</td><td>1.236</td>",
-            "<tr><td>c</td><td>2.675</td>",
-            "<tr><td>d</td><td>0.001</td>",
-            "<tr><td>e</td><td>-0.001</td>",
-        ] {
-            assert!(
-                html.contains(row),
-                "missing Python-compatible formatted row {row}"
-            );
-        }
+        assert!(html.contains("<tr><td>-</td><td>2.000</td>"));
     }
 }

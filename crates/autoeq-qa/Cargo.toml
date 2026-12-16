@@ -71,44 +71,8 @@ path = "tests/optimizer_benchmark.rs"
 
 
 [[bin]]
-name = "roomeq-fuzzer"
-path = "src/bin/roomeq-fuzzer.rs"
-test = false
-bench = false
-
-[[bin]]
-name = "roomeq-qa-quality"
-path = "src/bin/roomeq-qa-quality.rs"
-test = false
-bench = false
-
-[[bin]]
-name = "roomeq-qa-coverage"
-path = "src/bin/roomeq-qa-coverage.rs"
-test = false
-bench = false
-
-[[bin]]
-name = "roomeq-qa-features"
-path = "src/bin/roomeq-qa-features.rs"
-test = false
-bench = false
-
-[[bin]]
-name = "roomeq-qa-synthetic"
-path = "src/bin/roomeq-qa-synthetic.rs"
-test = false
-bench = false
-
-[[bin]]
 name = "roomeq-qa-acoustic"
 path = "src/bin/roomeq-qa-acoustic.rs"
-test = false
-bench = false
-
-[[bin]]
-name = "roomeq-qa-field"
-path = "src/bin/roomeq-qa-field.rs"
 test = false
 bench = false
 

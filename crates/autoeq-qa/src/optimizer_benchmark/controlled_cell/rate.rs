@@ -144,7 +144,7 @@ pub fn rate_canary_cell_specs() -> Result<Vec<BenchmarkCellSpec>, String> {
                 )?);
             }
 
-            for backend in ["autoeq:nsga2", "autoeq:nsga3", "autoeq:bo"] {
+            for backend in ["autoeq:nsga2", "autoeq:nsga3"] {
                 if !backends.iter().any(|(name, _)| name == backend) {
                     return Err(format!("rate canary requires registered {backend}"));
                 }
@@ -167,7 +167,7 @@ pub fn rate_canary_cell_specs() -> Result<Vec<BenchmarkCellSpec>, String> {
             .get(analytic_case.id.as_str())
             .ok_or_else(|| "missing analytic fixture source identity".to_string())?;
         for (backend, purpose) in [
-            ("autoeq:cobra", CellPurpose::ObserverStop),
+            ("autoeq:de", CellPurpose::ObserverStop),
             ("autoeq:cobyla", CellPurpose::ObserverUnsupported),
         ] {
             let supports_callback = backends

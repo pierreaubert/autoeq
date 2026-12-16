@@ -14,7 +14,7 @@ use super::playback::playback_status;
 use super::resonance::resonance_summary_html;
 use super::waveform::waveform_status_html;
 use crate::report_document::diagnostic_html;
-use crate::report_helpers::python_string;
+use crate::report_helpers::display_value;
 use serde_json::{Value, json};
 
 pub(super) fn evidence_band(value: &Value) -> Option<(f64, f64)> {
@@ -106,8 +106,8 @@ pub(super) fn measurement_conditioning_history(stage: &Value) -> Vec<String> {
             {
                 description.push_str(&format!(
                     "; {} → {} bins",
-                    python_string(&entry["parameters"]["input_bins"]),
-                    python_string(&entry["parameters"]["output_bins"])
+                    display_value(&entry["parameters"]["input_bins"]),
+                    display_value(&entry["parameters"]["output_bins"])
                 ));
             }
             details.push(format!(

@@ -74,8 +74,7 @@ impl fmt::Display for TargetCsvError {
             }
             Self::InvalidNumber(value) => write!(
                 formatter,
-                "could not convert string to float: {}",
-                python_string_repr(value)
+                "could not convert string to float: {value:?}"
             ),
             Self::NoFinitePoints => {
                 formatter.write_str("target CSV has no finite positive-frequency points")
@@ -159,9 +158,9 @@ pub fn parse_target_csv(csv_text: &str) -> Result<Value, TargetCsvError> {
         else {
             return Err(TargetCsvError::MissingColumns);
         };
-        let frequency = parse_python_float(frequency_text)
+        let frequency = parse_f64(frequency_text)
             .ok_or_else(|| TargetCsvError::InvalidNumber(frequency_text.to_owned()))?;
-        let spl = parse_python_float(spl_text)
+        let spl = parse_f64(spl_text)
             .ok_or_else(|| TargetCsvError::InvalidNumber(spl_text.to_owned()))?;
         if frequency.is_finite() && frequency > 0.0 && spl.is_finite() {
             points.push((frequency, spl));
@@ -218,144 +217,31 @@ fn selected_column(headers: &csv::StringRecord, aliases: &[&str]) -> Option<usiz
         .find_map(|alias| normalized.iter().rposition(|header| header == alias))
 }
 
-fn parse_python_float(value: &str) -> Option<f64> {
-    let value = value.trim();
-    if value.is_empty() {
+fn parse_f64(value: &str) -> Option<f64> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
         return None;
     }
-    let mut cleaned = String::with_capacity(value.len());
-    let characters: Vec<char> = value
-        .chars()
-        .map(|character| {
-            decimal_digit(character)
-                .map(|digit| char::from(b'0' + digit))
-                .unwrap_or(character)
-        })
-        .collect();
-    for (index, character) in characters.iter().copied().enumerate() {
-        if character == '_'
-            && (index == 0
-                || index + 1 == characters.len()
-                || !characters[index - 1].is_ascii_digit()
-                || !characters[index + 1].is_ascii_digit())
-        {
-            return None;
-        }
-        if character != '_' {
-            cleaned.push(character);
-        }
-    }
-    cleaned.parse::<f64>().ok()
-}
-
-// Unicode 17.0 Decimal_Number digit block starts. Each block contains exactly
-// ten digits; this preserves Python 3.15 float parsing for Unicode decimal
-// digits without adding another Unicode-table dependency.
-const DECIMAL_DIGIT_BLOCK_STARTS: [u32; 77] = [
-    0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66,
-    0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90,
-    0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10,
-    0x104A0, 0x10D30, 0x10D40, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0,
-    0x11650, 0x116C0, 0x116D0, 0x116DA, 0x11730, 0x118E0, 0x11950, 0x11BF0, 0x11C50, 0x11D50,
-    0x11DA0, 0x11DE0, 0x11F50, 0x16130, 0x16A60, 0x16AC0, 0x16B50, 0x16D70, 0x1CCF0, 0x1D7CE,
-    0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0, 0x1E4F0, 0x1E5F1, 0x1E950, 0x1FBF0,
-];
-
-fn decimal_digit(character: char) -> Option<u8> {
-    let codepoint = u32::from(character);
-    let block = DECIMAL_DIGIT_BLOCK_STARTS.partition_point(|start| *start <= codepoint);
-    let start = *DECIMAL_DIGIT_BLOCK_STARTS.get(block.checked_sub(1)?)?;
-    let digit = codepoint.checked_sub(start)?;
-    if digit < 10 {
-        u8::try_from(digit).ok()
-    } else {
-        None
-    }
-}
-
-fn python_string_repr(value: &str) -> String {
-    let quote = if value.contains('\'') && !value.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut result = String::with_capacity(value.len() + 2);
-    result.push(quote);
-    for character in value.chars() {
-        match character {
-            '\\' => result.push_str("\\\\"),
-            '\n' => result.push_str("\\n"),
-            '\r' => result.push_str("\\r"),
-            '\t' => result.push_str("\\t"),
-            character if character == quote => {
-                result.push('\\');
-                result.push(character);
-            }
-            character => result.push(character),
-        }
-    }
-    result.push(quote);
-    result
+    trimmed.parse::<f64>().ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
 
     #[test]
-    fn matches_captured_python_target_csv_goldens() {
-        let cases: Vec<Value> = serde_json::from_str(include_str!(
-            "../tests/fixtures/target_csv_python_goldens.json"
-        ))
-        .expect("golden fixture should be valid JSON");
-
-        for case in cases {
-            let name = case["name"].as_str().unwrap_or("unnamed");
-            let csv_text = if let Some(csv) = case["csv"].as_str() {
-                csv.to_owned()
-            } else {
-                let prefix = case["csv_prefix"].as_str().unwrap_or_default();
-                let suffix = case["csv_suffix"].as_str().unwrap_or_default();
-                let repeated = case["repeat_char"].as_str().unwrap_or_default();
-                let repeat_count = case["repeat_count"]
-                    .as_u64()
-                    .and_then(|value| usize::try_from(value).ok())
-                    .unwrap_or_default();
-                format!("{prefix}{}{suffix}", repeated.repeat(repeat_count))
-            };
-            let result = parse_target_csv(&csv_text);
-            if let Some(expected) = case.get("target") {
-                assert_eq!(result.unwrap(), *expected, "case {name}");
-            } else {
-                let error = result.unwrap_err();
-                assert_eq!(error.kind(), case["error"]["kind"], "case {name}");
-                assert_eq!(error.to_string(), case["error"]["message"], "case {name}");
-            }
-        }
-    }
-
-    #[test]
-    fn accepts_python_float_whitespace_underscores_and_nonfinite_filtering() {
+    fn parses_standard_csv_and_filters_nonfinite_rows() {
         assert_eq!(
-            parse_target_csv("freq,spl\n 1_000 , 8_0 \n2000,NaN\n").unwrap(),
+            parse_target_csv("freq,spl\n 1000 , 80 \n2000,NaN\n").unwrap(),
             json!({"freq": [1000.0], "spl": [80.0]})
         );
         assert_eq!(
-            parse_target_csv("frequency,spl\nInfinity,80\n").unwrap_err(),
+            parse_target_csv("frequency,spl\ninf,80\n").unwrap_err(),
             TargetCsvError::NoFinitePoints
         );
         assert_eq!(
-            parse_target_csv("frequency,spl\n100,1__0\n").unwrap_err(),
-            TargetCsvError::InvalidNumber("1__0".to_owned())
-        );
-        assert_eq!(
-            parse_target_csv("frequency,spl\n١٢.٣,8٠\n").unwrap(),
-            json!({"freq": [12.3], "spl": [80.0]})
-        );
-        assert_eq!(
-            parse_target_csv("frequency,spl\n１２.３,８０\n").unwrap(),
-            json!({"freq": [12.3], "spl": [80.0]})
+            parse_target_csv("frequency,spl\n100,bad\n").unwrap_err(),
+            TargetCsvError::InvalidNumber("bad".to_owned())
         );
     }
 

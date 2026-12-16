@@ -71,8 +71,4 @@ mod tests;
 #[path = "autoeq_command/validate.rs"]
 mod validate;
 
-#[cfg(test)]
-use cli::cli_checkpoint_callback;
-#[cfg(test)]
-use cli_checkpoint_identity::CliCheckpointIdentity;
 pub use run::*;

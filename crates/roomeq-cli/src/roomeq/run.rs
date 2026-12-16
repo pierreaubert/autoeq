@@ -14,7 +14,6 @@ use super::require::require_output_playback_approval;
 use super::resolve::resolve_external_destination;
 use super::resolve::resolve_seat_sources;
 use super::types::Args;
-use super::types::BundleOptions;
 use super::types::duplicate_seats;
 use super::types::probe_span;
 use super::validate::validate_optimizer_resources;
@@ -227,123 +226,6 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
         return Ok(());
     }
 
-    // Standalone capture verification: no optimization runs. Rejections
-    // exit 2; validated-but-unapproved imports exit 1 with their report.
-    if let Some(spec) = &args.verification_convert_ir {
-        match crate::verification::convert_ir::convert(spec) {
-            Ok(path) => println!("Wrote calibrated IR handoff {}", path.display()),
-            Err(error) => {
-                eprintln!("IR conversion rejected: {error:#}");
-                std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
-            }
-        }
-        return Ok(());
-    }
-    if let Some(session) = &args.verification_session {
-        use crate::verification::session::{SessionInputs, run_session};
-        let inputs = SessionInputs {
-            plan: args.coverage_plan.as_deref(),
-            graph: args.verification_session_graph.as_deref(),
-            baseline_input: args.verification_baseline.as_deref(),
-            baseline_repeat: args.verification_baseline_repeat.as_deref(),
-            deployment_input: args.verification_deployment.as_deref(),
-            field_protocol: args.verification_field_protocol.as_deref(),
-            field_evidence: args.verification_field_evidence.as_deref(),
-            field_report: args.verification_field_report.as_deref(),
-            manifest: args.verify_captures.as_deref(),
-            report: args.verification_report.as_deref(),
-        };
-        let (actions, exit_code) = match run_session(session, &inputs) {
-            Ok(result) => result,
-            Err(error) => {
-                eprintln!("Commissioning session rejected: {error:#}");
-                std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
-            }
-        };
-        if actions.is_empty() {
-            println!("Capture coverage complete; use --verification-report to compare.");
-        } else {
-            for action in actions {
-                println!("{action}");
-            }
-        }
-        if exit_code != 0 {
-            std::process::exit(exit_code);
-        }
-        return Ok(());
-    }
-    if let Some(manifest) = &args.verify_captures {
-        let report = args.verification_report.clone().ok_or_else(|| {
-            anyhow!("--verification-report <PATH> is required with --verify-captures")
-        })?;
-        return run_verify_captures(
-            manifest.clone(),
-            report,
-            args.expected_graph,
-            args.expected_stimulus,
-            args.coverage_plan,
-        );
-    }
-
-    // Bundle generation runs after optimization; fail fast on missing
-    // operator identities before spending the optimization budget.
-    if args.verification_bundle.is_some() {
-        for (flag, value) in [
-            ("--baseline-graph", args.baseline_graph.as_ref()),
-            ("--calibration-id", args.calibration_id.as_ref()),
-            ("--stimulus-hash", args.stimulus_hash.as_ref()),
-        ] {
-            if value.is_none_or(|text| text.trim().is_empty()) {
-                eprintln!("{flag} is required with --verification-bundle");
-                std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
-            }
-        }
-        if args
-            .verification_seats
-            .as_ref()
-            .is_none_or(|seats| seats.split(',').all(|seat| seat.trim().is_empty()))
-        {
-            eprintln!("--verification-seats <SEATS> is required with --verification-bundle");
-            std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
-        }
-    }
-
-    if let Some(graph_path) = &args.verification_graph {
-        let result = (|| -> Result<PathBuf> {
-            let (graph, resources) = bundle::load_playback_graph(graph_path)?;
-            crate::verification::generate_verification_bundle_with_resources(
-                &graph,
-                &crate::verification::BundleRequest {
-                    prediction_manifest: args.verification_prediction_inputs.clone(),
-                    baseline_graph: args.baseline_graph.clone().unwrap_or_default(),
-                    calibration_id: args.calibration_id.clone().unwrap_or_default(),
-                    stimulus_hash: args.stimulus_hash.clone().unwrap_or_default(),
-                    seats: args
-                        .verification_seats
-                        .clone()
-                        .unwrap_or_default()
-                        .split(',')
-                        .map(|s| s.trim().to_owned())
-                        .collect(),
-                    sample_rate_hz: args.sample_rate,
-                },
-                &resources,
-                args.verification_bundle
-                    .as_deref()
-                    .ok_or_else(|| anyhow!("Missing verification bundle directory"))?,
-            )
-        })();
-        match result {
-            Ok(path) => {
-                info!("Created prediction bundle {path:?}; playback remains unverified");
-                return Ok(());
-            }
-            Err(error) => {
-                eprintln!("Verification bundle refused: {error:#}");
-                std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
-            }
-        }
-    }
     // Unwrap required args (safe because of required_unless_present)
     let config_path = args
         .config
@@ -372,22 +254,14 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
             args.override_config,
             args.export_format,
             args.export_path,
-            BundleOptions {
-                prediction_manifest: args.verification_prediction_inputs,
-                dest_dir: args.verification_bundle,
-                baseline_graph: args.baseline_graph,
-                calibration_id: args.calibration_id,
-                stimulus_hash: args.stimulus_hash,
-                seats: args.verification_seats,
-            },
             shutdown,
             args.recovery_dir,
             args.resume_recovery,
         )
     } else {
-        if args.export_format.is_some() || args.verification_bundle.is_some() {
+        if args.export_format.is_some() {
             warn!(
-                "Fallback mode runs attempts without export/verification output; re-run the winning override or use --convert on the shipped output."
+                "Fallback mode runs attempts without export output; re-run the winning override or use --convert on the shipped output."
             );
         }
         execute_with_fallback(
@@ -442,41 +316,6 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
         info!("Wrote RoomEQ HTML report to {:?}", report_html_path);
     }
     Ok(())
-}
-
-/// Standalone capture verification: import the operator manifest, run
-/// pre-result checks, and write the machine-readable report.
-///
-/// Rejections exit 2; validated-but-unapproved imports exit 1 with their
-/// report. Exit 0 is reserved for approved playback, which needs
-/// prediction comparison against real captures elsewhere.
-pub(super) fn run_verify_captures(
-    manifest: PathBuf,
-    report: PathBuf,
-    expected_graph: Option<String>,
-    expected_stimulus: Option<String>,
-    coverage_plan: Option<PathBuf>,
-) -> Result<()> {
-    match crate::verification::verify_operator_captures(&crate::verification::VerifyRequest {
-        manifest,
-        report,
-        expected_graph,
-        expected_stimulus,
-        coverage_plan,
-    }) {
-        Ok((written, exit_code)) => {
-            info!("Wrote verification report to {:?}", written);
-            if exit_code == 0 {
-                Ok(())
-            } else {
-                std::process::exit(exit_code);
-            }
-        }
-        Err(error) => {
-            eprintln!("Capture verification rejected: {error:#}");
-            std::process::exit(crate::verification::EXIT_REJECTED_INPUT);
-        }
-    }
 }
 
 /// Validate configuration and check measurement files exist without running optimization

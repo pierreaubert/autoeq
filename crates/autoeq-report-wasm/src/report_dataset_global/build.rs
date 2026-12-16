@@ -38,7 +38,7 @@ pub fn build_global_report_sections(
         ("relative_levels", "relative_levels_html"),
         ("modes", "modes_html"),
     ] {
-        let section = object.shift_remove(key).unwrap_or_default();
+        let section = object.remove(key).unwrap_or_default();
         object.insert(
             html_key.into(),
             json!(crate::report_document::section_fragment(section)?),

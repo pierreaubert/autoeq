@@ -3,7 +3,7 @@ use crate::report_document::{
     DiagnosticBlock, DiagnosticIntroduction, DiagnosticSectionStyle, diagnostic_section,
     section_fragment,
 };
-use crate::report_helpers::python_string;
+use crate::report_helpers::display_value;
 use serde_json::{Value, json};
 
 pub(super) fn acceptance_magnitude_figure(view: &Value, label: &str) -> Result<Value, String> {
@@ -151,7 +151,7 @@ pub(super) fn acceptance_views_section(request: &Value) -> Value {
         let Some(settings) = bundle.get("settings").filter(|value| value.is_object()) else {
             return unavailable("acceptance settings are missing or malformed");
         };
-        let rate = python_string(&settings["sample_rate_hz"]);
+        let rate = display_value(&settings["sample_rate_hz"]);
         let Some(normalization) = settings["normalization"].as_str() else {
             return unavailable("acceptance normalization is missing or malformed");
         };
@@ -198,10 +198,10 @@ pub(super) fn acceptance_views_section(request: &Value) -> Value {
                 .map(|control| {
                     format!(
                         "{}: gain {} dB; delay {} ms; inverted {}",
-                        python_string(&control["channel"]),
-                        python_string(&control["gain_db"]),
-                        python_string(&control["delay_ms"]),
-                        python_string(&control["inverted"]),
+                        display_value(&control["channel"]),
+                        display_value(&control["gain_db"]),
+                        display_value(&control["delay_ms"]),
+                        display_value(&control["inverted"]),
                     )
                 })
                 .collect();
@@ -214,7 +214,7 @@ pub(super) fn acceptance_views_section(request: &Value) -> Value {
         blocks.push(EvidenceList(
             inventory
                 .iter()
-                .map(|(view, reason)| format!("{view}: {}", python_string(reason)))
+                .map(|(view, reason)| format!("{view}: {}", display_value(reason)))
                 .collect(),
         ));
         blocks.push(Paragraph(

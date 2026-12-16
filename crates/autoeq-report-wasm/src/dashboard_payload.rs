@@ -130,20 +130,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn captured_full_python_dashboard_layouts_match() {
-        let cases: Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/dashboard_payload_python.json"
-        ))
-        .unwrap();
-        for case in cases.as_array().unwrap() {
-            assert_eq!(
-                dashboard_payload(&case["request"]).unwrap(),
-                case["expected"]
-            );
-        }
-    }
-
-    #[test]
     fn rejects_bad_group_shapes_and_does_not_mutate_prepared_input() {
         let request = json!({"groups":{"why":[{"kind":"html","html":"evidence","custom":true} ]},"provenance":{"generated_at":"fixed","unknown":"drop"}});
         let before = request.clone();

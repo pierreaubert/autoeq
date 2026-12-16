@@ -3,8 +3,8 @@
 //! Scenarios per speaker:
 //! 1) --loss speaker-flat --measurement CEA2034 --curve-name "Listening Window"
 //! 2) --loss speaker-flat --measurement "Estimated In-Room Response" --curve-name "Estimated In-Room Response"
-//! 3) --loss speaker-score --measurement CEA2034 --algo mh:rga
-//! 4) --loss speaker-score --measurement CEA2034 --algo mh:pso
+//! 3) --loss speaker-score --measurement CEA2034 --algo autoeq:lm
+//! 4) --loss speaker-score --measurement CEA2034 --algo autoeq:hybrid-lm
 //! 5) --loss speaker-score --measurement CEA2034 --algo autoeq:de
 //! 6) --loss speaker-score --measurement CEA2034 --algo autoeq:cmaes
 //!
@@ -240,18 +240,18 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                 )
             };
 
-            // Scenario 3: Score loss with mh:rga
+            // Scenario 3: Score loss with autoeq:lm
             let mut a3 = base_args.clone();
             a3.speaker = Some(speaker.clone());
             a3.version = Some(version.clone());
             a3.measurement = Some("CEA2034".to_string());
             a3.loss = autoeq::LossType::SpeakerScore;
-            a3.algo = "mh:rga".to_string();
+            a3.algo = "autoeq:lm".to_string();
             let s3 = if shutdown_clone.is_requested() {
                 record_scenario(
                     Err("Scenario cancelled before evaluation".to_string()),
                     &speaker,
-                    "score_mh_rga",
+                    "score_autoeq_lm",
                     &scenario_failures,
                 )
             } else {
@@ -260,23 +260,23 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                         .await
                         .map(|(metrics, qa_failure)| (metrics.pref_score, qa_failure)),
                     &speaker,
-                    "score_mh_rga",
+                    "score_autoeq_lm",
                     &scenario_failures,
                 )
             };
 
-            // Scenario 4: Score loss with mh:pso
+            // Scenario 4: Score loss with autoeq:hybrid-lm
             let mut a4 = base_args.clone();
             a4.speaker = Some(speaker.clone());
             a4.version = Some(version.clone());
             a4.measurement = Some("CEA2034".to_string());
             a4.loss = autoeq::LossType::SpeakerScore;
-            a4.algo = "mh:pso".to_string();
+            a4.algo = "autoeq:hybrid-lm".to_string();
             let s4 = if shutdown_clone.is_requested() {
                 record_scenario(
                     Err("Scenario cancelled before evaluation".to_string()),
                     &speaker,
-                    "score_mh_pso",
+                    "score_autoeq_hybrid_lm",
                     &scenario_failures,
                 )
             } else {
@@ -285,7 +285,7 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                         .await
                         .map(|(metrics, qa_failure)| (metrics.pref_score, qa_failure)),
                     &speaker,
-                    "score_mh_pso",
+                    "score_autoeq_hybrid_lm",
                     &scenario_failures,
                 )
             };
@@ -348,8 +348,8 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                     speaker,
                     flat_cea2034_lw: s1,
                     flat_eir: s2,
-                    score_cea2034_mh_rga: s3,
-                    score_cea2034_mh_pso: s4,
+                    score_cea2034_autoeq_lm: s3,
+                    score_cea2034_autoeq_hybrid_lm: s4,
                     score_cea2034_autoeq_de: s5,
                     score_cea2034_autoeq_cmaes: s6,
                     metadata_pref: meta_pref,
@@ -366,11 +366,11 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
     let mut deltas_s4: Vec<f64> = Vec::new();
     let mut deltas_s5: Vec<f64> = Vec::new();
     let mut deltas_s6: Vec<f64> = Vec::new();
-    let mut deltas_pso_vs_rga: Vec<f64> = Vec::new();
-    let mut deltas_de_vs_rga: Vec<f64> = Vec::new();
-    let mut deltas_cmaes_vs_rga: Vec<f64> = Vec::new();
-    let mut deltas_de_vs_pso: Vec<f64> = Vec::new();
-    let mut deltas_cmaes_vs_pso: Vec<f64> = Vec::new();
+    let mut deltas_cobra_vs_bo: Vec<f64> = Vec::new();
+    let mut deltas_de_vs_bo: Vec<f64> = Vec::new();
+    let mut deltas_cmaes_vs_bo: Vec<f64> = Vec::new();
+    let mut deltas_de_vs_cobra: Vec<f64> = Vec::new();
+    let mut deltas_cmaes_vs_cobra: Vec<f64> = Vec::new();
     let mut deltas_cmaes_vs_de: Vec<f64> = Vec::new();
     let mut complete_score_rows = 0usize;
     let mut tied_best_counts = [0usize; SCORE_OPTIMIZER_LABELS.len()];
@@ -411,11 +411,11 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                             && v.is_finite() && m.is_finite() {
                                 deltas_s2.push(v - m);
                             }
-                        if let (Some(v), Some(m)) = (row.score_cea2034_mh_rga, row.metadata_pref)
+                        if let (Some(v), Some(m)) = (row.score_cea2034_autoeq_lm, row.metadata_pref)
                             && v.is_finite() && m.is_finite() {
                                 deltas_s3.push(v - m);
                             }
-                        if let (Some(v), Some(m)) = (row.score_cea2034_mh_pso, row.metadata_pref)
+                        if let (Some(v), Some(m)) = (row.score_cea2034_autoeq_hybrid_lm, row.metadata_pref)
                             && v.is_finite() && m.is_finite() {
                                 deltas_s4.push(v - m);
                             }
@@ -428,29 +428,29 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                                 deltas_s6.push(v - m);
                             }
                         push_finite_diff(
-                            &mut deltas_pso_vs_rga,
-                            row.score_cea2034_mh_pso,
-                            row.score_cea2034_mh_rga,
+                            &mut deltas_cobra_vs_bo,
+                            row.score_cea2034_autoeq_hybrid_lm,
+                            row.score_cea2034_autoeq_lm,
                         );
                         push_finite_diff(
-                            &mut deltas_de_vs_rga,
+                            &mut deltas_de_vs_bo,
                             row.score_cea2034_autoeq_de,
-                            row.score_cea2034_mh_rga,
+                            row.score_cea2034_autoeq_lm,
                         );
                         push_finite_diff(
-                            &mut deltas_cmaes_vs_rga,
+                            &mut deltas_cmaes_vs_bo,
                             row.score_cea2034_autoeq_cmaes,
-                            row.score_cea2034_mh_rga,
+                            row.score_cea2034_autoeq_lm,
                         );
                         push_finite_diff(
-                            &mut deltas_de_vs_pso,
+                            &mut deltas_de_vs_cobra,
                             row.score_cea2034_autoeq_de,
-                            row.score_cea2034_mh_pso,
+                            row.score_cea2034_autoeq_hybrid_lm,
                         );
                         push_finite_diff(
-                            &mut deltas_cmaes_vs_pso,
+                            &mut deltas_cmaes_vs_cobra,
                             row.score_cea2034_autoeq_cmaes,
-                            row.score_cea2034_mh_pso,
+                            row.score_cea2034_autoeq_hybrid_lm,
                         );
                         if let Some(delta) = finite_diff(
                             row.score_cea2034_autoeq_cmaes,
@@ -459,8 +459,8 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
                             deltas_cmaes_vs_de.push(delta);
                         }
                         let score_values = [
-                            row.score_cea2034_mh_rga,
-                            row.score_cea2034_mh_pso,
+                            row.score_cea2034_autoeq_lm,
+                            row.score_cea2034_autoeq_hybrid_lm,
                             row.score_cea2034_autoeq_de,
                             row.score_cea2034_autoeq_cmaes,
                         ];
@@ -518,8 +518,8 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
     eprintln!("Closer to 0 means closer to metadata preference score.");
     print_distribution_stats("flat_cea2034_lw", &deltas_s1);
     print_distribution_stats("flat_eir", &deltas_s2);
-    print_distribution_stats("score_mh_rga", &deltas_s3);
-    print_distribution_stats("score_mh_pso", &deltas_s4);
+    print_distribution_stats("score_lm", &deltas_s3);
+    print_distribution_stats("score_hybrid_lm", &deltas_s4);
     print_distribution_stats("score_de", &deltas_s5);
     print_distribution_stats("score_cmaes", &deltas_s6);
 
@@ -527,11 +527,11 @@ async fn run_benchmark(args: BenchArgs, shutdown: ShutdownSignal) -> Result<(), 
     eprintln!(
         "Positive mean/median means the left optimizer scored higher. Ties use ±{PAIR_TIE_EPS:.0e}."
     );
-    print_pairwise_stats("mh:pso - mh:rga", &deltas_pso_vs_rga);
-    print_pairwise_stats("autoeq:de - mh:rga", &deltas_de_vs_rga);
-    print_pairwise_stats("autoeq:cmaes - mh:rga", &deltas_cmaes_vs_rga);
-    print_pairwise_stats("autoeq:de - mh:pso", &deltas_de_vs_pso);
-    print_pairwise_stats("autoeq:cmaes - mh:pso", &deltas_cmaes_vs_pso);
+    print_pairwise_stats("autoeq:hybrid-lm - autoeq:lm", &deltas_cobra_vs_bo);
+    print_pairwise_stats("autoeq:de - autoeq:lm", &deltas_de_vs_bo);
+    print_pairwise_stats("autoeq:cmaes - autoeq:lm", &deltas_cmaes_vs_bo);
+    print_pairwise_stats("autoeq:de - autoeq:hybrid-lm", &deltas_de_vs_cobra);
+    print_pairwise_stats("autoeq:cmaes - autoeq:hybrid-lm", &deltas_cmaes_vs_cobra);
     print_pairwise_stats("autoeq:cmaes - autoeq:de", &deltas_cmaes_vs_de);
 
     eprintln!("\n=== Tied-best counts among complete score-optimizer rows ===");
@@ -610,17 +610,17 @@ fn write_bench_row<W: io::Write>(
         row.speaker.as_str(),
         fmt_opt_f64(row.flat_cea2034_lw).as_str(),
         fmt_opt_f64(row.flat_eir).as_str(),
-        fmt_opt_f64(row.score_cea2034_mh_rga).as_str(),
-        fmt_opt_f64(row.score_cea2034_mh_pso).as_str(),
+        fmt_opt_f64(row.score_cea2034_autoeq_lm).as_str(),
+        fmt_opt_f64(row.score_cea2034_autoeq_hybrid_lm).as_str(),
         fmt_opt_f64(row.score_cea2034_autoeq_de).as_str(),
         fmt_opt_f64(row.score_cea2034_autoeq_cmaes).as_str(),
         fmt_opt_f64(finite_diff(
-            row.score_cea2034_mh_rga,
+            row.score_cea2034_autoeq_lm,
             row.score_cea2034_autoeq_de,
         ))
         .as_str(),
         fmt_opt_f64(finite_diff(
-            row.score_cea2034_mh_pso,
+            row.score_cea2034_autoeq_hybrid_lm,
             row.score_cea2034_autoeq_de,
         ))
         .as_str(),
@@ -728,8 +728,8 @@ mod worker_drain_tests {
             speaker: "test-speaker".into(),
             flat_cea2034_lw: Some(1.0),
             flat_eir: None,
-            score_cea2034_mh_rga: None,
-            score_cea2034_mh_pso: None,
+            score_cea2034_autoeq_lm: None,
+            score_cea2034_autoeq_hybrid_lm: None,
             score_cea2034_autoeq_de: None,
             score_cea2034_autoeq_cmaes: None,
             metadata_pref: None,

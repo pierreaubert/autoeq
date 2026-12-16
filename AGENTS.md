@@ -27,14 +27,13 @@ Registry path: `crates/autoeq-optim/src/optim/registry.rs`.
 
 - `autoeq:de` (DE, supports JADE/L-SHADE strategy variants)
 - `autoeq:cobyla` (pure-Rust COBYLA)
-- `autoeq:isres` (pure-Rust ISRES)
+- `autoeq:lm`, `autoeq:hybrid-lm` (Levenberg-Marquardt & hybrid LM)
 - `autoeq:cmaes` (CMA-ES)
 - `autoeq:nsga2`, `autoeq:nsga3` (Pareto MO optimizers)
-- `mh:*` backends (e.g. `mh:pso`, `mh:firefly`, etc.)
 
 Notes:
 - The old C-FFI NLopt backend is removed. `nlopt:*` names are kept as compatibility aliases and are mapped to pure-Rust backends with warnings.
-- Common bare aliases (`de`, `cobyla`, `isres`, `cma-es`, `nsga-ii`, `nsga-iii`) resolve through the registry.
+- Common bare aliases (`de`, `cobyla`, `lm`, `hybrid-lm`, `cma-es`, `nsga-ii`, `nsga-iii`) resolve through the registry.
 
 ## Key objective controls
 
@@ -83,8 +82,7 @@ Executables belong to terminal packages and need no root-package feature:
 - `autoeq-cli`: `autoeq`, `benchmark-autoeq-speaker`, `autoeq-download-speakers`.
 - `roomeq-cli`: `roomeq`, `convert-recording`; schemas and input manual live in
   `crates/roomeq-cli/schemas/`.
-- `roomeq-qa`: `roomeq-fuzzer`, `roomeq-qa-quality`, `roomeq-qa-coverage`,
-  `roomeq-qa-features`, `roomeq-qa-synthetic`, `roomeq-qa-acoustic`.
+- `autoeq-qa`: `roomeq-qa-acoustic`, `optimizer-benchmark`.
 - `autoeq-measurements`: `migrate_provenance`.
 
 User-facing launcher versions use `autoeq_core::PRODUCT_VERSION`; serialized
@@ -118,7 +116,7 @@ RoomEQ QA:
 ```bash
 just qa-roomeq
 just qa-roomeq-convergence
-just qa-roomeq-coverage-gate  # hard 90% library line-coverage gate
+just qa-roomeq-acoustic-invariant-gate  # psychoacoustic & DSP invariant gate
 ```
 
 Targeted RoomEQ run:

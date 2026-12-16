@@ -17,7 +17,7 @@ pub fn validate_args(args: &Args) -> Result<(), String> {
             args.algo
         )
     })?;
-    if matches!(algorithm.name, "autoeq:de" | "mh:de") {
+    if algorithm.name == "autoeq:de" {
         use std::str::FromStr;
         if let Err(err) = Strategy::from_str(&args.strategy) {
             return Err(format!(

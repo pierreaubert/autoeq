@@ -121,7 +121,7 @@ fn wolfram_o13_backend_objectives() {
     // --- registry agreement for every scalar backend family ---
     let backends: Vec<String> =
         serde_json::from_value(ref_json["scalar_backends"].clone()).unwrap();
-    assert_eq!(backends.len(), 4, "{CASE}: expected 4 scalar backends");
+    assert_eq!(backends.len(), 3, "{CASE}: expected 3 scalar backends");
     for name in &backends {
         let backend = registry::resolve(name)
             .unwrap_or_else(|| panic!("{CASE}: backend `{name}` must resolve"));

@@ -17,13 +17,9 @@ mod acceptance;
 mod acceptance_bundle;
 mod band_policy;
 mod capture;
-mod chain_constraints;
 mod corpus;
 mod correlated_bass;
-pub mod field_decision;
-mod final_check;
 mod fixtures;
-mod inversion_support;
 mod joint_sub_scorecard;
 mod metrics;
 mod quality;
@@ -43,15 +39,14 @@ pub use acceptance::{
 };
 pub use acceptance_bundle::{
     AcceptanceBundle, AmbientNoiseView, AssessedOutput, BassDetail, BundleGate, CalibratedLevel,
-    CapturedNoiseSettings, CapturedNoiseView, ChannelDisposition, DIGITAL_CEILING_DBFS, DecayFit,
+    CapturedNoiseSettings, CapturedNoiseView, ChannelDisposition, DIGITAL_CEILING_DBFS,
     DecayView, DriverDisposition, DspDispositionView, EtcBand, EtcView, HEADROOM_EPSILON_DB,
-    HeadroomTrial, HeadroomVerdict, IrStepView, MagnitudeView, MatchedDecayBand,
-    MatchedDecaySettings, MatchedDecayView, MatchedEtcView, NoiseAnalysisError,
+    HeadroomTrial, HeadroomVerdict, IrStepView, MagnitudeView, NoiseAnalysisError,
     NoisePressureCalibration, OutputHeadroomInput, RoutedHeadroomView, ViewProvenance,
     ViewSettings, assess_output_headroom, assess_routed_headroom, calibrated_capture_noise,
     derive_dsp_dispositions, derive_headroom_verdict, evaluate_bundle_gate, fit_t60,
-    graph_acceptance_evidence, hilbert_envelope, matched_capture_decay, matched_capture_etc,
-    octave_etc_envelope, schroeder_decay_db, step_response,
+    graph_acceptance_evidence, hilbert_envelope, octave_etc_envelope, schroeder_decay_db,
+    step_response,
 };
 pub mod electrical_headroom;
 pub mod physical_drive;
@@ -59,10 +54,6 @@ pub use band_policy::{BandSplitPolicy, BassPolicy, MissingDirectFallback, Window
 pub use capture::{
     CaptureComparisonReport, CaptureMetricOutcome, CaptureTolerances, DeclaredAlignment,
     ExcludedBand, PlaybackBinding, PlaybackEvidenceKind, PlaybackLevel, compare_prediction_capture,
-};
-pub use chain_constraints::{
-    ChainConstraints, ChainEvidence, GateOutcome, PeakOrEnergy, PreRingingDefinition, TemporalGate,
-    TemporalGateBasis, evaluate_chain_constraints,
 };
 pub use corpus::{
     AcousticBaselineInput, AcousticBaselinePlatform, AcousticBaselineRecalibration,
@@ -75,19 +66,11 @@ pub use corpus::{
 pub use correlated_bass::{
     correlated_bass_band_efficiency_regression, correlated_bass_efficiency_regression,
 };
-pub use final_check::{
-    FinalReferences, FinalSeatOutcome, FinalValidationReport, PercentileDomain,
-    SeatMetricDefinition, SubMainSumEvidence, WorstSeatReport, evaluate_final_validation,
-};
 pub use fixtures::{
     allpass_oracle, analytic_oracle_suite, biquad_cascade_oracle, comb_null_oracle, delay_oracle,
     excess_phase_oracle, identity_oracle, linkwitz_riley4_oracle, log_frequency_grid,
     parallel_woofers_oracle, polarity_oracle, room_mode_oracle, room_transition_oracle,
     schroeder_frequency_hz,
-};
-pub use inversion_support::{
-    BoundedInversionPolicy, InversionDecision, InversionEvidence, InversionVerdict,
-    NullClassification, assess_inversion,
 };
 pub use joint_sub_scorecard::{
     GroupOutputScore, JointSubScorecard, SeatSubScore, evaluate_joint_sub_scorecard,
@@ -119,10 +102,7 @@ pub use types::{
     AcousticOracle, CandidateTransfer, ImpulseEvidence, OracleParameters, ParallelSourceParameters,
     ProhibitedBehavior,
 };
-pub use validation_corpus::{
-    HoldoutSplit, ValidationCaseKind, ValidationStage, deterministic_split, missing_required_kinds,
-    required_case_kinds,
-};
+pub use validation_corpus::ValidationStage;
 
 #[cfg(test)]
 mod psycho_fast;

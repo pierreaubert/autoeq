@@ -1224,11 +1224,12 @@ mod controlled_pipeline_tests {
 
     fn config() -> OptimizerConfig {
         OptimizerConfig {
-            algorithm: "autoeq:cobra".into(),
+            algorithm: "autoeq:cmaes".into(),
             local_algo: "autoeq:cobyla".into(),
             min_freq: 40.0,
             max_freq: 2500.0,
             num_filters: 1,
+            population: 8,
             max_iter: 100_000,
             seed: Some(42),
             refine: false,
@@ -1523,7 +1524,7 @@ mod controlled_pipeline_tests {
         )
         .unwrap();
         assert_eq!(output.stages.len(), 2);
-        assert_eq!(output.stages[0].evidence.algorithm, "autoeq:cobra");
+        assert_eq!(output.stages[0].evidence.algorithm, "autoeq:cmaes");
         assert_eq!(output.stages[1].evidence.algorithm, "autoeq:cobyla");
         let stage_counts: usize = output
             .stages
@@ -1600,7 +1601,7 @@ mod controlled_pipeline_tests {
             assert!(stage_counts.evaluations_started <= 64);
             let profile = &stage.search_profile;
             assert_eq!(profile.dispatch_algorithm, stage.evidence.algorithm);
-            assert_eq!(profile.resolved_backend.as_deref(), Some("autoeq:cobra"));
+            assert_eq!(profile.resolved_backend.as_deref(), Some("autoeq:cmaes"));
             assert_eq!(profile.effective_evaluation_limit, 64);
             assert_eq!(profile.stage_evaluation_budget, Some(64));
             assert_eq!(profile.parameter_dimension, profile.lower_bounds.len());
@@ -1615,12 +1616,8 @@ mod controlled_pipeline_tests {
             assert_eq!(budget.solver_evaluation_limit, Some(64));
             assert_eq!(
                 budget.initial_batch_size,
-                profile
-                    .parameter_dimension
-                    .saturating_mul(3)
-                    .saturating_add(1)
-                    .min(profile.effective_evaluation_limit),
-                "per-pass batch profile must use that pass's actual vector dimension"
+                config.population.max(4).saturating_add(1),
+                "per-pass batch profile must report CMA-ES initialization batch"
             );
             assert_eq!(
                 stage_counts.component_evaluations_started,

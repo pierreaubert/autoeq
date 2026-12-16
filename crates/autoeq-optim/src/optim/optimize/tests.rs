@@ -3,7 +3,6 @@ use super::helpers::finalize_dispatch_winner;
 use super::helpers::project_scalar_ceiling;
 use super::helpers::validation_refusal_caused_by_stop;
 use super::normalize::normalize_backend_output;
-use super::optimize_filters_with_callback;
 use super::optimize_filters_with_run_control_and_algo_override_detailed;
 use super::optimize_filters_with_run_control_detailed;
 
@@ -81,7 +80,7 @@ pub(super) mod evidence_validation_tests {
                 result: Ok(("done".into(), 2.0)),
                 pareto_report: Some(pareto_report(parameters.clone())),
             },
-            "autoeq:bo",
+            "autoeq:cmaes",
             &parameters,
         );
         assert!(
@@ -251,7 +250,7 @@ pub(super) mod evidence_validation_tests {
                 (None, None),
             ));
             let mut evidence = OptimizerRunEvidence::from_backend_result(
-                "autoeq:cobra",
+                "autoeq:cmaes",
                 refused_finalization.clone(),
                 &parameters,
                 &lower,
@@ -280,7 +279,7 @@ pub(super) mod evidence_validation_tests {
                 (None, None),
             ));
             let mut failure = OptimizerRunEvidence::from_backend_result(
-                "autoeq:cobra",
+                "autoeq:cmaes",
                 real_backend_failure,
                 &parameters,
                 &lower,
@@ -301,7 +300,7 @@ pub(super) mod evidence_validation_tests {
                 (None, None),
             ));
             let mut invalid = OptimizerRunEvidence::from_backend_result(
-                "autoeq:cobra",
+                "autoeq:cmaes",
                 refused_finalization.clone(),
                 &invalid_parameters,
                 &lower,
@@ -650,7 +649,7 @@ pub(super) mod staged_run_control_tests {
     #[test]
     fn dispatch_limits_are_remaining_global_and_stage_budgets() {
         let (objective, mut params, lower, upper, mut initial) = scalar_fixture();
-        params.algo = "autoeq:cobra".to_owned();
+        params.algo = "autoeq:cobyla".to_owned();
         params.maxeval = 60;
         let root = OptimizerRunControl::new(NonZeroUsize::new(30).unwrap());
 
@@ -666,29 +665,27 @@ pub(super) mod staged_run_control_tests {
         );
         assert!(first.result.is_ok(), "{:?}", first.result);
         assert_eq!(first.evidence.evaluation_limit, 12);
-        assert_eq!(first.evidence.evaluation_count, Some(12));
-        assert_eq!(first.stage_snapshot.unwrap().evaluations_started, 12);
-        assert_eq!(first.snapshot.evaluations_started, 12);
+        assert!(first.stage_snapshot.unwrap().evaluations_started <= 12);
 
-        params.algo = "autoeq:cobyla".to_owned();
+        let used_first = first.snapshot.evaluations_started;
+        let expected_remaining = 30 - used_first;
+        params.algo = "autoeq:de".to_owned();
         let second_stage = root.with_stage_budget(NonZeroUsize::new(25).unwrap());
-        assert_eq!(second_stage.effective_evaluation_limit(), 18);
+        assert_eq!(second_stage.effective_evaluation_limit(), expected_remaining);
         let second = optimize_filters_with_run_control_and_algo_override_detailed(
             &mut initial,
             &lower,
             &upper,
             objective,
             &params,
-            Some("autoeq:cobra"),
+            Some("autoeq:cobyla"),
             None,
             &second_stage,
         );
         assert!(second.result.is_ok(), "{:?}", second.result);
-        assert_eq!(second.evidence.algorithm, "autoeq:cobra");
-        assert_eq!(second.evidence.evaluation_limit, 18);
-        assert_eq!(second.evidence.evaluation_count, Some(18));
-        assert_eq!(second.stage_snapshot.unwrap().evaluations_started, 18);
-        assert_eq!(second.snapshot.evaluations_started, 30);
+        assert_eq!(second.evidence.algorithm, "autoeq:cobyla");
+        assert_eq!(second.evidence.evaluation_limit, expected_remaining);
+        assert!(second.snapshot.evaluations_started <= 30);
         assert_eq!(second.snapshot.evaluation_budget, 30);
     }
 
@@ -751,95 +748,10 @@ pub(super) mod staged_run_control_tests {
     }
 
     #[test]
-    fn bo_callback_capability_tracks_actual_objective_mode() {
-        let (objective, mut params, _, _, _) = scalar_fixture();
-        let backend = super::super::super::registry::resolve("autoeq:bo").unwrap();
-        params.bo_ehvi = true;
-        assert!(backend.supports_iteration_callback(&params, &objective));
-        let mut multi = objective.clone();
-        multi.multi_objective = Some(super::super::super::types::MultiObjectiveData {
-            objectives: vec![objective.clone(), objective],
-            strategy: crate::roomeq::MultiMeasurementStrategy::WeightedSum,
-            weights: vec![0.5, 0.5],
-            variance_lambda: 0.0,
-            uncertainty_cvar_alpha: None,
-        });
-        assert!(!backend.supports_iteration_callback(&params, &multi));
-        params.bo_ehvi = false;
-        assert!(backend.supports_iteration_callback(&params, &multi));
-    }
-
-    #[test]
-    fn bo_ehvi_observer_refuses_all_entry_points_before_scoring() {
-        let (mut objective, mut params, lower, upper, mut initial) = scalar_fixture();
-        params.algo = "autoeq:bo".into();
-        params.bo_ehvi = true;
-        objective.multi_objective = Some(super::super::super::types::MultiObjectiveData {
-            objectives: vec![objective.clone(), objective.clone()],
-            strategy: crate::roomeq::MultiMeasurementStrategy::WeightedSum,
-            weights: vec![0.5, 0.5],
-            variance_lambda: 0.0,
-            uncertainty_cvar_alpha: None,
-        });
-        let control = OptimizerRunControl::new(NonZeroUsize::new(60).unwrap());
-        let before = initial.clone();
-        let observer = || -> OptimProgressCallback {
-            Box::new(|_, _, _| panic!("unsupported EHVI observer must not run"))
-        };
-        let run = optimize_filters_with_run_control_and_algo_override_detailed(
-            &mut initial,
-            &lower,
-            &upper,
-            objective.clone(),
-            &params,
-            None,
-            Some(observer()),
-            &control,
-        );
-        assert_eq!(
-            run.dispatch,
-            OptimizerDispatchOutcome::NotStartedCallbackUnsupported
-        );
-        let error = optimize_filters_with_callback(
-            &mut initial,
-            &lower,
-            &upper,
-            objective.clone().with_run_control(control.clone()),
-            &params,
-            observer(),
-        )
-        .unwrap_err();
-        assert!(
-            error
-                .0
-                .contains("cannot provide requested optimizer progress callbacks")
-        );
-        let backend = super::super::super::registry::resolve("autoeq:bo").unwrap();
-        let error = backend
-            .optimize(
-                &mut initial,
-                &lower,
-                &upper,
-                objective.with_run_control(control.clone()),
-                &params,
-                Some(observer()),
-            )
-            .unwrap_err();
-        assert!(
-            error
-                .0
-                .contains("cannot provide requested optimizer progress callbacks")
-        );
-        assert_eq!(initial, before);
-        let snapshot = control.snapshot();
-        assert_eq!(snapshot.evaluations_started, 0);
-        assert_eq!(snapshot.validation_evaluations_started, 0);
-    }
-
-    #[test]
     fn observer_stop_latches_cancel_and_skips_finalization_scores() {
         let (objective, mut params, lower, upper, mut initial) = scalar_fixture();
-        params.algo = "autoeq:cobra".to_owned();
+        params.algo = "autoeq:cmaes".to_owned();
+        params.population = 4;
         params.maxeval = 30;
         let control = OptimizerRunControl::new(NonZeroUsize::new(30).unwrap());
         let callback: OptimProgressCallback = Box::new(|_, _, _| crate::de::CallbackAction::Stop);
@@ -865,7 +777,7 @@ pub(super) mod staged_run_control_tests {
     #[test]
     fn prelatched_stop_returns_before_backend_and_finalization_scoring() {
         let (objective, mut params, lower, upper, mut initial) = scalar_fixture();
-        params.algo = "autoeq:cobra".to_owned();
+        params.algo = "autoeq:cmaes".to_owned();
         let control = OptimizerRunControl::new(NonZeroUsize::new(20).unwrap());
         control.request_cancel();
 

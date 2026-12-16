@@ -75,13 +75,51 @@ pub(crate) fn escape_html(value: &str) -> String {
     escaped
 }
 
-pub(crate) fn python_string(value: &serde_json::Value) -> String {
+pub(crate) fn display_value(value: &serde_json::Value) -> String {
     use serde_json::Value;
     match value {
-        Value::Null => "None".to_string(),
-        Value::Bool(value) => if *value { "True" } else { "False" }.to_string(),
+        Value::Null => "-".to_string(),
+        Value::Bool(value) => value.to_string(),
         Value::String(value) => value.clone(),
         _ => value.to_string(),
+    }
+}
+
+pub(crate) fn format_compact_number(value: &serde_json::Value) -> String {
+    value
+        .as_f64()
+        .filter(|number| number.is_finite())
+        .map(|number| {
+            if number.fract() == 0.0 {
+                format!("{number:.0}")
+            } else {
+                number.to_string()
+            }
+        })
+        .unwrap_or_else(|| display_value(value))
+}
+
+pub(crate) fn format_significant(value: f64, precision: usize) -> String {
+    if value == 0.0 {
+        return "0".into();
+    }
+    let exponent = value.abs().log10().floor() as i32;
+    if exponent < -4 || exponent >= precision as i32 {
+        let text = format!("{:.*e}", precision.saturating_sub(1), value);
+        if let Some((mantissa, exp)) = text.split_once('e') {
+            let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+            let exponent = exp.parse::<i32>().unwrap_or_default();
+            return format!("{mantissa}e{exponent:+03}");
+        }
+        text
+    } else {
+        let decimals = precision.saturating_sub(1 + exponent.max(0) as usize);
+        let text = format!("{value:.decimals$}");
+        if decimals == 0 {
+            text
+        } else {
+            text.trim_end_matches('0').trim_end_matches('.').to_string()
+        }
     }
 }
 

@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use crate::report_helpers::{escape_html, format_db, format_hz, format_ms, python_string};
+use crate::report_helpers::{escape_html, format_db, format_hz, format_ms, display_value};
 use crate::report_table::ReportTable;
 
 /// The canonical HTML fragments for bass-management metadata.
@@ -51,21 +51,21 @@ pub(crate) fn bass_management_summary(report: &Value) -> Option<ReportTable> {
                 Some("redirected_bass_lowpass_to_sub" | "lfe_lowpass_to_sub")
             ) && route.get("destination").is_some_and(is_truthy)
         })
-        .map(|route| python_string(&route["destination"]))
+        .map(|route| display_value(&route["destination"]))
         .collect::<Vec<_>>();
     physical_outputs.sort();
     physical_outputs.dedup();
 
     let mut advisories = Vec::new();
     if let Some(advisory) = report.get("advisory").filter(|value| is_truthy(value)) {
-        advisories.push(python_string(advisory));
+        advisories.push(display_value(advisory));
     }
     if let Some(items) = routing
         .and_then(|value| value.get("advisories"))
         .filter(|value| is_truthy(value))
         .and_then(Value::as_array)
     {
-        advisories.extend(items.iter().map(python_string));
+        advisories.extend(items.iter().map(display_value));
     }
     advisories.sort();
     advisories.dedup();
@@ -73,12 +73,12 @@ pub(crate) fn bass_management_summary(report: &Value) -> Option<ReportTable> {
     let enabled = report.get("enabled").is_some_and(is_truthy);
     let crossover_type = report
         .get("crossover_type")
-        .map(python_string)
+        .map(display_value)
         .unwrap_or_else(|| "-".to_string());
     let physical = if physical_outputs.is_empty() {
         report
             .get("physical_sub_output")
-            .map(python_string)
+            .map(display_value)
             .unwrap_or_else(|| "-".to_string())
     } else {
         physical_outputs.join(", ")
@@ -167,7 +167,7 @@ pub(crate) fn bass_management_groups(report: &Value) -> Option<ReportTable> {
                 items
                     .iter()
                     .filter(|item| item != &&Value::String("ok".to_string()))
-                    .map(python_string)
+                    .map(display_value)
                     .collect::<Vec<_>>()
                     .join(", ")
             })
@@ -178,7 +178,7 @@ pub(crate) fn bass_management_groups(report: &Value) -> Option<ReportTable> {
             .map(|items| {
                 items
                     .iter()
-                    .map(python_string)
+                    .map(display_value)
                     .collect::<Vec<_>>()
                     .join(", ")
             })
@@ -306,7 +306,7 @@ fn selected_array<'a>(report: &'a Value, primary: &str, fallback: &str) -> Vec<&
 fn field_string(value: &Value, field: &str, default: &str) -> String {
     value
         .get(field)
-        .map(python_string)
+        .map(display_value)
         .unwrap_or_else(|| default.to_string())
 }
 

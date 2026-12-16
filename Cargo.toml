@@ -68,7 +68,6 @@ log = "0.4.28"
 num_cpus = "1.17"
 num-complex = "0.4"
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }
-metaheuristics-nature = { package = "sotf-metaheuristics-nature",  version = "10.1", git = "https://github.com/pierreaubert/sotf-3rdparties", rev = "e2bd32ed1594103ad31a77b79ae078ff0cf8f395" }
 rustfft = "6.4"
 hound = "3.5"
 # Reports are self-contained HTML+WASM documents (no Plotly dependency).

@@ -94,23 +94,19 @@ pub fn report_provenance(prepared: &Value) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use serde_json::json;
 
     use super::report_provenance;
 
     #[test]
-    fn matches_captured_python_report_provenance_goldens() {
-        let fixture: Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/report_provenance_python_goldens.json"
-        ))
-        .expect("golden fixture is valid JSON");
-        for case in fixture["cases"].as_array().expect("cases array") {
-            assert_eq!(
-                report_provenance(&case["prepared"]),
-                case["expected"],
-                "case {}",
-                case["name"]
-            );
-        }
+    fn extracts_version_and_timestamps_from_prepared_provenance() {
+        let out = report_provenance(&json!({
+            "versions": ["0.5.0"],
+            "timestamps": ["2026-10-01T00:00:00Z"],
+            "generated_at": "2026-10-02T00:00:00Z"
+        }));
+        assert_eq!(out["roomeq_version"], "0.5.0");
+        assert_eq!(out["data_timestamp"], "2026-10-01T00:00:00Z");
+        assert_eq!(out["generated_at"], "2026-10-02T00:00:00Z");
     }
 }

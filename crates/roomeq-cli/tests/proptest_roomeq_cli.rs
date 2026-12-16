@@ -6,7 +6,6 @@ use roomeq_cli::roomeq::{
     exit_code_for_outcome, playback_approved, summarize_final_decision,
     validate_config_file_with_context,
 };
-use roomeq_cli::verification::verification_status_for_outcome;
 use roomeq_model::RoomEqOutcome;
 
 fn proptest_cfg() -> ProptestConfig {
@@ -35,8 +34,6 @@ proptest! {
     fn outcome_exit_code_and_playback_approval_are_consistent(outcome in outcome_strategy()) {
         let code = exit_code_for_outcome(outcome);
         let approved = playback_approved(outcome);
-        let status = verification_status_for_outcome(outcome);
-        prop_assert!(!status.is_empty());
         if matches!(outcome, Some(RoomEqOutcome::Rejected)) {
             prop_assert!(!approved);
             prop_assert_ne!(code, 0);

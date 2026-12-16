@@ -29,8 +29,7 @@ pub use extract::{checked_convolution_resource_references, convolution_resource_
 use helpers::apo_filter_type;
 pub use helpers::parse_biquad_filter_type;
 pub use identity::{
-    BoundConvolution, DspIdentity, ExportReadiness, canonical_dsp_identity, export_readiness,
-    package_fingerprint,
+    BoundConvolution, DspIdentity, canonical_dsp_identity, package_fingerprint,
 };
 use math_audio_iir_fir::peq_linkwitzriley_q;
 pub use package::{
@@ -43,7 +42,6 @@ use roomeq_model::{
 };
 pub use types::{CamillaDspDelayRealization, ExportFormat};
 
-pub mod acceptance_views;
 mod apo;
 mod channel;
 mod collect;

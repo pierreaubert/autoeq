@@ -89,7 +89,7 @@ fn configured_driver_names(data: &Value, channel_name: &str, driver_count: usize
         .flatten();
     let names: Vec<_> = subwoofers
         .filter(|entry| entry.is_object() && populated(&entry["name"]))
-        .map(|entry| crate::report_helpers::python_string(&entry["name"]))
+        .map(|entry| crate::report_helpers::display_value(&entry["name"]))
         .collect();
     if names.len() == driver_count {
         names
@@ -142,7 +142,7 @@ pub fn display_channel_entries(data: &Value) -> Value {
                     } else {
                         return display_index.to_string();
                     };
-                    crate::report_helpers::python_string(fallback)
+                    crate::report_helpers::display_value(fallback)
                 });
             entries.push(json!({
                 "label": label,
@@ -193,7 +193,7 @@ pub fn driver_display_entries(data: &Value) -> Value {
                     source_name
                         .as_ref()
                         .or(source_index.as_ref())
-                        .map(crate::report_helpers::python_string)
+                        .map(crate::report_helpers::display_value)
                         .unwrap_or_else(|| display_index.to_string())
                 });
             entries.push(json!({
@@ -334,51 +334,6 @@ pub fn helper_response(request: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn numeric_form(value: &Value) -> Value {
-        match value {
-            Value::Number(number) => json!(number.as_f64().unwrap()),
-            Value::Array(values) => json!(values.iter().map(numeric_form).collect::<Vec<_>>()),
-            Value::Object(values) => Value::Object(
-                values
-                    .iter()
-                    .map(|(key, value)| (key.clone(), numeric_form(value)))
-                    .collect(),
-            ),
-            _ => value.clone(),
-        }
-    }
-    #[test]
-    fn captured_python_display_extraction_matches() {
-        let cases: Value =
-            serde_json::from_str(include_str!("../tests/fixtures/report_data_python.json"))
-                .unwrap();
-        for case in cases.as_array().unwrap() {
-            assert_eq!(
-                numeric_form(&helper_response(&case["request"]).unwrap()),
-                numeric_form(&case["expected"])
-            );
-        }
-    }
-
-    #[test]
-    fn channel_display_entries_match_captured_python_cases() {
-        let cases: Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/channel_display_entries_python.json"
-        ))
-        .unwrap();
-        for case in cases.as_array().unwrap() {
-            let request = json!({
-                "helper": "channel_display_entries",
-                "data": case["data"],
-            });
-            assert_eq!(
-                helper_response(&request).unwrap(),
-                case["expected"],
-                "case {}",
-                case["name"]
-            );
-        }
-    }
 
     #[test]
     fn driver_display_entries_retain_filtered_and_source_identity() {

@@ -259,7 +259,9 @@ fn test_algorithm_list_flag() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("autoeq:de"));
     assert!(stdout.contains("autoeq:cobyla"));
-    assert!(stdout.contains("autoeq:isres"));
+    assert!(stdout.contains("autoeq:cmaes"));
+    assert!(!stdout.contains("autoeq:isres"));
+    assert!(!stdout.contains("mh:de"));
 }
 
 #[test]

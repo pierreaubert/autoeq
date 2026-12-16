@@ -13,9 +13,7 @@ workspace = true
 [features]
 # Compatibility re-exports for explicit network-enabled measurement access.
 api = ["autoeq-measurements/api"]
-# Preserve the shipping registry while allowing built-in-only library builds.
-default = ["backend-metaheuristics"]
-backend-metaheuristics = ["dep:metaheuristics-nature"]
+default = []
 # Retained as a compatibility marker. RoomEQ configuration adapts to
 # the optimizer's `OptimParams` at the workflow boundary; shared
 # serialized evidence lives in `autoeq-optim-types` so this crate
@@ -41,7 +39,6 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-metaheuristics-nature = { workspace = true, optional = true }
 
 [dev-dependencies]
 autoeq-report-wasm = { workspace = true }

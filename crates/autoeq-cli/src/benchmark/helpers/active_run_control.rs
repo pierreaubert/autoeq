@@ -157,9 +157,7 @@ pub(super) fn optimize_with_controlled_stages(
         };
     }
 
-    let resolved_bo = autoeq::optim::registry::resolve(&params.algo)
-        .is_some_and(|backend| backend.name().eq_ignore_ascii_case("autoeq:bo"));
-    if params.refine && !resolved_bo && !active.was_cancelled() {
+    if params.refine && !active.was_cancelled() {
         let before_refine = parameters.clone();
         let mut local_params = params.clone();
         local_params.algo = params.local_algo.clone();

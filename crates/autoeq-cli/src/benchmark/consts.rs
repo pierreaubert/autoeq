@@ -8,18 +8,18 @@ pub(super) const CSV_HEADER: [&str; 11] = [
     "speaker",
     "flat_cea2034_lw",
     "flat_eir",
-    "score_cea2034_mh_rga",
-    "score_cea2034_mh_pso",
+    "score_cea2034_autoeq_lm",
+    "score_cea2034_autoeq_hybrid_lm",
     "score_cea2034_autoeq_de",
     "score_cea2034_autoeq_cmaes",
-    "score_cea2034_rga_minus_de",
-    "score_cea2034_pso_minus_de",
+    "score_cea2034_lm_minus_de",
+    "score_cea2034_hybrid_lm_minus_de",
     "score_cea2034_cmaes_minus_de",
     "metadata_pref",
 ];
 
 pub(super) const SCORE_OPTIMIZER_LABELS: [&str; 4] =
-    ["mh:rga", "mh:pso", "autoeq:de", "autoeq:cmaes"];
+    ["autoeq:lm", "autoeq:hybrid-lm", "autoeq:de", "autoeq:cmaes"];
 
 pub(super) fn tied_best_mask(
     values: [Option<f64>; SCORE_OPTIMIZER_LABELS.len()],

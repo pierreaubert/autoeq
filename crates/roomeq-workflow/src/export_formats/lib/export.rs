@@ -108,13 +108,6 @@ pub fn build_export_package(
         if let Some((_, bytes)) = archive {
             members.push(ExportPackageMember::new("room_eq_convolution.zip", bytes)?);
         }
-        if let Some(views) = super::acceptance_views::acceptance_views_member(graph, &members[0])? {
-            anyhow::ensure!(
-                !occupied_names.contains(&views.relative_path.to_string_lossy().to_string()),
-                "acceptance view sidecar destination is already occupied"
-            );
-            members.push(views);
-        }
         return ExportPackage::new(members);
     }
 
@@ -135,16 +128,6 @@ pub fn build_export_package(
         main_file_name,
         content.into_bytes(),
     )?);
-    if let Some(views) = super::acceptance_views::acceptance_views_member(
-        &export_graph,
-        members.last().expect("main artifact"),
-    )? {
-        anyhow::ensure!(
-            !occupied_names.contains(&views.relative_path.to_string_lossy().to_string()),
-            "acceptance view sidecar destination is already occupied"
-        );
-        members.push(views);
-    }
     ExportPackage::new(members)
 }
 

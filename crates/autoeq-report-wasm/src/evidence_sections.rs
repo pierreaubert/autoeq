@@ -26,8 +26,6 @@ mod k4;
 mod mixed;
 #[path = "evidence_sections/playback.rs"]
 mod playback;
-#[path = "evidence_sections/python.rs"]
-mod python;
 #[path = "evidence_sections/resonance.rs"]
 mod resonance;
 #[cfg(test)]

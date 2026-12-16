@@ -307,66 +307,12 @@ fn figure(title: String, x: Value, y: Value, series: Vec<Value>, tab: Value) -> 
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::build_eq_figure;
 
     #[test]
-    fn pre_port_python_payloads_match() {
-        let fixture: Value = serde_json::from_str(include_str!(
-            "../tests/fixtures/eq_figures_python_goldens.json"
-        ))
-        .expect("Python EQ figure golden fixture parses");
-        for case in fixture["cases"].as_array().expect("fixture cases") {
-            let result = build_eq_figure(
-                case["request"]["builder"].as_str().expect("builder"),
-                &case["request"],
-            )
-            .expect("known EQ figure builder");
-            assert_json_close(
-                &result,
-                &case["expected"],
-                case["name"].as_str().unwrap_or("case"),
-            );
-        }
-    }
-
-    #[test]
     fn unsupported_builder_is_an_error() {
         assert!(build_eq_figure("other", &json!({})).is_err());
-    }
-
-    fn assert_json_close(actual: &Value, expected: &Value, path: &str) {
-        match (actual, expected) {
-            (Value::Object(actual), Value::Object(expected)) => {
-                assert_eq!(
-                    actual.keys().collect::<Vec<_>>(),
-                    expected.keys().collect::<Vec<_>>(),
-                    "{path}"
-                );
-                for (key, expected_value) in expected {
-                    assert_json_close(&actual[key], expected_value, &format!("{path}.{key}"));
-                }
-            }
-            (Value::Array(actual), Value::Array(expected)) => {
-                assert_eq!(actual.len(), expected.len(), "{path}");
-                for (index, (actual_value, expected_value)) in
-                    actual.iter().zip(expected).enumerate()
-                {
-                    assert_json_close(actual_value, expected_value, &format!("{path}[{index}]"));
-                }
-            }
-            (Value::Number(actual), Value::Number(expected)) => {
-                let (Some(actual), Some(expected)) = (actual.as_f64(), expected.as_f64()) else {
-                    assert_eq!(actual, expected, "{path}");
-                    return;
-                };
-                assert!(
-                    (actual - expected).abs() <= 1.0e-10,
-                    "{path}: {actual} != {expected}"
-                );
-            }
-            _ => assert_eq!(actual, expected, "{path}"),
-        }
     }
 }

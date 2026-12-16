@@ -8,9 +8,6 @@ mod export_package_member;
 mod helpers;
 #[path = "package/rewrite.rs"]
 mod rewrite;
-#[cfg(test)]
-#[path = "package/tests.rs"]
-mod tests;
 #[path = "package/validate.rs"]
 mod validate;
 

@@ -1,10 +1,6 @@
 //! Raw, position-identified evidence survives optimization until final replay.
 
 #[cfg(test)]
-use band::band_concealment_findings;
-#[cfg(test)]
-use helpers::apply;
-#[cfg(test)]
 use helpers::{correction_differs, transplant_trial_safety};
 
 use super::RoomOptimizationResult;
@@ -15,8 +11,6 @@ use bounded_sum::Summed;
 pub(super) use configured_reference::ConfiguredComparison;
 pub(super) use configured_reference::attach_configured_comparison;
 pub(super) use configured_reference::configured_selection_metrics;
-#[cfg(test)]
-use roomeq_model::MeasurementSource;
 use roomeq_model::{Curve, PluginConfigWrapper, Result, RoomConfig, SpeakerConfig};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

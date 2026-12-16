@@ -55,7 +55,6 @@ impl FirProgress {
                     "autoeq:de" | "autoeq:cmaes" | "autoeq:hybrid-lm" => {
                         Some("native_generation_boundaries")
                     }
-                    "autoeq:cobra" => Some("native_infill_boundaries"),
                     _ => None,
                 }
             });
@@ -102,9 +101,7 @@ mod tests {
         for (algorithm, capability) in [
             ("autoeq:de", "native_generation_boundaries"),
             ("autoeq:cmaes", "native_generation_boundaries"),
-            ("cobra", "native_infill_boundaries"),
             ("autoeq:cobyla", "stage_boundaries_only"),
-            ("autoeq:isres", "stage_boundaries_only"),
         ] {
             let progress = FirProgress::new(Some(Box::new(|_, _, _| {
                 autoeq_optim::de::CallbackAction::Continue
@@ -133,7 +130,7 @@ mod tests {
 
     #[test]
     fn boundary_only_backends_discard_result_after_observed_stop() {
-        for algorithm in ["autoeq:cobyla", "autoeq:isres"] {
+        for algorithm in ["autoeq:cobyla"] {
             let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
             let observed = calls.clone();
             let progress = FirProgress::new(Some(Box::new(move |iteration, loss, _| {

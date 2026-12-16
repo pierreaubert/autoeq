@@ -36,12 +36,3 @@ pub(crate) fn optimize_room_with_selected_seed(
     })?;
     Ok((result, selected_seed))
 }
-
-pub(crate) fn optimize_room_single_seed(
-    config: &RoomConfig,
-    sample_rate: f64,
-) -> anyhow::Result<RoomOptimizationResult> {
-    let scratch = tempfile::tempdir()?;
-    roomeq_workflow::optimize_room(config, sample_rate, None, Some(scratch.path()))
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
-}

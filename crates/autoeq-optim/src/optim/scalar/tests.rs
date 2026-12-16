@@ -9,7 +9,7 @@ use super::scalar_optim_config::ScalarOptimConfig;
 fn strict_scalar_evaluation_caps_are_independent_of_backend_population_floors() {
     use super::super::run_control::OptimizerRunControl;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    for algorithm in ["autoeq:de", "autoeq:cmaes", "autoeq:cobyla", "autoeq:isres"] {
+    for algorithm in ["autoeq:de", "autoeq:cmaes", "autoeq:cobyla"] {
         let control = OptimizerRunControl::new(std::num::NonZeroUsize::new(3).unwrap());
         let calls = AtomicUsize::new(0);
         let config = ScalarOptimConfig {
@@ -120,7 +120,7 @@ fn native_scalar_stop_is_not_a_successful_candidate() {
         Arc,
         atomic::{AtomicUsize, Ordering},
     };
-    for algorithm in ["autoeq:de", "cma-es", "cobra"] {
+    for algorithm in ["autoeq:de", "cma-es"] {
         let evaluations = AtomicUsize::new(0);
         let calls = Arc::new(AtomicUsize::new(0));
         let callback_calls = calls.clone();
@@ -156,7 +156,7 @@ fn native_scalar_stop_is_not_a_successful_candidate() {
 
 #[test]
 fn unsupported_native_scalar_stop_is_rejected_before_scoring() {
-    for algorithm in ["autoeq:cobyla", "autoeq:isres"] {
+    for algorithm in ["autoeq:cobyla"] {
         let result = optimize_bounded_scalar_with_callback(
             &[(-1.0, 1.0)],
             &[0.0],
@@ -173,7 +173,7 @@ fn unsupported_native_scalar_stop_is_rejected_before_scoring() {
 
 #[test]
 fn continuing_scalar_callback_preserves_seeded_search() {
-    for algorithm in ["autoeq:de", "autoeq:cmaes", "autoeq:cobra"] {
+    for algorithm in ["autoeq:de", "autoeq:cmaes"] {
         let config = ScalarOptimConfig {
             algorithm: algorithm.into(),
             max_iter: 80,
@@ -230,52 +230,6 @@ fn seeded_lshade_scalar_search_is_reproducible() {
             "seeded L-SHADE loss reproducibility"
         );
     }
-}
-
-#[test]
-fn cobra_rejects_nonfinite_bounds_before_scoring_or_clamping() {
-    for bounds in [
-        [(f64::NAN, 1.0)],
-        [(-1.0, f64::INFINITY)],
-        [(f64::NEG_INFINITY, 1.0)],
-    ] {
-        let result = optimize_bounded_scalar(
-            &bounds,
-            &[0.0],
-            &ScalarOptimConfig {
-                algorithm: "cobra".into(),
-                ..Default::default()
-            },
-            |_| panic!("nonfinite COBRA bounds must be refused before scoring"),
-        );
-        assert!(result.unwrap_err().contains("finite bounds"));
-    }
-}
-
-#[test]
-fn cobra_solves_bounded_scalar_quadratic_with_an_evaluation_cap() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let calls = AtomicUsize::new(0);
-    let result = optimize_bounded_scalar(
-        &[(-2.0, 2.0), (-2.0, 2.0)],
-        &[1.5, 1.5],
-        &ScalarOptimConfig {
-            algorithm: "cobra".into(),
-            max_iter: 40,
-            seed: Some(7),
-            ..Default::default()
-        },
-        |x| {
-            calls.fetch_add(1, Ordering::Relaxed);
-            quadratic(x)
-        },
-    )
-    .unwrap();
-    assert_eq!(result.algorithm, "autoeq:cobra");
-    assert!(result.fun < 1e-2, "fun={}", result.fun);
-    assert!(result.x.iter().all(|x| (-2.0..=2.0).contains(x)));
-    assert_eq!(calls.load(Ordering::Relaxed), 40);
-    assert!(!result.success);
 }
 
 fn quadratic(x: &[f64]) -> f64 {
@@ -358,11 +312,6 @@ fn de_solves_bounded_scalar_quadratic() {
 #[test]
 fn cobyla_solves_bounded_scalar_quadratic() {
     assert_solves_quadratic("autoeq:cobyla");
-}
-
-#[test]
-fn isres_solves_bounded_scalar_quadratic() {
-    assert_solves_quadratic("autoeq:isres");
 }
 
 #[test]

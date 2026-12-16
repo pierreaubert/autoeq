@@ -441,39 +441,6 @@ pub fn curve_report(data: &Value) -> Value {
 mod tests {
     use super::*;
 
-    fn close(actual: &Value, expected: &Value) {
-        match (actual, expected) {
-            (Value::Number(a), Value::Number(b)) => assert!(
-                (a.as_f64().unwrap() - b.as_f64().unwrap()).abs()
-                    <= 1e-10 * b.as_f64().unwrap().abs().max(1.0),
-                "{a} != {b}"
-            ),
-            (Value::Array(a), Value::Array(b)) => {
-                assert_eq!(a.len(), b.len());
-                for (a, b) in a.iter().zip(b) {
-                    close(a, b);
-                }
-            }
-            (Value::Object(a), Value::Object(b)) => {
-                for (key, b) in b {
-                    close(a.get(key).unwrap(), b);
-                }
-            }
-            _ => assert_eq!(actual, expected),
-        }
-    }
-
-    #[test]
-    fn captured_python_curve_goldens_preserve_html_and_numeric_summaries() {
-        let fixtures: Vec<Value> = serde_json::from_str(include_str!(
-            "../tests/fixtures/acoustic_curves_python_goldens.json"
-        ))
-        .unwrap();
-        for fixture in fixtures {
-            close(&curve_report(&fixture["data"]), &fixture["expected"]);
-        }
-    }
-
     fn legacy_smoothed_sample(
         frequencies: &[f64],
         levels: &[f64],

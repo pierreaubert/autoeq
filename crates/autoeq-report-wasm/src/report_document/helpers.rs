@@ -19,34 +19,6 @@ pub(super) fn embedded_report_figure(section: &Value) -> String {
     )
 }
 
-pub(crate) fn json_python_separators(value: &Value) -> String {
-    let compact = serde_json::to_string(value).unwrap_or_else(|_| "null".into());
-    let mut result = String::with_capacity(compact.len() + compact.len() / 8);
-    let mut in_string = false;
-    let mut escaped = false;
-    for character in compact.chars() {
-        if in_string {
-            result.push(character);
-            if escaped {
-                escaped = false;
-            } else if character == '\\' {
-                escaped = true;
-            } else if character == '"' {
-                in_string = false;
-            }
-        } else {
-            if character == '"' {
-                in_string = true;
-            }
-            result.push(character);
-            if matches!(character, ',' | ':') {
-                result.push(' ');
-            }
-        }
-    }
-    result
-}
-
 pub(crate) fn crossover_section(group: Option<ReportTableGroup>) -> Value {
     group.map_or(
         Value::Null,

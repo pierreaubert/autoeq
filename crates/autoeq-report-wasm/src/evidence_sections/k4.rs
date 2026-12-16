@@ -3,7 +3,7 @@ use super::evidence::evidence_band_label;
 use super::helpers::finite;
 use super::helpers::format_general;
 use super::helpers::quantity;
-use crate::report_helpers::python_string;
+use crate::report_helpers::display_value;
 use serde_json::Value;
 
 pub(super) fn k4_frequency_text(record: &Value) -> String {
@@ -30,7 +30,7 @@ pub(super) fn k4_scope_text(record: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .map(python_string)
+        .map(display_value)
         .filter(|value| !value.trim().is_empty())
         .collect::<Vec<_>>();
     if !seats.is_empty() {
@@ -40,7 +40,7 @@ pub(super) fn k4_scope_text(record: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .map(python_string)
+        .map(display_value)
         .filter(|value| !value.trim().is_empty())
         .collect::<Vec<_>>();
     if !measurements.is_empty() {
@@ -160,7 +160,7 @@ pub(super) fn k4_reason_text(record: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .map(python_string)
+        .map(display_value)
         .filter(|value| !value.trim().is_empty())
         .collect::<Vec<_>>();
     let labels = codes
@@ -220,7 +220,7 @@ pub(super) fn k4_reason_text(record: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .map(python_string)
+        .map(display_value)
         .filter(|value| !value.trim().is_empty())
         .collect::<Vec<_>>();
     if evidence.is_empty() {
@@ -242,7 +242,7 @@ pub(super) fn k4_reason_text(record: &Value) -> String {
             .as_array()
             .into_iter()
             .flatten()
-            .map(python_string)
+            .map(display_value)
             .filter(|value| !value.trim().is_empty())
             .collect::<Vec<_>>();
         if !linked.is_empty() {

@@ -120,3 +120,7 @@ crates/autoeq-report-gpui/pkg/
 
 # Local browser validation; selected evidence lives under docs/baselines.
 /output/playwright/
+
+# Local scratch directories and worktrees
+/tmp/
+/.worktrees/

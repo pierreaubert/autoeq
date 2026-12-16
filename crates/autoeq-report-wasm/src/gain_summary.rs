@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::report_helpers::{channel_sort_key, python_string};
+use crate::report_helpers::{channel_sort_key, display_value};
 use crate::report_table::{ReportTable, render_table_html};
 
 /// Renders the deployed gain table as HTML.
@@ -42,7 +42,7 @@ pub fn gain_summary(data: &Value) -> Option<ReportTable> {
                     let label = driver
                         .get("name")
                         .filter(|name| is_truthy(name))
-                        .map(python_string)
+                        .map(display_value)
                         .unwrap_or_else(|| index.to_string());
                     owners.push((
                         format!("Channel {name} / driver {label}"),
@@ -69,11 +69,11 @@ pub fn gain_summary(data: &Value) -> Option<ReportTable> {
             };
             let stage = params
                 .and_then(|parameters| parameters.get("room_eq_stage"))
-                .map(python_string)
+                .map(display_value)
                 .unwrap_or_else(|| "unspecified".to_string());
             let label = params
                 .and_then(|parameters| parameters.get("label"))
-                .map(python_string)
+                .map(display_value)
                 .unwrap_or_else(|| "unlabelled gain".to_string());
             rows.push(vec![
                 owner.clone(),
@@ -124,7 +124,7 @@ fn is_truthy(value: &Value) -> bool {
 mod tests {
     use super::{gain_summary, gain_summary_html};
 
-    const PYTHON_GOLDEN: &str = concat!(
+    const EXPECTED_GAIN_HTML: &str = concat!(
         "<div class=\"plot-container\"><h2>Level Gains and Safety Attenuation</h2><p class=\"epa-footer\">The EQ-only overview does not show these gain plugins. ",
         "They affect the post-DSP response even when the EQ trace is flat. Entries are listed in plugin order within each owner; they are not a summed input-to-output gain. ",
         "Routing gains and crossover responses also affect playback. Route-owned entries describe routing and must not be counted twice.</p><table class=\"bm-table\"><thead><tr><th>Owner</th><th>Plugin #</th><th>Stage</th><th>Purpose</th><th>Gain</th></tr></thead><tbody>",
@@ -136,7 +136,7 @@ mod tests {
     );
 
     #[test]
-    fn exactly_matches_captured_python_gain_summary() {
+    fn renders_gain_summary_rows_and_escapes_html() {
         let data = serde_json::json!({
             "global_plugins": [{"plugin_type":"gain","parameters":{"gain_db":-1.0,"room_eq_stage":"pre_route","label":"global trim"}}],
             "channels": {
@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(table.rows.len(), 4);
         assert_eq!(table.rows[3][0], "Channel LFE / driver woofer<script>");
         assert_eq!(table.rows[3][4], "-3.560 dB");
-        assert_eq!(gain_summary_html(&data), PYTHON_GOLDEN);
+        assert_eq!(gain_summary_html(&data), EXPECTED_GAIN_HTML);
     }
 
     #[test]

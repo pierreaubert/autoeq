@@ -130,10 +130,8 @@ pub fn optimize_filters_with_typed_completion_evidence(
     params: &crate::OptimParams,
 ) -> OptimizerBackendTypedCompletionEvidence {
     if let Some(backend) = super::registry::resolve(&params.algo)
-        && (backend.name().starts_with("mh:")
-            || backend.name().eq_ignore_ascii_case("autoeq:cobyla")
+        && (backend.name().eq_ignore_ascii_case("autoeq:cobyla")
             || backend.name().eq_ignore_ascii_case("autoeq:cmaes")
-            || backend.name().eq_ignore_ascii_case("autoeq:isres")
             || backend.name().eq_ignore_ascii_case("autoeq:lm")
             || backend.name().eq_ignore_ascii_case("autoeq:hybrid-lm"))
     {

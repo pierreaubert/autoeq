@@ -1,6 +1,6 @@
 use super::helpers::number;
 use super::helpers::populated;
-use crate::report_helpers::{escape_html, format_ms, python_string};
+use crate::report_helpers::{escape_html, format_ms, display_value};
 use serde_json::Value;
 
 pub(super) const OK: &str = "#2ecc71";
@@ -16,7 +16,7 @@ pub(super) fn group_delay(metadata: &Value) -> String {
     }
     let advisory = gd
         .get("advisory")
-        .map(python_string)
+        .map(display_value)
         .unwrap_or_else(|| "-".into());
     let advisory_color = if advisory == "success" { OK } else { "#b9770e" };
     let applied = gd["applied"].as_bool();

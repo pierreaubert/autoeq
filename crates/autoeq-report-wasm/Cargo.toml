@@ -27,10 +27,7 @@ bundled-shell = []
 [dependencies]
 autoeq-core = { workspace = true }
 serde = { workspace = true }
-# Report payloads are byte-compared against pre-port snapshots, so
-# JSON object key order is part of the output contract. This used to
-# be enabled transitively by the GPUI stack; declare it directly.
-serde_json = { workspace = true, features = ["preserve_order"] }
+serde_json = { workspace = true }
 base64 = "0.23"
 rustfft = { workspace = true }
 csv = { workspace = true }

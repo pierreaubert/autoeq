@@ -3,7 +3,7 @@ use super::helpers::finite;
 use crate::report_document::{
     DiagnosticBlock, ResonanceCell, ResonanceEvidence, ResonanceRow, diagnostic_html,
 };
-use crate::report_helpers::python_string;
+use crate::report_helpers::display_value;
 use serde_json::Value;
 
 /// Renders the all-speaker resonance table from already validated saved grids.
@@ -29,7 +29,7 @@ pub(super) fn resonance_summary(data: &Value) -> Option<DiagnosticBlock> {
             for driver in valid_drivers {
                 let driver_name = driver
                     .get("name")
-                    .map(python_string)
+                    .map(display_value)
                     .unwrap_or_else(|| "driver".into());
                 let acoustic = &driver["measured_acoustics"];
                 entries.push((format!("{name} / {driver_name}"), decay_modes(acoustic)));

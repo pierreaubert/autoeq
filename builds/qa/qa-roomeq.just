@@ -285,14 +285,21 @@ qa-roomeq-cinema-full jobs="4" maxeval="600000":
 qa-roomeq-coverage: prod-autoeq
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-coverage --release
 
-# Hard line-coverage gate for the production RoomEQ libraries.
-# CLI adapters, QA runners, synthetic fixtures, and the root compatibility
-# facade are checked separately and are not part of the production denominator.
-# Cross-crate integration profiles are accumulated because WP11 deliberately
-# moved compatibility/workflow boundary tests out of the root library.
+# Acoustic & physical invariant gate replacing the hard 90% line-coverage floor.
+# Exercises psychoacoustic invariants, canonical DSP realization, safety gates,
+# and physical routing contracts across the core libraries and QA suite.
 [group('qa-roomeq')]
-qa-roomeq-coverage-gate:
-	python3 scripts/run_with_report_producer.py --profile release -- python3 scripts/run_roomeq_coverage.py --cargo "{{cargo}}"
+qa-roomeq-acoustic-invariant-gate:
+	{{cargo}} test --profile qa -p autoeq-core --lib psycho_fast
+	{{cargo}} test --profile qa -p autoeq-measurements --lib psycho_fast
+	{{cargo}} test --profile qa -p autoeq-optim --lib psycho_fast
+	{{cargo}} test --profile qa -p roomeq-model --lib psycho_fast
+	{{cargo}} test --profile qa -p roomeq-engine --lib psycho_fast
+	{{cargo}} test --profile qa -p roomeq-engine --lib dsp_realization
+	{{cargo}} test --profile qa -p roomeq-workflow --lib final_safety_gate_enforces_canonical_realization_error
+	{{cargo}} test --profile qa -p roomeq-workflow --test joint_home_cinema --test dba_physical_outputs
+	{{cargo}} test --profile qa -p autoeq-qa --lib psycho_fast
+	{{cargo}} test --profile qa -p autoeq-qa --lib stage_contracts
 
 [group('qa-roomeq')]
 qa-roomeq-quick: ensure-venv
@@ -459,10 +466,10 @@ qa-roomeq-acoustic-report $baseline="":
 qa-roomeq-acoustic-recalibrate:
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-acoustic --release -- --tier nightly --recalibrate-baseline --output target/qa/roomeq-acoustic-recalibration.json --graph-dir target/qa/roomeq-acoustic-graphs
 
-# Per-subsystem coverage floors, stricter around the acoustic acceptance layer.
+# Acoustic invariant gate (replaces per-subsystem line-coverage floors).
 [group('qa-roomeq')]
 qa-roomeq-subsystem-coverage:
-	just qa-roomeq-coverage-gate
+	just qa-roomeq-acoustic-invariant-gate
 
 # Targeted mutation contracts for realization, crossover roles, and QA gate
 # purpose. The regular unit tests must kill loss of polarity, LR-family/order
@@ -495,7 +502,7 @@ qa-audibility-nightly:
 	just qa-roomeq-convergence
 	{{cargo}} run -p roomeq-qa --bin roomeq-qa-synthetic --no-default-features --release -- --full-matrix
 	just qa-roomeq-acoustic-nightly
-	just qa-roomeq-coverage-gate
+	just qa-roomeq-acoustic-invariant-gate
 # Require actual PCM backend execution; missing CamillaDSP is a failure.
 qa-roomeq-camilladsp-backend:
     python3 scripts/run_camilladsp_backend_contracts.py

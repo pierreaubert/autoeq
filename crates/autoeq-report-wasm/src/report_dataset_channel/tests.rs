@@ -1,4 +1,4 @@
-use super::{build::build_dataset_channel_blocks, helpers::is_curve};
+use super::build::build_dataset_channel_blocks;
 use crate::report_dataset::ReportDatasetOptions;
 use crate::{PreparedReplay, PreparedReportData};
 use serde_json::{Map, Value, json};
@@ -338,112 +338,6 @@ fn native_channel_eq_preview_uses_prepared_transfer_not_saved_curve() {
 }
 
 #[test]
-fn full_python_channel_blocks_fixture_preserves_source_order_and_section_content() {
-    let cases: Value = serde_json::from_str(include_str!(
-        "../../tests/fixtures/report_dataset_full_python_goldens.json"
-    ))
-    .unwrap();
-    let fixture = &cases[0];
-    let graph = fixture["source_data"].clone();
-    let mut legacy = Map::new();
-    let channels = graph["channels"].as_object().unwrap();
-    for (name, channel) in channels {
-        if let Some(curve) = channel.get("final_curve").filter(|curve| is_curve(curve)) {
-            legacy.insert(name.clone(), json!({"status":"available","curve":curve}));
-        }
-    }
-    let mut driver_sources = Map::new();
-    for (channel_name, channel) in channels {
-        if let Some(drivers) = channel["drivers"].as_array() {
-            let sources = drivers
-                    .iter()
-                    .map(|driver| {
-                        let mut entry = Map::new();
-                        if let Some(name) = driver.get("name") {
-                            entry.insert("name".into(), name.clone());
-                        }
-                        if let Some(index) = driver.get("index") {
-                            entry.insert("index".into(), index.clone());
-                        }
-                        // Graph final curves are not prepared replay output.
-                        let state = json!({"status":"unavailable","reason":"no frozen driver replay in fixture"});
-                        entry.insert("state".into(), state);
-                        Value::Object(entry)
-                    })
-                    .collect::<Vec<_>>();
-            driver_sources.insert(channel_name.clone(), Value::Array(sources));
-        }
-    }
-    legacy.insert("drivers".into(), Value::Object(driver_sources));
-    let options = ReportDatasetOptions {
-        legacy_source_curves: Some(Value::Object(legacy)),
-        ..ReportDatasetOptions::default()
-    };
-    let prepared = PreparedReportData::new(
-        graph,
-        None,
-        None,
-        None,
-        json!({"schema_version":1,"state":"not_configured","target":null}),
-        None,
-    )
-    .unwrap();
-    let actual = build_dataset_channel_blocks(&prepared, &options).unwrap();
-    let expected = fixture["request"]["channel_blocks"].as_array().unwrap();
-    assert_eq!(actual.len(), expected.len());
-    assert_eq!(
-        actual
-            .iter()
-            .map(|block| &block["label"])
-            .collect::<Vec<_>>(),
-        expected
-            .iter()
-            .map(|block| &block["label"])
-            .collect::<Vec<_>>()
-    );
-    for (block_index, (actual_block, expected_block)) in actual.iter().zip(expected).enumerate() {
-        for group in ["speakers", "time_domain", "epa"] {
-            let actual_sections = actual_block["groups"][group].as_array().unwrap();
-            let expected_sections = expected_block["groups"][group].as_array().unwrap();
-            assert_eq!(
-                actual_sections.len(),
-                expected_sections.len(),
-                "block {block_index} group {group}"
-            );
-            for (section_index, (actual_section, expected_section)) in
-                actual_sections.iter().zip(expected_sections).enumerate()
-            {
-                let mut actual_section = actual_section.clone();
-                let mut expected_section = expected_section.clone();
-                if group == "speakers"
-                    && section_index == 0
-                    && ["Sub A", "Sub B"].contains(&actual_block["label"].as_str().unwrap())
-                {
-                    let label = actual_block["label"].as_str().unwrap();
-                    let actual_html = actual_section["html"].as_str().unwrap();
-                    let legacy_html = expected_section["html"].as_str().unwrap();
-                    assert!(actual_html.starts_with(&format!("<h2>Channel: {label}</h2>\n")));
-                    assert!(
-                        actual_html
-                            .contains("Raw measurement only; corrected response unavailable")
-                    );
-                    assert!(legacy_html.contains("Physical driver output"));
-                    actual_section["html"] = json!(format!("<h2>Channel: {label}</h2>\n"));
-                    expected_section["html"] = json!(format!("<h2>Channel: {label}</h2>\n"));
-                }
-                if let Some(path) =
-                    first_difference(&actual_section, &expected_section, String::new())
-                {
-                    panic!(
-                        "Python channel golden mismatch at block {block_index} group {group} section {section_index}: {path}"
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn native_available_driver_replay_uses_prepared_curve_and_keeps_measured_ir() {
     let mut source = graph();
     let driver = &mut source["channels"]["Sub"]["drivers"][1];
@@ -490,39 +384,4 @@ fn native_available_driver_replay_uses_prepared_curve_and_keeps_measured_ir() {
     let ir_series = ir["figure"]["series"].as_array().unwrap();
     assert!(ir_series.iter().any(|item| item["name"] == "Before EQ"));
     assert!(ir_series.iter().any(|item| item["name"] == "After EQ"));
-}
-
-fn first_difference(left: &Value, right: &Value, path: String) -> Option<String> {
-    match (left, right) {
-        (Value::Object(left), Value::Object(right)) => {
-            for key in left.keys().chain(right.keys()) {
-                let nested = format!("{path}.{key}");
-                match (left.get(key), right.get(key)) {
-                    (Some(left), Some(right)) => {
-                        if let Some(diff) = first_difference(left, right, nested) {
-                            return Some(diff);
-                        }
-                    }
-                    _ => return Some(nested),
-                }
-            }
-            None
-        }
-        (Value::Array(left), Value::Array(right)) => {
-            for index in 0..left.len().max(right.len()) {
-                let nested = format!("{path}[{index}]");
-                match (left.get(index), right.get(index)) {
-                    (Some(left), Some(right)) => {
-                        if let Some(diff) = first_difference(left, right, nested) {
-                            return Some(diff);
-                        }
-                    }
-                    _ => return Some(nested),
-                }
-            }
-            None
-        }
-        _ if left == right => None,
-        _ => Some(format!("{path}: actual={left}, expected={right}")),
-    }
 }

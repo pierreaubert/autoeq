@@ -124,22 +124,14 @@ def check_incomplete_handoff(binary, directory, export_args):
     graph = directory / export_args[export_args.index("--convert") + 1]
     preset = directory / export_args[export_args.index("--export-path") + 1]
     assets = graph.with_name(f"{graph.stem}_files")
-    verify = [
-        "--verification-graph", graph.name, "--baseline-graph", "1111111111111111",
-        "--calibration-id", "quickstart", "--stimulus-hash", "test-impulse",
-        "--verification-seats", "test-seat", "--verification-bundle",
-    ]
-    run(binary, [*verify, "intact-verification"], directory)
     original_preset = preset.read_bytes()
 
     def expect_refusal(reason):
         export_error = run(binary, list(export_args), directory, expected=1)
-        verification_error = run(binary, [*verify, "refused-verification"], directory, expected=2)
-        for diagnostic in (export_error, verification_error):
-            if reason not in diagnostic:
-                raise AssertionError(f"expected {reason!r} in {diagnostic}")
-        if preset.read_bytes() != original_preset or (directory / "refused-verification").exists():
-            raise AssertionError("an incomplete handoff changed the preset or published a verification plan")
+        if reason not in export_error:
+            raise AssertionError(f"expected {reason!r} in {export_error}")
+        if preset.read_bytes() != original_preset:
+            raise AssertionError("an incomplete handoff changed the preset")
 
     moved = assets.rename(directory / "detached-support")
     expect_refusal("missing artifact bundle manifest")

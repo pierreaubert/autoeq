@@ -288,7 +288,7 @@ fn perform_optimization_with_optional_candidate(
     let mut stopping_reason = global_status;
     let mut objective_value = global_fun;
 
-    if params.refine && !resolves_to_backend(&params.algo, "autoeq:bo") {
+    if params.refine {
         // Local solvers are not guaranteed to improve the global optimum.
         let x_pre_refine = x.clone();
         let local_result = optimize_filters_with_algo_override(

@@ -2,7 +2,7 @@ use super::helpers::number;
 use super::helpers::populated;
 use super::helpers::ringing_pair;
 use crate::report_document::{DiagnosticBlock, diagnostic_html};
-use crate::report_helpers::{channel_sort_key, format_ms, python_string};
+use crate::report_helpers::{channel_sort_key, format_ms, display_value};
 use crate::report_table::ReportTable;
 use serde_json::Value;
 
@@ -25,7 +25,7 @@ pub(crate) fn mixed_phase_block(metadata: &Value, channels: &Value) -> Option<Di
         for channel in channels {
             if populated(&channel["channel"]) && populated(&channel["fir_temporal_masking"]) {
                 masking.insert(
-                    python_string(&channel["channel"]),
+                    display_value(&channel["channel"]),
                     &channel["fir_temporal_masking"],
                 );
             }
@@ -61,7 +61,7 @@ pub(crate) fn mixed_phase_block(metadata: &Value, channels: &Value) -> Option<Di
             || report["fir_taps"].is_u64()
             || report["fir_taps"].is_boolean()
         {
-            python_string(&report["fir_taps"])
+            display_value(&report["fir_taps"])
         } else {
             "-".into()
         };

@@ -30,7 +30,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::report_helpers::{channel_sort_key, numeric_value, python_string};
+use crate::report_helpers::{channel_sort_key, numeric_value, display_value};
 use crate::schema::{BarChart, BarGroup, DashOption, LineMark, SankeyChart, SankeyLink, Section};
 
 /// Keeps routing links translucent like the legacy bass graph palette.
@@ -125,7 +125,7 @@ pub fn routing_figure(data: &Value, tab: Option<&str>) -> Option<Value> {
             }
             let driver_name = driver
                 .get("name")
-                .map(python_string)
+                .map(display_value)
                 .unwrap_or_else(|| format!("driver_{index}"));
             let gain_db = driver_alignment_gain_db(driver);
             let value = 10.0_f64.powf(gain_db / 20.0);
@@ -189,7 +189,7 @@ pub fn headroom_figure(data: &Value, tab: Option<&str>) -> Option<Value> {
         .map(|(index, entry)| {
             entry
                 .get("output_role")
-                .map(python_string)
+                .map(display_value)
                 .unwrap_or_else(|| format!("out {}", index + 1))
         })
         .collect();
@@ -304,7 +304,7 @@ fn coerce_float(value: &Value) -> Option<f64> {
 
 fn string_or(value: Option<&Value>, default: &str) -> String {
     value
-        .map(python_string)
+        .map(display_value)
         .unwrap_or_else(|| default.to_string())
 }
 

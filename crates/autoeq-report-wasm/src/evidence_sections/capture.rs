@@ -3,16 +3,12 @@ use super::helpers::finite;
 use super::helpers::finite_values;
 use super::helpers::known;
 use super::helpers::numeric_array_equals;
-use super::python::python_general;
-use super::python::python_json;
-use super::python::python_number;
-use super::python::python_repr;
 use super::resonance::resonance_color;
 use crate::report_document::{
     DiagnosticBlock, DiagnosticIntroduction, DiagnosticSectionStyle, diagnostic_section,
-    json_python_separators, render_capture_clock_qa, section_fragment,
+    render_capture_clock_qa, section_fragment,
 };
-use crate::report_helpers::python_string;
+use crate::report_helpers::{display_value, format_compact_number, format_significant};
 use crate::report_table::ReportTable;
 use serde_json::{Map, Value, json};
 
@@ -316,7 +312,7 @@ pub(super) fn capture_reflections_section(data: &Value) -> Value {
             if let Some(issues) = event.get("issues").and_then(Value::as_array) {
                 let issues = issues
                     .iter()
-                    .map(python_string)
+                    .map(display_value)
                     .collect::<Vec<_>>()
                     .join("; ");
                 if !issues.is_empty() {
@@ -348,7 +344,7 @@ pub(super) fn capture_reflections_section(data: &Value) -> Value {
             .map(|issues| {
                 issues
                     .iter()
-                    .map(python_string)
+                    .map(display_value)
                     .collect::<Vec<_>>()
                     .join("; ")
             })
@@ -612,12 +608,12 @@ pub(crate) fn capture_views_section(report: &Value, verification: &Value) -> (Va
             blocks.push(Paragraph(etc_scope.into()));
             blocks.push(Paragraph(format!(
                 "Analysis half-support by band (ms): {}; display floor: {} dB.",
-                python_json(&etc["filter_half_support_ms"]),
-                python_json(&etc["display_floor_db"]),
+                display_value(&etc["filter_half_support_ms"]),
+                display_value(&etc["display_floor_db"]),
             )));
             for band in etc["bands"].as_array().unwrap() {
                 let trace = json!({"times_ms":band["times_ms"],"pre_etc":band["pre_db"],"post_etc":band["post_db"]});
-                let label = format!("ETC {} Hz", python_number(&band["center_hz"]));
+                let label = format!("ETC {} Hz", format_compact_number(&band["center_hz"]));
                 match capture_trace_figure(
                     &trace,
                     "etc",
@@ -665,7 +661,7 @@ pub(crate) fn capture_views_section(report: &Value, verification: &Value) -> (Va
                     views["baseline_graph_id"],
                     stimulus.unwrap_or_default(),
                     sample_rate.unwrap_or_default(),
-                    json_python_separators(settings),
+                    serde_json::to_string(settings).unwrap_or_else(|_| "null".into()),
                     band
                 );
                 t60_groups.push((key, source.to_string(), views["octave_t60"].clone()));
@@ -1070,9 +1066,9 @@ pub(super) fn capture_octave_t60_blocks(view: &Value) -> Result<Vec<DiagnosticBl
         Paragraph(scope.into()),
         Paragraph(format!(
             "Declared supported band: {}–{} Hz; minimum fit R²: {}. No invalid or EDT-only band is plotted; gaps are unavailable fits.",
-            python_number(&band[0]),
-            python_number(&band[1]),
-            python_number(&view["min_r2"]),
+            format_compact_number(&band[0]),
+            format_compact_number(&band[1]),
+            format_compact_number(&view["min_r2"]),
         )),
     ];
     let valid_values = ["pre", "post"].iter().any(|side| {
@@ -1282,7 +1278,7 @@ pub(super) fn capture_decay_blocks(
         Paragraph(scope.into()),
         Paragraph(format!(
             "Finite-window T20 slope extrapolation, not passive-room RT. Noise-window and fit budgets are operator declarations: {}",
-            python_repr(&view["settings"])
+            serde_json::to_string(&view["settings"]).unwrap_or_else(|_| "null".into())
         )),
     ];
     for band in bands {
@@ -1297,7 +1293,7 @@ pub(super) fn capture_decay_blocks(
             "dB relative to the same baseline-band integrated energy",
             &format!(
                 "Common-reference decay {} Hz",
-                python_number(&band["center_hz"])
+                format_compact_number(&band["center_hz"])
             ),
         )?);
         if !band["post_normalized_db"].is_null() {
@@ -1306,7 +1302,7 @@ pub(super) fn capture_decay_blocks(
                 &normalized,
                 "decay",
                 "dB relative to each capture’s own initial band energy",
-                &format!("Normalized decay {} Hz", python_number(&band["center_hz"])),
+                &format!("Normalized decay {} Hz", format_compact_number(&band["center_hz"])),
             )?);
         } else {
             blocks.push(Paragraph(
@@ -1327,7 +1323,7 @@ pub(super) fn capture_decay_blocks(
                 let r2 = finite(&fit["r_squared"])
                     .filter(|v| (0.0..=1.0).contains(v))
                     .ok_or("invalid decay fit")?;
-                blocks.push(Paragraph(format!("{prefix} finite-window extrapolation: {seconds:.4} s; R²={r2:.4}; fit diagnostics: {}", python_json(fit))));
+                blocks.push(Paragraph(format!("{prefix} finite-window extrapolation: {seconds:.4} s; R²={r2:.4}; fit diagnostics: {}", display_value(fit))));
             }
         }
     }
@@ -1361,8 +1357,8 @@ pub(super) fn capture_waterfall_blocks(view: &Value) -> Result<Vec<DiagnosticBlo
         Paragraph(scope.into()),
         Paragraph(format!(
             "Declared supported band: {}–{} Hz. Each grid is referenced to its own full-grid peak; colors and levels do not compare absolute output between captures.",
-            python_number(&band[0]),
-            python_number(&band[1]),
+            format_compact_number(&band[0]),
+            format_compact_number(&band[1]),
         )),
     ];
     for (side, label) in [("pre", "Baseline"), ("post", "Candidate")] {
@@ -1477,9 +1473,9 @@ pub(super) fn capture_waterfall_blocks(view: &Value) -> Result<Vec<DiagnosticBlo
                 let freq = finite(&resonance["freq_hz"]).unwrap_or_default();
                 let level = finite(&resonance["level_db"]).unwrap_or_default();
                 let decay = finite(&resonance["decay_time_s"])
-                    .map(|value| python_general(value, 3))
+                    .map(|value| format_significant(value, 3))
                     .unwrap_or_else(|| "unavailable".into());
-                vec![python_general(freq, 3), format!("{level:.2}"), decay]
+                vec![format_significant(freq, 3), format!("{level:.2}"), decay]
             })
             .collect();
         blocks.push(Table(ReportTable {
@@ -1662,9 +1658,9 @@ pub(super) fn capture_noise_blocks(
         Paragraph(scope.into()),
         Paragraph(format!(
             "Observation: {} s; bin spacing: {} Hz; Hann ENBW: {} Hz. Bin spacing is not resolving power. No self-noise subtraction.",
-            python_json(&analysis["duration_seconds"]),
-            python_json(&analysis["bin_spacing_hz"]),
-            python_json(&analysis["window_enbw_hz"]),
+            display_value(&analysis["duration_seconds"]),
+            display_value(&analysis["bin_spacing_hz"]),
+            display_value(&analysis["window_enbw_hz"]),
         )),
         PreformattedDisclosure {
             title: "Numeric calibration and acquisition limitations".into(),
@@ -1733,10 +1729,10 @@ pub(super) fn capture_noise_blocks(
             return Err("invalid noise octave support".into());
         }
         rows.push(vec![
-            python_general(finite(&centers[i]).unwrap_or_default(), 6),
-            format!("{}–{}", python_general(elo, 4), python_general(ehi, 4)),
-            format!("{}–{}", python_general(blo, 4), python_general(bhi, 4)),
-            python_general(level, 4),
+            format_significant(finite(&centers[i]).unwrap_or_default(), 6),
+            format!("{}–{}", format_significant(elo, 4), format_significant(ehi, 4)),
+            format!("{}–{}", format_significant(blo, 4), format_significant(bhi, 4)),
+            format_significant(level, 4),
         ]);
     }
     blocks.push(Table(ReportTable {
@@ -1749,7 +1745,7 @@ pub(super) fn capture_noise_blocks(
         for (band, reason) in unavailable {
             blocks.push(Paragraph(format!(
                 "Noise {band} Hz unavailable: {}",
-                python_string(reason)
+                display_value(reason)
             )));
         }
     }

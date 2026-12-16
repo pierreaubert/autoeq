@@ -40,7 +40,6 @@ pub mod supporting_source;
 pub mod symmetric_report;
 pub mod target_enforcement;
 pub mod topology;
-pub mod verification;
 mod wav;
 
 pub use crate::export_formats::{

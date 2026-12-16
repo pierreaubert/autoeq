@@ -42,9 +42,9 @@ def rate_canary_cells() -> list[dict[str, object]]:
                 add(case, rate, backend, "ordinary", 128, 128)
             add(case, rate, "autoeq:de", "adaptive", 512, 128)
             add(case, rate, "autoeq:de", "refinement", 512, 256)
-            for backend in ("autoeq:nsga2", "autoeq:nsga3", "autoeq:bo"):
+            for backend in ("autoeq:nsga2", "autoeq:nsga3"):
                 add(case, rate, backend, "pareto_front", 512, 512)
-        add("analytic_headphone_peq", rate, "autoeq:cobra", "observer_stop", 128, 128)
+        add("analytic_headphone_peq", rate, "autoeq:de", "observer_stop", 128, 128)
         add("analytic_headphone_peq", rate, "autoeq:cobyla", "observer_unsupported", 128, 128)
     return cells
 
@@ -85,7 +85,7 @@ def analyzer_cells() -> list[dict[str, object]]:
 class OptimizerRateCanaryTests(unittest.TestCase):
     def test_exact_fixed_profile_is_accepted(self) -> None:
         cells = rate_canary_cells()
-        self.assertEqual(len(cells), 112)
+        self.assertEqual(len(cells), 70)
         validate_cells(cells)
 
     def test_analyzer_forwards_rate_canary_inventory_validation(self) -> None:
@@ -115,9 +115,9 @@ class OptimizerRateCanaryTests(unittest.TestCase):
     def test_consistent_backend_replacement_is_rejected(self) -> None:
         cells = rate_canary_cells()
         for cell in cells:
-            if cell["purpose"] == "ordinary" and cell["backend"] == "mh:firefly":
-                cell["backend"] = "mh:unregistered"
-        with self.assertRaisesRegex(ValueError, "registered 13-backend plan"):
+            if cell["purpose"] == "ordinary" and cell["backend"] == "autoeq:cmaes":
+                cell["backend"] = "autoeq:unregistered"
+        with self.assertRaisesRegex(ValueError, "registered 7-backend plan"):
             validate_cells(cells)
 
     def test_legacy_grouping_does_not_decode_rate_bits(self) -> None:

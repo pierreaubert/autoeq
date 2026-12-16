@@ -40,16 +40,16 @@ pub fn benchmark_cell_specs() -> Result<Vec<BenchmarkCellSpec>, String> {
         })
         .collect::<Vec<_>>();
     backends.sort_by(|left, right| left.0.cmp(&right.0));
-    if backends.len() != 16 {
+    if backends.len() != 7 {
         return Err(format!(
-            "controlled matrix expects 16 registered backends, found {}",
+            "controlled matrix expects 7 registered backends, found {}",
             backends.len()
         ));
     }
     let callback_count = backends.iter().filter(|(_, callback)| *callback).count();
-    if callback_count != 12 {
+    if callback_count != 4 {
         return Err(format!(
-            "controlled matrix expects 12 callback-capable backends, found {callback_count}"
+            "controlled matrix expects 4 callback-capable backends, found {callback_count}"
         ));
     }
     let analytic_case = manifest
@@ -100,7 +100,7 @@ pub fn benchmark_cell_specs() -> Result<Vec<BenchmarkCellSpec>, String> {
                 )?);
             }
         }
-        for backend in ["autoeq:nsga2", "autoeq:nsga3", "autoeq:bo"] {
+        for backend in ["autoeq:nsga2", "autoeq:nsga3"] {
             specs.push(BenchmarkCellSpec::new(
                 case,
                 fixture_hash,

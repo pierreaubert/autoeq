@@ -140,8 +140,8 @@ jobs:
           sudo apt-get update && sudo apt-get install -y pkg-config libasound2-dev libpulse-dev libjack-jackd2-dev
           cargo install --git https://github.com/HEnquist/camilladsp.git --rev 05e9cfcdf43c0dfe078ed3feb8af4c8bd701fd74 CamillaDSP
           just qa-export-camilladsp-stereo-delays target/qa/roomeq-acoustic.json
-      - name: RoomEQ subsystem coverage floors
-        run: just qa-roomeq-subsystem-coverage
+      - name: RoomEQ acoustic invariant gate
+        run: just qa-roomeq-acoustic-invariant-gate
       - name: Deterministic RoomEQ mutation smoke
         run: just qa-roomeq-mutation-smoke
       - name: Upload acoustic trend artifacts

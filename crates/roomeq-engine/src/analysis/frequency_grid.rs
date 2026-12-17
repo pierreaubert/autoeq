@@ -89,14 +89,13 @@ pub fn clipped_room_eq_frequency_grid(
 /// A tiny relative tolerance allows harmless floating-point serialization
 /// differences, but rejects genuinely shifted measurement grids.
 pub fn same_frequency_grid(reference: &Array1<f64>, candidate: &Array1<f64>) -> bool {
-    if reference.len() != candidate.len() {
-        return false;
+    if let (Some(a), Some(b)) = (reference.as_slice(), candidate.as_slice()) {
+        return autoeq_core::same_frequency_grid(a, b);
     }
-
-    reference.iter().zip(candidate.iter()).all(|(&a, &b)| {
-        let scale = a.abs().max(b.abs()).max(1.0);
-        (a - b).abs() <= scale * 1e-6
-    })
+    reference.len() == candidate.len()
+        && reference.iter().zip(candidate.iter()).all(|(&a, &b)| {
+            (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
+        })
 }
 
 /// Return true when a frequency grid is finite and strictly increasing.

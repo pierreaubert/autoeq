@@ -1,82 +1,10 @@
 use super::super::misc_mod::group_delay_budget_ms;
 use super::super::*;
 use super::apply::apply_safety_gate_with_level_recalibration;
-#[cfg(test)]
-use super::apply::apply_trial_output_attenuation_and_safety_gate;
 use super::failed::refresh_responses;
 use super::helpers::preserve_safety_reversion_decision;
 use super::helpers::temporal_replay_inputs;
 use super::types::CorrectionSafetyGateContext;
-#[cfg(test)]
-use super::types::prepare_candidate;
-
-#[cfg(test)]
-pub(in super::super) fn run_full_strength_output_attenuation_trial_for_test(
-    original: &RoomOptimizationResult,
-    config: &RoomConfig,
-    sample_rate: f64,
-    sidecar_dir: &Path,
-) -> Result<(
-    RoomOptimizationResult,
-    std::collections::BTreeMap<String, f64>,
-)> {
-    let store = crate::artifacts::MemoryArtifactStore::new();
-    let sub_roles = original
-        .channels
-        .keys()
-        .filter(|name| is_subwoofer_channel(config, name))
-        .cloned()
-        .collect();
-    let prepared = prepare_candidate(
-        original,
-        (1.0, 1.0),
-        &sub_roles,
-        config,
-        &HashMap::new(),
-        sample_rate,
-        sidecar_dir,
-        &store,
-    )?;
-    let protected = super::sub_output_limiter::protected_outputs(
-        &prepared.result,
-        &config.optimizer.finalization,
-    )?;
-    let electrical: Vec<_> = prepared
-        .electrical
-        .iter()
-        .filter(|output| !protected.contains(&output.output))
-        .cloned()
-        .collect();
-    let required = super::physical_drive::combined_attenuations(
-        &electrical,
-        &prepared.physical,
-        config.optimizer.finalization.output_ceiling_dbfs,
-    );
-    let attenuation_db = required.values().copied().fold(0.0_f64, f64::max);
-    let physical_requires_attenuation = prepared
-        .physical
-        .values()
-        .any(|requirement| requirement.attenuation_db > 0.0);
-    let mut candidate = prepared.result;
-    let context = CorrectionSafetyGateContext {
-        config,
-        sample_rate,
-        smoothing_n: config.optimizer.smooth_n,
-        evaluation_band: (config.optimizer.min_freq, config.optimizer.max_freq),
-        sidecar_dir,
-        processing_mode: config.optimizer.processing_mode.clone(),
-        group_delay_budget_ms: group_delay_budget_ms(config),
-    };
-    apply_trial_output_attenuation_and_safety_gate(
-        &mut candidate,
-        &required,
-        physical_requires_attenuation,
-        "output",
-        attenuation_db,
-        &context,
-    )?;
-    Ok((candidate, required))
-}
 
 pub(in super::super) fn rebuild(
     result: &mut RoomOptimizationResult,

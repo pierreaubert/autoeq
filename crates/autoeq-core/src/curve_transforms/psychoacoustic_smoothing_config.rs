@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// Configuration for frequency-dependent psychoacoustic smoothing.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
+#[serde(default)]
 pub struct PsychoacousticSmoothingConfig {
     pub low_freq_n: usize,
     pub high_freq_n: usize,

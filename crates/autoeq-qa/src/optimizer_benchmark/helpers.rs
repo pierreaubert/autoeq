@@ -3,7 +3,6 @@
 use autoeq_optim::optim::OptimizerRunEvidence;
 use autoeq_optim::optim::run_control::{OptimizerRunControl, OptimizerRunSnapshot};
 use ndarray::Array1;
-use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
 pub(super) const FIXED_MANIFEST: &str = include_str!("../../optimizer-benchmark/manifest.json");
@@ -84,12 +83,7 @@ pub(super) fn log_grid(minimum: f64, maximum: f64, count: usize) -> Array1<f64> 
     )
 }
 
-pub(super) fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
+pub(super) use crate::sha256_hex;
 
 pub(super) fn repository_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")

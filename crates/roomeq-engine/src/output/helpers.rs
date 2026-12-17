@@ -1,11 +1,6 @@
 use ndarray::Array1;
 
-pub(super) fn same_frequency_grid(a: &[f64], b: &[f64]) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b.iter())
-            .all(|(&x, &y)| (x - y).abs() <= 1e-6 * x.abs().max(y.abs()).max(1.0))
-}
+pub(super) use autoeq_core::same_frequency_grid;
 
 const DISPLAY_MIN_FREQ: f64 = math_audio_iir_fir::AUDIBLE_MIN_FREQ;
 

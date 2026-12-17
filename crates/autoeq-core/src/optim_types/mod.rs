@@ -16,10 +16,16 @@ pub use evidence::{
 pub mod config;
 pub mod loss;
 pub mod search_budget;
+pub mod settings;
 pub use config::OptimizationConfig;
 pub use loss::LossType;
 pub use q_adjustment::QAdjustment;
 pub use search_budget::{
     PlateauPolicy, ResolvedSearchBudget, SEARCH_BUDGET_SCHEMA, SearchBudgetPolicy,
     SearchBudgetScope, SearchPrecision, StopUnits,
+};
+pub use settings::{
+    AsymmetricLossConfig, AudibilityDeadbandConfig, EpaConfig, EpaScore, FrequencyBandWeights,
+    ModeProximityEvidence, MultiMeasurementStrategy, OptimizerConfidence, OptimizerRestartEvidence,
+    OptimizerTermination, TemporalIrMaskingMetrics, TemporalMaskingConfig, TemporalMaskingProfile,
 };

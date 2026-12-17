@@ -26,7 +26,6 @@ mod quality;
 mod scenario;
 mod seeded;
 mod types;
-mod validation_corpus;
 
 pub use acceptance::{
     BoostLimitAgreement, CorrectionAcceptancePolicy, CorrectionAcceptanceReport,
@@ -102,7 +101,6 @@ pub use types::{
     AcousticOracle, CandidateTransfer, ImpulseEvidence, OracleParameters, ParallelSourceParameters,
     ProhibitedBehavior,
 };
-pub use validation_corpus::ValidationStage;
 
 #[cfg(test)]
 mod psycho_fast;

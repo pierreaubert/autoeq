@@ -417,6 +417,7 @@ fn room_cli_cmaes_publishes_a_loadable_stereo_bundle() {
     let mut config: serde_json::Value =
         serde_json::from_slice(&fs::read(&config_path).unwrap()).unwrap();
     config["optimizer"]["algorithm"] = serde_json::json!("autoeq:cmaes");
+    config["optimizer"]["population"] = serde_json::json!(8);
     config["optimizer"]["num_filters"] = serde_json::json!(1);
     config["optimizer"]["refine"] = serde_json::json!(false);
     fs::write(&config_path, serde_json::to_vec_pretty(&config).unwrap()).unwrap();

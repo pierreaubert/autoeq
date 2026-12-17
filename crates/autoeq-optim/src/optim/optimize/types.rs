@@ -11,19 +11,9 @@ use super::optimizer_run_evidence::OptimizerRunEvidence;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum OptimizerTermination {
-    Converged,
-    /// The backend reached its configured evaluation or generation limit.
-    /// Actual evaluation and generation counts are reported separately.
-    EvaluationLimit,
-    NonConverged,
-    UserStopped,
-    TimedOut,
-    BackendFailure,
-    InvalidResult,
-}
+pub use autoeq_core::optim_types::{
+    OptimizerConfidence, OptimizerRestartEvidence, OptimizerTermination,
+};
 
 /// Legacy backend result paired with its optional DE completion counters.
 pub type OptimizerBackendDeCompletion = (
@@ -71,24 +61,6 @@ pub enum OptimizerDispatchOutcome {
     NotStartedRunStopped,
     /// Resolution or budget-profile validation failed before the backend was invoked.
     NotStartedDispatchFailure,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum OptimizerConfidence {
-    High,
-    Low,
-    Unusable,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct OptimizerRestartEvidence {
-    pub attempt: usize,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seed: Option<u64>,
-    pub termination: OptimizerTermination,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub objective: Option<f64>,
 }
 
 /// Result of a controlled optimizer call with its stop and scoring evidence.

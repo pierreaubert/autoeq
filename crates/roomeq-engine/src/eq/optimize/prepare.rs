@@ -18,33 +18,6 @@ use roomeq_model::{MultiMeasurementConfig, MultiMeasurementStrategy, OptimizerCo
 use std::error::Error;
 use std::sync::Arc;
 
-/// Prepare the shared per-seat objective independently of its PEQ solver.
-/// FIR consumers must evaluate these same targets, masks and risk policy.
-#[cfg(test)]
-pub(crate) fn prepare_multi_measurement_objective(
-    curves: &[Curve],
-    config: &OptimizerConfig,
-    multi_config: &MultiMeasurementConfig,
-    resources: Option<&EqResources>,
-    sample_rate: f64,
-) -> Result<
-    (
-        autoeq_optim::optim::ObjectiveData,
-        autoeq_optim::OptimParams,
-        OptimizerConfig,
-    ),
-    Box<dyn Error>,
-> {
-    let (objective, params, config, _) = prepare_multi_measurement_objective_recorded(
-        curves,
-        config,
-        multi_config,
-        resources,
-        sample_rate,
-    )?;
-    Ok((objective, params, config))
-}
-
 /// Prepare objective curves and retain their actual analysis normalization.
 pub(crate) fn prepare_multi_measurement_objective_recorded(
     curves: &[Curve],
@@ -414,85 +387,14 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
         // smoothing below 200 Hz, blending into asymmetric roex ERB power-mean
         // smoothing (alpha = 1.5) above 200 Hz.
         if config.psychoacoustic {
-            let smoothing_config = crate::config_adapter::to_measurement_smoothing(
-                config.psychoacoustic_smoothing_config(),
+            let smoothing_config = config.psychoacoustic_smoothing_config();
+            normalized_curve = crate::eq::helpers::apply_psychoacoustic_erb_smoothing(
+                &normalized_curve,
+                &smoothing_config,
+                shared_erb_filterbank.as_ref(),
+                effective_min_freq,
+                effective_max_freq,
             );
-            let modal_smoothed =
-                autoeq_optim::read::smooth_psychoacoustic(&normalized_curve, &smoothing_config);
-            let mut erb_smoothed = match shared_erb_filterbank.as_ref() {
-                Some(fb) => autoeq_core::erb_roex::smooth_erb_power_curve_with_filterbank(
-                    &normalized_curve,
-                    fb,
-                    autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
-                ),
-                None => autoeq_core::erb_roex::smooth_erb_power_curve(
-                    &normalized_curve,
-                    autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
-                ),
-            };
-            let splice_lo = 300.0_f64.max(effective_min_freq);
-            let splice_hi = 800.0_f64.min(effective_max_freq);
-            let (align_lo, align_hi) = if splice_hi > splice_lo * 1.05 {
-                (splice_lo, splice_hi)
-            } else {
-                (effective_min_freq, effective_max_freq)
-            };
-            let (mut diff_val_sum, mut diff_w_sum) = (0.0_f64, 0.0_f64);
-            let nf = modal_smoothed.freq.len();
-            for bin in 0..nf {
-                let f = modal_smoothed.freq[bin];
-                if f >= align_lo && f <= align_hi && f > 0.0 {
-                    let d = erb_smoothed.spl[bin] - modal_smoothed.spl[bin];
-                    if d.is_finite() {
-                        let w = if nf <= 1 {
-                            1.0
-                        } else if bin == 0 {
-                            (modal_smoothed.freq[1].max(1e-9) / f).ln().max(1e-6)
-                        } else if bin + 1 == nf {
-                            (f / modal_smoothed.freq[nf - 2].max(1e-9)).ln().max(1e-6)
-                        } else {
-                            (0.5 * (modal_smoothed.freq[bin + 1].max(1e-9)
-                                / modal_smoothed.freq[bin - 1].max(1e-9))
-                            .ln())
-                            .max(1e-6)
-                        };
-                        diff_val_sum += w * d;
-                        diff_w_sum += w;
-                    }
-                }
-            }
-            if diff_w_sum > 0.0 {
-                erb_smoothed.spl -= diff_val_sum / diff_w_sum;
-            }
-            let mut blended = modal_smoothed.clone();
-            let mut blended_widths = Vec::with_capacity(blended.freq.len());
-            for bin in 0..blended.freq.len() {
-                let f = blended.freq[bin];
-                let alpha = if f <= 300.0 {
-                    0.0
-                } else if f >= 800.0 {
-                    1.0
-                } else {
-                    (f.ln() - 300.0_f64.ln()) / (800.0_f64.ln() - 300.0_f64.ln())
-                };
-                blended.spl[bin] =
-                    (1.0 - alpha) * modal_smoothed.spl[bin] + alpha * erb_smoothed.spl[bin];
-                if f.is_finite() && f > 0.0 {
-                    let modal_w = 1.0
-                        / autoeq_core::curve_transforms::calculate_variable_n(f, &smoothing_config);
-                    let erb_w = autoeq_core::erb_roex::erb_width_octaves(f);
-                    blended_widths.push((f, (1.0 - alpha) * modal_w + alpha * erb_w));
-                }
-            }
-            blended.resolution = Some(
-                normalized_curve
-                    .retained_resolution()
-                    .with_smoothing(blended_widths)
-                    .unwrap_or_else(|| {
-                        Arc::new(autoeq_core::resolution::MeasurementResolution::unsupported())
-                    }),
-            );
-            normalized_curve = blended;
         }
 
         // Create target curve
@@ -543,13 +445,10 @@ pub(crate) fn prepare_multi_measurement_objective_recorded(
         // Propagate EPA configuration from OptimizerConfig into the
         // ObjectiveData so `compute_base_fitness` uses the user-provided
         // weights when `loss_type == LossType::Epa`.
-        objective_data.epa_config = config
-            .epa_config
-            .as_ref()
-            .map(crate::config_adapter::to_optimizer_epa);
+        objective_data.epa_config = config.epa_config.clone();
         objective_data.asymmetric_loss_config =
             if config.asymmetric_loss || config.asymmetric_loss_config.is_some() {
-                crate::config_adapter::to_optimizer_asymmetric_loss(config.asymmetric_loss_config())
+                config.asymmetric_loss_config()
             } else {
                 autoeq_optim::loss::AsymmetricLossConfig::symmetric()
             };

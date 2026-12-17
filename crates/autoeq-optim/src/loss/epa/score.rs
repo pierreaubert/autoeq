@@ -6,22 +6,20 @@
 
 mod compute;
 mod db;
-mod default;
 mod epa;
-mod epa_config;
 mod helpers;
 mod level_matching;
 mod temporal;
-mod temporal_masking_config;
 #[cfg(test)]
 mod tests;
 mod types;
 
+pub use autoeq_core::optim_types::{
+    EpaConfig, EpaScore, TemporalIrMaskingMetrics, TemporalMaskingConfig, TemporalMaskingProfile,
+};
 pub use compute::*;
 pub use epa::*;
-pub use epa_config::*;
 #[doc(inline)]
 pub use level_matching::reference_band_energy_db;
 pub use temporal::*;
-pub use temporal_masking_config::*;
 pub use types::*;

@@ -523,84 +523,14 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     // (alpha = 1.5, null-immune) above 200 Hz.
     let mut normalized_curve = normalized_curve_unsmoothed;
     if config.psychoacoustic {
-        let smoothing_config = crate::config_adapter::to_measurement_smoothing(
-            config.psychoacoustic_smoothing_config(),
-        );
-        let modal_smoothed =
-            autoeq_optim::read::smooth_psychoacoustic(&normalized_curve, &smoothing_config);
-        let mut erb_smoothed = autoeq_core::erb_roex::smooth_erb_power_curve(
+        let smoothing_config = config.psychoacoustic_smoothing_config();
+        normalized_curve = crate::eq::helpers::apply_psychoacoustic_erb_smoothing(
             &normalized_curve,
-            autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+            &smoothing_config,
+            None,
+            effective_min_freq,
+            effective_max_freq,
         );
-        // Remove the positive DC offset of the alpha=1.5 power mean over the
-        // 300–800 Hz crossover splice (falling back to the active correction band
-        // for band-limited subwoofer curves) using log-frequency quadrature so the
-        // ERB curve joins the modal baseline without a step.
-        let splice_lo = 300.0_f64.max(effective_min_freq);
-        let splice_hi = 800.0_f64.min(effective_max_freq);
-        let (align_lo, align_hi) = if splice_hi > splice_lo * 1.05 {
-            (splice_lo, splice_hi)
-        } else {
-            (effective_min_freq, effective_max_freq)
-        };
-        let mut diff_w_sum = 0.0_f64;
-        let mut diff_val_sum = 0.0_f64;
-        let nf = modal_smoothed.freq.len();
-        for i in 0..nf {
-            let f = modal_smoothed.freq[i];
-            if f >= align_lo && f <= align_hi && f > 0.0 {
-                let d = erb_smoothed.spl[i] - modal_smoothed.spl[i];
-                if d.is_finite() {
-                    let w = if nf <= 1 {
-                        1.0
-                    } else if i == 0 {
-                        (modal_smoothed.freq[1].max(1e-9) / f).ln().max(1e-6)
-                    } else if i + 1 == nf {
-                        (f / modal_smoothed.freq[nf - 2].max(1e-9)).ln().max(1e-6)
-                    } else {
-                        (0.5 * (modal_smoothed.freq[i + 1].max(1e-9)
-                            / modal_smoothed.freq[i - 1].max(1e-9))
-                        .ln())
-                        .max(1e-6)
-                    };
-                    diff_val_sum += w * d;
-                    diff_w_sum += w;
-                }
-            }
-        }
-        if diff_w_sum > 0.0 {
-            erb_smoothed.spl -= diff_val_sum / diff_w_sum;
-        }
-        let mut blended = modal_smoothed.clone();
-        let mut blended_widths = Vec::with_capacity(blended.freq.len());
-        for i in 0..blended.freq.len() {
-            let f = blended.freq[i];
-            let alpha = if f <= 300.0 {
-                0.0
-            } else if f >= 800.0 {
-                1.0
-            } else {
-                (f.ln() - 300.0_f64.ln()) / (800.0_f64.ln() - 300.0_f64.ln())
-            };
-            blended.spl[i] = (1.0 - alpha) * modal_smoothed.spl[i] + alpha * erb_smoothed.spl[i];
-            if f.is_finite() && f > 0.0 {
-                let modal_w =
-                    1.0 / autoeq_core::curve_transforms::calculate_variable_n(f, &smoothing_config);
-                let erb_w = autoeq_core::erb_roex::erb_width_octaves(f);
-                blended_widths.push((f, (1.0 - alpha) * modal_w + alpha * erb_w));
-            }
-        }
-        blended.resolution = Some(
-            normalized_curve
-                .retained_resolution()
-                .with_smoothing(blended_widths)
-                .unwrap_or_else(|| {
-                    std::sync::Arc::new(
-                        autoeq_core::resolution::MeasurementResolution::unsupported(),
-                    )
-                }),
-        );
-        normalized_curve = blended;
     }
 
     // Parse PEQ model
@@ -719,13 +649,10 @@ pub(in super::super::super) fn prepare_single_channel_eq_with_spin(
     objective_data.min_cut_envelope = config.min_cut_envelope.clone();
     // Propagate EPA config so compute_base_fitness uses user-provided
     // weights when loss_type == LossType::Epa.
-    objective_data.epa_config = config
-        .epa_config
-        .as_ref()
-        .map(crate::config_adapter::to_optimizer_epa);
+    objective_data.epa_config = config.epa_config.clone();
     objective_data.asymmetric_loss_config =
         if config.asymmetric_loss || config.asymmetric_loss_config.is_some() {
-            crate::config_adapter::to_optimizer_asymmetric_loss(config.asymmetric_loss_config())
+            config.asymmetric_loss_config()
         } else {
             autoeq_optim::loss::AsymmetricLossConfig::symmetric()
         };

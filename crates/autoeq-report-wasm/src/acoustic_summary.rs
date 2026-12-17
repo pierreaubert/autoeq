@@ -15,7 +15,7 @@ use crate::acoustic_t60::summary_metrics;
 use crate::report_document::{
     DiagnosticBlock, MetricCell, MetricTone, ResultsRow, diagnostic_html,
 };
-use crate::report_helpers::display_value;
+use crate::report_helpers::{display_value, is_truthy};
 
 const DELIVERED_STATUSES: [&str; 3] = ["applied", "already_acceptable", "constrained"];
 
@@ -282,16 +282,6 @@ fn finite_number(value: &Value) -> Option<f64> {
     number.is_finite().then_some(number)
 }
 
-fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
-        Value::String(value) => !value.is_empty(),
-        Value::Array(value) => !value.is_empty(),
-        Value::Object(value) => !value.is_empty(),
-    }
-}
 
 fn is_integer(value: &Value) -> bool {
     value.as_i64().is_some() || value.as_u64().is_some()

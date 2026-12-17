@@ -35,6 +35,15 @@ pub mod known_answers;
 
 pub(crate) mod optimizer_benchmark_sources;
 
+/// Lowercase hexadecimal SHA-256 digest of `bytes`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 /// Relative error `|a − b| / |b|` with deterministic zero handling: 0 when
 /// both are zero (or both non-finite-equal), ∞ when only the reference is
 /// zero, NaN when either side is NaN.

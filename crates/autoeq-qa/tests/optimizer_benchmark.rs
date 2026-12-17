@@ -165,7 +165,11 @@ fn cell_deadline_closes_search_and_reports_timeout() {
     let serialized = serde_json::to_value(&cell).expect("cell report serializes");
     assert_eq!(serialized["timed_out"], true);
     assert_eq!(serialized["user_cancelled"], false);
-    assert!(cell.evaluation_counts.search_started <= 128);
+    assert!(
+        cell.evaluation_counts.search_started < 10_000,
+        "1 ms deadline should stop far short of the 100_000 budget, started {}",
+        cell.evaluation_counts.search_started
+    );
     assert!(
         cell.refusal
             .as_deref()

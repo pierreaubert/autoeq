@@ -9,8 +9,6 @@ use super::*;
 #[cfg(test)]
 pub(super) use correction_safety_gate_context::rebuild;
 #[cfg(test)]
-pub(super) use correction_safety_gate_context::run_full_strength_output_attenuation_trial_for_test;
-#[cfg(test)]
 pub(super) use failed::initialize_pending_native_acceptance;
 pub(super) use helpers::same_correction_kernels;
 #[cfg(test)]

@@ -36,9 +36,6 @@ mod joint;
 #[cfg(test)]
 #[path = "optimize/tests.rs"]
 mod tests;
-#[cfg(test)]
-#[path = "optimize/types.rs"]
-mod types;
 
 pub use apply::*;
 pub use helpers::*;

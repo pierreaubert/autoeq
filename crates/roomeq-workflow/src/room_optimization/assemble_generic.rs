@@ -1299,46 +1299,24 @@ impl<'a> GenericAssemblyState<'a> {
             roomeq_engine::output::take_mixed_phase_reports(&mut channel_chains);
 
         let metadata = OptimizationMetadata {
-            final_convolution_sha256: None,
             pre_score: avg_pre_score,
             post_score: avg_post_score,
             algorithm: config.optimizer.algorithm.clone(),
             loss_type: Some(config.optimizer.loss_type.clone()),
             iterations: config.optimizer.max_iter,
             timestamp: chrono::Utc::now().to_rfc3339(),
-            inter_channel_deviation: None,
             epa_per_channel,
             epa_multichannel,
             group_delay: group_delay_summary,
             mixed_phase_per_channel,
-            perceptual_metrics: None,
-            home_cinema_layout: None,
-            multi_seat_coverage: None,
-            multi_seat_correction: None,
-            bass_management: None,
             timing_diagnostics: build_timing_diagnostics(
                 config,
                 &channel_arrivals,
                 &channel_chains,
             ),
-            ctc: None,
-            perceptual_policy: None,
-            bootstrap_uncertainty: None,
-            validation_bundle: None,
-            supporting_source: None,
-            correction_acceptance: None,
-            audibility_veto: None,
-            veto_adjudication: None,
-            optimizer_evidence: None,
             stage_outcomes,
-            qa_seed_distribution: None,
-            effective_config: None,
             t60_flatness_tolerance_s: config.report_t60_tolerance_s(),
-            operation_gates: None,
-
             provisional_decisions: phase_refusals,
-            epa_provenance: None,
-            playback_summary: None,
             ..Default::default()
         };
 

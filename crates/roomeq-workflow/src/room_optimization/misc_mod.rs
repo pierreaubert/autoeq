@@ -5,8 +5,6 @@ use roomeq_model::{
     StageOutcome, StageStatus, SystemModel,
 };
 use std::collections::HashMap;
-#[cfg(test)]
-use std::path::Path;
 
 use super::helpers::is_subwoofer_channel;
 use super::helpers::validate_room_config_or_fail_with_frequency_samples;
@@ -14,86 +12,6 @@ use super::room_optimization_progress::SharedPipelineObserver;
 use super::room_optimization_progress::emit_pipeline_event;
 pub use super::room_optimization_result::*;
 pub use super::types::*;
-
-#[cfg(test)]
-pub(crate) fn rebuild_routed_pruning_test_candidate(
-    result: &mut RoomOptimizationResult,
-    config: &RoomConfig,
-    held_out: &HashMap<String, Vec<Curve>>,
-    sample_rate: f64,
-    directory: &Path,
-) -> Result<()> {
-    let baseline = result.clone();
-    let captures = super::seat_replay::capture_training(config)?;
-    super::finalization::rebuild(result, config, held_out, sample_rate, directory)?;
-    match super::seat_replay::validate_candidate_final_seats(
-        result,
-        &baseline,
-        &captures,
-        held_out,
-        config,
-        sample_rate,
-        directory,
-    ) {
-        Err(error @ AutoeqError::OptimizationFailed { .. }) => {
-            // Native correction refusal still permits the production fallback
-            // policy to publish an explicitly unaccepted structural baseline.
-            let store = crate::artifacts::MemoryArtifactStore::new();
-            super::finalization::publish_baseline(
-                result,
-                &captures,
-                held_out,
-                config,
-                sample_rate,
-                directory,
-                &store,
-                &error.to_string(),
-                Vec::new(),
-            )
-        }
-        verdict => verdict,
-    }
-}
-
-#[cfg(test)]
-pub(crate) fn run_full_strength_output_attenuation_trial_for_test(
-    result: &RoomOptimizationResult,
-    config: &RoomConfig,
-    sample_rate: f64,
-    directory: &Path,
-) -> Result<(
-    RoomOptimizationResult,
-    std::collections::BTreeMap<String, f64>,
-)> {
-    super::finalization::run_full_strength_output_attenuation_trial_for_test(
-        result,
-        config,
-        sample_rate,
-        directory,
-    )
-}
-
-#[cfg(test)]
-pub(crate) fn publish_structural_baseline_for_test(
-    result: &mut RoomOptimizationResult,
-    config: &RoomConfig,
-    sample_rate: f64,
-    directory: &Path,
-) -> Result<()> {
-    let captures = super::seat_replay::capture_training(config)?;
-    let store = crate::artifacts::MemoryArtifactStore::new();
-    super::finalization::publish_baseline(
-        result,
-        &captures,
-        &HashMap::new(),
-        config,
-        sample_rate,
-        directory,
-        &store,
-        "test_structural_baseline",
-        Vec::new(),
-    )
-}
 
 pub(super) fn should_run_standalone_phase_correction(config: &RoomConfig) -> bool {
     config.optimizer.processing_mode != ProcessingMode::MixedPhase

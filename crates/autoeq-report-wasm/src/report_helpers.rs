@@ -151,3 +151,15 @@ pub(crate) fn format_ms(value: Option<&serde_json::Value>) -> String {
         .map(|number| format!("{number:.3} ms"))
         .unwrap_or_else(|| "-".to_string())
 }
+
+pub(crate) fn is_truthy(value: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(items) => !items.is_empty(),
+    }
+}

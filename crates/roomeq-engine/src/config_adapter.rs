@@ -2,10 +2,7 @@
 
 use autoeq_core::Curve;
 use autoeq_optim::{LossType, OptimParams, PeqModel, SmoothnessPenaltyConfig};
-use roomeq_model::{
-    AsymmetricLossConfig, EpaConfig, FrequencyBandWeights, MultiMeasurementStrategy,
-    OptimizerConfig, PsychoacousticSmoothingConfig, TemporalMaskingConfig, TemporalMaskingProfile,
-};
+use roomeq_model::{MultiMeasurementStrategy, OptimizerConfig};
 
 /// Runtime projection of a neutral [`OptimizerConfig`].
 pub trait OptimizerConfigExt {
@@ -70,18 +67,7 @@ impl OptimizerConfigExt for OptimizerConfig {
             }
             runtime
         });
-        let audibility_deadband = self.audibility_deadband_config().map(|value| {
-            autoeq_optim::roomeq::AudibilityDeadbandConfig {
-                enabled: value.enabled,
-                bass_db: value.bass_db,
-                mid_db: value.mid_db,
-                treble_db: value.treble_db,
-                bass_mid_hz: value.bass_mid_hz,
-                mid_treble_hz: value.mid_treble_hz,
-                disable_below_schroeder: value.disable_below_schroeder,
-                schroeder_hz: value.schroeder_hz,
-            }
-        });
+        let audibility_deadband = self.audibility_deadband_config();
         let frequency_q_policy = {
             let transition = self
                 .schroeder_split
@@ -162,106 +148,14 @@ impl OptimizerConfigExt for OptimizerConfig {
     }
 }
 
-pub fn to_measurement_smoothing(
-    value: PsychoacousticSmoothingConfig,
-) -> autoeq_core::PsychoacousticSmoothingConfig {
-    autoeq_core::PsychoacousticSmoothingConfig {
-        low_freq_n: value.low_freq_n,
-        high_freq_n: value.high_freq_n,
-        low_freq: value.low_freq,
-        high_freq: value.high_freq,
-    }
-}
-
-pub fn to_optimizer_asymmetric_loss(
-    value: AsymmetricLossConfig,
-) -> autoeq_optim::loss::AsymmetricLossConfig {
-    autoeq_optim::loss::AsymmetricLossConfig {
-        peak_weight: value.peak_weight,
-        dip_weight: value.dip_weight,
-        bass_peak_weight: value.bass_peak_weight,
-        bass_dip_weight: value.bass_dip_weight,
-        transition_freq: value.transition_freq,
-    }
-}
-
-fn to_optimizer_band_weights(
-    value: &FrequencyBandWeights,
-) -> autoeq_optim::loss::enhanced_weights::FrequencyBandWeights {
-    autoeq_optim::loss::enhanced_weights::FrequencyBandWeights {
-        bass_min: value.bass_min,
-        bass_max: value.bass_max,
-        mid_min: value.mid_min,
-        mid_max: value.mid_max,
-        treble_min: value.treble_min,
-        treble_max: value.treble_max,
-        bass_weight: value.bass_weight,
-        mid_weight: value.mid_weight,
-        treble_weight: value.treble_weight,
-    }
-}
-
-fn to_optimizer_temporal_masking(
-    value: &TemporalMaskingConfig,
-) -> autoeq_optim::loss::epa::score::TemporalMaskingConfig {
-    use autoeq_optim::loss::epa::score::TemporalMaskingProfile as RuntimeProfile;
-    autoeq_optim::loss::epa::score::TemporalMaskingConfig {
-        enabled: value.enabled,
-        weight: value.weight,
-        profile: match value.profile {
-            TemporalMaskingProfile::Transient => RuntimeProfile::Transient,
-            TemporalMaskingProfile::Mixed => RuntimeProfile::Mixed,
-            TemporalMaskingProfile::Sustained => RuntimeProfile::Sustained,
-        },
-        ir_enabled: value.ir_enabled,
-        ir_weight: value.ir_weight,
-        pre_mask_ms: value.pre_mask_ms,
-        post_mask_ms: value.post_mask_ms,
-        pre_ringing_weight: value.pre_ringing_weight,
-        post_ringing_weight: value.post_ringing_weight,
-        ir_audibility_threshold_db: value.ir_audibility_threshold_db,
-    }
-}
-
-pub fn to_optimizer_epa(value: &EpaConfig) -> autoeq_optim::loss::epa::score::EpaConfig {
-    autoeq_optim::loss::epa::score::EpaConfig {
-        listening_level_phon: value.listening_level_phon,
-        target_sharpness: value.target_sharpness,
-        max_roughness: value.max_roughness,
-        evaluation_weight: value.evaluation_weight,
-        potency_weight: value.potency_weight,
-        activity_weight: value.activity_weight,
-        flatness_band_weights: to_optimizer_band_weights(&value.flatness_band_weights),
-        flatness_erb_weight: value.flatness_erb_weight,
-        flatness_band_weight: value.flatness_band_weight,
-        temporal_masking: to_optimizer_temporal_masking(&value.temporal_masking),
-    }
-}
-
 pub fn to_optimizer_multi_measurement(
     value: MultiMeasurementStrategy,
 ) -> autoeq_optim::roomeq::MultiMeasurementStrategy {
     match value {
-        MultiMeasurementStrategy::Average => {
-            autoeq_optim::roomeq::MultiMeasurementStrategy::Average
-        }
-        MultiMeasurementStrategy::WeightedSum => {
-            autoeq_optim::roomeq::MultiMeasurementStrategy::WeightedSum
-        }
-        MultiMeasurementStrategy::Minimax => {
-            autoeq_optim::roomeq::MultiMeasurementStrategy::Minimax
-        }
-        MultiMeasurementStrategy::VariancePenalized => {
-            autoeq_optim::roomeq::MultiMeasurementStrategy::VariancePenalized
-        }
-        MultiMeasurementStrategy::SpatialRobustness => {
-            // Direct per-seat dB-domain loss with an explicit variance risk
-            // term replaces the former linear-power curve collapse.
-            autoeq_optim::roomeq::MultiMeasurementStrategy::VariancePenalized
-        }
-        MultiMeasurementStrategy::MinimaxUncertainty => {
-            autoeq_optim::roomeq::MultiMeasurementStrategy::MinimaxUncertainty
-        }
+        // Direct per-seat dB-domain loss with an explicit variance risk term
+        // replaces the former linear-power curve collapse.
+        MultiMeasurementStrategy::SpatialRobustness => MultiMeasurementStrategy::VariancePenalized,
+        other => other,
     }
 }
 

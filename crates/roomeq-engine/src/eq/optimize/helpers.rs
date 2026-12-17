@@ -297,11 +297,7 @@ pub(super) fn loss_noise_floor_from_bounds(
     } else {
         1.0
     };
-    let epa = config
-        .epa_config
-        .as_ref()
-        .map(crate::config_adapter::to_optimizer_epa)
-        .unwrap_or_default();
+    let epa = config.epa_config.clone().unwrap_or_default();
     // Comparing two hinge penalties can perturb both candidate and baseline
     // spectral norms. Include that extra four-norm bound, independent of the
     // base flat/asymmetric norm; Q-rail costs do not depend on captured noise.

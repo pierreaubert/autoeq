@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::acoustic_curves::smooth_curve;
 use crate::report_data::{average_spl, compute_y_range};
+use crate::report_helpers::is_truthy;
 
 const CHANNEL_SMOOTHING_OCTAVES: f64 = 1.0 / 6.0;
 const DEFAULT_ZOOM_MIN_HZ: f64 = 20.0;
@@ -442,16 +443,6 @@ fn finite_number(value: Option<&Value>) -> Option<f64> {
     number.is_finite().then_some(number)
 }
 
-fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(value) => value.as_f64().unwrap_or(0.0) != 0.0,
-        Value::String(value) => !value.is_empty(),
-        Value::Array(value) => !value.is_empty(),
-        Value::Object(value) => !value.is_empty(),
-    }
-}
 
 fn make_series(
     name: impl Into<String>,

@@ -4,7 +4,6 @@ use autoeq_core::MeasurementRef;
 use autoeq_core::MeasurementSource;
 use roomeq_model::RoomConfig;
 use roomeq_model::SpeakerConfig;
-use sha2::Digest;
 
 use super::bounded_writer::write_journal;
 use super::consts::ROOM_RECOVERY_FILE_NAME;

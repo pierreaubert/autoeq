@@ -1,6 +1,6 @@
 use super::super::{loudness, roughness, sharpness};
 use super::epa::epa_channel_energy_weight;
-use super::epa_config::EpaConfig;
+use super::EpaConfig;
 use super::helpers::denormalize_spl;
 use super::types::EpaChannelRole;
 use super::types::EpaScore;

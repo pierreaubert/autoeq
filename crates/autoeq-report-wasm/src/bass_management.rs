@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use crate::report_helpers::{escape_html, format_db, format_hz, format_ms, display_value};
+use crate::report_helpers::{display_value, escape_html, format_db, format_hz, format_ms, is_truthy};
 use crate::report_table::ReportTable;
 
 /// The canonical HTML fragments for bass-management metadata.
@@ -310,16 +310,6 @@ fn field_string(value: &Value, field: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null | Value::Bool(false) => false,
-        Value::Number(number) => number.as_f64() != Some(0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(items) => !items.is_empty(),
-        Value::Bool(true) => true,
-    }
-}
 
 #[cfg(test)]
 mod tests {

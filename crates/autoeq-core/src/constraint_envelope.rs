@@ -9,10 +9,11 @@
 // Rust guideline compliant 2026-02-21
 
 use crate::error::{AutoeqError, Result};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// One maximum-Q knot: at most `max_q` applies at `freq_hz`.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LocalQKnot {
     /// Knot frequency in Hz: finite, positive, strictly increasing.
     pub freq_hz: f64,

@@ -124,10 +124,12 @@ pub(in super::super) fn validate_pipewire_input(
     Ok(())
 }
 
-pub(super) fn validate_pipewire_routing_graph(
+fn validate_routing_graph(
     output: &DspGraph,
     graph: &BassManagementRoutingGraph,
     sample_rate: Option<f64>,
+    label: &str,
+    validate_crossover: impl Fn(&str, &str, &str) -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     let (input_channels, output_channels) = routed_channel_names(output, graph);
     validate_channel_list(&input_channels, "input")?;
@@ -155,29 +157,24 @@ pub(super) fn validate_pipewire_routing_graph(
         destination_has_route[route.destination_index] = true;
 
         if route.high_pass_hz.is_some() && route.low_pass_hz.is_some() {
-            anyhow::bail!("PipeWire export {context} cannot be both high-pass and low-pass");
+            anyhow::bail!("{label} export {context} cannot be both high-pass and low-pass");
         }
-        if let Some(frequency) = route.high_pass_hz.or(route.low_pass_hz) {
+        if let Some((frequency, side)) = route
+            .high_pass_hz
+            .map(|frequency| (frequency, "high"))
+            .or_else(|| route.low_pass_hz.map(|frequency| (frequency, "low")))
+        {
             validate_frequency(frequency, sample_rate, &context)?;
-            // The serial renderer's crossover support is LR24/LR48.
-            match route.crossover_type.to_ascii_lowercase().as_str() {
-                "lr24" | "linkwitzriley4" | "linkwitz-riley-4" | "lr48" | "linkwitzriley8"
-                | "linkwitz-riley-8" => {}
-                other => {
-                    anyhow::bail!(
-                        "PipeWire export does not support crossover type '{other}' on {context}"
-                    );
-                }
-            }
+            validate_crossover(&route.crossover_type, side, &context)?;
         }
         if !route.delay_ms.is_finite() || route.delay_ms < 0.0 {
-            anyhow::bail!("PipeWire export requires a non-negative finite delay on {context}");
+            anyhow::bail!("{label} export requires a non-negative finite delay on {context}");
         }
         if !route.gain_db.is_finite()
             || !route.gain_linear.is_finite()
             || !route.matrix_gain.is_finite()
         {
-            anyhow::bail!("PipeWire export requires finite gain values on {context}");
+            anyhow::bail!("{label} export requires finite gain values on {context}");
         }
     }
 
@@ -186,7 +183,7 @@ pub(super) fn validate_pipewire_routing_graph(
         .position(|has_route| !has_route)
     {
         anyhow::bail!(
-            "PipeWire export output channel '{}' has no incoming route",
+            "{label} export output channel '{}' has no incoming route",
             output_channels[index]
         );
     }
@@ -204,9 +201,28 @@ pub(super) fn validate_pipewire_routing_graph(
                 .iter()
                 .map(|port| &port.name)
                 .eq(output_channels.iter()),
-        "PipeWire resolved physical ports disagree with routed channel order"
+        "{label} resolved physical ports disagree with routed channel order"
     );
     Ok(())
+}
+
+pub(super) fn validate_pipewire_routing_graph(
+    output: &DspGraph,
+    graph: &BassManagementRoutingGraph,
+    sample_rate: Option<f64>,
+) -> anyhow::Result<()> {
+    validate_routing_graph(output, graph, sample_rate, "PipeWire", |xover, _side, context| {
+        // The serial renderer's crossover support is LR24/LR48.
+        match xover.to_ascii_lowercase().as_str() {
+            "lr24" | "linkwitzriley4" | "linkwitz-riley-4" | "lr48" | "linkwitzriley8"
+            | "linkwitz-riley-8" => Ok(()),
+            other => {
+                anyhow::bail!(
+                    "PipeWire export does not support crossover type '{other}' on {context}"
+                )
+            }
+        }
+    })
 }
 
 pub(in super::super) fn validate_serial_external_input(
@@ -817,79 +833,9 @@ pub(super) fn validate_camilladsp_routing_graph(
     graph: &BassManagementRoutingGraph,
     sample_rate: Option<f64>,
 ) -> anyhow::Result<()> {
-    let (input_channels, output_channels) = routed_channel_names(output, graph);
-    validate_channel_list(&input_channels, "input")?;
-    validate_channel_list(&output_channels, "output")?;
-    let mut destination_has_route = vec![false; output_channels.len()];
-    for (route_index, route) in graph.routes.iter().enumerate() {
-        let context = format!(
-            "route #{route_index} ({} -> {})",
-            route.source_channel, route.destination
-        );
-        validate_route_endpoint(
-            route.source_index,
-            &route.source_channel,
-            &input_channels,
-            "source",
-            &context,
-        )?;
-        validate_route_endpoint(
-            route.destination_index,
-            &route.destination,
-            &output_channels,
-            "destination",
-            &context,
-        )?;
-        destination_has_route[route.destination_index] = true;
-
-        if route.high_pass_hz.is_some() && route.low_pass_hz.is_some() {
-            anyhow::bail!("CamillaDsp export {context} cannot be both high-pass and low-pass");
-        }
-        if let Some((frequency, output)) = route
-            .high_pass_hz
-            .map(|frequency| (frequency, "high"))
-            .or_else(|| route.low_pass_hz.map(|frequency| (frequency, "low")))
-        {
-            validate_frequency(frequency, sample_rate, &context)?;
-            camilladsp_crossover_filter_type(&route.crossover_type, output)?;
-        }
-        if !route.delay_ms.is_finite() || route.delay_ms < 0.0 {
-            anyhow::bail!("CamillaDsp export requires a non-negative finite delay on {context}");
-        }
-        if !route.gain_db.is_finite()
-            || !route.gain_linear.is_finite()
-            || !route.matrix_gain.is_finite()
-        {
-            anyhow::bail!("CamillaDsp export requires finite gain values on {context}");
-        }
-    }
-
-    if let Some(index) = destination_has_route
-        .iter()
-        .position(|has_route| !has_route)
-    {
-        anyhow::bail!(
-            "CamillaDsp export output channel '{}' has no incoming route",
-            output_channels[index]
-        );
-    }
-    let physical = camilladsp_physical_routing(output, graph)?;
-    anyhow::ensure!(
-        physical
-            .physical
-            .inputs
-            .iter()
-            .map(|port| &port.name)
-            .eq(input_channels.iter())
-            && physical
-                .physical
-                .outputs
-                .iter()
-                .map(|port| &port.name)
-                .eq(output_channels.iter()),
-        "CamillaDsp resolved physical ports disagree with routed channel order"
-    );
-    Ok(())
+    validate_routing_graph(output, graph, sample_rate, "CamillaDsp", |xover, side, _context| {
+        camilladsp_crossover_filter_type(xover, side).map(|_| ())
+    })
 }
 
 pub(super) fn validate_channel_list(channels: &[String], kind: &str) -> anyhow::Result<()> {

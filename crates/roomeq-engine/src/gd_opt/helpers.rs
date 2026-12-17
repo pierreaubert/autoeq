@@ -1,4 +1,3 @@
-use ndarray::Array1;
 use std::f64::consts::PI;
 
 /// Derive the optimisation frequency band from a crossover frequency.
@@ -15,13 +14,7 @@ pub(super) const MAX_AP_BUDGET: usize = 2;
 /// Significance threshold: keep AP only if mean_improvement / σ > this value.
 pub(super) const BOOTSTRAP_SIGMA_THRESHOLD: f64 = 3.0;
 
-pub(super) fn same_frequency_grid(reference: &Array1<f64>, candidate: &Array1<f64>) -> bool {
-    reference.len() == candidate.len()
-        && reference.iter().zip(candidate.iter()).all(|(&a, &b)| {
-            let tol = 1e-6_f64.max(1e-6 * a.abs().max(b.abs()));
-            (a - b).abs() <= tol
-        })
-}
+pub(super) use crate::analysis::frequency_grid::same_frequency_grid;
 
 pub(super) fn weighted_median(values: &[f64], weights: &[f64]) -> f64 {
     if values.is_empty() {

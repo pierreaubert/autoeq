@@ -2,7 +2,6 @@
 
 // Rust guideline compliant 2026-02-21
 
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs;
@@ -60,12 +59,7 @@ pub(crate) fn snapshot_declared_sources(
     })
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
+use crate::sha256_hex;
 
 /// Paths for the six measured room curves used by the fixed benchmark case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

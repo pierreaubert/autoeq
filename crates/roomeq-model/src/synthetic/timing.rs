@@ -348,13 +348,7 @@ pub fn coverage_gap_fixture(params: &CoverageGapParams) -> Result<CoverageGapFix
     })
 }
 
-/// Capture kind tag for the magnitude-only sample (F07 input).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureKind {
-    StationaryIr,
-    SpatialMagnitude,
-    Unknown,
-}
+pub use autoeq_core::evidence::CaptureKind;
 
 /// Spatial magnitude-only sample: magnitude analysis is possible, but the
 /// constructor attaches no stationary phase, coherence, or sensitivity.

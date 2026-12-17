@@ -2,7 +2,7 @@ use super::db::db_from_energy_ratio;
 use super::db::db_from_ratio;
 use super::helpers::interpolate_log_frequency;
 use super::helpers::masking_weight;
-use super::temporal_masking_config::TemporalMaskingConfig;
+use super::TemporalMaskingConfig;
 use super::types::TemporalIrMaskingMetrics;
 use super::types::TemporalMaskingMode;
 use super::types::TemporalMaskingProfile;

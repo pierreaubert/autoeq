@@ -5,49 +5,9 @@
 //! - "Frequency-Dependent Weighting in Audio Equalization" (Zölzer et al.)
 
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
+pub use autoeq_core::optim_types::FrequencyBandWeights;
 pub use autoeq_core::{erb_rate, erb_rate_cell_widths};
-
-/// Frequency band configuration for weighted loss
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct FrequencyBandWeights {
-    /// Bass band minimum frequency (Hz)
-    pub bass_min: f64,
-    /// Bass band maximum frequency (Hz)
-    pub bass_max: f64,
-    /// Midrange band minimum frequency (Hz)
-    pub mid_min: f64,
-    /// Midrange band maximum frequency (Hz)
-    pub mid_max: f64,
-    /// Treble band minimum frequency (Hz)
-    pub treble_min: f64,
-    /// Treble band maximum frequency (Hz)
-    pub treble_max: f64,
-    /// Weight for bass band (default: 2.0 - bass is more critical for room correction)
-    pub bass_weight: f64,
-    /// Weight for midrange band (default: 1.0)
-    pub mid_weight: f64,
-    /// Weight for treble band (default: 0.8 - less critical for room issues)
-    pub treble_weight: f64,
-}
-
-impl Default for FrequencyBandWeights {
-    fn default() -> Self {
-        Self {
-            bass_min: 20.0,
-            bass_max: 200.0,
-            mid_min: 200.0,
-            mid_max: 4000.0,
-            treble_min: 4000.0,
-            treble_max: 20000.0,
-            bass_weight: 2.0,
-            mid_weight: 1.0,
-            treble_weight: 0.8,
-        }
-    }
-}
 
 /// Compute ERB (Equivalent Rectangular Bandwidth) for a frequency
 /// ERB formula: 24.7 * (1 + 4.37 * f / 1000)

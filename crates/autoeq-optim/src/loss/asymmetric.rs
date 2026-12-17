@@ -19,75 +19,13 @@
 //! ERB + bass/mid/treble band blend used by [`flat_loss`](super::flat::flat_loss).
 
 use super::enhanced_weights::{FrequencyBandWeights, PreparedWeightedLoss, combined_weighted_loss};
+pub use autoeq_core::optim_types::AsymmetricLossConfig;
 use ndarray::Array1;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 /// ERB share of the asymmetric loss blend, matching `flat_loss`.
 const ASYMMETRIC_ERB_WEIGHT: f64 = 0.7;
 /// Band share of the asymmetric loss blend, matching `flat_loss`.
 const ASYMMETRIC_BAND_WEIGHT: f64 = 0.3;
-
-/// Configuration for asymmetric loss weighting.
-///
-/// Weights apply per sample as a multiplier on the squared error. The
-/// peak / dip split uses a sigmoid crossfade in log frequency around
-/// `transition_freq` so the transition from bass weighting to mid/treble
-/// weighting is smooth. Narrow-null suppression is a separate mask passed
-/// to the loss function at call time (see
-/// [`crate::roomeq::impulse_analysis::build_null_suppression_mask`]).
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq)]
-pub struct AsymmetricLossConfig {
-    /// Weight for positive errors (peaks above `transition_freq`). Default: 2.0
-    pub peak_weight: f64,
-    /// Weight for negative errors (dips above `transition_freq`). Default: 1.0
-    pub dip_weight: f64,
-    /// Weight for bass peaks (below `transition_freq`). Default: 5.0
-    pub bass_peak_weight: f64,
-    /// Weight for bass dips (below `transition_freq`). Default: 1.0
-    ///
-    /// Historically this defaulted to 0.2 (near-ignore) as a crude
-    /// proxy for "do not fight acoustic nulls". With explicit narrow-null
-    /// suppression in place, broad bass dips (SBIR, baffle step) become
-    /// legitimate correction targets and the dip weight is aligned with
-    /// the mid/treble default.
-    pub bass_dip_weight: f64,
-    /// Transition frequency between bass and mid/treble weighting. Default: 300.0 Hz
-    pub transition_freq: f64,
-}
-
-impl AsymmetricLossConfig {
-    /// Symmetric unity weights (`1.0` for all peak and dip branches).
-    pub const fn symmetric() -> Self {
-        Self {
-            peak_weight: 1.0,
-            dip_weight: 1.0,
-            bass_peak_weight: 1.0,
-            bass_dip_weight: 1.0,
-            transition_freq: 300.0,
-        }
-    }
-
-    /// Whether all peak and dip weights equal `1.0` within floating-point tolerance.
-    pub fn is_symmetric(&self) -> bool {
-        (self.peak_weight - 1.0).abs() <= 1e-12
-            && (self.dip_weight - 1.0).abs() <= 1e-12
-            && (self.bass_peak_weight - 1.0).abs() <= 1e-12
-            && (self.bass_dip_weight - 1.0).abs() <= 1e-12
-    }
-}
-
-impl Default for AsymmetricLossConfig {
-    fn default() -> Self {
-        Self {
-            peak_weight: 2.0,
-            dip_weight: 1.0,
-            bass_peak_weight: 5.0,
-            bass_dip_weight: 1.0,
-            transition_freq: 300.0,
-        }
-    }
-}
 
 /// Compute the per-sample asymmetric weight for an error value.
 ///

@@ -85,16 +85,18 @@ pub fn bass_management_objective(curve: Option<&Curve>, xover_freq: f64) -> Opti
     Some(compute_flat_loss(curve, min_freq, max_freq))
 }
 
-/// Score the routed response against the configured target shape around the
-/// crossover. A target-independent flatness score biases redirected bass low
-/// whenever the requested house curve rises toward low frequencies.
-/// An omitted target means flat, with the same main-band level reference.
-pub fn bass_management_objective_with_target(
-    curve: Option<&Curve>,
+struct CrossoverErrorBand {
+    error: Curve,
+    min_freq: f64,
+    max_freq: f64,
+    reference_mean: Option<f64>,
+}
+
+fn prepare_crossover_error_band(
+    curve: &Curve,
     target: Option<&Curve>,
     xover_freq: f64,
-) -> Option<f64> {
-    let curve = curve?;
+) -> CrossoverErrorBand {
     let mut error = curve.clone();
     if let Some(target) = target {
         let target = autoeq_core::curve_transforms::interpolate_log_space(&curve.freq, target);
@@ -103,6 +105,7 @@ pub fn bass_management_objective_with_target(
         }
     }
     error.phase = None;
+
     let mut min_freq = xover_freq / 2.0;
     let mut max_freq = xover_freq * 2.0;
     if min_freq < 20.0 || max_freq > 2000.0 {
@@ -116,43 +119,65 @@ pub fn bass_management_objective_with_target(
     }
     max_freq = max_freq.max(min_freq + 1.0);
 
+    let reference_max_freq = (xover_freq * 8.0).min(2000.0);
+    let mut ref_sum = 0.0;
+    let mut ref_count = 0usize;
+    for (&frequency, &level) in error.freq.iter().zip(error.spl.iter()) {
+        if frequency >= max_freq
+            && frequency <= reference_max_freq
+            && frequency.is_finite()
+            && level.is_finite()
+        {
+            ref_sum += level;
+            ref_count += 1;
+        }
+    }
+    let reference_mean = (ref_count > 0).then(|| ref_sum / ref_count as f64);
+
+    CrossoverErrorBand {
+        error,
+        min_freq,
+        max_freq,
+        reference_mean,
+    }
+}
+
+/// Score the routed response against the configured target shape around the
+/// crossover. A target-independent flatness score biases redirected bass low
+/// whenever the requested house curve rises toward low frequencies.
+/// An omitted target means flat, with the same main-band level reference.
+pub fn bass_management_objective_with_target(
+    curve: Option<&Curve>,
+    target: Option<&Curve>,
+    xover_freq: f64,
+) -> Option<f64> {
+    let mut band = prepare_crossover_error_band(curve?, target, xover_freq);
+
     // Calibrate absolute level later, but anchor the crossover region to the
     // corrected main-only band above it. Centering inside the crossover itself
     // makes a broad cancellation or underfill look deceptively flat.
-    let reference_max_freq = (xover_freq * 8.0).min(2000.0);
-    let reference_levels = error
+    let Some(reference_mean) = band.reference_mean else {
+        return bass_management_objective(Some(&band.error), xover_freq);
+    };
+    band.error.spl.mapv_inplace(|level| level - reference_mean);
+    let base_loss = autoeq_optim::loss::flat_loss(
+        &band.error.freq,
+        &band.error.spl,
+        band.min_freq,
+        band.max_freq,
+    );
+    let deepest_underfill = band
+        .error
         .freq
         .iter()
-        .zip(error.spl.iter())
+        .zip(band.error.spl.iter())
         .filter(|(frequency, level)| {
-            **frequency >= max_freq
-                && **frequency <= reference_max_freq
+            **frequency >= band.min_freq
+                && **frequency <= band.max_freq
                 && frequency.is_finite()
                 && level.is_finite()
         })
-        .map(|(_, level)| *level)
-        .collect::<Vec<_>>();
-    if reference_levels.is_empty() {
-        return bass_management_objective(Some(&error), xover_freq);
-    }
-    let reference_mean = reference_levels.iter().sum::<f64>() / reference_levels.len() as f64;
-    error.spl.mapv_inplace(|level| level - reference_mean);
-    let base_loss = autoeq_optim::loss::flat_loss(&error.freq, &error.spl, min_freq, max_freq);
-    let crossover_errors = error
-        .freq
-        .iter()
-        .zip(error.spl.iter())
-        .filter(|(frequency, level)| {
-            **frequency >= min_freq
-                && **frequency <= max_freq
-                && frequency.is_finite()
-                && level.is_finite()
-        })
-        .map(|(_, level)| *level)
-        .collect::<Vec<_>>();
-    let deepest_underfill = crossover_errors
-        .into_iter()
-        .fold(0.0_f64, |worst, error| worst.max((-error).max(0.0)));
+        .fold(0.0_f64, |worst, (_, &err)| worst.max((-err).max(0.0)));
 
     Some(base_loss + 2.0 * correctable_dip_depth_db(deepest_underfill))
 }
@@ -165,58 +190,7 @@ pub fn bass_management_max_underfill_db_with_target(
     target: Option<&Curve>,
     xover_freq: f64,
 ) -> Option<f64> {
-    let curve = curve?;
-    let mut error = curve.clone();
-    if let Some(target) = target {
-        let target = autoeq_core::curve_transforms::interpolate_log_space(&curve.freq, target);
-        for (level, target_level) in error.spl.iter_mut().zip(target.spl.iter()) {
-            *level -= *target_level;
-        }
-    }
-
-    let mut min_freq = xover_freq / 2.0;
-    let mut max_freq = xover_freq * 2.0;
-    if min_freq < 20.0 || max_freq > 2000.0 {
-        let ratio = if min_freq < 20.0 {
-            xover_freq / 20.0
-        } else {
-            2000.0 / xover_freq
-        };
-        min_freq = (xover_freq / ratio).max(20.0);
-        max_freq = (xover_freq * ratio).min(2000.0);
-    }
-    max_freq = max_freq.max(min_freq + 1.0);
-
-    let reference_max_freq = (xover_freq * 8.0).min(2000.0);
-    let reference_levels = error
-        .freq
-        .iter()
-        .zip(error.spl.iter())
-        .filter(|(frequency, level)| {
-            **frequency >= max_freq
-                && **frequency <= reference_max_freq
-                && frequency.is_finite()
-                && level.is_finite()
-        })
-        .map(|(_, level)| *level)
-        .collect::<Vec<_>>();
-    if reference_levels.is_empty() {
-        return None;
-    }
-    let reference_mean = reference_levels.iter().sum::<f64>() / reference_levels.len() as f64;
-
-    error
-        .freq
-        .iter()
-        .zip(error.spl.iter())
-        .filter(|(frequency, level)| {
-            **frequency >= min_freq
-                && **frequency <= max_freq
-                && frequency.is_finite()
-                && level.is_finite()
-        })
-        .map(|(_, level)| (reference_mean - *level).max(0.0))
-        .reduce(f64::max)
+    bass_management_worst_underfill_with_target(curve, target, xover_freq).map(|(_, depth)| depth)
 }
 
 /// Return the frequency and depth of the worst target-relative crossover dip.
@@ -229,53 +203,16 @@ pub fn bass_management_worst_underfill_with_target(
     target: Option<&Curve>,
     xover_freq: f64,
 ) -> Option<(f64, f64)> {
-    let curve = curve?;
-    let mut error = curve.clone();
-    if let Some(target) = target {
-        let target = autoeq_core::curve_transforms::interpolate_log_space(&curve.freq, target);
-        for (level, target_level) in error.spl.iter_mut().zip(target.spl.iter()) {
-            *level -= *target_level;
-        }
-    }
+    let band = prepare_crossover_error_band(curve?, target, xover_freq);
+    let reference_mean = band.reference_mean?;
 
-    let mut min_freq = xover_freq / 2.0;
-    let mut max_freq = xover_freq * 2.0;
-    if min_freq < 20.0 || max_freq > 2_000.0 {
-        let ratio = if min_freq < 20.0 {
-            xover_freq / 20.0
-        } else {
-            2_000.0 / xover_freq
-        };
-        min_freq = (xover_freq / ratio).max(20.0);
-        max_freq = (xover_freq * ratio).min(2_000.0);
-    }
-    max_freq = max_freq.max(min_freq + 1.0);
-
-    let reference_max_freq = (xover_freq * 8.0).min(2_000.0);
-    let reference_levels = error
+    band.error
         .freq
         .iter()
-        .zip(error.spl.iter())
+        .zip(band.error.spl.iter())
         .filter(|(frequency, level)| {
-            **frequency >= max_freq
-                && **frequency <= reference_max_freq
-                && frequency.is_finite()
-                && level.is_finite()
-        })
-        .map(|(_, level)| *level)
-        .collect::<Vec<_>>();
-    if reference_levels.is_empty() {
-        return None;
-    }
-    let reference_mean = reference_levels.iter().sum::<f64>() / reference_levels.len() as f64;
-
-    error
-        .freq
-        .iter()
-        .zip(error.spl.iter())
-        .filter(|(frequency, level)| {
-            **frequency >= min_freq
-                && **frequency <= max_freq
+            **frequency >= band.min_freq
+                && **frequency <= band.max_freq
                 && frequency.is_finite()
                 && level.is_finite()
         })

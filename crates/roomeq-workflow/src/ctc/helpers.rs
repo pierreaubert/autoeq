@@ -1,11 +1,7 @@
 use hound::{SampleFormat, WavReader};
-#[cfg(test)]
-use math_audio_dsp::biquad_complex_response as dsp_biquad_complex_response;
 use math_audio_dsp::{
     direct_peak_sample, direct_peak_windowed_half_spectrum, fdw_complex_half_spectrum,
 };
-#[cfg(test)]
-use math_audio_iir_fir::{Biquad, BiquadFilterType};
 use num_complex::Complex64;
 use roomeq_engine::error::{AutoeqError, Result};
 use roomeq_model::CtcWindowConfig;
@@ -24,59 +20,6 @@ pub(super) fn invalid_ctc_configuration(message: impl Into<String>) -> AutoeqErr
     let message = message.into();
     log::error!("  CTC configuration invalid: {}", message);
     AutoeqError::InvalidConfiguration { message }
-}
-
-#[cfg(test)]
-pub(super) fn biquad_filter_response(
-    filter: &serde_json::Value,
-    freq: f64,
-    sample_rate: f64,
-) -> Result<Complex64> {
-    let filter_type = filter
-        .get("filter_type")
-        .and_then(|value| value.as_str())
-        .and_then(parse_biquad_filter_type)
-        .ok_or_else(|| AutoeqError::InvalidConfiguration {
-            message: format!(
-                "unsupported RoomEQ biquad filter type in CTC joint path: {}",
-                filter
-            ),
-        })?;
-    let freq_hz = filter
-        .get("freq")
-        .and_then(|value| value.as_f64())
-        .unwrap_or(1000.0);
-    let q = filter
-        .get("q")
-        .and_then(|value| value.as_f64())
-        .unwrap_or(1.0);
-    let db_gain = filter
-        .get("db_gain")
-        .and_then(|value| value.as_f64())
-        .unwrap_or(0.0);
-    Ok(dsp_biquad_complex_response(
-        &Biquad::new(filter_type, freq_hz, sample_rate, q, db_gain),
-        freq,
-    ))
-}
-
-#[cfg(test)]
-pub(super) fn parse_biquad_filter_type(value: &str) -> Option<BiquadFilterType> {
-    match value {
-        "lowpass" => Some(BiquadFilterType::Lowpass),
-        "highpass" => Some(BiquadFilterType::Highpass),
-        "highpassvariableq" => Some(BiquadFilterType::HighpassVariableQ),
-        "bandpass" => Some(BiquadFilterType::Bandpass),
-        "peak" => Some(BiquadFilterType::Peak),
-        "notch" => Some(BiquadFilterType::Notch),
-        "lowshelf" => Some(BiquadFilterType::Lowshelf),
-        "highshelf" => Some(BiquadFilterType::Highshelf),
-        "allpass" => Some(BiquadFilterType::AllPass),
-        "lowshelforf" => Some(BiquadFilterType::LowshelfOrf),
-        "highshelforf" => Some(BiquadFilterType::HighshelfOrf),
-        "peakmatched" => Some(BiquadFilterType::PeakMatched),
-        _ => None,
-    }
 }
 
 pub(crate) fn checked_sample_rate(sample_rate: f64) -> Result<u32> {

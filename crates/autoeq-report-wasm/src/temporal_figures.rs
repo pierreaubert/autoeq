@@ -23,6 +23,8 @@
 
 use serde_json::{Value, json};
 
+use crate::report_helpers::is_truthy;
+
 const IR_FLOOR_DB: f64 = -80.0;
 const RELATIVE_SUM_DIFFERENCE_CEILING_DB: f64 = 40.0;
 
@@ -694,16 +696,6 @@ fn string_arg(request: &Value, key: &str, default: &str) -> String {
         .to_owned()
 }
 
-fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(value) => *value,
-        Value::Number(value) => value.as_f64().is_some_and(|number| number != 0.0),
-        Value::String(value) => !value.is_empty(),
-        Value::Array(value) => !value.is_empty(),
-        Value::Object(value) => !value.is_empty(),
-    }
-}
 
 fn all_finite_positive_numbers(values: &[Value]) -> bool {
     values

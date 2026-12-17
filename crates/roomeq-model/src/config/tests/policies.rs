@@ -329,11 +329,6 @@ fn all_default_functions_return_sane_values() {
     let _ = super::default::default_cea2034_min_db();
     let _ = super::default::default_auto_min_filters();
     let _ = super::default::default_auto_max_filters();
-    let _ = super::default::default_deadband_bass_db();
-    let _ = super::default::default_deadband_mid_db();
-    let _ = super::default::default_deadband_treble_db();
-    let _ = super::default::default_deadband_bass_mid_hz();
-    let _ = super::default::default_deadband_mid_treble_hz();
     let _ = super::default::default_high_freq_guard_start_hz();
     let _ = super::default::default_high_freq_extra_deadband_db();
     let _ = super::default::default_high_freq_smoothing_n();

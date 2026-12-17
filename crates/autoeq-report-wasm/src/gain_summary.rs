@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::report_helpers::{channel_sort_key, display_value};
+use crate::report_helpers::{channel_sort_key, display_value, is_truthy};
 use crate::report_table::{ReportTable, render_table_html};
 
 /// Renders the deployed gain table as HTML.
@@ -109,16 +109,6 @@ fn object_array(value: Option<&Value>) -> Vec<&Value> {
         .unwrap_or_default()
 }
 
-fn is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null | Value::Bool(false) => false,
-        Value::Number(number) => number.as_f64() != Some(0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(items) => !items.is_empty(),
-        Value::Object(items) => !items.is_empty(),
-        Value::Bool(true) => true,
-    }
-}
 
 #[cfg(test)]
 mod tests {

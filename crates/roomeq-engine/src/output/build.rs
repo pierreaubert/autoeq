@@ -61,26 +61,11 @@ pub fn build_channel_dsp_chain_with_curves(
     }
 
     ChannelDspChain {
-        physical_correction_target: None,
         channel: channel_name.to_string(),
         plugins,
-        drivers: None,
         initial_curve: initial_curve.map(|c| c.into()),
         final_curve: final_curve.map(|c| c.into()),
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
-        target_curve: None,
+        ..Default::default()
     }
 }
 
@@ -216,26 +201,12 @@ pub fn build_multidriver_dsp_chain_with_curves(
     }
 
     ChannelDspChain {
-        physical_correction_target: None,
         channel: channel_name.to_string(),
         plugins: combined_plugins,
         drivers: Some(driver_chains),
         initial_curve: initial_curve.map(|c| c.into()),
         final_curve: final_curve.map(|c| c.into()),
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
-        target_curve: None,
+        ..Default::default()
     }
 }
 
@@ -318,29 +289,13 @@ pub fn build_topology_dsp_chain_with_curves(
         .collect();
 
     ChannelDspChain {
-        physical_correction_target: None,
         channel: channel_name.to_string(),
         plugins: (!eq_filters.is_empty())
             .then(|| create_eq_plugin(eq_filters))
             .into_iter()
             .collect(),
         drivers: Some(drivers),
-        initial_curve: None,
-        final_curve: None,
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
-        target_curve: None,
+        ..Default::default()
     }
 }
 
@@ -532,26 +487,12 @@ pub fn build_multisub_dsp_chain_advanced(
     }
 
     ChannelDspChain {
-        physical_correction_target: None,
         channel: channel_name.to_string(),
         plugins: combined_plugins,
         drivers: Some(driver_chains),
         initial_curve: initial_curve.map(|c| c.into()),
         final_curve: final_curve.map(|c| c.into()),
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
-        target_curve: None,
+        ..Default::default()
     }
 }
 
@@ -631,26 +572,12 @@ fn build_dual_driver_array_chain(
     }
 
     ChannelDspChain {
-        physical_correction_target: None,
         channel: channel_name.to_string(),
         plugins: combined_plugins,
         drivers: Some(driver_chains),
         initial_curve: initial_curve.map(|c| c.into()),
         final_curve: final_curve.map(|c| c.into()),
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
-        target_curve: None,
+        ..Default::default()
     }
 }
 
@@ -835,26 +762,10 @@ pub fn build_mixed_mode_crossover_chain_with_post_merge_eq(
     }
 
     ChannelDspChain {
-        physical_correction_target: None,
         channel: channel_name.to_string(),
         plugins,
-        drivers: None,
         initial_curve: initial_curve.map(|c| c.into()),
-        final_curve: None, // Will be set by caller after computing response
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
-        target_curve: None,
+        ..Default::default()
     }
 }
 
@@ -875,26 +786,11 @@ pub fn build_supporting_source_dsp_chains(
     constrained_target: Option<&crate::Curve>,
 ) -> (ChannelDspChain, ChannelDspChain) {
     let primary = ChannelDspChain {
-        physical_correction_target: None,
         channel: logical_channel.to_string(),
-        plugins: vec![],
-        drivers: None,
         initial_curve: primary_initial.map(|c| c.into()),
         final_curve: primary_initial.map(|c| c.into()), // unchanged
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
         target_curve: constrained_target.map(|c| c.into()),
+        ..Default::default()
     };
 
     let mut support_plugins = Vec::new();
@@ -907,26 +803,11 @@ pub fn build_supporting_source_dsp_chains(
     support_plugins.push(create_convolution_plugin(fir_wav_path));
 
     let support = ChannelDspChain {
-        physical_correction_target: None,
         channel: support_channel_name.to_string(),
         plugins: support_plugins,
-        drivers: None,
         initial_curve: support_initial.map(|c| c.into()),
-        final_curve: None,
-        eq_response: None,
-        pre_ir: None,
-        post_ir: None,
-        fir_temporal_masking: None,
-        direct_early_late_correction: None,
-        joint_sub: None,
-        early_reflections: None,
-        t60_octaves: None,
-        speech_transmission: None,
-        waterfall: None,
-        resonance_decays: None,
-        wavelet: None,
-        early_late_curves: None,
         target_curve: constrained_target.map(|c| c.into()),
+        ..Default::default()
     };
 
     (primary, support)

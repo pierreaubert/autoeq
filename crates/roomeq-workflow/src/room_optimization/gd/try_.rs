@@ -15,18 +15,26 @@ pub(in super::super) fn effective_optimize_polarity(
     user_optimize_polarity && !missing_coherence
 }
 
-pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
-    config: &RoomConfig,
-    channel_results: &mut HashMap<String, ChannelOptimizationResult>,
-    channel_chains: &mut HashMap<String, ChannelDspChain>,
-    sample_rate: f64,
-    frequency_samples: usize,
-) -> Option<roomeq_engine::gd_opt::GroupDelayOptSummary> {
+struct PreparedGdInputs<'a> {
+    gd_user_config: &'a roomeq_model::GroupDelayOptimizationConfig,
+    gd_channels: Vec<roomeq_engine::gd_opt::ChannelMeasurementInput>,
+    gd_channel_names: Vec<String>,
+    band: (f64, f64),
+    missing_coherence: bool,
+}
+
+fn prepare_gd_inputs<'a>(
+    config: &'a RoomConfig,
+    channel_results: &HashMap<String, ChannelOptimizationResult>,
+    skip_sub_or_lfe: bool,
+) -> std::result::Result<PreparedGdInputs<'a>, Option<roomeq_engine::gd_opt::GroupDelayOptSummary>> {
     use roomeq_engine::gd_opt::*;
 
-    let gd_user_config = config.optimizer.group_delay.as_ref()?;
+    let Some(gd_user_config) = config.optimizer.group_delay.as_ref() else {
+        return Err(None);
+    };
     if !gd_user_config.enabled {
-        return None;
+        return Err(None);
     }
 
     // Collect channels with phase data from the current post-DSP curves.
@@ -40,10 +48,7 @@ pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
     let mut missing_coherence = false;
 
     for (name, ch) in &sorted_channels {
-        // Bass timing and phase are owned by MSO/bass-management alignment.
-        // A routed LFE output is not backed by one directly addressable source,
-        // so including it makes adaptive sweep bootstrap fail for every channel.
-        if config.system.is_some()
+        if skip_sub_or_lfe
             && roomeq_engine::home_cinema::role_for_channel(name).is_sub_or_lfe()
         {
             continue;
@@ -79,15 +84,13 @@ pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
         gd_channel_names.push((*name).clone());
     }
 
-    // Need at least 2 channels with phase
     if gd_channels.len() < 2 {
-        if !channel_results.is_empty() && channel_results.len() >= 2 {
-            // Had enough channels but not enough phase data
-            return Some(GroupDelayOptSummary::from_advisory(
+        if channel_results.len() >= 2 {
+            return Err(Some(GroupDelayOptSummary::from_advisory(
                 &GdOptAdvisory::NoPhaseData,
-            ));
+            )));
         }
-        return None;
+        return Err(None);
     }
 
     // Derive band from crossover config or use default (80 Hz XO assumption)
@@ -96,41 +99,33 @@ pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
         .as_ref()
         .and_then(|xos| xos.values().filter_map(|xo| xo.frequency).reduce(f64::min))
         .unwrap_or(80.0);
-
     let band = derive_band(config.optimizer.min_freq, crossover_freq);
 
     // Validate consistent grid lengths and values across channels
     let n_freq = gd_channels[0].freq.len();
     for ch in &gd_channels[1..] {
-        if ch.freq.len() != n_freq {
-            info!("GD-Opt: skipped — inconsistent frequency grid lengths across channels");
-            return Some(GroupDelayOptSummary::from_advisory(
+        if ch.freq.len() != n_freq
+            || !roomeq_engine::analysis::frequency_grid::same_frequency_grid(
+                &gd_channels[0].freq,
+                &ch.freq,
+            )
+        {
+            info!("GD-Opt: skipped — inconsistent frequency grid across channels");
+            return Err(Some(GroupDelayOptSummary::from_advisory(
                 &GdOptAdvisory::FrequencyGridMismatch,
-            ));
-        }
-        if !roomeq_engine::analysis::frequency_grid::same_frequency_grid(
-            &gd_channels[0].freq,
-            &ch.freq,
-        ) {
-            info!("GD-Opt: skipped — inconsistent frequency grid values across channels");
-            return Some(GroupDelayOptSummary::from_advisory(
-                &GdOptAdvisory::FrequencyGridMismatch,
-            ));
+            )));
         }
     }
 
-    // Check that band is non-empty in the data
     let band_count = (0..n_freq)
         .filter(|&i| gd_channels[0].freq[i] >= band.0 && gd_channels[0].freq[i] <= band.1)
         .count();
-
     if band_count < 3 {
-        return Some(GroupDelayOptSummary::from_advisory(
+        return Err(Some(GroupDelayOptSummary::from_advisory(
             &GdOptAdvisory::EmptyBand,
-        ));
+        )));
     }
 
-    // Check mean coherence
     let mean_coh: f64 = gd_channels
         .iter()
         .flat_map(|ch| {
@@ -142,12 +137,44 @@ pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
         / (gd_channels.len() * band_count) as f64;
 
     if !missing_coherence && mean_coh < gd_user_config.coherence_threshold {
-        return Some(GroupDelayOptSummary::from_advisory(
+        return Err(Some(GroupDelayOptSummary::from_advisory(
             &GdOptAdvisory::CoherenceBelowThreshold {
                 mean_coherence: mean_coh,
             },
-        ));
+        )));
     }
+
+    Ok(PreparedGdInputs {
+        gd_user_config,
+        gd_channels,
+        gd_channel_names,
+        band,
+        missing_coherence,
+    })
+}
+
+pub(in super::super) fn try_run_gd_opt_with_frequency_samples(
+    config: &RoomConfig,
+    channel_results: &mut HashMap<String, ChannelOptimizationResult>,
+    channel_chains: &mut HashMap<String, ChannelDspChain>,
+    sample_rate: f64,
+    frequency_samples: usize,
+) -> Option<roomeq_engine::gd_opt::GroupDelayOptSummary> {
+    use roomeq_engine::gd_opt::*;
+
+    // Bass timing and phase are owned by MSO/bass-management alignment.
+    // A routed LFE output is not backed by one directly addressable source,
+    // so including it makes adaptive sweep bootstrap fail for every channel.
+    let PreparedGdInputs {
+        gd_user_config,
+        mut gd_channels,
+        gd_channel_names,
+        band,
+        missing_coherence,
+    } = match prepare_gd_inputs(config, channel_results, config.system.is_some()) {
+        Ok(inputs) => inputs,
+        Err(summary) => return summary,
+    };
 
     // Configure and run.
     // AP frequency range is clamped to [20, 500] intersected with the band.
@@ -316,103 +343,16 @@ pub(in super::super) fn try_run_phase_linear_fir_gd(
 ) -> Option<roomeq_engine::gd_opt::GroupDelayOptSummary> {
     use roomeq_engine::gd_opt::*;
 
-    let gd_user_config = config.optimizer.group_delay.as_ref()?;
-    if !gd_user_config.enabled {
-        return None;
-    }
-
-    let mut sorted_channels: Vec<(&String, &ChannelOptimizationResult)> =
-        channel_results.iter().collect();
-    sorted_channels.sort_by_key(|(name, _)| (*name).clone());
-
-    let mut gd_channels: Vec<ChannelMeasurementInput> = Vec::new();
-    let mut gd_channel_names: Vec<String> = Vec::new();
-    let mut missing_coherence = false;
-
-    for (name, ch) in &sorted_channels {
-        let phase = match ch.final_curve.phase.as_ref() {
-            Some(p) => p.mapv(|deg| deg.to_radians()),
-            None => continue,
-        };
-        let coherence = ch
-            .final_curve
-            .coherence
-            .clone()
-            .or_else(|| ch.initial_curve.coherence.clone())
-            .unwrap_or_else(|| {
-                missing_coherence = true;
-                ndarray::Array1::from_elem(ch.final_curve.freq.len(), 1.0)
-            });
-
-        gd_channels.push(ChannelMeasurementInput {
-            freq: ch.final_curve.freq.clone(),
-            spl: ch.final_curve.spl.clone(),
-            phase,
-            coherence,
-            resolution: autoeq_core::resolution::MeasurementResolution::combine([
-                ch.initial_curve.retained_resolution(),
-                ch.final_curve.retained_resolution(),
-            ]),
-        });
-        gd_channel_names.push((*name).clone());
-    }
-
-    if gd_channels.len() < 2 {
-        if !channel_results.is_empty() && channel_results.len() >= 2 {
-            return Some(GroupDelayOptSummary::from_advisory(
-                &GdOptAdvisory::NoPhaseData,
-            ));
-        }
-        return None;
-    }
-
-    let crossover_freq = config
-        .crossovers
-        .as_ref()
-        .and_then(|xos| xos.values().filter_map(|xo| xo.frequency).reduce(f64::min))
-        .unwrap_or(80.0);
-    let band = derive_band(config.optimizer.min_freq, crossover_freq);
-
-    let n_freq = gd_channels[0].freq.len();
-    for ch in &gd_channels[1..] {
-        if ch.freq.len() != n_freq
-            || !roomeq_engine::analysis::frequency_grid::same_frequency_grid(
-                &gd_channels[0].freq,
-                &ch.freq,
-            )
-        {
-            return Some(GroupDelayOptSummary::from_advisory(
-                &GdOptAdvisory::FrequencyGridMismatch,
-            ));
-        }
-    }
-
-    let band_count = (0..n_freq)
-        .filter(|&i| gd_channels[0].freq[i] >= band.0 && gd_channels[0].freq[i] <= band.1)
-        .count();
-    if band_count < 3 {
-        return Some(GroupDelayOptSummary::from_advisory(
-            &GdOptAdvisory::EmptyBand,
-        ));
-    }
-
-    let mean_coh: f64 = gd_channels
-        .iter()
-        .flat_map(|ch| {
-            (0..n_freq)
-                .filter(|&i| ch.freq[i] >= band.0 && ch.freq[i] <= band.1)
-                .map(|i| ch.coherence[i])
-        })
-        .sum::<f64>()
-        / (gd_channels.len() * band_count) as f64;
-
-    if !missing_coherence && mean_coh < gd_user_config.coherence_threshold {
-        return Some(GroupDelayOptSummary::from_advisory(
-            &GdOptAdvisory::CoherenceBelowThreshold {
-                mean_coherence: mean_coh,
-            },
-        ));
-    }
+    let PreparedGdInputs {
+        gd_user_config,
+        gd_channels,
+        gd_channel_names,
+        band,
+        missing_coherence,
+    } = match prepare_gd_inputs(config, channel_results, false) {
+        Ok(inputs) => inputs,
+        Err(summary) => return summary,
+    };
 
     let gd_config = GdOptConfig {
         sample_rate,

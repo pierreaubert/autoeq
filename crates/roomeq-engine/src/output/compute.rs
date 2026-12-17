@@ -52,7 +52,6 @@ pub fn compute_epa_per_channel(
     channels: &HashMap<String, ChannelDspChain>,
     config: &EpaConfig,
 ) -> Option<HashMap<String, EpaChannelMetrics>> {
-    let config = crate::config_adapter::to_optimizer_epa(config);
     let mut out: HashMap<String, EpaChannelMetrics> = HashMap::new();
     for (name, chain) in channels {
         let (Some(initial), Some(final_)) = (&chain.initial_curve, &chain.final_curve) else {
@@ -61,17 +60,9 @@ pub fn compute_epa_per_channel(
         let anchor_db = baseline_curve_anchor_db(&initial.freq, &initial.spl);
         let pre_rel: Vec<f64> = initial.spl.iter().map(|&s| s - anchor_db).collect();
         let post_rel: Vec<f64> = final_.spl.iter().map(|&s| s - anchor_db).collect();
-        let pre = crate::report_adapter::to_epa_score(compute_epa_normalized(
-            &initial.freq,
-            &pre_rel,
-            &config,
-        ));
-        let post = crate::report_adapter::to_epa_score(compute_epa_normalized(
-            &final_.freq,
-            &post_rel,
-            &config,
-        ));
-        let level_matched = level_matched_epa(&[(initial, final_, EpaChannelRole::Main)], &config);
+        let pre = compute_epa_normalized(&initial.freq, &pre_rel, config);
+        let post = compute_epa_normalized(&final_.freq, &post_rel, config);
+        let level_matched = level_matched_epa(&[(initial, final_, EpaChannelRole::Main)], config);
         out.insert(
             name.clone(),
             EpaChannelMetrics {
@@ -94,7 +85,6 @@ pub fn compute_epa_multichannel(
     channels: &HashMap<String, ChannelDspChain>,
     config: &EpaConfig,
 ) -> Option<EpaMultichannelMetrics> {
-    let config = crate::config_adapter::to_optimizer_epa(config);
     let mut entries: Vec<_> = channels
         .iter()
         .filter_map(|(name, chain)| {
@@ -187,16 +177,8 @@ pub fn compute_epa_multichannel(
         .map(|(v, (_, _, _, role))| (v.as_slice(), *role))
         .collect();
 
-    let pre = crate::report_adapter::to_epa_score(compute_epa_multichannel_normalized(
-        freqs,
-        &pre_channels,
-        &config,
-    )?);
-    let post = crate::report_adapter::to_epa_score(compute_epa_multichannel_normalized(
-        freqs,
-        &post_channels,
-        &config,
-    )?);
+    let pre = compute_epa_multichannel_normalized(freqs, &pre_channels, config)?;
+    let post = compute_epa_multichannel_normalized(freqs, &post_channels, config)?;
 
     Some(EpaMultichannelMetrics {
         pre,
@@ -207,7 +189,7 @@ pub fn compute_epa_multichannel(
                 .iter()
                 .map(|(_, pre, post, role)| (*pre, *post, *role))
                 .collect::<Vec<_>>(),
-            &config,
+            config,
         ),
     })
 }
@@ -222,10 +204,7 @@ pub fn compute_level_matched_epa(
     post: &CurveData,
     config: &EpaConfig,
 ) -> Option<LevelMatchedEpaMetrics> {
-    level_matched_epa(
-        &[(pre, post, EpaChannelRole::Main)],
-        &crate::config_adapter::to_optimizer_epa(config),
-    )
+    level_matched_epa(&[(pre, post, EpaChannelRole::Main)], config)
 }
 
 /// A frozen baseline grid and one scalar level match for the whole channel set.
@@ -311,16 +290,8 @@ fn level_matched_epa(
         .zip(entries)
         .map(|(levels, (_, _, role))| (levels.as_slice(), *role))
         .collect();
-    let pre = crate::report_adapter::to_epa_score(compute_epa_multichannel_normalized(
-        &grid,
-        &pre_channels,
-        config,
-    )?);
-    let post = crate::report_adapter::to_epa_score(compute_epa_multichannel_normalized(
-        &grid,
-        &post_channels,
-        config,
-    )?);
+    let pre = compute_epa_multichannel_normalized(&grid, &pre_channels, config)?;
+    let post = compute_epa_multichannel_normalized(&grid, &post_channels, config)?;
     let mut digest = Sha256::new();
     digest.update(b"roomeq-level-matched-epa-grid-v1\0");
     for frequency in &grid {
@@ -435,7 +406,7 @@ mod alignment_tests {
             20.0, 50.0, 100.0, 500.0, 750.0, 1_000.0, 1_500.0, 2_000.0, 5_000.0, 10_000.0, 20_000.0,
         ]);
         post.spl.iter_mut().for_each(|level| *level -= 12.0);
-        let config = crate::config_adapter::to_optimizer_epa(&EpaConfig::default());
+        let config = EpaConfig::default();
         let identity = level_matched_epa(&[(&pre, &pre, EpaChannelRole::Main)], &config).unwrap();
         let matched = level_matched_epa(&[(&pre, &post, EpaChannelRole::Main)], &config).unwrap();
         assert!((matched.pre_reference_db - matched.post_reference_db - 12.0).abs() < 1e-10);
@@ -459,7 +430,7 @@ mod alignment_tests {
         right.spl.fill(0.0);
         let mut boosted_left = left.clone();
         boosted_left.spl.iter_mut().for_each(|level| *level += 3.0);
-        let config = crate::config_adapter::to_optimizer_epa(&EpaConfig::default());
+        let config = EpaConfig::default();
         let singleton =
             level_matched_epa(&[(&left, &boosted_left, EpaChannelRole::Main)], &config).unwrap();
         assert!(singleton.preference_delta.abs() < 1e-9);
@@ -481,7 +452,7 @@ mod alignment_tests {
         let main = curve(vec![20.0, 100.0, 1_000.0, 2_000.0, 20_000.0]);
         let mut lfe = main.clone();
         lfe.spl.fill(4_000.0);
-        let config = crate::config_adapter::to_optimizer_epa(&EpaConfig::default());
+        let config = EpaConfig::default();
         let singleton =
             level_matched_epa(&[(&main, &main, EpaChannelRole::Main)], &config).unwrap();
         let aggregate = level_matched_epa(
@@ -501,7 +472,7 @@ mod alignment_tests {
 
     #[test]
     fn level_matched_epa_refuses_missing_band_or_candidate_support() {
-        let config = crate::config_adapter::to_optimizer_epa(&EpaConfig::default());
+        let config = EpaConfig::default();
         let pre = curve(vec![20.0, 100.0, 1_000.0, 2_000.0, 20_000.0]);
         for post in [
             curve(vec![100.0, 1_000.0, 2_000.0, 20_000.0]),

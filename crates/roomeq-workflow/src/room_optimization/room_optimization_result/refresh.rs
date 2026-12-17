@@ -106,7 +106,7 @@ pub(in super::super) fn refresh_optimizer_evidence(
     }
     result.metadata.optimizer_evidence = Some(RoomOptimizerEvidence {
         policy_version: OPTIMIZER_ACCEPTANCE_POLICY_VERSION.to_string(),
-        confidence: roomeq_engine::report_adapter::to_optimizer_confidence(confidence),
+        confidence,
         runs_by_channel: runs_by_channel
             .into_iter()
             .map(|(channel, runs)| {

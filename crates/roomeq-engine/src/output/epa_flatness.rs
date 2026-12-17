@@ -55,7 +55,6 @@ pub fn compute_epa_spectral_flatness_with_correction_band(
     config: &EpaConfig,
     correction_band_hz: [f64; 2],
 ) -> Result<StageCheck, String> {
-    let config = crate::config_adapter::to_optimizer_epa(config);
     let mixes = [config.flatness_erb_weight, config.flatness_band_weight];
     let bands = &config.flatness_band_weights;
     let weights = [bands.bass_weight, bands.mid_weight, bands.treble_weight];

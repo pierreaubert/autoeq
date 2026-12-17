@@ -7,7 +7,6 @@ use roomeq_model::quality::{
     AcousticCorpusScenario, HeadPositionPerturbationConfig, TemporalChannelEvidence,
     TemporalQualityEvidence, derive_temporal_quality_evidence,
 };
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 
 pub(super) fn workspace_root() -> PathBuf {
@@ -23,10 +22,7 @@ pub(super) fn path_label(path: &Path) -> String {
     labeled.to_string_lossy().replace('\\', "/")
 }
 
-pub(super) fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
-}
+pub(super) use crate::sha256_hex;
 
 pub(super) fn add_config_path(
     paths: &mut Vec<(String, PathBuf)>,

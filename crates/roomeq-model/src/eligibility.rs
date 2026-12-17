@@ -113,14 +113,7 @@ fn spread_unit_default() -> String {
     String::from("db")
 }
 
-/// One local-Q knot: the Q cap in force at a center frequency.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct LocalQKnot {
-    /// Knot frequency in Hz; knots must be positive and strictly increasing.
-    pub freq_hz: f64,
-    /// Q cap at this knot; must be finite and greater than zero.
-    pub max_q: f64,
-}
+pub use autoeq_core::constraint_envelope::LocalQKnot;
 
 /// Optional frequency-dependent Q policy (model side of core K3).
 ///

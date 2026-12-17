@@ -431,26 +431,6 @@ pub(super) fn default_auto_max_filters() -> usize {
     12
 }
 
-pub(super) fn default_deadband_bass_db() -> f64 {
-    0.25
-}
-
-pub(super) fn default_deadband_mid_db() -> f64 {
-    0.75
-}
-
-pub(super) fn default_deadband_treble_db() -> f64 {
-    1.0
-}
-
-pub(super) fn default_deadband_bass_mid_hz() -> f64 {
-    250.0
-}
-
-pub(super) fn default_deadband_mid_treble_hz() -> f64 {
-    2_000.0
-}
-
 pub(super) fn default_high_freq_guard_start_hz() -> f64 {
     1_600.0
 }

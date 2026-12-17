@@ -75,7 +75,6 @@ pub mod ctc;
 /// Double-bass-array optimization and phase-critical array summation.
 pub mod dba;
 /// Low-rank differentiable sound-speed ($c(T)$) drift tracker (`math-autodiff`, §5.6).
-pub mod drift_tracker;
 /// DSP convention and numerical-discipline audit checks.
 pub mod dsp_conventions;
 /// Canonical complex-response evaluation of serialized DSP chains.
@@ -126,7 +125,6 @@ pub mod progress;
 /// Filesystem-capable validation of configured measurement provenance.
 pub mod provenance;
 /// Provisional correction decision records emitted at the decision site (E2).
-pub mod provisional_decisions;
 pub mod report_adapter;
 /// Shared in-memory results returned by RoomEQ execution workflows.
 pub mod room_result;

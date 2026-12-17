@@ -416,6 +416,17 @@ impl Curve {
     }
 }
 
+/// Return true when two frequency grids match within a tiny relative tolerance.
+///
+/// Allows harmless floating-point serialization differences while rejecting
+/// shifted or differently sized measurement grids.
+pub fn same_frequency_grid(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b.iter())
+            .all(|(&x, &y)| (x - y).abs() <= 1e-6 * x.abs().max(y.abs()).max(1.0))
+}
+
 fn append_array(bytes: &mut Vec<u8>, name: &[u8], values: &Array1<f64>) {
     bytes.extend_from_slice(&(name.len() as u32).to_le_bytes());
     bytes.extend_from_slice(name);

@@ -160,8 +160,7 @@ pub(in super::super) fn refresh_temporal_ir_evidence(
     sample_rate: f64,
     sidecar_dir: &Path,
 ) {
-    let epa_cfg = config.optimizer.epa_config.clone().unwrap_or_default();
-    let runtime_epa_cfg = roomeq_engine::config_adapter::to_optimizer_epa(&epa_cfg);
+    let runtime_epa_cfg = config.optimizer.epa_config.clone().unwrap_or_default();
     let mut waveform_errors = std::collections::BTreeMap::new();
 
     // Evidence describes the currently deployed chain. Clear values left by
@@ -243,7 +242,7 @@ pub(in super::super) fn refresh_temporal_ir_evidence(
                                 &runtime_epa_cfg.temporal_masking,
                             )
                         {
-                            metrics.push(roomeq_engine::report_adapter::to_temporal_ir_masking(m));
+                            metrics.push(m);
                         }
                     }
                 }
@@ -388,9 +387,7 @@ pub(in super::super) fn refresh_temporal_ir_evidence(
             )
             && let Some(chain) = result.channels.get_mut(&channel_name)
         {
-            chain.fir_temporal_masking = Some(
-                roomeq_engine::report_adapter::to_temporal_ir_masking(metrics),
-            );
+            chain.fir_temporal_masking = Some(metrics);
         }
     }
     stamp_convolution_identities(result, sidecar_dir);

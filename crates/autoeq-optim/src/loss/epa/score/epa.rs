@@ -1,4 +1,4 @@
-use super::epa_config::EpaConfig;
+use super::EpaConfig;
 use super::types::EpaChannelRole;
 
 /// BS.1770-style channel energy weight for a coarse EPA role.

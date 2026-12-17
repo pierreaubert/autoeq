@@ -6,36 +6,50 @@ use ndarray::Array1;
 /// When one or both crossings are missing, the bandwidth is bounded by the
 /// measured span rather than reflecting the available side symmetrically.
 pub(super) fn estimate_peak_q(freq: &Array1<f64>, spl: &Array1<f64>, peak_idx: usize) -> f64 {
-    let peak_spl = spl[peak_idx];
-    let threshold = peak_spl - 3.0; // -3 dB point
-    let f_center = freq[peak_idx];
+    estimate_extremum_q(freq, spl, peak_idx, true)
+}
 
-    // Search left for -3 dB crossing
+/// Estimate Q factor of a dip from its +3 dB bandwidth.
+///
+/// Symmetric counterpart of `estimate_peak_q`: searches left and right
+/// from the nadir for the first crossing of `spl[dip_idx] + 3 dB`.
+pub(super) fn estimate_dip_q(freq: &Array1<f64>, spl: &Array1<f64>, dip_idx: usize) -> f64 {
+    estimate_extremum_q(freq, spl, dip_idx, false)
+}
+
+fn estimate_extremum_q(freq: &Array1<f64>, spl: &Array1<f64>, idx: usize, is_peak: bool) -> f64 {
+    let threshold = if is_peak {
+        spl[idx] - 3.0
+    } else {
+        spl[idx] + 3.0
+    };
+    let crossed = |val: f64| if is_peak { val <= threshold } else { val >= threshold };
+    let f_center = freq[idx];
+
     let mut f_low: Option<f64> = None;
-    for i in (0..peak_idx).rev() {
-        if spl[i] <= threshold {
+    for i in (0..idx).rev() {
+        if crossed(spl[i]) {
             let denom = spl[i + 1] - spl[i];
-            if denom.abs() > 1e-12 {
+            f_low = Some(if denom.abs() > 1e-12 {
                 let t = ((threshold - spl[i]) / denom).clamp(0.0, 1.0);
-                f_low = Some(freq[i] + t * (freq[i + 1] - freq[i]));
+                freq[i] + t * (freq[i + 1] - freq[i])
             } else {
-                f_low = Some(freq[i]);
-            }
+                freq[i]
+            });
             break;
         }
     }
 
-    // Search right for -3 dB crossing
     let mut f_high: Option<f64> = None;
-    for i in (peak_idx + 1)..freq.len() {
-        if spl[i] <= threshold {
+    for i in (idx + 1)..freq.len() {
+        if crossed(spl[i]) {
             let denom = spl[i] - spl[i - 1];
-            if denom.abs() > 1e-12 {
+            f_high = Some(if denom.abs() > 1e-12 {
                 let t = ((threshold - spl[i - 1]) / denom).clamp(0.0, 1.0);
-                f_high = Some(freq[i - 1] + t * (freq[i] - freq[i - 1]));
+                freq[i - 1] + t * (freq[i] - freq[i - 1])
             } else {
-                f_high = Some(freq[i]);
-            }
+                freq[i]
+            });
             break;
         }
     }
@@ -43,66 +57,6 @@ pub(super) fn estimate_peak_q(freq: &Array1<f64>, spl: &Array1<f64>, peak_idx: u
     // Compute bandwidth. When one side is missing, mirror the visible side but
     // cap that mirror by the measured edge distance. This avoids inventing a
     // crossing outside the captured span while still using the visible flank.
-    let bandwidth = match (f_low, f_high) {
-        (Some(lo), Some(hi)) => hi - lo,
-        (Some(lo), None) => {
-            let visible = f_center - lo;
-            visible + visible.min(freq[freq.len() - 1] - f_center)
-        }
-        (None, Some(hi)) => {
-            let visible = hi - f_center;
-            visible + visible.min(f_center - freq[0])
-        }
-        (None, None) => freq[freq.len() - 1] - freq[0],
-    };
-
-    if bandwidth > 0.0 {
-        f_center / bandwidth
-    } else {
-        0.0
-    }
-}
-
-/// Estimate Q factor of a dip from its +3 dB bandwidth.
-///
-/// Symmetric counterpart of `estimate_peak_q`: searches left and right
-/// from the nadir for the first crossing of `spl[peak_idx] + 3 dB`.
-pub(super) fn estimate_dip_q(freq: &Array1<f64>, spl: &Array1<f64>, dip_idx: usize) -> f64 {
-    let dip_spl = spl[dip_idx];
-    let threshold = dip_spl + 3.0; // +3 dB from the nadir
-    let f_center = freq[dip_idx];
-
-    // Search left for the +3 dB crossing
-    let mut f_low: Option<f64> = None;
-    for i in (0..dip_idx).rev() {
-        if spl[i] >= threshold {
-            let denom = spl[i + 1] - spl[i];
-            if denom.abs() > 1e-12 {
-                let t = ((threshold - spl[i]) / denom).clamp(0.0, 1.0);
-                f_low = Some(freq[i] + t * (freq[i + 1] - freq[i]));
-            } else {
-                f_low = Some(freq[i]);
-            }
-            break;
-        }
-    }
-
-    // Search right for the +3 dB crossing
-    let mut f_high: Option<f64> = None;
-    for i in (dip_idx + 1)..freq.len() {
-        if spl[i] >= threshold {
-            let denom = spl[i] - spl[i - 1];
-            if denom.abs() > 1e-12 {
-                let t = ((threshold - spl[i - 1]) / denom).clamp(0.0, 1.0);
-                f_high = Some(freq[i - 1] + t * (freq[i] - freq[i - 1]));
-            } else {
-                f_high = Some(freq[i]);
-            }
-            break;
-        }
-    }
-
-    // Compute bandwidth using the same edge-bounded fallback as `estimate_peak_q`.
     let bandwidth = match (f_low, f_high) {
         (Some(lo), Some(hi)) => hi - lo,
         (Some(lo), None) => {

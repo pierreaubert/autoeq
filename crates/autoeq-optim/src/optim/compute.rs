@@ -185,16 +185,6 @@ fn compute_pareto_objectives_uncontrolled(x: &[f64], data: &ObjectiveData) -> Ve
     vec![compute_fitness_penalties_uncontrolled(x, data)]
 }
 
-/// Compute the base fitness for a single ObjectiveData (no multi-objective delegation).
-/// This is the inner implementation that does not check `multi_objective`.
-#[cfg(test)]
-fn compute_base_fitness_single(x: &[f64], data: &ObjectiveData) -> f64 {
-    let Ok(projected) = super::resolution_guard::guarded_parameters(x, data, |_| {}) else {
-        return f64::INFINITY;
-    };
-    compute_base_fitness_single_unguarded(projected.as_ref(), data)
-}
-
 /// Inner single-objective evaluator assuming the caller has already projected
 /// `x` through [`super::resolution_guard::guarded_parameters`] for the enclosing
 /// objective tree.

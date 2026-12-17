@@ -51,7 +51,7 @@ pub use auditory_frequency::{
     erb_rate_weighted_percentile, erb_rate_weighted_rms, try_erb_rate_cell_widths,
 };
 pub use constraint_envelope::{LocalQEnvelope, LocalQKnot, effective_max_q};
-pub use curve::Curve;
+pub use curve::{Curve, same_frequency_grid};
 pub use curve_transforms::{
     NORMALIZE_HIGH_FREQ, NORMALIZE_LOW_FREQ, PsychoacousticSmoothingConfig,
     ResolutionMagnitudeBasis, build_target_curve_by_name, calculate_variable_n,

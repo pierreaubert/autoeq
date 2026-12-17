@@ -233,7 +233,7 @@ pub struct ChannelWavelet {
 }
 
 /// DSP chain for a single channel
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ChannelDspChain {
     /// Channel name
     pub channel: String,

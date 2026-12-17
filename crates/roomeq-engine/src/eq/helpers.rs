@@ -374,6 +374,92 @@ pub(super) fn build_optim_params(
     params
 }
 
+/// Apply blended psychoacoustic modal smoothing (<= 300 Hz) and asymmetric
+/// Glasberg-Moore roex ERB power-mean smoothing (>= 800 Hz), aligning the ERB
+/// DC offset over the 300–800 Hz splice band (or active correction band).
+pub(crate) fn apply_psychoacoustic_erb_smoothing(
+    curve: &Curve,
+    smoothing_config: &autoeq_core::PsychoacousticSmoothingConfig,
+    shared_erb_filterbank: Option<&autoeq_core::erb_roex::ErbRoexFilterbank>,
+    effective_min_freq: f64,
+    effective_max_freq: f64,
+) -> Curve {
+    let modal_smoothed = autoeq_optim::read::smooth_psychoacoustic(curve, smoothing_config);
+    let mut erb_smoothed = match shared_erb_filterbank {
+        Some(fb) => autoeq_core::erb_roex::smooth_erb_power_curve_with_filterbank(
+            curve,
+            fb,
+            autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+        ),
+        None => autoeq_core::erb_roex::smooth_erb_power_curve(
+            curve,
+            autoeq_core::erb_roex::DEFAULT_ERB_POWER_ALPHA,
+        ),
+    };
+    let splice_lo = 300.0_f64.max(effective_min_freq);
+    let splice_hi = 800.0_f64.min(effective_max_freq);
+    let (align_lo, align_hi) = if splice_hi > splice_lo * 1.05 {
+        (splice_lo, splice_hi)
+    } else {
+        (effective_min_freq, effective_max_freq)
+    };
+    let (mut diff_val_sum, mut diff_w_sum) = (0.0_f64, 0.0_f64);
+    let nf = modal_smoothed.freq.len();
+    for i in 0..nf {
+        let f = modal_smoothed.freq[i];
+        if f >= align_lo && f <= align_hi && f > 0.0 {
+            let d = erb_smoothed.spl[i] - modal_smoothed.spl[i];
+            if d.is_finite() {
+                let w = if nf <= 1 {
+                    1.0
+                } else if i == 0 {
+                    (modal_smoothed.freq[1].max(1e-9) / f).ln().max(1e-6)
+                } else if i + 1 == nf {
+                    (f / modal_smoothed.freq[nf - 2].max(1e-9)).ln().max(1e-6)
+                } else {
+                    (0.5 * (modal_smoothed.freq[i + 1].max(1e-9)
+                        / modal_smoothed.freq[i - 1].max(1e-9))
+                    .ln())
+                    .max(1e-6)
+                };
+                diff_val_sum += w * d;
+                diff_w_sum += w;
+            }
+        }
+    }
+    if diff_w_sum > 0.0 {
+        erb_smoothed.spl -= diff_val_sum / diff_w_sum;
+    }
+    let mut blended = modal_smoothed.clone();
+    let mut blended_widths = Vec::with_capacity(blended.freq.len());
+    for i in 0..blended.freq.len() {
+        let f = blended.freq[i];
+        let alpha = if f <= 300.0 {
+            0.0
+        } else if f >= 800.0 {
+            1.0
+        } else {
+            (f.ln() - 300.0_f64.ln()) / (800.0_f64.ln() - 300.0_f64.ln())
+        };
+        blended.spl[i] = (1.0 - alpha) * modal_smoothed.spl[i] + alpha * erb_smoothed.spl[i];
+        if f.is_finite() && f > 0.0 {
+            let modal_w =
+                1.0 / autoeq_core::curve_transforms::calculate_variable_n(f, smoothing_config);
+            let erb_w = autoeq_core::erb_roex::erb_width_octaves(f);
+            blended_widths.push((f, (1.0 - alpha) * modal_w + alpha * erb_w));
+        }
+    }
+    blended.resolution = Some(
+        curve
+            .retained_resolution()
+            .with_smoothing(blended_widths)
+            .unwrap_or_else(|| {
+                std::sync::Arc::new(autoeq_core::resolution::MeasurementResolution::unsupported())
+            }),
+    );
+    blended
+}
+
 #[cfg(test)]
 mod temp_q_tests {
     use super::*;

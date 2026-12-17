@@ -60,6 +60,8 @@ pub fn render_dsp_graph(
         ExportFormat::BiquadCoefficients => {
             export_normalized_biquad_coefficients(graph, sample_rate)
         }
+        ExportFormat::RmeAdi2 => super::rme_adi2::export_rme_adi2_summary(graph, sample_rate),
+        ExportFormat::RmeTotalMix => super::rme_totalmix::export_rme_totalmix_tmreq(graph, sample_rate),
     }
 }
 
@@ -109,6 +111,26 @@ pub fn build_export_package(
             members.push(ExportPackageMember::new("room_eq_convolution.zip", bytes)?);
         }
         return ExportPackage::new(members);
+    }
+
+    if matches!(format, ExportFormat::RmeAdi2) {
+        ensure_external_export_supported(graph, format)?;
+        let syx_bytes = super::rme_adi2::export_rme_adi2_syx(
+            graph,
+            sample_rate,
+            &sotf_audio_player_midi::profiles::rme_adi2::Adi2WriteTarget::Live {
+                channel: sotf_audio_player_midi::profiles::rme_adi2::Adi2OutputChannel::LineOut,
+            },
+        )?;
+        members.push(ExportPackageMember::new(main_file_name, syx_bytes)?);
+        return ExportPackage::new(members);
+    }
+
+    if matches!(format, ExportFormat::RmeTotalMix) {
+        ensure_external_export_supported(graph, format)?;
+        let tm_members =
+            super::rme_totalmix::build_rme_totalmix_members(graph, sample_rate, main_file_name)?;
+        return ExportPackage::new(tm_members);
     }
 
     let export_graph = if export_format_preserves_convolution_paths(format) {

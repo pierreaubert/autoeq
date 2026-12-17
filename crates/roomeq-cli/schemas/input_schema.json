@@ -223,11 +223,11 @@
     },
     "AsymmetricLossConfig": {
       "additionalProperties": false,
-      "description": "Configuration for asymmetric loss weighting.\n\nWeights apply per sample as a multiplier on the squared error. The\npeak / dip split uses a sigmoid crossfade in log frequency around\n`transition_freq` so the transition from bass weighting to mid/treble\nweighting is smooth. Narrow-null suppression is a separate mask passed\nto the loss function at call time (see\n[`crate::roomeq::impulse_analysis::build_null_suppression_mask`]).",
+      "description": "Configuration for asymmetric loss weighting.",
       "properties": {
         "bass_dip_weight": {
           "default": 1.0,
-          "description": "Weight for bass dips (below `transition_freq`). Default: 1.0\n\nHistorically this defaulted to 0.2 (near-ignore) as a crude\nproxy for \"do not fight acoustic nulls\". With explicit narrow-null\nsuppression in place, broad bass dips (SBIR, baffle step) become\nlegitimate correction targets and the dip weight is aligned with\nthe mid/treble default.",
+          "description": "Weight for bass dips (below `transition_freq`). Default: 1.0",
           "format": "double",
           "type": "number"
         },
@@ -260,51 +260,43 @@
     },
     "AudibilityDeadbandConfig": {
       "additionalProperties": false,
-      "description": "Heuristic residual deadband applied after perceptual or octave smoothing.\n\nThe band thresholds are optimizer tuning values, not literal\npsychoacoustic JND estimates.",
+      "description": "Heuristic residual deadband applied after perceptual or octave smoothing.",
       "properties": {
         "bass_db": {
           "default": 0.25,
-          "description": "Bass threshold in dB.",
           "format": "double",
           "type": "number"
         },
         "bass_mid_hz": {
           "default": 250.0,
-          "description": "Bass/mid transition frequency.",
           "format": "double",
           "type": "number"
         },
         "disable_below_schroeder": {
           "default": true,
-          "description": "Do not apply the deadband below the resolved Schroeder/modal region.",
           "type": "boolean"
         },
         "enabled": {
           "default": true,
-          "description": "Enable the deadband.",
           "type": "boolean"
         },
         "mid_db": {
           "default": 0.75,
-          "description": "Midrange threshold in dB.",
           "format": "double",
           "type": "number"
         },
         "mid_treble_hz": {
           "default": 2000.0,
-          "description": "Mid/treble transition frequency.",
           "format": "double",
           "type": "number"
         },
         "schroeder_hz": {
           "default": 300.0,
-          "description": "Schroeder fallback used when no measured value is available.",
           "format": "double",
           "type": "number"
         },
         "treble_db": {
           "default": 1.0,
-          "description": "Treble threshold in dB.",
           "format": "double",
           "type": "number"
         }
@@ -1973,13 +1965,11 @@
         },
         "evaluation_weight": {
           "default": 0.6,
-          "description": "Diagnostic weights for the three reported EPA dimensions.",
           "format": "double",
           "type": "number"
         },
         "flatness_band_weight": {
           "default": 0.0,
-          "description": "Band weight for the flatness component of the EPA loss.\nDefault 0.0 (see `flatness_erb_weight`).",
           "format": "double",
           "type": "number"
         },
@@ -1995,24 +1985,20 @@
             "treble_max": 20000.0,
             "treble_min": 4000.0,
             "treble_weight": 0.8
-          },
-          "description": "Band weights used for the flatness component of the EPA loss.\nOnly consulted when `flatness_band_weight > 0`."
+          }
         },
         "flatness_erb_weight": {
           "default": 1.0,
-          "description": "ERB-rate weight for the active optimizer flatness component.\nThe default is 1.0 (pure ERB-rate flatness).",
           "format": "double",
           "type": "number"
         },
         "listening_level_phon": {
           "default": 75.0,
-          "description": "Listening level in phon for diagnostic loudness computation.",
           "format": "double",
           "type": "number"
         },
         "max_roughness": {
           "default": 0.5,
-          "description": "Diagnostic roughness threshold; transfer-only roughness does not steer optimization.",
           "format": "double",
           "type": "number"
         },
@@ -2023,7 +2009,6 @@
         },
         "target_sharpness": {
           "default": 1.2,
-          "description": "Diagnostic target sharpness in acum (1.0 = natural broadband noise character).",
           "format": "double",
           "type": "number"
         },
@@ -2040,8 +2025,7 @@
             "pre_ringing_weight": 2.0,
             "profile": "mixed",
             "weight": 0.15
-          },
-          "description": "Experimental temporal diagnostics for modal decay and FIR phase behavior.\nThese settings do not steer EPA optimization. Confident measured\nband-limited SSIR decay is preferred for modal reporting; magnitude Q is\nonly a fallback, and realized FIR pre/post ringing is analyzed separately."
+          }
         }
       },
       "type": "object"
@@ -2433,7 +2417,7 @@
     },
     "FrequencyBandWeights": {
       "additionalProperties": false,
-      "description": "Frequency band configuration for weighted loss",
+      "description": "Frequency band configuration for weighted loss.",
       "properties": {
         "bass_max": {
           "default": 200.0,
@@ -2449,7 +2433,7 @@
         },
         "bass_weight": {
           "default": 2.0,
-          "description": "Weight for bass band (default: 2.0 - bass is more critical for room correction)",
+          "description": "Weight for bass band (default: 2.0)",
           "format": "double",
           "type": "number"
         },
@@ -2485,7 +2469,7 @@
         },
         "treble_weight": {
           "default": 0.8,
-          "description": "Weight for treble band (default: 0.8 - less critical for room issues)",
+          "description": "Weight for treble band (default: 0.8)",
           "format": "double",
           "type": "number"
         }
@@ -2563,13 +2547,111 @@
           "type": "integer"
         },
         "tol": {
-          "default": 1e-08,
+          "default": 1e-8,
           "description": "DE convergence tolerance.",
           "format": "double",
           "type": "number"
         }
       },
       "type": "object"
+    },
+    "HardwareTargetConfig": {
+      "description": "Optional external hardware EQ target that constrains filter topology,\nper-band parameter ranges, and discrete wire quantization during RoomEQ optimization.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "RME ADI-2 DAC (`DeviceID = 0x71`, asymmetric 5-band PEQ per channel + optional shared stereo Bass/Treble shelves).",
+          "properties": {
+            "device": {
+              "const": "rme_adi2_dac",
+              "type": "string"
+            },
+            "dual_eq": {
+              "default": true,
+              "description": "Optimize independent Left and Right 5-band PEQ channels (Dual EQ mode). Defaults to `true`.",
+              "type": "boolean"
+            },
+            "use_bass_treble": {
+              "default": true,
+              "description": "Jointly fit the shared stereo Bass (20–150 Hz) and Treble (3–10 kHz) shelves. Defaults to `true`.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "device"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "RME ADI-2 Pro / Pro FS / Pro FS R / Pro EX (`DeviceID = 0x72`, identical EQ engine to ADI-2 DAC).",
+          "properties": {
+            "device": {
+              "const": "rme_adi2_pro",
+              "type": "string"
+            },
+            "dual_eq": {
+              "default": true,
+              "description": "Optimize independent Left and Right 5-band PEQ channels (Dual EQ mode). Defaults to `true`.",
+              "type": "boolean"
+            },
+            "use_bass_treble": {
+              "default": true,
+              "description": "Jointly fit the shared stereo Bass (20–150 Hz) and Treble (3–10 kHz) shelves. Defaults to `true`.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "device"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "RME ADI-2/4 Pro SE / EX (`DeviceID = 0x73`, identical EQ engine to ADI-2 DAC).",
+          "properties": {
+            "device": {
+              "const": "rme_adi2_4_pro",
+              "type": "string"
+            },
+            "dual_eq": {
+              "default": true,
+              "description": "Optimize independent Left and Right 5-band PEQ channels (Dual EQ mode). Defaults to `true`.",
+              "type": "boolean"
+            },
+            "use_bass_treble": {
+              "default": true,
+              "description": "Jointly fit the shared stereo Bass (20–150 Hz) and Treble (3–10 kHz) shelves. Defaults to `true`.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "device"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "RME TotalMix FX Room EQ (Fireface UFX+, UFX II, UFX III, UCX II, 802 FS, MADIface XT II, HDSPe MADI FX v2):\n9-band PEQ per output channel, 0–42 ms delay, -24..+3 dB volume calibration, up to 20 mono channels.",
+          "properties": {
+            "device": {
+              "const": "rme_totalmix",
+              "type": "string"
+            },
+            "max_channels": {
+              "default": 20,
+              "description": "Maximum simultaneous mono output channels with Room EQ enabled (`1..=20`, default `20`).",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "device"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "HeightChannelAlignmentConfig": {
       "additionalProperties": false,
@@ -3319,6 +3401,7 @@
       "type": "object"
     },
     "MultiMeasurementStrategy": {
+      "description": "Multi-measurement scalarization strategy.",
       "enum": [
         "average",
         "weighted_sum",
@@ -3598,7 +3681,7 @@
           "description": "Asymmetric loss weights. `None` preserves the built-in default."
         },
         "atolerance": {
-          "default": 1e-05,
+          "default": 0.00001,
           "description": "Optimization convergence tolerance (absolute)",
           "format": "double",
           "type": "number"
@@ -3806,6 +3889,17 @@
             }
           ],
           "description": "Group-delay optimization configuration. Disabled by default."
+        },
+        "hardware_target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HardwareTargetConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional external hardware EQ target (e.g. RME ADI-2 DAC) that constrains\nfilter topology, per-band limits, and discrete wire quantization."
         },
         "height_channel_alignment": {
           "anyOf": [
@@ -4228,7 +4322,7 @@
           ]
         },
         "tolerance": {
-          "default": 1e-05,
+          "default": 0.00001,
           "description": "Optimization convergence tolerance (relative)",
           "format": "double",
           "type": "number"
@@ -4883,30 +4977,26 @@
     },
     "PsychoacousticSmoothingConfig": {
       "additionalProperties": false,
-      "description": "Psychoacoustic variable smoothing configuration\n\nDifferent frequency ranges benefit from different smoothing levels:\n- Low frequencies (< 100 Hz): Fine resolution (1/48 octave) to preserve room modes\n- High frequencies (> 1 kHz): Coarse resolution (1/6 octave) to ignore comb filtering\n- Transition region (100 Hz - 1 kHz): Gradual interpolation between the two",
+      "description": "Configuration for frequency-dependent psychoacoustic smoothing.",
       "properties": {
         "high_freq": {
           "default": 1000.0,
-          "description": "Upper transition frequency in Hz (default: 1000 Hz)",
           "format": "double",
           "type": "number"
         },
         "high_freq_n": {
           "default": 6,
-          "description": "Smoothing resolution above high_freq (bands per octave, e.g., 6 for 1/6 octave)",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
         },
         "low_freq": {
           "default": 100.0,
-          "description": "Lower transition frequency in Hz (default: 100 Hz)",
           "format": "double",
           "type": "number"
         },
         "low_freq_n": {
           "default": 48,
-          "description": "Smoothing resolution below low_freq (bands per octave, e.g., 48 for 1/48 octave)",
           "format": "uint",
           "minimum": 0,
           "type": "integer"
@@ -6408,62 +6498,52 @@
     },
     "TemporalMaskingConfig": {
       "additionalProperties": false,
-      "description": "Experimental EPA temporal-diagnostic configuration.\n\nModal controls are retained for report compatibility and offline analysis;\nthey do not steer the active spectral-flatness-only EPA optimizer.",
+      "description": "Experimental EPA temporal-diagnostic configuration.",
       "properties": {
         "enabled": {
           "default": true,
-          "description": "Enable the legacy modal temporal diagnostic when modal data is available.",
           "type": "boolean"
         },
         "ir_audibility_threshold_db": {
           "default": -45.0,
-          "description": "Audibility floor for weighted pre/post ringing energy, in dB relative\nto the main impulse peak.",
           "format": "double",
           "type": "number"
         },
         "ir_enabled": {
           "default": true,
-          "description": "Enable true FIR impulse-response pre/post masking analysis when FIR\ncoefficients are available.",
           "type": "boolean"
         },
         "ir_weight": {
           "default": 0.05,
-          "description": "Weight applied to the IR masking penalty metric.",
           "format": "double",
           "type": "number"
         },
         "post_mask_ms": {
           "default": 120.0,
-          "description": "Post-masking window after the main impulse. Ringing grows more audible\nas it decays beyond this window.",
           "format": "double",
           "type": "number"
         },
         "post_ringing_weight": {
           "default": 1.0,
-          "description": "Relative weight for audible post-ringing.",
           "format": "double",
           "type": "number"
         },
         "pre_mask_ms": {
           "default": 3.0,
-          "description": "Pre-masking window before the main impulse. Pre-ringing inside this\nwindow is partially masked; earlier energy is fully audible.",
           "format": "double",
           "type": "number"
         },
         "pre_ringing_weight": {
           "default": 2.0,
-          "description": "Relative weight for audible pre-ringing. Usually higher than post\nbecause pre-echo before a transient is especially objectionable.",
           "format": "double",
           "type": "number"
         },
         "profile": {
           "$ref": "#/$defs/TemporalMaskingProfile",
-          "default": "mixed",
-          "description": "Diagnostic programme-profile label for modal-ringing reporting."
+          "default": "mixed"
         },
         "weight": {
           "default": 0.15,
-          "description": "Legacy diagnostic weight; it does not steer EPA optimizer fitness.",
           "format": "double",
           "type": "number"
         }
@@ -6475,7 +6555,7 @@
       "oneOf": [
         {
           "const": "transient",
-          "description": "Percussive material: modal ringing is least masked and should be cut\nmore decisively.",
+          "description": "Percussive material: modal ringing is least masked.",
           "type": "string"
         },
         {
@@ -6683,7 +6763,7 @@
       "default": {
         "algorithm": "autoeq:hybrid-lm",
         "asymmetric_loss": true,
-        "atolerance": 1e-05,
+        "atolerance": 0.00001,
         "elimination_threshold": 0.005,
         "finalization": {
           "default_input_peak": 1.0,
@@ -6718,7 +6798,7 @@
         "smooth_n": 2,
         "strategy": "lshade",
         "temperature_margin_c": 3.0,
-        "tolerance": 1e-05
+        "tolerance": 0.00001
       },
       "description": "Optimizer configuration"
     },

@@ -33,6 +33,8 @@ mod read;
 mod require;
 #[path = "roomeq/resolve.rs"]
 mod resolve;
+#[path = "roomeq/rme_adi2.rs"]
+mod rme_adi2;
 #[path = "roomeq/run.rs"]
 mod run;
 #[path = "roomeq/run_manifest.rs"]

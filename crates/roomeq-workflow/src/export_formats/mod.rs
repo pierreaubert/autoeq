@@ -28,9 +28,7 @@ use extract::extract_gain_db;
 pub use extract::{checked_convolution_resource_references, convolution_resource_references};
 use helpers::apo_filter_type;
 pub use helpers::parse_biquad_filter_type;
-pub use identity::{
-    BoundConvolution, DspIdentity, canonical_dsp_identity, package_fingerprint,
-};
+pub use identity::{BoundConvolution, DspIdentity, canonical_dsp_identity, package_fingerprint};
 use math_audio_iir_fir::peq_linkwitzriley_q;
 pub use package::{
     ConvolutionResource, ExportPackage, ExportPackageMember, package_convolution_sidecars,
@@ -56,6 +54,8 @@ pub mod identity;
 mod package;
 mod pipewire;
 mod rew;
+pub mod rme_adi2;
+pub mod rme_totalmix;
 mod roon_convolver;
 pub mod roundtrip;
 #[cfg(test)]
@@ -76,6 +76,10 @@ mod write_mod;
 
 pub use camilladsp::camilladsp_delay_realization;
 pub use export::{build_export_package, render_dsp_graph};
+pub use rme_adi2::{
+    dsp_graph_to_rme_adi2_state, export_rme_adi2_syx, export_rme_adi2_syx_for_device,
+};
+pub use rme_totalmix::{dsp_graph_to_rme_totalmix_state, export_rme_totalmix_tmreq};
 
 use camilladsp::camilladsp_routing_graph;
 use misc_mod::plugins_for_stage;

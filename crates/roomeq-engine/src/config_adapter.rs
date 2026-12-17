@@ -1,8 +1,10 @@
 //! Adapters from stable RoomEQ model settings to runtime backend settings.
 
 use autoeq_core::Curve;
+use autoeq_optim::optim::rme_adi2::{adi2_dac_profile_5band, adi2_dac_profile_7band};
+use autoeq_optim::optim::rme_totalmix::totalmix_roomeq_profile;
 use autoeq_optim::{LossType, OptimParams, PeqModel, SmoothnessPenaltyConfig};
-use roomeq_model::{MultiMeasurementStrategy, OptimizerConfig};
+use roomeq_model::{HardwareTargetConfig, MultiMeasurementStrategy, OptimizerConfig};
 
 /// Runtime projection of a neutral [`OptimizerConfig`].
 pub trait OptimizerConfigExt {
@@ -37,8 +39,82 @@ pub(crate) fn apply_tilt_stage(
 impl OptimizerConfigExt for OptimizerConfig {
     fn to_optim_params(&self, sample_rate: f64) -> OptimParams {
         let base_model = self.peq_model.parse::<PeqModel>().unwrap_or(PeqModel::Pk);
-        let (peq_model, num_filters, tilt_bands_hz) =
+        let (mut peq_model, mut num_filters, mut tilt_bands_hz) =
             apply_tilt_stage(base_model, self.num_filters, self.tilt_stage);
+        let [mut active_min_freq, mut active_max_freq] = self.active_correction_band();
+        let mut min_q = self.min_q;
+        let mut max_q = self.max_q;
+        let mut min_db = self.min_db;
+        let mut max_db = self.max_db;
+        let hardware_eq = match self.hardware_target.as_ref() {
+            Some(target) if target.is_adi2() => {
+                let (dual_eq, use_bass_treble) = target.adi2_settings().unwrap();
+                active_min_freq = active_min_freq.max(20.0);
+                active_max_freq = active_max_freq.min(20_000.0).max(active_min_freq);
+                min_q = min_q.max(0.5);
+                max_q = max_q.min(9.9).max(min_q);
+                min_db = min_db.max(-12.0);
+                max_db = max_db.min(12.0).max(min_db);
+                tilt_bands_hz = None;
+                if !dual_eq && use_bass_treble {
+                    peq_model = PeqModel::PkLsHs;
+                    num_filters = self.num_filters.clamp(3, 7);
+                    let mut profile = adi2_dac_profile_7band();
+                    if num_filters < 7 {
+                        let n_peq = num_filters - 2;
+                        let mut bands = profile.bands[..n_peq].to_vec();
+                        bands.push(profile.bands[5].clone());
+                        bands.push(profile.bands[6].clone());
+                        profile.bands = bands;
+                    }
+                    Some(profile)
+                } else {
+                    let chosen_model = if adi2_dac_profile_5band(base_model).is_ok() {
+                        base_model
+                    } else {
+                        PeqModel::Pk
+                    };
+                    peq_model = chosen_model;
+                    num_filters = self.num_filters.clamp(1, 5);
+                    let mut profile = adi2_dac_profile_5band(chosen_model)
+                        .expect("validated ADI-2 5-band model");
+                    if num_filters < 5 {
+                        if matches!(chosen_model, PeqModel::LsPkHs | PeqModel::HpPkLp)
+                            && num_filters >= 2
+                        {
+                            let mut bands = profile.bands[..num_filters - 1].to_vec();
+                            bands.push(profile.bands[4].clone());
+                            profile.bands = bands;
+                        } else {
+                            profile.bands.truncate(num_filters);
+                        }
+                    }
+                    Some(profile)
+                }
+            }
+            Some(HardwareTargetConfig::RmeTotalMix { .. }) => {
+                active_min_freq = active_min_freq.max(20.0);
+                active_max_freq = active_max_freq.min(20_000.0).max(active_min_freq);
+                min_q = min_q.max(0.4);
+                max_q = max_q.min(9.9).max(min_q);
+                min_db = min_db.max(-20.0);
+                max_db = max_db.min(20.0).max(min_db);
+                tilt_bands_hz = None;
+                let n = self.num_filters.clamp(1, 9);
+                let chosen_model = if totalmix_roomeq_profile(base_model, n).is_ok() {
+                    base_model
+                } else {
+                    PeqModel::Pk
+                };
+                peq_model = chosen_model;
+                num_filters = n;
+                Some(
+                    totalmix_roomeq_profile(chosen_model, n)
+                        .expect("validated TotalMix FX 9-band model"),
+                )
+            }
+            _ => None,
+        };
         let loss = match self.loss_type.as_str() {
             "flat" if self.asymmetric_loss => LossType::SpeakerFlatAsymmetric,
             "flat" => LossType::SpeakerFlat,
@@ -98,7 +174,6 @@ impl OptimizerConfigExt for OptimizerConfig {
             }
         };
 
-        let [active_min_freq, active_max_freq] = self.active_correction_band();
         OptimParams {
             num_filters,
             peq_model,
@@ -106,10 +181,10 @@ impl OptimizerConfigExt for OptimizerConfig {
             tilt_bands_hz,
             min_freq: active_min_freq,
             max_freq: active_max_freq,
-            min_q: self.min_q,
-            max_q: self.max_q,
-            min_db: self.min_db,
-            max_db: self.max_db,
+            min_q,
+            max_q,
+            min_db,
+            max_db,
             loss,
             smooth: true,
             smooth_n: self.smooth_n,
@@ -118,6 +193,7 @@ impl OptimizerConfigExt for OptimizerConfig {
             smoothness_penalty,
             audibility_deadband,
             frequency_q_policy,
+            hardware_eq,
             algo: self.algorithm.clone(),
             population: self.population,
             maxeval: self.max_iter,

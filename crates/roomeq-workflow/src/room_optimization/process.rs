@@ -98,6 +98,28 @@ pub(super) fn process_generic_channels(
     // Formula mirrors optim_de::derive_de_budget.
     let max_iterations = generic_channel_progress_iterations(config);
 
+    // For a single-channel RME ADI-2 run, dual_eq is inapplicable so allow
+    // the full 7-band (5 PEQ + Bass/Treble) profile when use_bass_treble is enabled.
+    let mut mono_adi2_config;
+    let effective_config = if total_speakers == 1
+        && config
+            .optimizer
+            .hardware_target
+            .as_ref()
+            .and_then(roomeq_model::HardwareTargetConfig::adi2_settings)
+            == Some((true, true))
+    {
+        mono_adi2_config = config.clone();
+        mono_adi2_config.optimizer.hardware_target = mono_adi2_config
+            .optimizer
+            .hardware_target
+            .as_ref()
+            .map(|t| t.with_adi2_dual_eq(false));
+        &mono_adi2_config
+    } else {
+        config
+    };
+
     use rayon::prelude::*;
     let results: Vec<SpeakerProcessResult> = channels_to_process
         .into_par_iter()
@@ -162,7 +184,7 @@ pub(super) fn process_generic_channels(
             let result = process_speaker_internal(
                 &channel_name,
                 &speaker_config,
-                config,
+                effective_config,
                 sample_rate,
                 output_dir,
                 eq_callback,

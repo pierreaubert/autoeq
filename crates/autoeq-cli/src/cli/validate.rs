@@ -1,6 +1,8 @@
-use super::args::Args;
+use super::args::{Args, CliHardwareTarget};
+use super::peq_model::PeqModel;
 use autoeq_core::optim_types::LossType;
 use autoeq_optim::de::Strategy;
+use sotf_audio_player_midi::profiles::rme_adi2::Adi2WriteTarget;
 use std::process;
 
 /// Validate CLI arguments and exit with error message if validation fails
@@ -171,6 +173,102 @@ pub fn validate_args(args: &Args) -> Result<(), String> {
             || args.driver4.is_some()
         {
             return Err("Driver arguments (--driver1, --driver2, etc.) can only be used with --loss drivers-flat".to_string());
+        }
+    }
+
+    if let Some(hw_target) = args.effective_hardware_target() {
+        if hw_target.is_adi2() {
+            if let Some(target_str) = args.rme_target.as_deref() {
+                let parsed: Adi2WriteTarget = target_str
+                    .parse()
+                    .map_err(|e| format!("Invalid --rme-target '{target_str}': {e}"))?;
+                if args.rme_preset_name.is_some()
+                    && !matches!(parsed, Adi2WriteTarget::Preset { .. })
+                {
+                    return Err(
+                        "--rme-preset-name can only be used with a preset target (e.g. --rme-target preset:1)"
+                            .to_string(),
+                    );
+                }
+            } else if args.rme_preset_name.is_some() {
+                return Err(
+                    "--rme-preset-name requires --rme-target preset:<1..20>".to_string(),
+                );
+            }
+            if let Some(name) = args.rme_preset_name.as_deref()
+                && (name.len() > 14 || !name.bytes().all(|b| (0x20..=0x7E).contains(&b)))
+            {
+                return Err(format!(
+                    "Invalid --rme-preset-name '{name}': must be <= 14 printable ASCII characters"
+                ));
+            }
+            if args.rme_no_bass_treble {
+                if args.num_filters > 5 && args.num_filters != 7 {
+                    return Err(format!(
+                        "RME ADI-2 with --rme-no-bass-treble supports at most 5 filters, got {}",
+                        args.num_filters
+                    ));
+                }
+                if !matches!(
+                    args.peq_model,
+                    PeqModel::Pk
+                        | PeqModel::LsPk
+                        | PeqModel::LsPkHs
+                        | PeqModel::HpPk
+                        | PeqModel::HpPkLp
+                ) {
+                    return Err(format!(
+                        "RME ADI-2 5-band mode does not support --peq-model '{}'; use pk, ls-pk, ls-pk-hs, hp-pk, or hp-pk-lp",
+                        args.peq_model
+                    ));
+                }
+            } else {
+                if args.num_filters > 7 {
+                    return Err(format!(
+                        "RME ADI-2 supports at most 7 filters (5 PEQ + Bass/Treble), got {}",
+                        args.num_filters
+                    ));
+                }
+                if args.num_filters < 3 {
+                    return Err(format!(
+                        "RME ADI-2 7-band mode (PEQ + Bass/Treble) requires at least 3 filters, got {} (use --rme-no-bass-treble for 1..=5 PEQ bands)",
+                        args.num_filters
+                    ));
+                }
+                if !matches!(args.peq_model, PeqModel::Pk | PeqModel::PkLsHs) {
+                    return Err(format!(
+                        "RME ADI-2 7-band mode (PEQ + Bass/Treble) requires --peq-model pk-ls-hs (or default pk), got '{}'; use --rme-no-bass-treble for 5-band shelf/HP/LP PEQ models",
+                        args.peq_model
+                    ));
+                }
+            }
+        } else if hw_target == CliHardwareTarget::RmeTotalMix {
+            if !(1..=9).contains(&args.num_filters) {
+                return Err(format!(
+                    "RME TotalMix FX Room EQ supports 1..=9 filters, got {}",
+                    args.num_filters
+                ));
+            }
+            if !matches!(
+                args.peq_model,
+                PeqModel::Pk
+                    | PeqModel::LsPk
+                    | PeqModel::LsPkHs
+                    | PeqModel::PkLsHs
+                    | PeqModel::HpPk
+                    | PeqModel::HpPkLp
+            ) {
+                return Err(format!(
+                    "RME TotalMix FX Room EQ does not support --peq-model '{}'; use pk, ls-pk, ls-pk-hs, pk-ls-hs, hp-pk, or hp-pk-lp",
+                    args.peq_model
+                ));
+            }
+            if !(1..=20).contains(&args.rme_osc_channel) {
+                return Err(format!(
+                    "Invalid --rme-osc-channel {}: must be in 1..=20",
+                    args.rme_osc_channel
+                ));
+            }
         }
     }
 

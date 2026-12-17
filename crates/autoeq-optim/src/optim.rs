@@ -20,7 +20,13 @@ pub mod clamp;
 pub mod compute;
 /// Named physical components of an objective evaluation.
 pub mod evaluation;
+/// Hardware discrete coordinate-descent polish for quantized PEQ targets.
+pub mod hardware_polish;
 pub mod helpers;
+/// RME ADI-2 DAC / Pro / 2/4 Pro hardware profiles and Biquad <-> Adi2EqState mapper.
+pub mod rme_adi2;
+/// RME TotalMix FX Room EQ (UFX+, UFX II/III, UCX II, 802 FS) hardware profile, `.tmreq` XML, and OSC codec.
+pub mod rme_totalmix;
 /// Strategy-based objective functions.
 pub mod loss;
 pub mod matched_resolution;

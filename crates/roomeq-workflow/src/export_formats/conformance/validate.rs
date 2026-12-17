@@ -211,18 +211,24 @@ pub(super) fn validate_pipewire_routing_graph(
     graph: &BassManagementRoutingGraph,
     sample_rate: Option<f64>,
 ) -> anyhow::Result<()> {
-    validate_routing_graph(output, graph, sample_rate, "PipeWire", |xover, _side, context| {
-        // The serial renderer's crossover support is LR24/LR48.
-        match xover.to_ascii_lowercase().as_str() {
-            "lr24" | "linkwitzriley4" | "linkwitz-riley-4" | "lr48" | "linkwitzriley8"
-            | "linkwitz-riley-8" => Ok(()),
-            other => {
-                anyhow::bail!(
-                    "PipeWire export does not support crossover type '{other}' on {context}"
-                )
+    validate_routing_graph(
+        output,
+        graph,
+        sample_rate,
+        "PipeWire",
+        |xover, _side, context| {
+            // The serial renderer's crossover support is LR24/LR48.
+            match xover.to_ascii_lowercase().as_str() {
+                "lr24" | "linkwitzriley4" | "linkwitz-riley-4" | "lr48" | "linkwitzriley8"
+                | "linkwitz-riley-8" => Ok(()),
+                other => {
+                    anyhow::bail!(
+                        "PipeWire export does not support crossover type '{other}' on {context}"
+                    )
+                }
             }
-        }
-    })
+        },
+    )
 }
 
 pub(in super::super) fn validate_serial_external_input(
@@ -244,8 +250,10 @@ pub(in super::super) fn validate_serial_external_input(
             &["gain", "delay", "eq", "convolution"]
         }
         ExportFormat::Rew => &["gain", "eq"],
-        ExportFormat::BiquadCoefficients => &["gain", "delay", "eq"],
-        ExportFormat::EasyEffects | ExportFormat::Wavelet => &["gain", "eq"],
+        ExportFormat::BiquadCoefficients | ExportFormat::RmeTotalMix => &["gain", "delay", "eq"],
+        ExportFormat::EasyEffects | ExportFormat::Wavelet | ExportFormat::RmeAdi2 => {
+            &["gain", "eq"]
+        }
         _ => anyhow::bail!("internal error: no serial validator for {format:?}"),
     };
 
@@ -833,9 +841,13 @@ pub(super) fn validate_camilladsp_routing_graph(
     graph: &BassManagementRoutingGraph,
     sample_rate: Option<f64>,
 ) -> anyhow::Result<()> {
-    validate_routing_graph(output, graph, sample_rate, "CamillaDsp", |xover, side, _context| {
-        camilladsp_crossover_filter_type(xover, side).map(|_| ())
-    })
+    validate_routing_graph(
+        output,
+        graph,
+        sample_rate,
+        "CamillaDsp",
+        |xover, side, _context| camilladsp_crossover_filter_type(xover, side).map(|_| ()),
+    )
 }
 
 pub(super) fn validate_channel_list(channels: &[String], kind: &str) -> anyhow::Result<()> {

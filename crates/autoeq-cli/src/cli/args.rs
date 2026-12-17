@@ -3,9 +3,33 @@ use super::parse::parse_nonnegative_f64;
 use super::parse::parse_recombination_probability;
 use super::peq_model::PeqModel;
 use autoeq_core::optim_types::LossType;
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
 use std::process;
+
+/// Supported external hardware EQ targets for constrained optimization and export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CliHardwareTarget {
+    /// RME ADI-2 DAC (DeviceID 0x71: 5-band asymmetric PEQ + optional Bass/Treble, SysEx v1.2)
+    #[value(name = "rme-adi2-dac")]
+    RmeAdi2Dac,
+    /// RME ADI-2 Pro / Pro FS / Pro FS R / Pro EX (DeviceID 0x72: 5-band PEQ + Bass/Treble, SysEx v1.2)
+    #[value(name = "rme-adi2-pro")]
+    RmeAdi2Pro,
+    /// RME ADI-2/4 Pro SE / EX (DeviceID 0x73: 5-band PEQ + Bass/Treble, SysEx v1.2)
+    #[value(name = "rme-adi2-4-pro")]
+    RmeAdi24Pro,
+    /// RME TotalMix FX Room EQ (Fireface UFX+, UFX II/III, UCX II, 802 FS: 9-band PEQ, .tmreq + OSC)
+    #[value(name = "rme-totalmix")]
+    RmeTotalMix,
+}
+
+impl CliHardwareTarget {
+    #[must_use]
+    pub fn is_adi2(self) -> bool {
+        matches!(self, Self::RmeAdi2Dac | Self::RmeAdi2Pro | Self::RmeAdi24Pro)
+    }
+}
 
 /// Shared CLI arguments for AutoEQ binaries.
 #[derive(Parser, Debug, Clone)]
@@ -271,9 +295,90 @@ pub struct Args {
     /// Individual parameter flags override preset values when both are specified.
     #[arg(long)]
     pub preset: Option<String>,
+
+    /// Constrain optimization and export for a specific hardware EQ device.
+    #[arg(long, value_enum)]
+    pub hardware_target: Option<CliHardwareTarget>,
+
+    /// On RME ADI-2 DAC, use only the 5-band PEQ and leave Bass/Treble untouched.
+    #[arg(long, default_value_t = false)]
+    pub rme_no_bass_treble: bool,
+
+    /// Write raw RME ADI-2 SysEx (.syx) bytes to this file.
+    #[arg(long, value_name = "PATH")]
+    pub rme_syx: Option<PathBuf>,
+
+    /// Upload the optimized EQ directly to a connected RME ADI-2 DAC over USB MIDI.
+    #[arg(long, default_value_t = false)]
+    pub rme_midi_write: bool,
+
+    /// RME ADI-2 DAC destination: line, phones, iem, or preset:1..20.
+    /// Defaults to 'phones' for headphone losses and 'line' for speaker losses.
+    #[arg(long, value_name = "TARGET")]
+    pub rme_target: Option<String>,
+
+    /// Name for an RME ADI-2 EQ preset slot (up to 14 printable ASCII characters).
+    #[arg(long, value_name = "NAME")]
+    pub rme_preset_name: Option<String>,
+
+    /// Substring filter to select a specific MIDI port for RME ADI-2 communication.
+    #[arg(long, value_name = "SUBSTR")]
+    pub rme_midi_port: Option<String>,
+
+    /// Skip MIDI read-back verification after uploading to RME ADI-2 DAC.
+    #[arg(long, default_value_t = false)]
+    pub rme_no_verify: bool,
+
+    /// Print the encoded RME ADI-2 SysEx frames as hex without opening a MIDI port.
+    #[arg(long, default_value_t = false)]
+    pub rme_dry_run: bool,
+
+    /// List available MIDI input/output ports (highlighting RME ADI-2 ports) and exit.
+    #[arg(long, default_value_t = false)]
+    pub rme_list_ports: bool,
+
+    /// Write an RME TotalMix FX Room EQ `.tmreq` XML preset to this file.
+    #[arg(long, value_name = "PATH")]
+    pub rme_tmreq: Option<PathBuf>,
+
+    /// Push the optimized Room EQ live to RME TotalMix FX over UDP Global OSC.
+    #[arg(long, default_value_t = false)]
+    pub rme_osc_write: bool,
+
+    /// Target host:port for RME TotalMix FX Global OSC (default: 127.0.0.1:7001).
+    #[arg(long, default_value = "127.0.0.1:7001", value_name = "HOST:PORT")]
+    pub rme_osc_host: String,
+
+    /// 1-based TotalMix FX output channel index (`1..=20`) for OSC upload (default: 1).
+    #[arg(long, default_value_t = 1, value_name = "1..20")]
+    pub rme_osc_channel: usize,
+
+    /// Print the encoded TotalMix FX Global OSC messages without opening a UDP socket.
+    #[arg(long, default_value_t = false)]
+    pub rme_osc_dry_run: bool,
 }
 
 impl Args {
+    /// Effective hardware target, inferred from explicit `--hardware-target`
+    /// or RME-specific output flags.
+    pub fn effective_hardware_target(&self) -> Option<CliHardwareTarget> {
+        if let Some(target) = self.hardware_target {
+            return Some(target);
+        }
+        if self.rme_tmreq.is_some() || self.rme_osc_write || self.rme_osc_dry_run {
+            return Some(CliHardwareTarget::RmeTotalMix);
+        }
+        if self.rme_midi_write
+            || self.rme_syx.is_some()
+            || self.rme_dry_run
+            || self.rme_target.is_some()
+            || self.rme_preset_name.is_some()
+            || self.rme_no_bass_treble
+        {
+            return Some(CliHardwareTarget::RmeAdi2Dac);
+        }
+        None
+    }
     /// Get the effective PEQ model
     pub fn effective_peq_model(&self) -> PeqModel {
         self.peq_model
@@ -542,6 +647,21 @@ impl From<autoeq_core::optim_types::OptimizationConfig> for Args {
             driver4: config.driver4,
             crossover_type: config.crossover_type,
             preset: None,
+            hardware_target: None,
+            rme_no_bass_treble: false,
+            rme_syx: None,
+            rme_midi_write: false,
+            rme_target: None,
+            rme_preset_name: None,
+            rme_midi_port: None,
+            rme_no_verify: false,
+            rme_dry_run: false,
+            rme_list_ports: false,
+            rme_tmreq: None,
+            rme_osc_write: false,
+            rme_osc_host: "127.0.0.1:7001".to_string(),
+            rme_osc_channel: 1,
+            rme_osc_dry_run: false,
         }
     }
 }

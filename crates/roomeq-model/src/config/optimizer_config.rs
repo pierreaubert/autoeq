@@ -382,6 +382,11 @@ pub struct OptimizerConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mimo_active_damping: Option<MimoActiveDampingConfig>,
 
+    /// Optional external hardware EQ target (e.g. RME ADI-2 DAC) that constrains
+    /// filter topology, per-band limits, and discrete wire quantization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardware_target: Option<super::HardwareTargetConfig>,
+
     /// Runtime-only: system-wide slope (dB/octave) resolved once for
     /// `TargetShape::FromMeasurement`. When `Some`, every channel reuses
     /// this slope instead of re-running the regression on its own curve.
@@ -471,6 +476,7 @@ impl Default for OptimizerConfig {
             temperature_margin_c: default_temperature_margin_c(),
             temperature_quadrature: false,
             mimo_active_damping: None,
+            hardware_target: None,
             epa_config: None,
             from_measurement_slope_override: None,
         }

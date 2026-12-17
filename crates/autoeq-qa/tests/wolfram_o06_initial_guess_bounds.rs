@@ -56,6 +56,7 @@ fn base_params() -> OptimParams {
         smoothness_penalty: None,
         audibility_deadband: None,
         frequency_q_policy: None,
+        hardware_eq: None,
         algo: String::from("autoeq:de"),
         population: 8,
         maxeval: 100,

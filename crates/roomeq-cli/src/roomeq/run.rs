@@ -196,33 +196,47 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
         warn!("The --verbose flag is deprecated. Use RUST_LOG=debug instead.");
     }
 
-    // Convert mode: load existing DSP chain JSON and export
+    if args.rme_list_ports {
+        return super::rme_adi2::display_rme_midi_ports();
+    }
+
+    let rme_opts = super::rme_adi2::RmeMidiOptions::from_args(&args)?;
+
+    // Convert mode: load existing DSP chain JSON and export and/or upload to RME ADI-2
     if let Some(convert_path) = &args.convert {
-        let format = args
-            .export_format
-            .ok_or_else(|| anyhow!("--export-format is required with --convert"))?;
+        if args.export_format.is_none() && !rme_opts.is_active() {
+            return Err(anyhow!(
+                "--export-format (or --rme-midi-write / --rme-dry-run) is required with --convert"
+            ));
+        }
 
         let (dsp_output, resources) = bundle::load_playback_graph(convert_path)?;
         require_output_playback_approval(&dsp_output)?;
 
-        let requested = args
-            .export_path
-            .unwrap_or_else(|| format.default_conversion_path(convert_path));
-        let native_path = std::fs::canonicalize(convert_path)
-            .with_context(|| format!("Failed to resolve native graph {convert_path:?}"))?;
-        let export_path = resolve_external_destination(&native_path, &requested)?;
-        info!("Converting {:?} to {:?} format", convert_path, format);
-        roomeq_workflow::export::export_dsp_chain_with_resources(
-            &dsp_output,
-            format,
-            &export_path,
-            args.sample_rate,
-            &resources,
-        )?;
-        if format == ExportFormat::Wavelet {
-            warn!("{WAVELET_IMPORT_NOTICE}");
+        if let Some(format) = args.export_format {
+            let requested = args
+                .export_path
+                .unwrap_or_else(|| format.default_conversion_path(convert_path));
+            let native_path = std::fs::canonicalize(convert_path)
+                .with_context(|| format!("Failed to resolve native graph {convert_path:?}"))?;
+            let export_path = resolve_external_destination(&native_path, &requested)?;
+            info!("Converting {:?} to {:?} format", convert_path, format);
+            roomeq_workflow::export::export_dsp_chain_with_resources(
+                &dsp_output,
+                format,
+                &export_path,
+                args.sample_rate,
+                &resources,
+            )?;
+            if format == ExportFormat::Wavelet {
+                warn!("{WAVELET_IMPORT_NOTICE}");
+            }
+            info!("Exported to {:?}", export_path);
         }
-        info!("Exported to {:?}", export_path);
+
+        if rme_opts.is_active() {
+            super::rme_adi2::send_or_dry_run_rme_adi2(&dsp_output, args.sample_rate, &rme_opts)?;
+        }
         return Ok(());
     }
 
@@ -276,6 +290,11 @@ pub fn run_command_with_shutdown(shutdown: Arc<AtomicBool>) -> Result<()> {
         )
     };
     outcome?;
+    if rme_opts.is_active() {
+        let (dsp_output, _resources) = bundle::load_playback_graph(&output_path)?;
+        require_output_playback_approval(&dsp_output)?;
+        super::rme_adi2::send_or_dry_run_rme_adi2(&dsp_output, args.sample_rate, &rme_opts)?;
+    }
     if let Some(report_html_path) = report_html {
         let raw_bytes = std::fs::read_to_string(&output_path).with_context(|| {
             format!(

@@ -52,6 +52,11 @@ pub async fn run_command() -> Result<()> {
         crate::cli::display_peq_model_list();
     }
 
+    // Check if user wants to list MIDI ports for RME ADI-2
+    if args.rme_list_ports {
+        return super::rme_adi2::display_rme_midi_ports();
+    }
+
     // Validate CLI arguments
     crate::cli::validate_args_or_exit(&args);
 
@@ -64,7 +69,7 @@ pub async fn run_command() -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
+pub(super) async fn run(mut args: crate::cli::Args) -> Result<()> {
     validate_product_config_dispatch(&args)?;
     validate_checkpoint_mode(&args)?;
     // Check if this is multi-driver mode
@@ -77,9 +82,14 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
         return run_multi_driver_optimization(&args).await;
     }
 
+    let rme_cfg = super::rme_adi2::prepare_rme_adi2_config(&mut args)?;
+
     // Product manifests select and preserve a distinct source/target lineage.
     // The old flag-based path remains unchanged when no manifest is supplied.
     let mut optim_params = autoeq::OptimParams::from(&args);
+    if let Some(cfg) = rme_cfg.as_ref() {
+        optim_params.hardware_eq = Some(cfg.profile.clone());
+    }
     let product_input = if let Some(path) = args.product_config.as_deref() {
         if args.curve.is_some()
             || args.target.is_some()
@@ -717,6 +727,10 @@ pub(super) async fn run(args: crate::cli::Args) -> Result<()> {
         .await
         .map_err(|error| anyhow!("{error}"))
         .context("Failed to save PEQ file")?;
+    }
+
+    if let Some(cfg) = rme_cfg.as_ref() {
+        super::rme_adi2::emit_rme_adi2_outputs(&args, cfg, &opt_result.params, &output_path)?;
     }
 
     Ok(())

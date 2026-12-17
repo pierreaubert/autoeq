@@ -51,6 +51,7 @@ pub fn create_driver_optimization_params(
         smoothness_penalty: None,
         audibility_deadband: None,
         frequency_q_policy: None,
+        hardware_eq: None,
         algo: algorithm.to_string(),
         population,
         maxeval: max_iter,

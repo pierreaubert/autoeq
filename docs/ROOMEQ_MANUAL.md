@@ -997,12 +997,34 @@ cargo run -p roomeq-cli --bin roomeq -- --config <config.json> --output <output.
 - `--freq-samples <N>`: Number of log-frequency points used when reducing dense
   measurements for interpolation (default: 200)
 - `--export-format <FORMAT>`: Also export `camilladsp`, `apo`, `easyeffects`,
-  `wavelet`, `pipewire`, `roon`, `rew`, or `coefficients`
+  `wavelet`, `pipewire`, `roon`, `rew`, `coefficients`, `rme-adi2`, or `rme-totalmix`
 - `--export-path <PATH>`: Override the derived external-export path
 - `--convert <DSP_CHAIN_JSON>`: Convert an existing RoomEQ DSP chain without
   running optimization
+- `--rme-device <MODEL>`: RME ADI-2 model for SysEx DeviceID: `dac` (`0x71`,
+  default), `pro` (`0x72`), or `2-4-pro` (`0x73`)
+- `--rme-midi-write`: Upload the resulting EQ directly to a connected RME ADI-2
+  over USB MIDI (supports both optimization runs and `--convert`)
+- `--rme-target <TARGET>`: RME ADI-2 destination: `line` (default), `phones`,
+  `iem`, or `preset:1..20`
+- `--rme-preset-name <NAME>`: Optional 14-char printable ASCII name for an RME
+  ADI-2 preset slot
+- `--rme-midi-port <SUBSTR>`: Optional MIDI port substring filter (defaults to
+  auto-discovering ports containing `ADI-2`)
+- `--rme-no-verify`: Skip MIDI read-back verification after writing
+- `--rme-dry-run`: Print encoded RME ADI-2 SysEx frames as hex without opening a
+  MIDI port
+- `--rme-list-ports`: List available MIDI input/output ports and exit
+- `--rme-osc-write`: Push the resulting Room EQ live to RME TotalMix FX over
+  UDP Global OSC (UFX+, UFX II/III, UCX II, 802 FS, MADIface XT II)
+- `--rme-osc-host <HOST:PORT>`: Target host:port for TotalMix FX Global OSC
+  (default `127.0.0.1:7001`)
+- `--rme-osc-channels <MAP>`: Optional comma-separated channel-to-output map
+  (e.g. `L=1,R=2,Sub1=3`; defaults to sequential `1..N`)
+- `--rme-osc-dry-run`: Print encoded TotalMix FX Global OSC messages without
+  opening a UDP socket
 
-For a native `session.json`, the three text targets use `session.txt` for Equalizer APO, `session.wavelet.txt` for Wavelet and `session.rew.txt` for REW. EasyEffects, Roon and normalized coefficients use `session.easyeffects.json`, `session.roon.json` and `session.biquads.json`. A standalone CamillaDSP conversion writes `session.yaml`. Each default preserves the other targets. Choose a separate filename outside the session’s support directory when supplying `--export-path`.
+For a native `session.json`, the three text targets use `session.txt` for Equalizer APO, `session.wavelet.txt` for Wavelet and `session.rew.txt` for REW. EasyEffects, Roon and normalized coefficients use `session.easyeffects.json`, `session.roon.json` and `session.biquads.json`. A standalone CamillaDSP conversion writes `session.yaml`, RME ADI-2 writes `session.syx`, and RME TotalMix FX writes `session.tmreq` (plus per-channel `.tmreq` sidecars for 3–20 channel setups). Each default preserves the other targets. Choose a separate filename outside the session’s support directory when supplying `--export-path`.
 - `--verbose`: Enable verbose output
 - `--help`: Print help information
 
@@ -1914,6 +1936,8 @@ RoomEQ feature remains representable.
 | **Roon (`roon`)** | Roon DSP Engine IIR/FIR playback | Serial Roon-supported IIR/FIR stages within Roon's limits | Roon's supported stage set, channel model, latency, and file-handling limits apply; arbitrary RoomEQ matrices, route graphs, or plugin types are not guaranteed. |
 | **REW (`rew`)** | Entering one channel of IIR filters manually in REW’s Generic equaliser | Ordered peak, shelf, high-pass, low-pass, notch and all-pass settings, with a separate preamp | Use the printed sample rate and filter names. REW 5.40 beta 132 exposes 22 slots. Save the entered settings as a `.req` file. [REW File menu](https://www.roomeqwizard.com/help/help_en-GB/html/file.html) |
 | **Normalized coefficients (`coefficients`)** | Integrating RoomEQ filters into custom DSP | Any number of serial channels, gain, delay, and the 12 canonical RoomEQ biquad types | No FIR, crossover, matrix, bass routing, or plugin graph. The host must apply `preamp_gain_db`, `delay_ms`, section order, and the documented coefficient convention. |
+| **RME ADI-2 (`rme-adi2`)** | Writing hardware EQ to an RME ADI-2 DAC, ADI-2 Pro, or ADI-2/4 Pro via `.syx` or USB MIDI (`--rme-midi-write`) | Up to 5 asymmetric PEQ bands per channel (Dual EQ L/R) plus shared stereo Bass/Treble shelves, quantized to RME MIDI Protocol v1.2 wire resolution | Supports mono or stereo IIR-only graphs (`processing_mode = low_latency`, no delay, no FIR, no subwoofers, no per-channel gain trims). Set DAC volume `<= -peak_boost_db` because ADI-2 has no EQ preamp register. |
+| **RME TotalMix FX (`rme-totalmix`)** | Loading or pushing multi-channel Room EQ to Fireface UFX+, UFX II/III, UCX II, 802 FS, MADIface XT II via `.tmreq` or UDP Global OSC (`--rme-osc-write`) | Up to 20 mono channels, 9 PEQ bands/channel (`20–20000 Hz`, `Q 0.4–9.9`, `±20 dB`), per-channel delay (`0–42 ms`, `0.01 ms` step), and Volume Calibration (`-24..+3 dB`) | IIR-only (`processing_mode = low_latency`, no FIR convolution, no limiter). Multichannel (>2 ch) exports emit a primary stereo `.tmreq` plus per-channel `.tmreq` sidecar files. |
 
 For Ubuntu’s EasyEffects 7.1.6 package, save the exported JSON in `~/.config/easyeffects/output/` and load its basename with `easyeffects --load-preset NAME`. Confirm that Equalizer appears in the output chain. Different filter banks enable **Split Channels**. Unequal trims use the shared input gain and **Balance**. Keep both at their imported values to reproduce the native levels. At 48 kHz the playback check sends a separate signed impulse to each speaker and measures tones at 250 Hz, 1 kHz and 6 kHz. It covers an empty side, the 32nd band and a 0.010 dB stereo trim difference. [Playback test](../scripts/check_easyeffects_playback.py) · [EasyEffects equalizer controls](https://github.com/wwmm/easyeffects/blob/v7.1.6/src/equalizer.cpp)
 
@@ -1939,7 +1963,7 @@ recorded scope.
 ### Query export compatibility
 
 The backend API `roomeq_export::query_export_capabilities` returns one
-serializable capability record for each of the eight formats. Use
+serializable capability record for each of the ten formats. Use
 `query_export_capability_at_sample_rate` to check a selected format at the
 intended playback rate. The query validates the graph and runs the actual
 renderer, returning stable reason codes for refusals.

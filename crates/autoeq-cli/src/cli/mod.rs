@@ -23,7 +23,7 @@ mod parse;
 mod peq_model;
 mod validate;
 
-pub use args::Args;
+pub use args::{Args, CliHardwareTarget};
 pub use display::{
     display_algorithm_list, display_peq_model_list, display_strategy_list, render_algorithm_list,
     render_peq_model_list, render_strategy_list,

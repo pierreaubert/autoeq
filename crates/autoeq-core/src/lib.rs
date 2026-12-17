@@ -20,6 +20,7 @@ pub mod erb_roex;
 pub mod error;
 pub mod evidence;
 pub mod fir_response;
+pub mod hardware_eq;
 pub mod iso226;
 pub mod measurement_contracts;
 pub mod measurement_quality;
@@ -72,6 +73,7 @@ pub use evidence::{
     CalibrationStatus, CaptureKind, CommonReferenceScope, EVIDENCE_ENVELOPE_VERSION, EvidenceBand,
     EvidenceEnvelope, Uncertainty, UncertaintyKind, combine_repeats,
 };
+pub use hardware_eq::{FreqQuantization, HardwareBandSpec, HardwareEqProfile};
 pub use iso226::{
     iso226_compensation_shelves, iso226_hearing_threshold_db, iso226_outer_ear_gain_db,
     iso226_spl_for_phon,

@@ -126,6 +126,12 @@ pub mod progress;
 pub mod provenance;
 /// Provisional correction decision records emitted at the decision site (E2).
 pub mod report_adapter;
+/// RME ADI-2 DAC / Pro / 2/4 Pro hardware profile bridge and shared stereo Bass/Treble fitting.
+pub mod rme_adi2;
+/// RME TotalMix FX Room EQ hardware profile, `.tmreq` XML, and OSC codec re-exports.
+pub mod rme_totalmix {
+    pub use autoeq_optim::optim::rme_totalmix::*;
+}
 /// Shared in-memory results returned by RoomEQ execution workflows.
 pub mod room_result;
 pub mod runtime_limiter;

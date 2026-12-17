@@ -30,6 +30,12 @@ enum CliExportFormat {
     /// Raw normalized biquad coefficients with channel/order metadata
     #[value(name = "coefficients", alias = "biquad-coefficients")]
     BiquadCoefficients,
+    /// RME ADI-2 DAC/Pro SysEx (.syx) binary preset / live EQ payload
+    #[value(name = "rme-adi2")]
+    RmeAdi2,
+    /// RME TotalMix FX Room EQ (.tmreq) XML preset (UFX+, UFX II/III, UCX II, 802 FS)
+    #[value(name = "rme-totalmix")]
+    RmeTotalMix,
 }
 
 pub(crate) fn parser() -> impl TypedValueParser<Value = ExportFormat> {
@@ -42,6 +48,8 @@ pub(crate) fn parser() -> impl TypedValueParser<Value = ExportFormat> {
         CliExportFormat::RoonDsp => ExportFormat::RoonDsp,
         CliExportFormat::Rew => ExportFormat::Rew,
         CliExportFormat::BiquadCoefficients => ExportFormat::BiquadCoefficients,
+        CliExportFormat::RmeAdi2 => ExportFormat::RmeAdi2,
+        CliExportFormat::RmeTotalMix => ExportFormat::RmeTotalMix,
     })
 }
 
@@ -61,6 +69,8 @@ mod tests {
             ("rew", ExportFormat::Rew),
             ("coefficients", ExportFormat::BiquadCoefficients),
             ("biquad-coefficients", ExportFormat::BiquadCoefficients),
+            ("rme-adi2", ExportFormat::RmeAdi2),
+            ("rme-totalmix", ExportFormat::RmeTotalMix),
         ] {
             let command = clap::Command::new("roomeq").arg(
                 clap::Arg::new("format")

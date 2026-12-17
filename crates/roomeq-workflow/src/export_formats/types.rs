@@ -37,6 +37,12 @@ pub enum ExportFormat {
     /// Raw normalized biquad coefficients with channel/order metadata
     #[serde(rename = "coefficients")]
     BiquadCoefficients,
+    /// RME ADI-2 DAC SysEx (.syx) binary preset / live EQ payload
+    #[serde(rename = "rme-adi2")]
+    RmeAdi2,
+    /// RME TotalMix FX Room EQ (.tmreq) XML preset (UFX+, UFX II/III, UCX II, 802 FS, MADIface XT II)
+    #[serde(rename = "rme-totalmix")]
+    RmeTotalMix,
 }
 
 impl ExportFormat {
@@ -50,6 +56,8 @@ impl ExportFormat {
             ExportFormat::RoonDsp => "json",
             ExportFormat::Rew => "txt",
             ExportFormat::BiquadCoefficients => "json",
+            ExportFormat::RmeAdi2 => "syx",
+            ExportFormat::RmeTotalMix => "tmreq",
         }
     }
 
@@ -63,6 +71,8 @@ impl ExportFormat {
             ExportFormat::RoonDsp => "room_eq.roon.json",
             ExportFormat::Rew => "room_eq_rew.txt",
             ExportFormat::BiquadCoefficients => "room_eq_biquads.json",
+            ExportFormat::RmeAdi2 => "room_eq_rme_adi2.syx",
+            ExportFormat::RmeTotalMix => "room_eq_totalmix.tmreq",
         }
     }
 
@@ -90,6 +100,8 @@ impl ExportFormat {
                 Self::Wavelet => "wavelet.txt",
                 Self::Rew => "rew.txt",
                 Self::PipeWire => "pipewire.conf",
+                Self::RmeAdi2 => "rme-adi2.syx",
+                Self::RmeTotalMix => "totalmix.tmreq",
             };
             return native_path.with_extension(qualified);
         }

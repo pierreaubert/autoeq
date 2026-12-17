@@ -14,7 +14,9 @@ use roomeq_engine::error::Result;
 use roomeq_engine::room_result::RoomOptimizationResult;
 use roomeq_engine::topology::align_channels_to_lowest;
 use roomeq_engine::{PipelineStepId, PipelineStepStatus};
-use roomeq_model::OptimizationMetadata;
+use roomeq_model::{
+    Curve, HardwareTargetConfig, MeasurementSource, OptimizationMetadata,
+};
 use std::collections::HashMap;
 
 pub(super) struct Stereo20Executor;
@@ -42,12 +44,22 @@ impl WorkflowExecutor for Stereo20Executor {
             assembly.frequency_samples,
         )?;
 
-        // 3. Alignment
-        let mut ranges = HashMap::new();
-        for role in curves.keys() {
-            ranges.insert(role.clone(), (100.0, 2000.0));
-        }
-        let gains = align_channels_to_lowest(&curves, &ranges);
+        let adi2_target = config
+            .optimizer
+            .hardware_target
+            .as_ref()
+            .and_then(HardwareTargetConfig::adi2_settings);
+
+        // 3. Alignment (skipped for RME ADI-2 DAC because hardware EQ has no per-channel gain trim)
+        let gains = if adi2_target.is_some() {
+            HashMap::new()
+        } else {
+            let mut ranges = HashMap::new();
+            for role in curves.keys() {
+                ranges.insert(role.clone(), (100.0, 2000.0));
+            }
+            align_channels_to_lowest(&curves, &ranges)
+        };
 
         // 4. Optimization — delegate each single channel to the generic path so features apply.
         let mut channel_chains = HashMap::new();
@@ -60,44 +72,191 @@ impl WorkflowExecutor for Stereo20Executor {
         let progress_factory = assembly.progress_factory;
         let probe_arrival_overrides = assembly.probe_arrival_overrides;
         let frequency_samples = assembly.frequency_samples;
-        let channel_outputs: Result<Vec<_>> = single_roles
-            .par_iter()
-            .enumerate()
-            .map(|(channel_index, role)| {
-                let gain = *gains.get(role).unwrap_or(&0.0);
-                let source = resolve_single_source(role, config, sys)?;
 
-                info!("  Optimizing '{}' with alignment gain {:.2} dB", role, gain);
+        if let Some((dual_eq, use_bass_treble)) = adi2_target
+            && single_roles.len() == 2
+            && (use_bass_treble || !dual_eq)
+        {
+            let role0 = &single_roles[0];
+            let role1 = &single_roles[1];
+            let curve0 = curves.get(role0).expect("stereo role0 curve loaded");
+            let curve1 = curves.get(role1).expect("stereo role1 curve loaded");
 
-                let (chain, ch_result, pre_score, post_score, _fir, _multiseat_rejection) =
+            if !dual_eq {
+                // Linked stereo L+R: fit one shared 5-band or 7-band ADI-2 EQ on power-averaged L+R.
+                let avg = power_averaged_stereo_curve(curve0, curve1);
+                let avg_src = MeasurementSource::InMemory(avg);
+                let (shared_chain, shared_res, _pre, _post, _fir, _reject) =
                     run_channel_via_generic_path_with_frequency_samples(
-                        role,
-                        source,
+                        role0,
+                        &avg_src,
                         config,
-                        gain,
+                        0.0,
                         sample_rate,
                         output_dir,
                         &progress_factory,
-                        channel_index,
-                        total_channels,
+                        0,
+                        1,
                         max_iterations,
                         probe_arrival_overrides,
                         frequency_samples,
                     )?;
+                for (role, orig_curve) in [(role0, curve0), (role1, curve1)] {
+                    let mut chain = shared_chain.clone();
+                    chain.channel = role.clone();
+                    let final_curve = crate::ctc::apply_channel_dsp_chain_to_curve(
+                        &chain,
+                        orig_curve,
+                        sample_rate,
+                    )?;
+                    let pre_score = adi2_curve_flatness(orig_curve, &config.optimizer);
+                    let post_score = adi2_curve_flatness(&final_curve, &config.optimizer);
+                    chain.initial_curve = Some(orig_curve.into());
+                    chain.final_curve = Some((&final_curve).into());
+                    let mut ch_res = shared_res.clone();
+                    ch_res.name = role.clone();
+                    ch_res.pre_score = pre_score;
+                    ch_res.post_score = post_score;
+                    ch_res.initial_curve = orig_curve.clone();
+                    ch_res.final_curve = final_curve;
+                    channel_chains.insert(role.clone(), chain);
+                    channel_results.insert(role.clone(), ch_res);
+                    pre_scores.push(pre_score);
+                    post_scores.push(post_score);
+                }
+            } else {
+                // Dual EQ + shared stereo Bass/Treble:
+                // 1) Jointly fit shared Bass/Treble shelves across L and R.
+                let dev0 = adi2_mean_normalized_deviation(curve0);
+                let dev1 = adi2_mean_normalized_deviation(curve1);
+                let init_bt = roomeq_engine::rme_adi2::fit_shared_stereo_bass_treble(
+                    &dev0,
+                    &dev1,
+                    &config.optimizer,
+                    sample_rate,
+                    None,
+                );
+                let res0 =
+                    roomeq_engine::rme_adi2::apply_biquads_to_curve(curve0, &init_bt, sample_rate);
+                let res1 =
+                    roomeq_engine::rme_adi2::apply_biquads_to_curve(curve1, &init_bt, sample_rate);
 
-                info!(
-                    "  '{}' pre_score={:.4} post_score={:.4}",
-                    role, pre_score, post_score
+                // 2) Optimize 5 independent ADI-2 PEQ bands on each channel's residual.
+                let pairs = [(role0, curve0, res0), (role1, curve1, res1)];
+                let per_channel: Result<Vec<_>> = pairs
+                    .par_iter()
+                    .enumerate()
+                    .map(|(channel_index, (role, _orig, res_curve))| {
+                        let res_src = MeasurementSource::InMemory(res_curve.clone());
+                        let (chain, ch_res, _pre, _post, _fir, _reject) =
+                            run_channel_via_generic_path_with_frequency_samples(
+                                role,
+                                &res_src,
+                                config,
+                                0.0,
+                                sample_rate,
+                                output_dir,
+                                &progress_factory,
+                                channel_index,
+                                2,
+                                max_iterations,
+                                probe_arrival_overrides,
+                                frequency_samples,
+                            )?;
+                        Ok(((*role).clone(), chain, ch_res))
+                    })
+                    .collect();
+                let mut per_channel = per_channel?;
+
+                // 3) Re-polish shared Bass/Treble shelves jointly with both channels' 5 PEQ bands fixed.
+                let peq0 = adi2_extract_biquads_from_chain(&per_channel[0].1, sample_rate);
+                let peq1 = adi2_extract_biquads_from_chain(&per_channel[1].1, sample_rate);
+                let post_peq_dev0 =
+                    roomeq_engine::rme_adi2::apply_biquads_to_curve(&dev0, &peq0, sample_rate);
+                let post_peq_dev1 =
+                    roomeq_engine::rme_adi2::apply_biquads_to_curve(&dev1, &peq1, sample_rate);
+                let init_pair = adi2_bt_pair(&init_bt, sample_rate);
+                let final_bt = roomeq_engine::rme_adi2::fit_shared_stereo_bass_treble(
+                    &post_peq_dev0,
+                    &post_peq_dev1,
+                    &config.optimizer,
+                    sample_rate,
+                    Some(init_pair),
                 );
 
-                Ok((role.clone(), chain, ch_result, pre_score, post_score))
-            })
-            .collect();
-        for (role, chain, ch_result, pre_score, post_score) in channel_outputs? {
-            channel_chains.insert(role.clone(), chain);
-            channel_results.insert(role, ch_result);
-            pre_scores.push(pre_score);
-            post_scores.push(post_score);
+                // 4) Combine per-channel 5-band PEQ + shared Bass/Treble and compute honest final curves.
+                let origs = [curve0, curve1];
+                let peqs = [peq0, peq1];
+                for (((role, mut chain, mut ch_res), orig_curve), mut peq) in
+                    per_channel.drain(..).zip(origs).zip(peqs)
+                {
+                    peq.extend(final_bt.iter().cloned());
+                    chain.plugins.retain(|p| p.plugin_type != "eq");
+                    if !peq.is_empty() {
+                        chain
+                            .plugins
+                            .push(roomeq_engine::output::create_eq_plugin(&peq));
+                    }
+                    let final_curve = crate::ctc::apply_channel_dsp_chain_to_curve(
+                        &chain,
+                        orig_curve,
+                        sample_rate,
+                    )?;
+                    let pre_score = adi2_curve_flatness(orig_curve, &config.optimizer);
+                    let post_score = adi2_curve_flatness(&final_curve, &config.optimizer);
+                    chain.initial_curve = Some(orig_curve.into());
+                    chain.final_curve = Some((&final_curve).into());
+                    ch_res.pre_score = pre_score;
+                    ch_res.post_score = post_score;
+                    ch_res.initial_curve = orig_curve.clone();
+                    ch_res.final_curve = final_curve;
+                    ch_res.biquads = peq;
+                    channel_chains.insert(role.clone(), chain);
+                    channel_results.insert(role, ch_res);
+                    pre_scores.push(pre_score);
+                    post_scores.push(post_score);
+                }
+            }
+        } else {
+            let channel_outputs: Result<Vec<_>> = single_roles
+                .par_iter()
+                .enumerate()
+                .map(|(channel_index, role)| {
+                    let gain = *gains.get(role).unwrap_or(&0.0);
+                    let source = resolve_single_source(role, config, sys)?;
+
+                    info!("  Optimizing '{}' with alignment gain {:.2} dB", role, gain);
+
+                    let (chain, ch_result, pre_score, post_score, _fir, _multiseat_rejection) =
+                        run_channel_via_generic_path_with_frequency_samples(
+                            role,
+                            source,
+                            config,
+                            gain,
+                            sample_rate,
+                            output_dir,
+                            &progress_factory,
+                            channel_index,
+                            total_channels,
+                            max_iterations,
+                            probe_arrival_overrides,
+                            frequency_samples,
+                        )?;
+
+                    info!(
+                        "  '{}' pre_score={:.4} post_score={:.4}",
+                        role, pre_score, post_score
+                    );
+
+                    Ok((role.clone(), chain, ch_result, pre_score, post_score))
+                })
+                .collect();
+            for (role, chain, ch_result, pre_score, post_score) in channel_outputs? {
+                channel_chains.insert(role.clone(), chain);
+                channel_results.insert(role, ch_result);
+                pre_scores.push(pre_score);
+                post_scores.push(post_score);
+            }
         }
 
         workflow_stage_event(
@@ -327,6 +486,93 @@ pub fn optimize_binaural_coherent_stereo_peq(
     Ok((left_eq, right_eq))
 }
 
+fn adi2_mean_normalized_deviation(curve: &Curve) -> Curve {
+    let mut sum = 0.0;
+    let mut count = 0usize;
+    for (&f, &s) in curve.freq.iter().zip(curve.spl.iter()) {
+        if (100.0..=2_000.0).contains(&f) && s.is_finite() {
+            sum += s;
+            count += 1;
+        }
+    }
+    let mean = if count > 0 {
+        sum / count as f64
+    } else if !curve.spl.is_empty() {
+        curve.spl.iter().copied().sum::<f64>() / curve.spl.len() as f64
+    } else {
+        0.0
+    };
+    Curve {
+        freq: curve.freq.clone(),
+        spl: curve.spl.mapv(|s| s - mean),
+        phase: curve.phase.clone(),
+        ..Default::default()
+    }
+}
+
+fn adi2_curve_flatness(curve: &Curve, opt: &roomeq_model::OptimizerConfig) -> f64 {
+    let dev = adi2_mean_normalized_deviation(curve);
+    roomeq_engine::loss::flat_loss(&dev.freq, &dev.spl, opt.min_freq, opt.max_freq)
+}
+
+fn adi2_extract_biquads_from_chain(
+    chain: &roomeq_model::ChannelDspChain,
+    sample_rate: f64,
+) -> Vec<math_audio_iir_fir::Biquad> {
+    let mut out = Vec::new();
+    for plugin in &chain.plugins {
+        if plugin.plugin_type != "eq" {
+            continue;
+        }
+        if let Some(filters) = plugin.parameters.get("filters").and_then(|v| v.as_array()) {
+            for f in filters {
+                let Some(ft) = f.get("filter_type").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                let Some(freq) = f.get("freq").and_then(|v| v.as_f64()) else {
+                    continue;
+                };
+                let Some(q) = f.get("q").and_then(|v| v.as_f64()) else {
+                    continue;
+                };
+                let Some(db_gain) = f.get("db_gain").and_then(|v| v.as_f64()) else {
+                    continue;
+                };
+                if let Ok(kind) = crate::export_formats::parse_biquad_filter_type(ft) {
+                    out.push(math_audio_iir_fir::Biquad::new(
+                        kind,
+                        freq,
+                        sample_rate,
+                        q,
+                        db_gain,
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+fn adi2_bt_pair(
+    shelves: &[math_audio_iir_fir::Biquad],
+    sample_rate: f64,
+) -> (math_audio_iir_fir::Biquad, math_audio_iir_fir::Biquad) {
+    use math_audio_iir_fir::{Biquad, BiquadFilterType};
+    let bass = shelves
+        .iter()
+        .find(|b| b.filter_type == BiquadFilterType::Lowshelf)
+        .cloned()
+        .unwrap_or_else(|| Biquad::new(BiquadFilterType::Lowshelf, 85.0, sample_rate, 0.7, 0.0));
+    let treble = shelves
+        .iter()
+        .find(|b| b.filter_type == BiquadFilterType::Highshelf)
+        .cloned()
+        .unwrap_or_else(|| {
+            Biquad::new(BiquadFilterType::Highshelf, 6_500.0, sample_rate, 0.7, 0.0)
+        });
+    (bass, treble)
+}
+
 #[cfg(test)]
 mod binaural_tests {
     use super::*;
@@ -399,5 +645,134 @@ mod binaural_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn stereo_2_0_rme_adi2_dual_eq_with_shared_bt_exports_exact_syx() {
+        use roomeq_model::{
+            HardwareTargetConfig, MeasurementSource, OptimizerConfig, RoomConfig, SpeakerConfig,
+            SystemConfig, SystemModel, default_config_version,
+        };
+        use sotf_audio_player_midi::profiles::rme_adi2::{
+            Adi2OutputChannel, Adi2StateAssembler, Adi2WriteTarget, decode_sysex_frame, split_syx,
+        };
+
+        let freq = Array1::logspace(10.0, 20.0_f64.log10(), 18_000.0_f64.log10(), 160);
+        // Shared +4 dB bass bump (<100 Hz) + asymmetric room modes on L (65 Hz) vs R (95 Hz).
+        let left = autoeq_core::Curve {
+            freq: freq.clone(),
+            spl: freq.mapv(|f| {
+                80.0 + 4.0 / (1.0 + (f / 80.0).powi(2))
+                    + 5.5 * (-(f / 65.0).log2().powi(2) / 0.05).exp()
+            }),
+            phase: None,
+            ..Default::default()
+        };
+        let right = autoeq_core::Curve {
+            freq: freq.clone(),
+            spl: freq.mapv(|f| {
+                80.0 + 4.0 / (1.0 + (f / 80.0).powi(2))
+                    + 5.0 * (-(f / 95.0).log2().powi(2) / 0.05).exp()
+            }),
+            phase: None,
+            ..Default::default()
+        };
+
+        let mut opt = OptimizerConfig::default();
+        opt.seed = Some(42);
+        opt.parallel_threads = Some(1);
+        opt.num_filters = 5;
+        opt.max_iter = 60;
+        opt.population = 12;
+        opt.refine = false;
+        opt.min_freq = 20.0;
+        opt.max_freq = 18_000.0;
+        opt.min_db = -12.0;
+        opt.max_db = 6.0;
+        opt.psychoacoustic = false;
+        opt.hardware_target = Some(HardwareTargetConfig::RmeAdi2Dac {
+            dual_eq: true,
+            use_bass_treble: true,
+        });
+
+        let sys = SystemConfig {
+            model: SystemModel::Stereo,
+            speakers: HashMap::from([
+                ("L".to_string(), "left".to_string()),
+                ("R".to_string(), "right".to_string()),
+            ]),
+            subwoofers: None,
+            bass_management: None,
+            ..Default::default()
+        };
+        let config = RoomConfig {
+            version: default_config_version(),
+            system: Some(sys.clone()),
+            speakers: HashMap::from([
+                (
+                    "left".to_string(),
+                    SpeakerConfig::Single(MeasurementSource::InMemory(left)),
+                ),
+                (
+                    "right".to_string(),
+                    SpeakerConfig::Single(MeasurementSource::InMemory(right)),
+                ),
+            ]),
+            crossovers: None,
+            target_curve: None,
+            optimizer: opt,
+            provenance: Default::default(),
+            recording_config: None,
+            measured_impulse_responses: Default::default(),
+            ctc: None,
+            reporting: None,
+            cea2034_cache: None,
+        };
+        config.validate_structure().unwrap();
+
+        let mut assembly = WorkflowAssembly {
+            config: &config,
+            sys: &sys,
+            sample_rate: 48_000.0,
+            output_dir: std::path::Path::new("."),
+            probe_arrival_overrides: None,
+            progress_factory: None,
+            stage_callback: None,
+            frequency_samples: 160,
+        };
+        let result = Stereo20Executor.execute(&mut assembly).unwrap();
+        let dsp = result.to_dsp_chain_output();
+
+        // Zero gain trim plugins installed on either channel.
+        for chain in dsp.channels.values() {
+            assert!(
+                !chain.plugins.iter().any(|p| p.plugin_type == "gain"),
+                "ADI-2 stereo should not install per-channel gain trims"
+            );
+        }
+
+        // Export to RME ADI-2 .syx and round-trip decode.
+        let pkg = crate::export_formats::build_export_package(
+            &dsp,
+            crate::export_formats::ExportFormat::RmeAdi2,
+            std::path::Path::new("room_eq_rme_adi2.syx"),
+            48_000.0,
+            &[],
+            &std::collections::BTreeSet::new(),
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert_eq!(pkg.members.len(), 1);
+        let frames = split_syx(&pkg.members[0].bytes).unwrap();
+        assert!(!frames.is_empty());
+        let target = Adi2WriteTarget::Live {
+            channel: Adi2OutputChannel::LineOut,
+        };
+        let mut asm = Adi2StateAssembler::new(target);
+        for f in &frames {
+            asm.feed(&decode_sysex_frame(f).unwrap());
+        }
+        let decoded = asm.finish().unwrap();
+        decoded.validate().unwrap();
     }
 }

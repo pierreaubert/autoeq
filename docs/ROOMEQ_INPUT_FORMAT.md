@@ -861,6 +861,26 @@ Controls the optimization algorithm, constraints, and advanced features.
 | `temperature_margin_c` | number \| null | `3.0` | Expected room temperature swing `±ΔT` (°C) bounding static modal notch Q below Schroeder (`Q_robust(ΔT) = c / (2 Δc)`, `~9.4` for `±3 °C`). Set `null` or `0.0` to disable |
 | `temperature_quadrature` | boolean | `false` | Evaluate `< 250 Hz` modal loss expectation over 3-point Gauss-Legendre sound-speed perturbations `f * (1 + δ_j)` derived from `temperature_margin_c` |
 | `mimo_active_damping` | object | `null` | Optional `MimoActiveDampingConfig` for 20–150 Hz coherent MIMO active room damping across bass-capable outputs |
+| `hardware_target` | object | `null` | Optional `HardwareTargetConfig` constraining filter topology, per-band limits, and discrete wire quantization (`"rme_adi2_dac"`, `"rme_adi2_pro"`, `"rme_adi2_4_pro"`, or `"rme_totalmix"`) |
+
+### Hardware Target (`optimizer.hardware_target`)
+
+Constrains optimization and filter quantization to match a specific external hardware DSP/DAC:
+
+- **RME ADI-2 family** (`"rme_adi2_dac"`, `"rme_adi2_pro"`, `"rme_adi2_4_pro"`): `processing_mode = "low_latency"`, 1–2 single-source channels, no delay, no subwoofers:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `device` | string | required | `"rme_adi2_dac"`, `"rme_adi2_pro"`, or `"rme_adi2_4_pro"` |
+| `dual_eq` | boolean | `true` | Optimize independent Left/Right 5-band PEQ channels (ADI-2 Dual EQ) |
+| `use_bass_treble` | boolean | `true` | Jointly fit the shared stereo Bass (20–150 Hz LS) and Treble (3–10 kHz HS) shelves alongside PEQ |
+
+- **RME TotalMix FX Room EQ** (`"rme_totalmix"` — Fireface UFX+, UFX II/III, UCX II, 802 FS, MADIface XT II, HDSPe MADI FX v2): `processing_mode = "low_latency"`, up to 20 mono channels, 9 PEQ bands/channel, 0–42 ms delay, `-24..+3 dB` volume calibration:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `device` | string | required | `"rme_totalmix"` |
+| `max_channels` | integer | `20` | Maximum simultaneous mono output channels (`1..=20`) |
 
 ### MIMO Active Room Damping (`optimizer.mimo_active_damping`)
 

@@ -30,6 +30,7 @@ math-dsp = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true, features = ["float_roundtrip"] }
+sotf-midi = { workspace = true }
 
 [dev-dependencies]
 autoeq-core = { workspace = true }

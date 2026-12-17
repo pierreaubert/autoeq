@@ -345,6 +345,104 @@ impl RoomConfig {
                 self.optimizer.min_freq, self.optimizer.max_freq
             ));
         }
+        if let Some(target) = self.optimizer.hardware_target.as_ref() {
+            if target.is_adi2() {
+                if self.speakers.len() > 2 {
+                    errors.push(format!(
+                        "RME ADI-2 hardware target supports at most 2 channels (mono or stereo), got {}",
+                        self.speakers.len()
+                    ));
+                }
+                if self
+                    .speakers
+                    .values()
+                    .any(|s| !matches!(s, SpeakerConfig::Single(_)))
+                {
+                    errors.push(
+                        "RME ADI-2 hardware target only supports single-source channels (no multi-driver groups, multi-sub, DBA, cardioid, or supporting sources)"
+                            .to_string(),
+                    );
+                }
+                if let Some(system) = &self.system {
+                    if system.subwoofers.is_some() {
+                        errors.push(
+                            "RME ADI-2 hardware target does not support routed subwoofers"
+                                .to_string(),
+                        );
+                    }
+                    if matches!(system.model, crate::SystemModel::HomeCinema) {
+                        errors.push(
+                            "RME ADI-2 hardware target does not support home_cinema systems"
+                                .to_string(),
+                        );
+                    }
+                }
+                if self.optimizer.processing_mode != super::ProcessingMode::LowLatency {
+                    errors.push(
+                        "RME ADI-2 hardware target requires processing_mode = low_latency (IIR only)"
+                            .to_string(),
+                    );
+                }
+                if self.optimizer.allow_delay == Some(true) {
+                    errors.push(
+                        "RME ADI-2 hardware target does not support per-channel time delay"
+                            .to_string(),
+                    );
+                }
+                if self.optimizer.mimo_active_damping.is_some() {
+                    errors.push(
+                        "RME ADI-2 hardware target does not support MIMO active damping"
+                            .to_string(),
+                    );
+                }
+                if self
+                    .optimizer
+                    .phase_alignment
+                    .as_ref()
+                    .is_some_and(|p| p.enabled)
+                {
+                    errors.push(
+                        "RME ADI-2 hardware target does not support phase alignment delays"
+                            .to_string(),
+                    );
+                }
+                if self
+                    .optimizer
+                    .group_delay
+                    .as_ref()
+                    .is_some_and(|g| g.enabled)
+                {
+                    errors.push(
+                        "RME ADI-2 hardware target does not support group-delay optimization"
+                            .to_string(),
+                    );
+                }
+            } else if let super::HardwareTargetConfig::RmeTotalMix { max_channels } = *target {
+                if !(1..=20).contains(&max_channels) {
+                    errors.push(format!(
+                        "hardware_target 'rme_totalmix' max_channels must be in 1..=20, got {max_channels}"
+                    ));
+                }
+                if self.speakers.len() > max_channels {
+                    errors.push(format!(
+                        "hardware_target 'rme_totalmix' supports at most {max_channels} channels, got {}",
+                        self.speakers.len()
+                    ));
+                }
+                if self.optimizer.processing_mode != super::ProcessingMode::LowLatency {
+                    errors.push(
+                        "hardware_target 'rme_totalmix' requires processing_mode = low_latency (IIR only)"
+                            .to_string(),
+                    );
+                }
+                if self.optimizer.mimo_active_damping.is_some() {
+                    errors.push(
+                        "hardware_target 'rme_totalmix' does not support MIMO active damping"
+                            .to_string(),
+                    );
+                }
+            }
+        }
         errors
     }
 

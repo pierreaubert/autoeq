@@ -161,11 +161,11 @@ pub(super) fn record_fallback_provenance(
 )]
 pub(super) struct Args {
     /// Path to room configuration JSON file
-    #[arg(short, long, required_unless_present_any = ["schema", "convert"])]
+    #[arg(short, long, required_unless_present_any = ["schema", "convert", "rme_list_ports"])]
     pub(super) config: Option<PathBuf>,
 
     /// Output DSP chain JSON file
-    #[arg(short, long, required_unless_present_any = ["schema", "convert"])]
+    #[arg(short, long, required_unless_present_any = ["schema", "convert", "rme_list_ports"])]
     pub(super) output: Option<PathBuf>,
 
     /// Optional standalone interactive HTML report destination path
@@ -217,7 +217,7 @@ pub(super) struct Args {
     #[arg(long, value_delimiter = ',')]
     pub(super) fallback_overrides: Vec<PathBuf>,
 
-    /// Export DSP chain (camilladsp, apo, easyeffects, wavelet, pipewire, roon, rew, coefficients)
+    /// Export DSP chain (camilladsp, apo, easyeffects, wavelet, pipewire, roon, rew, coefficients, rme-adi2, rme-totalmix)
     #[arg(long, value_parser = crate::export_args::parser())]
     pub(super) export_format: Option<ExportFormat>,
 
@@ -232,6 +232,54 @@ pub(super) struct Args {
     /// Validate configuration and check measurement files exist, but do not run optimization
     #[arg(long)]
     pub(super) dry_run: bool,
+
+    /// RME ADI-2 model for SysEx DeviceID: dac (0x71), pro (0x72), or 2-4-pro (0x73)
+    #[arg(long, default_value = "dac", value_name = "MODEL")]
+    pub(super) rme_device: String,
+
+    /// Upload the resulting EQ directly to a connected RME ADI-2 DAC/Pro over USB MIDI
+    #[arg(long, default_value_t = false)]
+    pub(super) rme_midi_write: bool,
+
+    /// RME ADI-2 destination: line, phones, iem, or preset:1..20 (default: line)
+    #[arg(long, default_value = "line", value_name = "TARGET")]
+    pub(super) rme_target: String,
+
+    /// Name for an RME ADI-2 EQ preset slot (up to 14 printable ASCII characters)
+    #[arg(long, value_name = "NAME")]
+    pub(super) rme_preset_name: Option<String>,
+
+    /// Substring filter to select a specific MIDI port for RME ADI-2 communication
+    #[arg(long, value_name = "SUBSTR")]
+    pub(super) rme_midi_port: Option<String>,
+
+    /// Skip MIDI read-back verification after uploading to RME ADI-2
+    #[arg(long, default_value_t = false)]
+    pub(super) rme_no_verify: bool,
+
+    /// Print the encoded RME ADI-2 SysEx frames as hex without opening a MIDI port
+    #[arg(long, default_value_t = false)]
+    pub(super) rme_dry_run: bool,
+
+    /// List available MIDI input/output ports (highlighting RME ADI-2 ports) and exit
+    #[arg(long, default_value_t = false)]
+    pub(super) rme_list_ports: bool,
+
+    /// Push the resulting Room EQ live to RME TotalMix FX over UDP Global OSC (UFX+, UFX II/III, UCX II, 802 FS)
+    #[arg(long, default_value_t = false)]
+    pub(super) rme_osc_write: bool,
+
+    /// Target host:port for RME TotalMix FX Global OSC (default: 127.0.0.1:7001)
+    #[arg(long, default_value = "127.0.0.1:7001", value_name = "HOST:PORT")]
+    pub(super) rme_osc_host: String,
+
+    /// Optional comma-separated RoomEQ-channel to TotalMix 1-based output map (e.g. L=1,R=2,Sub1=3)
+    #[arg(long, value_name = "MAP")]
+    pub(super) rme_osc_channels: Option<String>,
+
+    /// Print encoded TotalMix FX Global OSC messages without opening a UDP socket
+    #[arg(long, default_value_t = false)]
+    pub(super) rme_osc_dry_run: bool,
 }
 
 /// Shippability of one fallback attempt, read back from its saved output.

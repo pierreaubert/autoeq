@@ -77,6 +77,9 @@ pub struct OptimParams {
     /// Optional frequency-dependent Q ceilings. `None` preserves the CLI
     /// optimizer's legacy global bounds.
     pub frequency_q_policy: Option<FrequencyQPolicy>,
+    /// Optional per-band hardware constraints and discrete grid quantization
+    /// (e.g. RME ADI-2 DAC). `None` preserves continuous optimization.
+    pub hardware_eq: Option<autoeq_core::HardwareEqProfile>,
 
     // -- Algorithm --
     pub algo: String,
@@ -154,6 +157,7 @@ impl From<&OptimizationConfig> for OptimParams {
             },
             audibility_deadband: None,
             frequency_q_policy: None,
+            hardware_eq: None,
             algo: args.algo.clone(),
             population: args.population,
             maxeval: args.maxeval,
@@ -391,6 +395,59 @@ pub fn setup_bounds(params: &OptimParams) -> (Vec<f64>, Vec<f64>) {
         upper_bounds[freq_idx] = upper_bounds[freq_idx].clamp(min_log_freq, max_log_freq);
         if lower_bounds[freq_idx] > upper_bounds[freq_idx] {
             upper_bounds[freq_idx] = lower_bounds[freq_idx];
+        }
+    }
+
+    // Apply per-band hardware constraints (asymmetric frequency/Q ranges and
+    // variable shelf Q, e.g. RME ADI-2 DAC Bands 1-3 vs 4-5 vs Bass/Treble).
+    if let Some(profile) = params.hardware_eq.as_ref()
+        && profile.bands.len() == params.num_filters
+    {
+        let layout = model.layout();
+        for (i, band) in profile.bands.iter().enumerate() {
+            let off = i * ppf;
+            let f_idx = off + layout.freq_idx;
+            let q_idx = off + layout.q_idx;
+            let g_idx = off + layout.gain_idx;
+
+            let hw_f_lo = freq_to_log10(band.freq_min_hz.max(params.min_freq));
+            let hw_f_hi = freq_to_log10(band.freq_max_hz.min(params.max_freq));
+            if band.variable_shelf_q {
+                // Dedicated shelf slots (e.g. ADI-2 Bass 20..150 Hz, Treble 3..10 kHz)
+                // use the full hardware shelf band intersected with [min_freq, max_freq].
+                lower_bounds[f_idx] = hw_f_lo;
+                upper_bounds[f_idx] = hw_f_hi.max(hw_f_lo);
+            } else {
+                lower_bounds[f_idx] = lower_bounds[f_idx].max(hw_f_lo);
+                upper_bounds[f_idx] = upper_bounds[f_idx].min(hw_f_hi).max(lower_bounds[f_idx]);
+            }
+
+            let hw_q_lo = band.q_min.max(q_lower);
+            let hw_q_hi = band.q_max.min(params.max_q).max(hw_q_lo);
+            if band.variable_shelf_q {
+                lower_bounds[q_idx] = hw_q_lo;
+                upper_bounds[q_idx] = hw_q_hi;
+            } else {
+                lower_bounds[q_idx] = lower_bounds[q_idx].max(hw_q_lo);
+                upper_bounds[q_idx] = upper_bounds[q_idx].min(hw_q_hi).max(lower_bounds[q_idx]);
+            }
+
+            let is_pass = band.allowed_types.len() == 1
+                && matches!(
+                    band.allowed_types[0],
+                    crate::iir::BiquadFilterType::Highpass
+                        | crate::iir::BiquadFilterType::HighpassVariableQ
+                        | crate::iir::BiquadFilterType::Lowpass
+                );
+            if is_pass {
+                lower_bounds[g_idx] = 0.0;
+                upper_bounds[g_idx] = 0.0;
+            } else {
+                let hw_g_lo = band.gain_min_db.max(gain_lower);
+                let hw_g_hi = band.gain_max_db.min(params.max_db).max(hw_g_lo);
+                lower_bounds[g_idx] = lower_bounds[g_idx].max(hw_g_lo);
+                upper_bounds[g_idx] = upper_bounds[g_idx].min(hw_g_hi).max(lower_bounds[g_idx]);
+            }
         }
     }
 

@@ -39,6 +39,8 @@ pub(crate) mod qa;
 #[cfg(test)]
 #[path = "autoeq/qa_tests.rs"]
 mod qa_tests;
+#[path = "autoeq/rme_adi2.rs"]
+mod rme_adi2;
 #[path = "autoeq/runopt.rs"]
 mod runopt;
 #[cfg(test)]

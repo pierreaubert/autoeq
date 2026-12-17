@@ -27,7 +27,7 @@ mod limiter_tests {
         };
 
         let capabilities = query_export_capabilities(&output);
-        assert_eq!(capabilities.len(), 8);
+        assert_eq!(capabilities.len(), 10);
         assert!(capabilities.iter().all(|capability| !capability.supported));
         assert!(capabilities.iter().all(|capability| {
             capability
@@ -116,6 +116,8 @@ mod limiter_tests {
             ExportFormat::RoonDsp,
             ExportFormat::Rew,
             ExportFormat::BiquadCoefficients,
+            ExportFormat::RmeAdi2,
+            ExportFormat::RmeTotalMix,
         ] {
             let error = ensure_external_export_supported(&output, format).unwrap_err();
             assert!(
@@ -219,6 +221,18 @@ pub fn format_observations() -> Vec<FormatObservation> {
             level: ObservationLevel::SyntaxOnly,
             scope: "Portable renderer/parser checks only; private-zone application run still pending",
             runner: "scripts/roon-qa/run-app-qa.sh (manual)",
+        },
+        FormatObservation {
+            format: ExportFormat::RmeAdi2,
+            level: ObservationLevel::TypedReference,
+            scope: "RME MIDI Remote Protocol v1.2 (Firmware 62) golden SysEx captures + MockAdi2Device read-back verification; physical DAC verification pending",
+            runner: "cargo test -p sotf-midi rme_adi2",
+        },
+        FormatObservation {
+            format: ExportFormat::RmeTotalMix,
+            level: ObservationLevel::TypedReference,
+            scope: "RME TotalMix FX Room EQ .tmreq XML & Global OSC 1.0 codec round-trip checks (UFX+, UFX II/III, UCX II, 802 FS); physical TotalMix FX import/OSC check pending",
+            runner: "cargo test -p roomeq-workflow rme_totalmix",
         },
     ]
 }
@@ -391,6 +405,8 @@ pub fn query_export_capabilities_at_sample_rate(
         ExportFormat::RoonDsp,
         ExportFormat::Rew,
         ExportFormat::BiquadCoefficients,
+        ExportFormat::RmeAdi2,
+        ExportFormat::RmeTotalMix,
     ]
     .into_iter()
     .map(|format| query_export_capability_at_sample_rate(graph, format, sample_rate_hz))

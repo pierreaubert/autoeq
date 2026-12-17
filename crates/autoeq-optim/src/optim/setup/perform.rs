@@ -327,7 +327,7 @@ fn perform_optimization_with_optional_candidate(
     // O1 extraction: realize the envelope-projected parameters the loss was
     // evaluated on, so the delivered vector matches the scored response.
     // Bit-identical without envelopes.
-    let parameters = project_gains_onto_envelopes(
+    let mut parameters = project_gains_onto_envelopes(
         &x,
         params.peq_model,
         objective_data.loss_type,
@@ -335,6 +335,30 @@ fn perform_optimization_with_optional_candidate(
         objective_data.min_cut_envelope.as_deref(),
     )
     .0;
+
+    // Hardware discrete quantization + coordinate-descent polish when targeting
+    // a constrained hardware DSP (e.g. RME ADI-2 DAC).
+    if let Some(profile) = params.hardware_eq.as_ref() {
+        let validation_obj = controlled_objective_data.post_search_validation_view();
+        let (polished, polished_loss) = super::super::hardware_polish::polish_quantized_candidate(
+            &parameters,
+            &lower_bounds,
+            &upper_bounds,
+            profile,
+            &validation_obj,
+        );
+        if !params.quiet {
+            log::info!(
+                "Hardware discrete polish ({}): continuous loss {:.6} -> quantized loss {:.6}",
+                profile.id,
+                objective_value,
+                polished_loss
+            );
+        }
+        parameters = polished;
+        objective_value = polished_loss;
+        stopping_reason = format!("{stopping_reason}; hardware discrete polish");
+    }
 
     let root_snapshot = root_control.snapshot();
     descriptor.search_evaluations_started = Some(root_snapshot.evaluations_started);
